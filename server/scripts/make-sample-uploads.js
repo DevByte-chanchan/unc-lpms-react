@@ -67,7 +67,8 @@ const EMAIL_OVERRIDES = {
 const emailFor = (name) => EMAIL_OVERRIDES[name] ?? schoolEmail(name);
 
 // Seed-only demo logins (server/utils/seedUsers.js) that no upload may claim.
-const SEED_ONLY_EMAILS = ['sophia.sterling@unc.edu.ph', 'maria.santos@unc.edu.ph', 'carlos.garcia@unc.edu.ph'];
+// (Edrian Lait is a demo login too, and the samples name him on purpose: his upload matches that account.)
+const SEED_ONLY_EMAILS = ['maria.santos@unc.edu.ph'];
 
 // --- Departments ------------------------------------------------------------
 // Required: Name, Code. Optional: Dean, Dean Email.

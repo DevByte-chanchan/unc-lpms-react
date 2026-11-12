@@ -14,8 +14,8 @@
  *   Program Head (+Instr.) kristine.sanlorenzo@unc.edu.ph  ProgramHead@2026
  *   Director of Libraries  maria.santos@unc.edu.ph     Library@2026
  *   Industry Consultant    roberto.cruz@unc.edu.ph     Consultant@2026
- *   Dean                   sophia.sterling@unc.edu.ph  Dean@2026
- *   VPAA                   carlos.garcia@unc.edu.ph    Vpaa@2026
+ *   Dean                   edrian.lait@unc.edu.ph      Dean@2026
+ *   VPAA                   the admin above (ADMIN_EMAIL / ADMIN_PASSWORD; first sign-in sets a new password)
  */
 import dotenv from 'dotenv';
 import db from '../models/index.js';

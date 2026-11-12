@@ -48,9 +48,9 @@ If you are developing a production application, we recommend using TypeScript wi
 
 To test the whole flow again from nothing (development only; it refuses to run with `NODE_ENV=production`):
 
-1. `docker exec ca-api npm run db:fresh` wipes every term, upload, invitation and account, then recreates the admin and the six demo logins. Add `-- --keep-vmgo` to keep the University and Department VMGO statements. Files in `sample-uploads/` are never touched.
-2. Sign in as the VPAA (`carlos.garcia@unc.edu.ph` / `Vpaa@2026`), create the academic term, then upload `sample_departments.xlsx`. **Edrian** is invited.
-3. Edrian sets his password. As Dean, he uploads `sample_faculty.xlsx` and `sample_programs.xlsx`, which makes **Kristine** head of BSIT.
+1. `docker exec ca-api npm run db:fresh` wipes every term, upload, invitation and account, then recreates the admin and the five demo logins. Add `-- --keep-vmgo` to keep the University and Department VMGO statements. Files in `sample-uploads/` are never touched.
+2. Sign in as the VPAA: the admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `server/.env` (it asks for a new password the first time). Create the academic term, then upload `sample_departments.xlsx`, which names **Edrian Lait** as SCIS Dean.
+3. Edrian signs in with his demo login (`edrian.lait@unc.edu.ph` / `Dean@2026`). As Dean, he uploads `sample_faculty.xlsx` and `sample_programs.xlsx`, which makes **Kristine** head of BSIT.
 4. Kristine signs in with her demo login (`kristine.sanlorenzo@unc.edu.ph` / `ProgramHead@2026`). As Program Head, she uploads the courses, the course offerings / assignments and the industry consultants.
 
 Where roles come from: the faculty list gives **Instructor** only (its Role column is information), the programs list gives **Program Head** to each program's head, and the departments list gives **Dean**. Accounts created before this rule may still hold a Program Head or Dean role that came from the faculty Role column. Run `db:fresh` and redo the uploads to clear them.

@@ -16,7 +16,8 @@ const need = (name) => {
 
 export const accounts = {
   ph: () => ({ email: process.env.E2E_PH_EMAIL || 'kristine.sanlorenzo@unc.edu.ph', password: need('E2E_PH_PASSWORD') }),
-  vpaa: () => ({ email: process.env.E2E_VPAA_EMAIL || 'carlos.garcia@unc.edu.ph', password: need('E2E_VPAA_PASSWORD') }),
+  // The VPAA is the admin account (ADMIN_EMAIL), not a demo login.
+  vpaa: () => ({ email: process.env.E2E_VPAA_EMAIL || need('ADMIN_EMAIL'), password: need('E2E_VPAA_PASSWORD') }),
 };
 
 const ROLE_OF = { ph: 'Program Head', vpaa: 'VPAA' };

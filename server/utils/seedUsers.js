@@ -4,7 +4,7 @@
  *   - Always: one admin (VPAA) from ADMIN_EMAIL / ADMIN_PASSWORD. Refuses to run
  *     if ADMIN_EMAIL isn't an allowed-domain address. must_change_password is
  *     set, so the .env password is only ever a first-login password.
- *   - Development only (NODE_ENV !== 'production'): the six DEMO_ACCOUNTS, each
+ *   - Development only (NODE_ENV !== 'production'): the five DEMO_ACCOUNTS, each
  *     with its own password, ready to sign in (no forced change).
  *
  * Two modes:
@@ -27,12 +27,13 @@ export const DEMO_ACCOUNTS = Object.freeze([
   { email: 'kristine.sanlorenzo@unc.edu.ph', display_name: 'Kristine San Lorenzo', roles: ['Program Head', 'Instructor'], password: 'ProgramHead@2026' },
   { email: 'maria.santos@unc.edu.ph',    display_name: 'Maria Santos',    roles: ['Director of Libraries'],      password: 'Library@2026' },
   { email: 'roberto.cruz@unc.edu.ph',    display_name: 'Roberto Cruz',    roles: ['Industry Consultant'],        password: 'Consultant@2026' },
-  { email: 'sophia.sterling@unc.edu.ph', display_name: 'Sophia Sterling', roles: ['Dean'],                       password: 'Dean@2026' },
-  { email: 'carlos.garcia@unc.edu.ph',   display_name: 'Carlos Garcia',   roles: ['VPAA'],                       password: 'Vpaa@2026' },
+  { email: 'edrian.lait@unc.edu.ph',     display_name: 'Edrian Lait',     roles: ['Dean'],                       password: 'Dean@2026' },
 ].map((d) => Object.freeze({ ...d, roles: Object.freeze([...d.roles]) })));
 
 // Demo accounts from an earlier version of this list. --reset-demo removes them.
-export const RETIRED_DEMO_EMAILS = Object.freeze(['junar.danila@unc.edu.ph', 'agnes.reyes@unc.edu.ph', 'olivia.vance@unc.edu.ph']);
+// Sophia Sterling (Dean) and Carlos Garcia (VPAA) left the list: Edrian Lait is the demo Dean, and the
+// VPAA is the admin from ADMIN_EMAIL.
+export const RETIRED_DEMO_EMAILS = Object.freeze(['junar.danila@unc.edu.ph', 'agnes.reyes@unc.edu.ph', 'olivia.vance@unc.edu.ph', 'sophia.sterling@unc.edu.ph', 'carlos.garcia@unc.edu.ph']);
 
 // A bad edit to the list above fails loudly at import (and so in the tests).
 for (const d of DEMO_ACCOUNTS) {

@@ -380,8 +380,7 @@ const FINAL_DEMO = {
   'kristine.sanlorenzo@unc.edu.ph': ['Kristine San Lorenzo', ['Program Head', 'Instructor'], 'ProgramHead@2026', '/role/program-head/course-offerings?page=Course%20Offerings'],
   'maria.santos@unc.edu.ph':    ['Maria Santos',    ['Director of Libraries'],      'Library@2026',     '/role/director-of-libraries/approval-course-table'],
   'roberto.cruz@unc.edu.ph':    ['Roberto Cruz',    ['Industry Consultant'],        'Consultant@2026',  '/role/industry-consultant/approval-course-table'],
-  'sophia.sterling@unc.edu.ph': ['Sophia Sterling', ['Dean'],                       'Dean@2026',        '/role/dean?page=Faculty'],
-  'carlos.garcia@unc.edu.ph':   ['Carlos Garcia',   ['VPAA'],                       'Vpaa@2026',        '/role/ovpaa'],
+  'edrian.lait@unc.edu.ph':     ['Edrian Lait',     ['Dean'],                       'Dean@2026',        '/role/dean?page=Faculty'],
 };
 
 let scratchN = 0;
@@ -398,7 +397,7 @@ async function scratchModel(t) {
 
 const rawRow = (Model, email) => Model.scope('withHash').findOne({ where: { email }, raw: true });
 
-test('demo list: the six final accounts, each with its own password that passes the rules', () => {
+test('demo list: the five final accounts, each with its own password that passes the rules', () => {
   assert.deepEqual(DEMO_ACCOUNTS.map((d) => d.email).sort(), Object.keys(FINAL_DEMO).sort());
   for (const d of DEMO_ACCOUNTS) {
     const [name, roles, password] = FINAL_DEMO[d.email];
@@ -408,10 +407,10 @@ test('demo list: the six final accounts, each with its own password that passes 
     assert.deepEqual(passwordProblems(d.password, { email: d.email }), [], d.email);
   }
   assert.equal(new Set(DEMO_ACCOUNTS.map((d) => d.password)).size, DEMO_ACCOUNTS.length, 'no shared passwords');
-  assert.deepEqual([...RETIRED_DEMO_EMAILS], ['junar.danila@unc.edu.ph', 'agnes.reyes@unc.edu.ph', 'olivia.vance@unc.edu.ph']);
+  assert.deepEqual([...RETIRED_DEMO_EMAILS], ['junar.danila@unc.edu.ph', 'agnes.reyes@unc.edu.ph', 'olivia.vance@unc.edu.ph', 'sophia.sterling@unc.edu.ph', 'carlos.garcia@unc.edu.ph']);
 });
 
-test('seed: fresh dev database — admin + the six, each signs in with its own password only', { skip }, async (t) => {
+test('seed: fresh dev database — admin + the five, each signs in with its own password only', { skip }, async (t) => {
   const Model = await scratchModel(t);
 
   await assert.rejects(seedUsers({ Model, env: { ...SEED_ENV, ADMIN_EMAIL: 'admin@gmail.com' } }), SeedError);
@@ -473,7 +472,7 @@ test('seed: old database, plain seed — retired and existing accounts are left 
   const before = await Model.scope('withHash').findAll({ raw: true, order: [['id', 'ASC']] });
 
   const res = await seedUsers({ Model, env: SEED_ENV });
-  assert.deepEqual(res.created.map((c) => c.email).sort(), ['kristine.sanlorenzo@unc.edu.ph', 'sophia.sterling@unc.edu.ph']);
+  assert.deepEqual(res.created.map((c) => c.email).sort(), ['edrian.lait@unc.edu.ph', 'kristine.sanlorenzo@unc.edu.ph']);
   assert.equal(res.demo.length, 0);
 
   const after = await Model.scope('withHash').findAll({ raw: true, order: [['id', 'ASC']] });
@@ -493,11 +492,11 @@ test('seed: old database, resetDemo — demo accounts reset, retired ones delete
     'kristine.sanlorenzo@unc.edu.ph': 'created',
     'maria.santos@unc.edu.ph': 'updated',
     'roberto.cruz@unc.edu.ph': 'updated',
-    'sophia.sterling@unc.edu.ph': 'created',
-    'carlos.garcia@unc.edu.ph': 'updated',
+    'edrian.lait@unc.edu.ph': 'created',
     'junar.danila@unc.edu.ph': 'deleted',
     'agnes.reyes@unc.edu.ph': 'disabled',
     'olivia.vance@unc.edu.ph': 'disabled',
+    'carlos.garcia@unc.edu.ph': 'deleted',   // retired, never signed in, no invitations
   });
   res.demo.filter((r) => !['deleted', 'disabled'].includes(r.action))
     .forEach((r) => assert.equal(r.password, FINAL_DEMO[r.email][2]));
@@ -525,9 +524,9 @@ test('seed: old database, resetDemo — demo accounts reset, retired ones delete
   assert.deepEqual(await rawRow(Model, 'someone.else@unc.edu.ph'), otherBefore);
   assert.deepEqual(await rawRow(Model, SEED_ENV.ADMIN_EMAIL), adminBefore);
 
-  // Running it again: the six 'updated', the kept retired one disabled again, nothing created.
+  // Running it again: the five 'updated', the two kept retired ones disabled again, nothing created.
   const again = await seedUsers({ Model, env: SEED_ENV, resetDemo: true });
-  assert.deepEqual(again.demo.map((r) => r.action).sort(), ['disabled', 'disabled', ...Array(6).fill('updated')].sort());
+  assert.deepEqual(again.demo.map((r) => r.action).sort(), ['disabled', 'disabled', ...Array(5).fill('updated')].sort());
 });
 
 test('seed: production — resetDemo refuses, the plain seed creates only the admin', { skip }, async (t) => {

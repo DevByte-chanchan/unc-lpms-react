@@ -125,8 +125,13 @@ function client(base) {
 }
 
 async function signIn(base, role) {
-  const demo = DEMO_ACCOUNTS.find((a) => a.roles[0] === role || a.roles.includes(role));
-  if (!demo) throw new Error('No demo account with the ' + role + ' role (utils/seedUsers.js).');
+  let demo = DEMO_ACCOUNTS.find((a) => a.roles[0] === role || a.roles.includes(role));
+  // The VPAA has no demo login: it is the admin from ADMIN_EMAIL / ADMIN_PASSWORD, which the reset
+  // has just re-created with that password.
+  if (!demo && role === 'VPAA' && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+    demo = { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD };
+  }
+  if (!demo) throw new Error('No demo account with the ' + role + ' role (utils/seedUsers.js), and no ADMIN_EMAIL / ADMIN_PASSWORD for the VPAA.');
   const c = client(base);
   const r = await c.post('/auth/login', { email: demo.email, password: demo.password });
   if (r.status !== 200) throw new Error('Could not sign in as the demo ' + role + ' (' + r.status + ').');

@@ -36,7 +36,8 @@ const ENV = {
   ADMIN_EMAIL: 'fresh.admin@unc.edu.ph',
   ADMIN_PASSWORD: 'Admin-Pass-1',
 };
-const UPLOADED_PEOPLE = ['alan.turing@unc.edu.ph', 'edrian.lait@unc.edu.ph'];
+// People who only come from uploads (Edrian Lait is a demo login now, so he is not one of them).
+const UPLOADED_PEOPLE = ['alan.turing@unc.edu.ph', 'harold.lim@unc.edu.ph'];
 
 // ---------------------------------------------------------------------------
 // Guard and plan (no database)
@@ -114,7 +115,7 @@ const scratchUploads = async (t) => {
   return dir;
 };
 
-test('fresh start: data tables empty, only admin + six demo logins, no uploaded people', { skip }, async (t) => {
+test('fresh start: data tables empty, only admin + the demo logins, no uploaded people', { skip }, async (t) => {
   const models = await scratchModels(t);
   const uploadsDir = await scratchUploads(t);
   // The kept Program of Study PDFs (storage/curriculum/): emptied too, .gitkeep stays.

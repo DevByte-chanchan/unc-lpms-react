@@ -12,7 +12,7 @@
  *   2. Empties ./uploads/, ./storage/calendars/ (uploaded school calendars) and
  *      ./storage/curriculum/ (the kept Program of Study
  *      PDFs), keeping .gitkeep. sample-uploads/ is never touched.
- *   3. Seeds the admin and the six demo logins again (utils/seedUsers.js).
+ *   3. Seeds the admin and the five demo logins again (utils/seedUsers.js).
  *      People who got their account from an upload (e.g. the Deans and
  *      Program Heads) have none until the next upload invites them.
  *
@@ -63,7 +63,7 @@ try {
     const pw = demo ? demo.password : 'ADMIN_PASSWORD from .env (must change on first sign-in)';
     console.log('  ' + c.email.padEnd(28) + '  ' + c.roles.join(' + ').padEnd(25) + '  ' + pw);
   }
-  console.log('Fresh start done. Next: sign in as carlos.garcia@unc.edu.ph, create a term, then upload departments.');
+  console.log('Fresh start done. Next: sign in as the admin (ADMIN_EMAIL), create a term, then upload departments.');
 } catch (err) {
   const known = err instanceof FreshStartError || err instanceof SeedError;
   console.error('[fresh] ' + (known ? err.message : (err && err.stack) || err));
