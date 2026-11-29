@@ -239,14 +239,14 @@ router.post('/submit-learning-plan/:pcId/:revNum', requireAuth, requireEditableB
 router.get('/assignments/waiting-on-me', requireAuth, workflowCtrl.getWaitingOnMe);
 router.post('/assignments/action', requireAuth, workflowCtrl.performWorkflowAction);
 router.get('/assignments', requireAuth, workflowCtrl.listAssignments);
-router.get('/assignments/:pcId/workflow', requireAuth, workflowCtrl.getOfferingWorkflow);
-router.get('/assignments/:pcId/checks', requireAuth, workflowCtrl.getPlanChecks);
-router.get('/assignments/:pcId/review-record', requireAuth, workflowCtrl.getReviewRecord);
-router.get('/assignments/:pcId/signatures', requireAuth, workflowCtrl.getOfferingSignatures);
+router.get('/assignments/:pcId/workflow', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingWorkflow);
+router.get('/assignments/:pcId/checks', requireAuth, requireOfferingAccess, workflowCtrl.getPlanChecks);
+router.get('/assignments/:pcId/review-record', requireAuth, requireOfferingAccess, workflowCtrl.getReviewRecord);
+router.get('/assignments/:pcId/signatures', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingSignatures);
 router.post('/assignments/:pcId/start-revision', requireAuth, requireRole('Program Head', 'Dean', 'VPAA', 'Instructor'), deadlineConsultCtrl.startRevision);
 router.post('/assignments/:pcId/carry-over', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.carryOverOffering);
-router.get('/assignments/:pcId/export-bundle', requireAuth, deadlineConsultCtrl.getExportBundle);
-router.get('/assignments/:pcId', requireAuth, workflowCtrl.getOfferingWorkflow);
+router.get('/assignments/:pcId/export-bundle', requireAuth, requireOfferingAccess, deadlineConsultCtrl.getExportBundle);
+router.get('/assignments/:pcId', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingWorkflow);
 
 // Review Comments & Industry Consultant Suggestions (Unified M2 + M3)
 router.get('/comments/unresolved-counts/:pcId/:revNum', requireAuth, commentCtrl.getUnresolvedCounts);

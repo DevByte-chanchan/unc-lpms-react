@@ -423,6 +423,56 @@ async function part5EmptyNewTerm(t) {
   pass('Counts are scoped: the Dean sees only their department; other roles are refused');
 }
 
+/** A Dean of another department, signed in with their own password. */
+async function otherDeanToken(t) {
+  const email = `sba.dean.${RUN.toLowerCase()}@unc.edu.ph`;
+  const set = await api('PUT', '/api/departments/1', { token: t.vpaa, body: { dean: `SBA Dean ${RUN}`, dean_email: email } });
+  assert.strictEqual(set.status, 200, JSON.stringify(set.body));
+  const temp = passwordIn(mailsTo(email).at(-1));
+  const first = await api('POST', '/api/auth/login', { body: { email, password: temp } });
+  assert.strictEqual(first.status, 200);
+  const changed = await api('POST', '/api/auth/change-password', { token: first.body.token, body: { currentPassword: temp, newPassword: `SbaDean#${RUN}2026` } });
+  assert.strictEqual(changed.status, 200, JSON.stringify(changed.body));
+  return changed.body.token;
+}
+
+async function part6PastTerms(t) {
+  console.log('\n--- 6. Past terms in the archive ---');
+  const past = await db.AcademicPeriod.findOne({ where: { is_active: false }, order: [['sort_order', 'DESC']] });
+  const year = (past.school_year.match(/\d{4}/) || [])[0];
+  const q = `/api/assignments?year=${year}&semester=1st%20Sem&stage=approved`;
+  const pastOffering = await db.ProgramCourseOffering.findOne({ where: { academic_period_id: past.academic_period_id, dept_id: 3 }, order: [['pc_offering_id', 'ASC']] });
+
+  const deanList = await api('GET', q, { token: t.dean });
+  assert.strictEqual(deanList.status, 200);
+  assert.ok(deanList.body.rows.length > 0, `the SCIS Dean sees ${past.label} approved plans`);
+  assert.ok(deanList.body.rows.every((r) => r.department_code === 'SCIS'), 'only their own department');
+  const vpaaList = await api('GET', q, { token: t.vpaa });
+  assert.ok(vpaaList.body.rows.length >= deanList.body.rows.length, 'the VPAA sees all departments');
+  pass(`The Dean and the VPAA can open ${past.label}'s approved plans`, `${deanList.body.rows.length} plan(s)`);
+
+  const bundle = await api('GET', `/api/assignments/${pastOffering.pc_offering_id}/export-bundle`, { token: t.dean });
+  assert.strictEqual(bundle.status, 200, 'a past plan can still be downloaded');
+  const details = await api('GET', `/api/course-details/${pastOffering.pc_offering_id}/${pastOffering.revision_number}`, { token: t.dean });
+  assert.strictEqual(details.status, 200, 'and opened');
+  const act = await api('POST', '/api/assignments/action', { token: t.dean, body: { pc_offering_id: pastOffering.pc_offering_id, action_type: 'RETURNED', note: 'test' } });
+  assert.strictEqual(act.status, 403, `a past plan can't be acted on (got ${act.status})`);
+  assert.strictEqual(act.body.code, 'PAST_TERM_READ_ONLY');
+  pass('Past-term plans open and download, but workflow actions are refused (read-only)');
+
+  const other = await otherDeanToken(t);
+  const otherList = await api('GET', q, { token: other });
+  assert.strictEqual(otherList.status, 200);
+  assert.strictEqual(otherList.body.rows.length, 0, "another department's Dean sees none of SCIS's plans");
+  const forced = await api('GET', `${q}&dept_id=3`, { token: other });
+  assert.strictEqual(forced.body.rows.length, 0, 'asking for another department in the query does not widen the scope');
+  const otherBundle = await api('GET', `/api/assignments/${pastOffering.pc_offering_id}/export-bundle`, { token: other });
+  assert.strictEqual(otherBundle.status, 403);
+  const otherWorkflow = await api('GET', `/api/assignments/${pastOffering.pc_offering_id}`, { token: other });
+  assert.strictEqual(otherWorkflow.status, 403);
+  pass('A Dean is limited to their own department on the server (list, open and download)');
+}
+
 async function loginAsRole(email, password) {
   return login(email, password);
 }
@@ -448,6 +498,7 @@ async function run() {
     await part3ActiveFaculty(t);
     await part4AccessLabels(t);
     await part5EmptyNewTerm(t);
+    await part6PastTerms(t);
 
     console.log(`\nALL ${passed} DEFENSE REVISION TESTS PASSED\n`);
   } finally {

@@ -131,6 +131,34 @@ const ApprovalCoursesTable = ({
     const setSelectedYear = setInternalYear;
     const setSelectedSem = setInternalSem;
 
+    // Dean and VPAA: one Term picker listing the real terms (current and past) instead of free year/semester
+    // pickers. A past term is read-only: its plans can be opened and downloaded (the server refuses changes).
+    const termPicker = role === 'dean' || role === 'vpaa';
+    const [periods, setPeriods] = useState([]);
+    useEffect(() => {
+        if (!termPicker) return undefined;
+        let live = true;
+        fetchJson('/api/academic-periods')
+            .then((rows) => { if (live) setPeriods(Array.isArray(rows) ? rows : []); })
+            .catch(() => { if (live) setPeriods([]); });
+        return () => { live = false; };
+    }, [termPicker]);
+    const termOptions = periods.map((p) => {
+        const year = (String(p.school_year || p.label || '').match(/\d{4}/) || [''])[0];
+        const sem = /^2/.test(String(p.semester || '')) ? '2nd Sem' : /summer/i.test(String(p.semester || '')) ? 'Summer' : '1st Sem';
+        return { key: `${year}|${sem}`, year, sem, current: Boolean(p.is_active), label: `${SEM_NAME[sem]} SY ${year}-${Number(year) + 1}${p.is_active ? ' (current)' : ''}` };
+    });
+    const selectedTerm = termOptions.find((o) => o.key === `${selectedYear}|${selectedSem}`) || null;
+    const isPastTerm = Boolean(selectedTerm && !selectedTerm.current);
+    // Open on the current term the first time the list of terms arrives.
+    const termInit = React.useRef(false);
+    useEffect(() => {
+        if (!termPicker || termInit.current || !termOptions.length || linkedCourseFilters.course) return;
+        termInit.current = true;
+        const current = termOptions.find((o) => o.current);
+        if (current && !selectedTerm) { setInternalYear(current.year); setInternalSem(current.sem); }
+    }, [termPicker, termOptions, selectedTerm, linkedCourseFilters.course]);
+
     // The VPAA and the Industry Consultant see Dean-approved plans only (the server lists nothing else for them).
     const approvedOnly = role === 'vpaa' || role === 'industry-consultant';
     // The VPAA's term archive (approver plan 4.5): the approved plans of one term, narrowed to one program if wanted;
@@ -461,6 +489,13 @@ const ApprovalCoursesTable = ({
                 <div className={`${styles.header} ${styleHooks.header || ''}`.trim()}>
                     <h2>{approvedOnly ? 'APPROVED LEARNING PLANS' : 'ASSIGNED COURSE OFFERINGS'}</h2>
                     <div className={`${styles.filterA} ${styleHooks.filters || ''}`.trim()} style={{ background: 'transparent', boxShadow: 'none', padding: 0, gap: 10, alignItems: 'center' }}>
+                        {termPicker && termOptions.length > 0 ? (
+                            <Select variant="pill" value={selectedTerm ? selectedTerm.key : ''} aria-label="Term"
+                                onChange={(e) => { const o = termOptions.find((x) => x.key === e.target.value); if (o) { setSelectedYear(o.year); setSelectedSem(o.sem); } }}>
+                                {!selectedTerm && <option value="">{SEM_NAME[selectedSem] || selectedSem} SY {selectedYear}-{Number(selectedYear) + 1}</option>}
+                                {termOptions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                            </Select>
+                        ) : (<>
                         {/* School year and semester, as the Course Assignment module's pickers. */}
                         <Select variant="pill" value={String(selectedYear)} onChange={(e) => setSelectedYear(e.target.value)} aria-label="School year">
                             {schoolYears.map(y => <option key={y} value={String(y)}>{y} - {y + 1}</option>)}
@@ -468,6 +503,7 @@ const ApprovalCoursesTable = ({
                         <Select variant="pill" value={selectedSem} onChange={(e) => setSelectedSem(e.target.value)} aria-label="Semester">
                             {semOptions.map(sem => <option key={sem} value={sem}>{SEM_NAME[sem]}</option>)}
                         </Select>
+                        </>)}
                         {termPrograms.length > 0 && (
                             <Select variant="pill" value={programFilter} onChange={(e) => setSelectedProgram(e.target.value)} aria-label="Program">
                                 <option value="">All programs</option>
@@ -499,6 +535,12 @@ const ApprovalCoursesTable = ({
                             </div>
                         </div>
                     )}
+                </div>
+            )}
+
+            {termPicker && isPastTerm && (
+                <div role="status" style={{ margin: '0 0 12px', padding: '10px 14px', background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: 8, color: '#92400E', fontSize: 13, lineHeight: 1.4 }}>
+                    <strong>Read-only:</strong> {selectedTerm.label} is a past term. Its learning plans can be opened and downloaded, but not changed.
                 </div>
             )}
 

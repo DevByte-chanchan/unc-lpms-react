@@ -26,7 +26,14 @@ async function requireOfferingAccess(req, res, next) {
     req.offering = offering;
 
     const role = user.role;
-    if (role === 'vpaa' || role === 'director-of-libraries' || role === 'dean' || role === 'program-head') {
+    // A Dean opens only their own department's plans (any term); the VPAA sees all departments.
+    if (role === 'dean') {
+      if (Number(offering.dept_id) !== Number(user.departmentId)) {
+        return res.status(403).json({ error: 'This learning plan belongs to another department.' });
+      }
+      return next();
+    }
+    if (role === 'vpaa' || role === 'director-of-libraries' || role === 'program-head') {
       return next();
     }
 

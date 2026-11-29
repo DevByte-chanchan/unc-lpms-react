@@ -5,6 +5,7 @@ const db = require('../../models');
 const { computeWorkflowState, validateWorkflowTransition } = require('../../utils/workflowRules');
 const { evaluateAndIncrementRevisionOnApproval, formatTermFromDate } = require('../../utils/versionHelper');
 const { createNotification, notifyUsersByRole } = require('../../services/notifyService');
+const { pastTermProblem } = require('../../services/termGuard');
 
 /**
  * Unified Assignments & Approval Workflow Controller (M2 Composition + M3 Submissions)
@@ -88,7 +89,10 @@ exports.listAssignments = async (req, res, next) => {
     const search = req.query.search ? String(req.query.search).trim().toLowerCase() : null;
     const programId = req.query.program_id || req.query.programId ? Number(req.query.program_id || req.query.programId) : null;
     const courseId = req.query.course_id || req.query.courseId ? Number(req.query.course_id || req.query.courseId) : null;
-    const deptId = req.query.dept_id ? Number(req.query.dept_id) : null;
+    // A Dean sees only their own department, whatever the query asks for (defense revision, part 6).
+    const deanScoped = req.user?.activeRole === 'Dean';
+    if (deanScoped && !req.user.departmentId) return res.json({ count: 0, total: 0, page: 1, limit: 0, rows: [], data: [] });
+    const deptId = deanScoped ? Number(req.user.departmentId) : (req.query.dept_id ? Number(req.query.dept_id) : null);
     const periodId = req.query.academic_period_id ? Number(req.query.academic_period_id) : null;
     const yearFilter = req.query.year ? String(req.query.year).trim() : null;
     const semFilter = req.query.semester ? String(req.query.semester).trim().toLowerCase() : null;
@@ -552,6 +556,13 @@ exports.performWorkflowAction = async (req, res, next) => {
       include: [{ model: db.Course, as: 'course' }],
     });
     if (!offering) return res.status(404).json({ error: 'Learning plan offering not found.' });
+
+    // Past terms are read-only: plans there can be opened and downloaded, not acted on.
+    const pastTerm = await pastTermProblem(offering.academic_period_id);
+    if (pastTerm) return res.status(403).json(pastTerm);
+    if (req.user?.activeRole === 'Dean' && Number(offering.dept_id) !== Number(req.user.departmentId)) {
+      return res.status(403).json({ error: 'This learning plan belongs to another department.' });
+    }
 
     const assignment = await db.CourseOfferingAssignment.findOne({
       where: { pc_offering_id: pcOfferingId },
