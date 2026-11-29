@@ -19,7 +19,6 @@ import { RecordMeta } from './RecordTimestamps.jsx';
 const statusClass = (status) => {
   const s = String(status || '').toLowerCase().replace(/\s+/g, '');
   if (s === 'active') return styles.active;
-  if (s === 'onleave') return styles.onleave;
   return styles.inactive;
 };
 

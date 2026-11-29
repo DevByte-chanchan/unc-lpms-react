@@ -40,6 +40,8 @@ module.exports = (sequelize, DataTypes) => {
     stakeholder_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     faculty_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     faculty_name: { type: DataTypes.STRING(150), allowNull: true },
+    // The Lead before the row became Unassigned (shown as 'Previously: <name>').
+    previous_lead_name: { type: DataTypes.STRING(150), allowNull: true },
     contributors: { type: DataTypes.JSON, allowNull: true },
     sections: { type: DataTypes.JSON, allowNull: true },
     status: { type: DataTypes.STRING(24), allowNull: false, defaultValue: 'Active' },

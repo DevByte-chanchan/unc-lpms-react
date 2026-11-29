@@ -6,16 +6,18 @@
  * table and into the global Archive view (see FloatingArchiveButton).
  *
  *   Department          → Active | Unlisted, Archived               (archive: Unlisted, Archived)
- *   Faculty             → Active, On Leave | Emeritus, Inactive      (archive: Emeritus, Inactive)
+ *   Faculty             → Active | Emeritus, Inactive                (archive: Emeritus, Inactive)
+ *                         Inactive = not teaching this term. Only Active faculty are in the
+ *                         term's list; View Archived → Set Active brings someone back.
  *   Program             → Active | Unlisted                         (archive: Unlisted)
  *   Course Offering     → Active | Unlisted, Cancelled               (archive: Unlisted, Cancelled)
  *   Industry Consultant → Active, Available | Unavailable, Offboarded (archive: Unavailable, Offboarded)
  *
- * Course Assignment mirrors the assigned FACULTY's status; 'Unassigned' marks a
- * row whose course/faculty isn't matched yet. Only Inactive and the manual
+ * Course Assignment: 'Unassigned' marks a row with no Lead (none picked yet, or
+ * the Lead became Inactive this term — the old name shows as "Previously: …"). Only Inactive and the manual
  * 'Archived' route to the Archive. Emeritus stays VISIBLE in the main table,
  * flagged, so the course is available for reassignment to another faculty:
- *   Course Assignment   → Active, On Leave, Emeritus | Inactive, Archived | Unassigned
+ *   Course Assignment   → Active, Emeritus | Inactive, Archived | Unassigned
  *
  * Helpers:
  *   statusPillStyle(entity, status)  → inline style for the table pill.
@@ -26,11 +28,11 @@
 
 export const STATUS_OPTIONS = {
   department:   ['Active', 'Unlisted', 'Archived'],
-  faculty:      ['Active', 'On Leave', 'Emeritus', 'Inactive'],
+  faculty:      ['Active', 'Inactive', 'Emeritus'],
   courseoffer:  ['Active', 'Unlisted', 'Cancelled'],
   consultant:   ['Active', 'Unavailable'],
   program:      ['Active', 'Unlisted'],
-  courseassign: ['Active', 'On Leave', 'Emeritus', 'Inactive', 'Unassigned', 'Archived'],
+  courseassign: ['Active', 'Emeritus', 'Inactive', 'Unassigned', 'Archived'],
   academicterm: ['Active', 'Closed'],
 };
 
@@ -80,11 +82,11 @@ const RED_STATUS = {
 // Statuses rendered with an amber pill (a neutral / non-active state).
 const NEUTRAL_STATUS = {
   department:   new Set(['Unlisted']),
-  faculty:      new Set(['On Leave', 'Emeritus']),
+  faculty:      new Set(['Emeritus']),
   courseoffer:  new Set(['Unlisted']),
   consultant:   new Set(['Available', 'Unavailable']),
   program:      new Set(['Unlisted']),
-  courseassign: new Set(['On Leave', 'Unassigned']),
+  courseassign: new Set(['Unassigned']),
   academicterm: new Set(['Closed']),
 };
 

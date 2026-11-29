@@ -7,6 +7,8 @@ const {
   syncOfferingForAssignment,
   ensureAssignmentInitialLogAndNotify,
 } = require('../../services/offeringSyncService');
+const { assignmentStatusProblem } = require('../../services/facultyStatusService');
+const { pastTermProblem } = require('../../services/termGuard');
 
 /**
  * M1 Course Offering Assignments Controller
@@ -82,6 +84,10 @@ exports.createAssignment = async (req, res, next) => {
     if (!courseId && !courseCode) {
       return res.status(400).json({ error: 'course_id or course_code is required.' });
     }
+    const statusBad = assignmentStatusProblem(req.body?.status);
+    if (statusBad) return res.status(400).json(statusBad);
+    const pastTerm = await pastTermProblem(academicPeriodId);
+    if (pastTerm) return res.status(403).json(pastTerm);
 
     if (facultyId && !facultyName) {
       const fac = await db.Faculty.findByPk(facultyId);
@@ -118,7 +124,8 @@ exports.createAssignment = async (req, res, next) => {
         faculty_name: facultyName,
         contributors: Array.isArray(req.body?.contributors) ? req.body.contributors : [],
         sections: Array.isArray(req.body?.sections) ? req.body.sections : [],
-        status: req.body?.status || 'Active',
+        // No Lead yet → Unassigned; otherwise the requested status (default Active).
+        status: facultyId || facultyName ? (req.body?.status && req.body.status !== 'Unassigned' ? req.body.status : 'Active') : 'Unassigned',
         date_assigned: new Date(),
       }, { transaction: t });
 
@@ -155,6 +162,8 @@ exports.updateAssignment = async (req, res, next) => {
   try {
     const assignment = await db.CourseOfferingAssignment.findByPk(Number(req.params.id));
     if (!assignment) return res.status(404).json({ error: 'Course assignment not found.' });
+    const pastTerm = await pastTermProblem(assignment.academic_period_id);
+    if (pastTerm) return res.status(403).json(pastTerm);
 
     const beforeLead = {
       faculty_id: assignment.faculty_id,
@@ -168,7 +177,11 @@ exports.updateAssignment = async (req, res, next) => {
     if (req.body?.faculty_name !== undefined) updates.faculty_name = req.body.faculty_name;
     if (req.body?.contributors !== undefined) updates.contributors = Array.isArray(req.body.contributors) ? req.body.contributors : [];
     if (req.body?.sections !== undefined) updates.sections = Array.isArray(req.body.sections) ? req.body.sections : [];
-    if (req.body?.status !== undefined) updates.status = req.body.status;
+    if (req.body?.status !== undefined) {
+      const statusBad = assignmentStatusProblem(req.body.status);
+      if (statusBad) return res.status(400).json(statusBad);
+      updates.status = req.body.status;
+    }
     if (req.body?.year_level !== undefined) updates.year_level = req.body.year_level;
 
     if (updates.faculty_id) {
@@ -179,6 +192,18 @@ exports.updateAssignment = async (req, res, next) => {
         if (u) updates.stakeholder_id = u.user_id;
       }
     }
+
+    // Picking a Lead for an Unassigned row makes it Active again; clearing the Lead makes it Unassigned.
+    const leadAfter = updates.faculty_id !== undefined ? updates.faculty_id : assignment.faculty_id;
+    const nameAfter = updates.faculty_name !== undefined ? updates.faculty_name : assignment.faculty_name;
+    const statusAfter = updates.status || assignment.status;
+    if (!leadAfter && !nameAfter && statusAfter !== 'Archived') updates.status = 'Unassigned';
+    else if ((leadAfter || nameAfter) && statusAfter === 'Unassigned') {
+      updates.status = 'Active';
+      updates.previous_lead_name = null;
+    }
+    if (updates.faculty_id === null && req.body?.faculty_name === undefined) updates.faculty_name = null;
+    if (updates.faculty_id === null) updates.stakeholder_id = null;
 
     updates.date_updated = new Date();
     await assignment.update(updates);
@@ -207,6 +232,8 @@ exports.deleteAssignment = async (req, res, next) => {
   try {
     const assignment = await db.CourseOfferingAssignment.findByPk(Number(req.params.id));
     if (!assignment) return res.status(404).json({ error: 'Course assignment not found.' });
+    const pastTerm = await pastTermProblem(assignment.academic_period_id);
+    if (pastTerm) return res.status(403).json(pastTerm);
     await assignment.destroy();
     return res.json({ ok: true, id: assignment.co_assign_id });
   } catch (err) {

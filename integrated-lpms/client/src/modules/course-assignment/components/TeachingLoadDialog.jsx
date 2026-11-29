@@ -38,7 +38,7 @@ const TeachingLoadDialog = ({ open, onClose, load, error, title }) => {
       <div style={{ overflowY: 'auto', padding: '6px 22px 18px' }}>
         {error && <div role="alert" style={{ color: C.over, fontSize: 13, padding: '12px 0' }}>{error}</div>}
         {!error && !load && <div style={{ color: C.muted, fontSize: 13, padding: '12px 0' }}>Loading…</div>}
-        {!error && load && people.length === 0 && <div style={{ color: C.muted, fontSize: 13, padding: '12px 0' }}>No Active or On Leave assignments with a Lead yet.</div>}
+        {!error && load && people.length === 0 && <div style={{ color: C.muted, fontSize: 13, padding: '12px 0' }}>No Active assignments with a Lead yet.</div>}
         {people.map((p) => {
           const over = p.over_by > 0;
           const pct = Math.min(100, Math.round((p.units / Math.max(1, max)) * 100));

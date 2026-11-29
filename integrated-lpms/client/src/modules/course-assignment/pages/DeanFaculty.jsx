@@ -150,6 +150,7 @@ const DeanFaculty = () => {
     try {
       const saved = await FacultyAPI.update(editingFaculty.id, patch);
       setFaculty((prev) => prev.map((r) => r.id === editingFaculty.id ? { ...r, ...saved } : r));
+      if (saved && saved.message) setNotice({ text: saved.message, tone: 'warn' });
     } catch (err) {
       await refresh();
       throw err;
@@ -189,9 +190,11 @@ const DeanFaculty = () => {
   };
 
 
-  // Edit-status handler for the faculty archive (Active or On Leave).
+  // Edit-status handler: "Set Active" from View Archived, or archiving a row.
+  // Making a Lead Inactive unassigns their current-term courses (server side).
   const onEditStatus = React.useCallback(async (row, newStatus) => {
-    await FacultyAPI.update(row.id, { status: newStatus });
+    const saved = await FacultyAPI.update(row.id, { status: newStatus });
+    if (saved && saved.message) setNotice({ text: saved.message, tone: 'warn' });
     await refresh();
   }, [refresh]);
 

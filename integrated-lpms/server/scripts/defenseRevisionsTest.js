@@ -283,6 +283,68 @@ async function part2Accounts(t) {
   pass(`No temporary password appears in the server log (${temps.length} passwords checked)`);
 }
 
+async function part3ActiveFaculty(t) {
+  console.log('\n--- 3. Only active faculty in the term\'s list ---');
+  const onLeave = await api('POST', '/api/faculty', { token: t.dean, body: { name: `Leave ${RUN}`, faculty_no: `T${RUN}-LV`, role: 'Instructor', status: 'On Leave' } });
+  assert.strictEqual(onLeave.status, 400, '"On Leave" is no longer a status');
+  pass('"On Leave" is refused as a faculty status', onLeave.body.error);
+
+  // Migration 006 turns old On Leave rows into Inactive (re-run here on a planted row).
+  const planted = await db.Faculty.create({ name: `Old Leave ${RUN}`, faculty_no: `T${RUN}-OL`, role: 'Instructor', status: 'On Leave', department_id: 3 });
+  await require('../migrations/006_remove_on_leave').up({ context: { db, sequelize: db.sequelize } });
+  assert.strictEqual((await planted.reload()).status, 'Inactive');
+  pass('Migration 006 changes existing On Leave faculty to Inactive');
+
+  // A Lead who becomes Inactive: current-term rows become Unassigned, past terms untouched.
+  const email = `lead.${RUN.toLowerCase()}@unc.edu.ph`;
+  const lead = await api('POST', '/api/faculty', { token: t.dean, body: { name: `Lea Lead ${RUN}`, faculty_no: `T${RUN}-LD`, role: 'Instructor', email, department_id: 3 } });
+  assert.strictEqual(lead.status, 201);
+  const fid = lead.body.faculty_id;
+  const current = await db.AcademicPeriod.findOne({ where: { is_active: true } });
+  const past = await db.AcademicPeriod.findOne({ where: { is_active: false }, order: [['sort_order', 'DESC']] });
+  const course = await db.Course.findOne({ where: { course_no: 'BIT203' } });
+  const made = await api('POST', '/api/course-assignments', { token: t.ph, body: { course_id: course.course_id, faculty_id: fid, program_id: 1, academic_period_id: current.academic_period_id } });
+  assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+  assert.strictEqual(made.body.status, 'Active');
+  const pastRow = await db.CourseOfferingAssignment.create({ course_id: course.course_id, program_id: 1, academic_period_id: past.academic_period_id, course_code: 'BIT203', course_name: course.course_title, faculty_id: fid, faculty_name: `Lea Lead ${RUN}`, status: 'Active' });
+
+  const pastWrite = await api('PUT', `/api/course-assignments/${pastRow.co_assign_id}`, { token: t.ph, body: { sections: ['X'] } });
+  assert.strictEqual(pastWrite.status, 403, 'a past term is read-only');
+  assert.strictEqual(pastWrite.body.code, 'PAST_TERM_READ_ONLY');
+
+  const inactive = await api('PUT', `/api/faculty/${fid}`, { token: t.dean, body: { status: 'Inactive' } });
+  assert.strictEqual(inactive.status, 200, JSON.stringify(inactive.body));
+  assert.ok(/Unassigned/.test(inactive.body.message || ''), 'the Dean is told what changed');
+  const row = await db.CourseOfferingAssignment.findByPk(made.body.co_assign_id);
+  assert.strictEqual(row.status, 'Unassigned');
+  assert.strictEqual(row.faculty_id, null);
+  assert.strictEqual(row.previous_lead_name, `Lea Lead ${RUN}`);
+  const hist = await db.CourseAssignmentHistory.findOne({ where: { course_code: 'BIT203', action: 'unassigned' }, order: [['course_assignment_history_id', 'DESC']] });
+  assert.ok(hist, 'history records the change');
+  assert.strictEqual((await pastRow.reload()).faculty_id, fid, 'past term keeps its Lead');
+  assert.strictEqual((await pastRow.reload()).status, 'Active');
+  pass('A Lead who becomes Inactive leaves this term\'s rows Unassigned ("Previously: <name>"); past terms are untouched and read-only');
+
+  const u = await db.User.findOne({ where: { email } });
+  assert.strictEqual(u.is_active, true, 'the account stays');
+  const listed = (await api('GET', '/api/faculty', { token: t.dean })).body.find((f) => f.faculty_id === fid);
+  assert.strictEqual(listed.status, 'Inactive', 'listed as Inactive (the client shows it under View Archived)');
+  pass('An Inactive faculty member keeps their account and history');
+
+  // Picking a new Lead makes the row Active again; Set Active brings the faculty back.
+  const relead = await api('PUT', `/api/course-assignments/${made.body.co_assign_id}`, { token: t.ph, body: { faculty_id: 4 } });
+  assert.strictEqual(relead.status, 200);
+  assert.strictEqual(relead.body.status, 'Active');
+  assert.strictEqual(relead.body.previous_lead_name, null);
+  const back = await api('POST', `/api/faculty/${fid}/inactivate`, { token: t.dean, body: { status: 'Active' } });
+  assert.strictEqual(back.status, 200);
+  assert.strictEqual(back.body.status, 'Active');
+  const blank = await api('POST', '/api/course-assignments', { token: t.ph, body: { course_id: (await db.Course.findOne({ where: { course_no: 'BIT204' } })).course_id, program_id: 1, academic_period_id: current.academic_period_id } });
+  assert.strictEqual(blank.status, 201);
+  assert.strictEqual(blank.body.status, 'Unassigned', 'a row without a Lead is Unassigned');
+  pass('Picking a new Lead makes the row Active; Set Active returns the faculty; no Lead means Unassigned');
+}
+
 async function loginAsRole(email, password) {
   return login(email, password);
 }
@@ -305,6 +367,7 @@ async function run() {
     };
     await part1FacultyId(t);
     await part2Accounts(t);
+    await part3ActiveFaculty(t);
 
     console.log(`\nALL ${passed} DEFENSE REVISION TESTS PASSED\n`);
   } finally {

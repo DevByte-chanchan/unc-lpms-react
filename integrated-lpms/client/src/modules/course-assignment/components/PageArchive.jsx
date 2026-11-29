@@ -22,9 +22,15 @@ const RESTORE_OPTIONS = {
   academic_terms:     ['Active'],
   departments:        ['Active'],
   programs:           ['Active'],
-  faculty:            ['Active', 'On Leave'],
+  faculty:            ['Active'],
   consultants:        ['Active'],
   course_offering_assignments: ['Active'],
+};
+
+// Modules whose archive row gets one direct button instead of the menu.
+// Faculty: Inactive = not teaching this term; "Set Active" adds them back to the term's list.
+const DIRECT_RESTORE = {
+  faculty: { label: 'Set Active', status: 'Active' },
 };
 
 // moduleType slug → { title, entity (for pill styling), columns to render }.
@@ -177,7 +183,7 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                     <th style={archiveHeaderStyle}>Period</th>
                   )}
                   {showActionColumn && (
-                    <th style={{ ...archiveHeaderStyle, textAlign: 'right' }}>Edit Status</th>
+                    <th style={{ ...archiveHeaderStyle, textAlign: 'right' }}>{DIRECT_RESTORE[moduleType] ? 'Action' : 'Edit Status'}</th>
                   )}
                 </tr>
               </thead>
@@ -206,9 +212,9 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                     {showActionColumn && (
                       <td style={{ ...archiveCellStyle, textAlign: 'right' }} data-edit-status-menu>
                         <button
-                          onClick={(e) => toggleMenu(r, e)}
+                          onClick={(e) => (DIRECT_RESTORE[moduleType] ? pickStatus(r, DIRECT_RESTORE[moduleType].status) : toggleMenu(r, e))}
                           disabled={busyId === r.id}
-                          title="Edit Status"
+                          title={DIRECT_RESTORE[moduleType] ? DIRECT_RESTORE[moduleType].label : 'Edit Status'}
                           style={{
                             display: 'inline-flex', alignItems: 'center', gap: 6,
                             padding: '6px 10px', borderRadius: 6,
@@ -218,7 +224,7 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                           }}
                         >
                           <Edit2 size={13} />
-                          {busyId === r.id ? 'Saving…' : 'Edit Status'}
+                          {busyId === r.id ? 'Saving…' : (DIRECT_RESTORE[moduleType] ? DIRECT_RESTORE[moduleType].label : 'Edit Status')}
                         </button>
                       </td>
                     )}

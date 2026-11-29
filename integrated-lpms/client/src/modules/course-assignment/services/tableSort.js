@@ -16,10 +16,10 @@
 // and settled ones (Active / Verified) trail.
 export const STATUS_SORT_ORDER = {
   department:   ['Unlisted', 'Archived', 'Active'],
-  faculty:      ['Inactive', 'Emeritus', 'On Leave', 'Active'],
+  faculty:      ['Inactive', 'Emeritus', 'Active'],
   program:      ['Unlisted', 'Active'],
   consultant:   ['Offboarded', 'Unavailable', 'Available', 'Active'],
-  courseassign: ['Unassigned', 'Inactive', 'Emeritus', 'On Leave', 'Active', 'Archived'],
+  courseassign: ['Unassigned', 'Inactive', 'Emeritus', 'Active', 'Archived'],
 };
 
 // Rank of a status within its entity's order; unknown/blank statuses sort

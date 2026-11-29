@@ -11,6 +11,17 @@ const {
   handleAccountError,
   mailNotice,
 } = require('../../services/accountService');
+const { facultyStatusProblem, unassignLeadInCurrentTerm } = require('../../services/facultyStatusService');
+
+/**
+ * After a status change: a faculty member who stopped being Active is taken
+ * off as Lead in the current term. Returns a short note, or null.
+ */
+async function afterStatusChange(fac, before, actor) {
+  if (before !== 'Active' || fac.status === 'Active') return null;
+  const n = await unassignLeadInCurrentTerm(fac, { actor });
+  return n ? `${fac.name} is now ${fac.status}. ${n} course${n === 1 ? '' : 's'} this term ${n === 1 ? 'is' : 'are'} now Unassigned; pick a new Lead.` : null;
+}
 
 /** Trimmed Faculty ID, or null when blank. */
 function cleanFacultyNo(value) {
@@ -114,6 +125,9 @@ exports.createFaculty = async (req, res, next) => {
 
     const activePeriod = await db.AcademicPeriod.findOne({ where: { is_active: true } });
 
+    const statusBad = facultyStatusProblem(req.body?.status);
+    if (statusBad) return res.status(400).json(statusBad);
+
     const created = await db.Faculty.create({
       faculty_no,
       name,
@@ -176,8 +190,14 @@ exports.updateFaculty = async (req, res, next) => {
       const taken = await facultyNoConflict(updates.faculty_no, fac.faculty_id);
       if (taken) return res.status(409).json(taken);
     }
+    const statusBad = facultyStatusProblem(updates.status);
+    if (statusBad) return res.status(400).json(statusBad);
+    const before = fac.status;
     await fac.update(updates);
-    return res.json(fac);
+    const note = await afterStatusChange(fac, before, req.user);
+    const body = fac.toJSON();
+    if (note) body.message = note;
+    return res.json(body);
   } catch (err) {
     return next(err);
   }
@@ -187,9 +207,15 @@ exports.inactivateFaculty = async (req, res, next) => {
   try {
     const fac = await db.Faculty.findByPk(Number(req.params.id));
     if (!fac) return res.status(404).json({ error: 'Faculty member not found.' });
-    const nextStatus = fac.status === 'Active' ? 'Inactive' : 'Active';
-    await fac.update({ status: req.body?.status || nextStatus });
-    return res.json(fac);
+    const nextStatus = req.body?.status || (fac.status === 'Active' ? 'Inactive' : 'Active');
+    const statusBad = facultyStatusProblem(nextStatus);
+    if (statusBad) return res.status(400).json(statusBad);
+    const before = fac.status;
+    await fac.update({ status: nextStatus });
+    const note = await afterStatusChange(fac, before, req.user);
+    const body = fac.toJSON();
+    if (note) body.message = note;
+    return res.json(body);
   } catch (err) {
     return next(err);
   }

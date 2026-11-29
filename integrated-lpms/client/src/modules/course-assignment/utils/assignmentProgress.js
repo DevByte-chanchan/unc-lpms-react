@@ -2,7 +2,7 @@
  * The Course Assignment progress strip:
  *   "32 of 35 courses assigned · 30 notified · 2 not notified"
  *
- *   assigned      Active / On Leave rows with a Lead, out of the program's
+ *   assigned      Active rows with a Lead, out of the program's
  *                 course offerings this term (GET /course-offering-assignments/offered)
  *   notified      assigned rows whose Lead's delivery state is sent, told or bell
  *                 (server/services/assignmentDelivery.js)
@@ -14,7 +14,7 @@
  * Each count is also a filter: matchesProgress(row, key) is the table filter
  * for a click on that part, so the strip and the filtered table always agree.
  */
-export const COUNTED_STATUSES = ['Active', 'On Leave'];
+export const COUNTED_STATUSES = ['Active'];
 export const NOTIFIED_STATES = ['sent', 'told', 'bell'];
 
 const inProgram = (row, programId) => !programId || !row.program_id || Number(row.program_id) === Number(programId);

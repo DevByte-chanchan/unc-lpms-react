@@ -5,9 +5,9 @@
  * separate from Course Offerings. Each row pairs a course with an assigned
  * faculty member; its status MIRRORS that faculty's status in the Faculty list:
  *
- *   Active / On Leave / Emeritus / Inactive — the matched faculty's own status.
- *   Unassigned — course code or faculty name not matched (or no faculty yet);
- *                stays visible and is fixable via the Resolve flow.
+ *   Active / Emeritus / Inactive — the matched faculty's own status.
+ *   Unassigned — no Lead yet, or the Lead became Inactive this term (their
+ *                name shows as "Previously: …"); pick a new Lead.
  *   Archived   — removed from the main table via the Edit modal's "Remove".
  *
  * Inactive and Archived route the row to the global Archive (that faculty's
@@ -382,7 +382,7 @@ const ProgramHeadCourseAssignment = () => {
   // muted secondary text (same UI as the Industry Consultant Name field).
   // Mirror the Faculty list: archived faculty (Emeritus / Inactive) drop out of
   // the Faculty page's main table, so they must NOT be assignable here either —
-  // only available faculty (Active / On Leave) can take a new course.
+  // only Active faculty can take a new course.
   const facultyOptions = partitionByArchive(faculty, 'faculty').main
     .map((f) => ({ value: f.name, label: f.name, sub: f.role || '' }));
 
@@ -644,7 +644,12 @@ const ProgramHeadCourseAssignment = () => {
                         <DeliveryLine status={row.delivery && row.delivery.lead} />
                       </span>
                     ) : (
-                      <span style={{ color: '#9CA3AF' }}>— Unassigned —</span>
+                      <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                        <span style={{ color: '#9CA3AF' }}>— Unassigned —</span>
+                        {row.previous_lead_name && (
+                          <span style={{ color: '#6B7280', fontSize: 12, marginTop: 2 }}>Previously: {displayName(row.previous_lead_name)}</span>
+                        )}
+                      </span>
                     )}
                   </td>
                   <td width={150} style={{ flex: '1 1 auto', minWidth: 120 }}>
