@@ -91,7 +91,7 @@ export const SIDEBAR_ITEMS = {
     { label: 'Learning Plans', path: '/instructor/assigned-courses', icon: 'fileText', matchPaths: ['/instructor/assigned-courses', '/courses'] },
   ],
   'Industry Consultant': [
-    { label: 'Learning Plans', path: '/consultant/learning-plans', icon: 'fileText', matchPaths: ['/consultant/learning-plans', '/submissions/review'] },
+    { label: 'Learning Plan Approval', path: '/consultant/learning-plans', icon: 'fileText', matchPaths: ['/consultant/learning-plans', '/submissions/review'] },
   ],
   Superuser: [
     { label: 'User Accounts', path: '/admin/user-accounts', icon: 'users' },
