@@ -1,13 +1,9 @@
 import styles from '../styles/CoursesTable.module.sass';
-import { Edit3, Send } from 'react-feather';
+import { Edit3 } from 'react-feather';
 import { statusPillStyle } from '../services/statusPolicy.js';
 import { displayName } from '../utils/nameCase.js';
 import RowActionsMenu from './RowActionsMenu.jsx';
-import AccessChip, { accessAction } from './AccessChip.jsx';
-
-// A held Dean invitation can be retried here: the VPAA fixes the Dean Email in
-// Edit, then sends. The server answers "Held: …" while it still isn't UNC.
-const deanAction = (access) => (access && access.status === 'held' ? 'Invite now' : accessAction(access));
+import AccessChip, { inviteRowAction } from './AccessChip.jsx';
 
 const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = null }) => {
   return (
@@ -26,8 +22,9 @@ const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = nul
         <tbody>
           {departments.map((d) => {
             const status = d.status || 'Active';
-            const action = onInvite && d.dean ? deanAction(d.access) : null;
             const busy = invitingId === d.id;
+            // A Dean with an email but no account yet can be given one; a Dean who hasn't signed in can get a new temporary password.
+            const accountAction = d.dean && d.dean_email ? inviteRowAction(d.access, onInvite, busy) : null;
             return (
               <tr key={d.id || (d.code + '-' + d.name)}>
                 <td width={380}>{d.name}</td>
@@ -50,7 +47,7 @@ const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = nul
                     row={d}
                     inline={[
                       onEdit && { key: 'edit', label: 'Edit', icon: <Edit3 size={16} />, onClick: (r) => onEdit(r) },
-                      action && { key: 'invite', label: busy ? 'Sending…' : action, icon: <Send size={16} />, onClick: (r) => { if (!busy) onInvite(r); } },
+                      accountAction,
                     ].filter(Boolean)}
                   />
                 </td>

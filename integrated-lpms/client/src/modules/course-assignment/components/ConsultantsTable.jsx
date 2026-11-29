@@ -78,14 +78,15 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
                 )}
                 <td className={styles.fill} style={{ flex: '0 0 190px', minWidth: 190, marginLeft: 24, paddingRight: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {/* Manage opens the popup for both status and course
-                      assignment in one place; Invite now / Resend sends the
-                      person their set-password link. */}
+                      assignment in one place; "Send new temporary password"
+                      is there until the person signs in. */}
                   {!readOnly && (
                     <RowActionsMenu
                       row={c}
                       inline={[
                         onAssign && { key: 'manage', label: 'Manage', icon: <User size={16} />, onClick: (r) => onAssign(r) },
-                        showAccess && inviteRowAction(c.access, onInvite, invitingId === c.id),
+                        // Consultants get their account when added, so the only action is a new temporary password.
+                        showAccess && inviteRowAction(c.access, onInvite, invitingId === c.id, { canCreate: false }),
                       ].filter(Boolean)}
                     />
                   )}

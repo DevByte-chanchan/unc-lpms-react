@@ -114,6 +114,20 @@ async function attachUser(req, _res, next) {
   next();
 }
 
+// While must_change_password is set, the only API a signed-in user may call is
+// change-password (logout, /auth/me and /auth/session aren't guarded at all).
+const PASSWORD_CHANGE_ALLOWED = /^\/api\/auth\/change-password\/?(\?|$)/;
+
+function passwordChangeBlock(req, res, user) {
+  if (!user || !user.mustChangePassword) return false;
+  if (PASSWORD_CHANGE_ALLOWED.test(req.originalUrl || '')) return false;
+  res.status(403).json({
+    error: 'Set your password before continuing.',
+    code: 'PASSWORD_CHANGE_REQUIRED',
+  });
+  return true;
+}
+
 async function requireAuth(req, res, next) {
   try {
     const user = req.user || (await resolveSessionUser(req));
@@ -121,6 +135,7 @@ async function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'Authentication required. Please log in.' });
     }
     req.user = user;
+    if (passwordChangeBlock(req, res, user)) return undefined;
     return next();
   } catch (err) {
     return next(err);
@@ -136,6 +151,7 @@ function requireRole(...allowed) {
         return res.status(401).json({ error: 'Authentication required.' });
       }
       req.user = user;
+      if (passwordChangeBlock(req, res, user)) return undefined;
       const matchesActive = allowedSet.has(user.activeRole);
       const matchesAny = user.roles.some((r) => allowedSet.has(r));
       if (!matchesActive && !matchesAny) {
@@ -158,6 +174,7 @@ function requirePermission(permission) {
         return res.status(401).json({ error: 'Authentication required.' });
       }
       req.user = user;
+      if (passwordChangeBlock(req, res, user)) return undefined;
       if (!hasPermission(user, permission)) {
         return res.status(403).json({ error: `Missing required permission: ${permission}` });
       }
@@ -174,6 +191,7 @@ function requireSection(section) {
       const user = req.user || (await resolveSessionUser(req));
       if (!user) return res.status(401).json({ error: 'Authentication required.' });
       req.user = user;
+      if (passwordChangeBlock(req, res, user)) return undefined;
       if (!canAccessSection(user.activeRole, section)) {
         return res.status(403).json({ error: `Role ${user.activeRole} cannot access section '${section}'.` });
       }

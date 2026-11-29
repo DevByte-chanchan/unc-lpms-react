@@ -43,6 +43,7 @@ module.exports = (sequelize, DataTypes) => {
     faculty_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     industry_consultant_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     must_change_password: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    temp_password_issued_at: { type: DataTypes.DATE, allowNull: true },
     temp_password_expires_at: { type: DataTypes.DATE, allowNull: true },
     password_changed_at: { type: DataTypes.DATE, allowNull: true },
     last_login_at: { type: DataTypes.DATE, allowNull: true },

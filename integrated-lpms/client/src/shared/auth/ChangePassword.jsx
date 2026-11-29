@@ -51,10 +51,10 @@ const ChangePassword = () => {
       <div className={styles.card}>
         <Brand />
         <div>
-          <h2 className={styles.title}>{forced ? 'Set a new password to continue' : 'Change password'}</h2>
+          <h2 className={styles.title}>{forced ? 'Set your password' : 'Change password'}</h2>
           <p className={styles.lead}>
             {forced
-              ? 'You signed in with a temporary password. Choose your own before going on.'
+              ? 'You signed in with a temporary password. Choose your own password before going on.'
               : `Signed in as ${user ? user.email : ''}.`}
           </p>
         </div>

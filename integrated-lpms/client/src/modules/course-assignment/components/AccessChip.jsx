@@ -30,11 +30,16 @@ const SHORT_LABEL = {
   held: 'Held',
 };
 
-/** The row action for this access status, or null. */
-export const accessAction = (access) => {
+/**
+ * The account row action for this access state, or null:
+ *   none                  → { kind: 'create', label: 'Create account' }  (only where `canCreate`)
+ *   sent / failed / expired → { kind: 'resend', label: 'Send new temporary password' }
+ *   active / disabled     → null (they have signed in, or are switched off)
+ */
+export const accessAction = (access, { canCreate = true } = {}) => {
   if (!access) return null;
-  if (access.status === 'waiting') return 'Invite now';
-  if (['sent', 'expired', 'failed'].includes(access.status)) return 'Resend';
+  if (access.status === 'none') return canCreate ? { kind: 'create', label: 'Create account' } : null;
+  if (['sent', 'expired', 'failed'].includes(access.status)) return { kind: 'resend', label: 'Send new temporary password' };
   return null;
 };
 
@@ -52,11 +57,14 @@ const AccessChip = ({ access }) => {
   );
 };
 
-/** The inline "Invite now" / "Resend" link for RowActionsMenu, or null. */
-export const inviteRowAction = (access, onInvite, busy) => {
-  const label = accessAction(access);
-  if (!label || !onInvite) return null;
-  return { key: 'invite', label: busy ? 'Sending…' : label, icon: <Send size={16} />, onClick: (row) => { if (!busy) onInvite(row); } };
+/**
+ * The inline account action for RowActionsMenu, or null.
+ * `onInvite(row, kind)` gets kind 'create' or 'resend'.
+ */
+export const inviteRowAction = (access, onInvite, busy, opts) => {
+  const action = accessAction(access, opts);
+  if (!action || !onInvite) return null;
+  return { key: 'invite', label: busy ? 'Sending…' : action.label, icon: <Send size={16} />, onClick: (row) => { if (!busy) onInvite(row, action.kind); } };
 };
 
 export default AccessChip;

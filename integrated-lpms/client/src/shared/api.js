@@ -47,9 +47,14 @@ export async function fetchJson(endpoint, opts = {}) {
       const text = await res.text().catch(() => '');
       if (text) message = `HTTP ${res.status}: ${text}`;
     }
+    // The server allows nothing but change-password until a temporary password is replaced.
+    if (res.status === 403 && payload?.code === 'PASSWORD_CHANGE_REQUIRED' && window.location.pathname !== '/change-password') {
+      window.location.assign('/change-password');
+    }
     const err = new Error(message);
     err.status = res.status;
     err.payload = payload;
+    err.code = payload?.code;
     throw err;
   }
 

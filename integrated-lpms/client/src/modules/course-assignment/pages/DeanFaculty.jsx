@@ -136,7 +136,11 @@ const DeanFaculty = () => {
   };
 
   const onAddFaculty = async (record) => {
-    await FacultyAPI.create(record, periodId);
+    const created = await FacultyAPI.create(record, periodId);
+    if (created && created.message) {
+      const ok = !created.account || !created.account.mail || ['sent', 'captured'].includes(created.account.mail.status);
+      setNotice({ text: created.message, tone: ok ? 'ok' : 'warn' });
+    }
     await refresh();
     setUploadCount((n) => n + 1);   // a manual add is undoable too
   };
@@ -152,29 +156,29 @@ const DeanFaculty = () => {
     }
   };
 
-  // Invite now / Resend for one row. 409 = already has a password.
-  const onInvite = async (row) => {
+  // Create account (kind 'create') or Send new temporary password (kind 'resend') for one row.
+  const onInvite = async (row, kind) => {
     if (invitingId) return;
     setInvitingId(row.id);
     try {
-      const r = await FacultyAPI.invite(row.id);
-      setNotice({ text: r.message, tone: r.skipped ? 'warn' : 'ok' });
-      if (r.access) setFaculty((prev) => prev.map((f) => (f.id === row.id ? { ...f, access: { ...f.access, ...r.access, label: r.access.status === 'sent' ? 'Invitation sent' : f.access.label } } : f)));
+      const r = kind === 'resend' ? await FacultyAPI.sendTempPassword(row.id) : await FacultyAPI.invite(row.id);
+      const sent = r.mail ? ['sent', 'captured'].includes(r.mail.status) : !(r.access && r.access.status === 'failed');
+      setNotice({ text: r.message, tone: sent ? 'ok' : 'warn' });
       await refresh();
     } catch (err) {
-      setNotice({ text: err.message || 'Could not send the invitation.', tone: err.status === 409 ? 'warn' : 'error' });
+      setNotice({ text: err.message || 'Could not send the email.', tone: [409, 429].includes(err.status) ? 'warn' : 'error' });
     } finally {
       setInvitingId(null);
     }
   };
 
-  const notInvited = React.useMemo(() => faculty.filter((f) => f.access && f.access.status === 'waiting'), [faculty]);
+  const notInvited = React.useMemo(() => faculty.filter((f) => f.email && f.access && f.access.status === 'none'), [faculty]);
 
   const onInviteAll = async () => {
     setConfirmInviteAll(false);
     try {
       const r = await FacultyAPI.inviteAll(periodId);
-      const parts = [r.sent + (r.sent === 1 ? ' invitation sent' : ' invitations sent')];
+      const parts = [r.sent + (r.sent === 1 ? ' account created' : ' accounts created')];
       if (r.skipped) parts.push(r.skipped + ' not sent');
       if (r.failed) parts.push(r.failed + ' failed');
       setNotice({ text: parts.join(', ') + '.', tone: r.failed ? 'error' : (r.skipped ? 'warn' : 'ok') });
@@ -223,7 +227,7 @@ const DeanFaculty = () => {
         <div style={{ display: 'flex', gap: 10 }}>
           <UndoUploadButton entity="faculty" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} />
           {showTable && isCurrentTermActive && notInvited.length > 0 && (
-            <ActionBtn variant="white" onClick={() => setConfirmInviteAll(true)} icon={<Send size={18} color="#374151" />} label={'Invite all not yet invited (' + notInvited.length + ')'} width={280} />
+            <ActionBtn variant="white" onClick={() => setConfirmInviteAll(true)} icon={<Send size={18} color="#374151" />} label={'Create accounts for all (' + notInvited.length + ')'} width={280} />
           )}
           <ActionBtn variant="white" onClick={() => { if (faculty.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload size={18} color="#374151" />} label="Upload Faculty List" />
           {showTable && isCurrentTermActive && <ActionBtn onClick={() => setShowAddModal(true)} icon={<Plus size={18} color="#FFFFFF" />} label="Add Faculty" />}
@@ -410,9 +414,9 @@ const DeanFaculty = () => {
 
       <ConfirmModal
         open={confirmInviteAll}
-        title="Invite everyone not yet invited?"
-        message={'This sends a set-password invitation right now to ' + notInvited.length + (notInvited.length === 1 ? ' person' : ' people') + ' whose Access says "Not invited yet". People who already have an invitation, or a password, are not affected.'}
-        confirmLabel={'Send ' + notInvited.length + (notInvited.length === 1 ? ' invitation' : ' invitations')}
+        title="Create accounts for everyone without one?"
+        message={'This creates an account for ' + notInvited.length + (notInvited.length === 1 ? ' person' : ' people') + ' whose Access says "No account yet" and emails each one a temporary password. People who already have an account are not affected.'}
+        confirmLabel={'Create ' + notInvited.length + (notInvited.length === 1 ? ' account' : ' accounts')}
         onConfirm={onInviteAll}
         onCancel={() => setConfirmInviteAll(false)}
       />

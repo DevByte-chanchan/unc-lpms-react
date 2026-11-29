@@ -123,16 +123,17 @@ const HRStaff = () => {
     setShowUploadModal(true);
   };
 
-  // Invite now / Resend for the row's Dean. 409 = already has a password;
-  // 400 "Held: …" = no UNC email yet; 429 = the hourly limit.
-  const onInvite = async (row) => {
+  // Create account (kind 'create') or Send new temporary password (kind 'resend')
+  // for the row's Dean. 409 = already signed in; 429 = 5 per hour reached.
+  const onInvite = async (row, kind) => {
     if (invitingId) return;
     setInvitingId(row.id);
     try {
-      const r = await DepartmentsAPI.inviteDean(row.id);
-      setNotice({ text: r.message, tone: r.skipped ? 'warn' : 'ok' });
+      const r = kind === 'resend' ? await DepartmentsAPI.sendTempPassword(row.id) : await DepartmentsAPI.inviteDean(row.id);
+      const sent = r.mail ? ['sent', 'captured'].includes(r.mail.status) : !(r.access && r.access.status === 'failed');
+      setNotice({ text: r.message, tone: sent ? 'ok' : 'warn' });
     } catch (err) {
-      setNotice({ text: err.message || 'Could not send the invitation.', tone: err.status === 409 || /^Held:/.test(err.message || '') ? 'warn' : 'error' });
+      setNotice({ text: err.message || 'Could not send the email.', tone: [409, 429].includes(err.status) ? 'warn' : 'error' });
     } finally {
       setInvitingId(null);
       refresh();
@@ -140,7 +141,8 @@ const HRStaff = () => {
   };
 
   const onAddDepartment = async (record) => {
-    await DepartmentsAPI.create(record, periodId);
+    const created = await DepartmentsAPI.create(record, periodId);
+    if (created && created.message) setNotice({ text: created.message, tone: 'ok' });
     await refresh();
     setUploadCount((n) => n + 1);   // a manual add is undoable too
   };
@@ -154,6 +156,8 @@ const HRStaff = () => {
       const saved = await DepartmentsAPI.update(editingDept.id, patch);
       // Reconcile with server response (in case of derived fields).
       setDepartments((prev) => prev.map((r) => r.id === editingDept.id ? { ...r, ...saved } : r));
+      if (saved && saved.message) setNotice({ text: saved.message, tone: 'ok' });
+      await refresh();
     } catch (err) {
       await refresh();
       throw err;

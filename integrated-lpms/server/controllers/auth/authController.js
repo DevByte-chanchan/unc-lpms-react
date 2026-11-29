@@ -19,6 +19,7 @@ const {
 } = require('../../utils/roles');
 const { permissionsForRole } = require('../../config/permissions');
 const { resolveSessionUser } = require('../../middleware/auth');
+const { tempPasswordExpired } = require('../../services/accountService');
 
 const DEMO_CREDENTIAL_HINTS = {
   'monica.norton@unc.edu.ph': 'Instructor@2026',
@@ -137,6 +138,14 @@ exports.login = async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
+    // A temporary password not changed within 7 days stops working.
+    if (tempPasswordExpired(user)) {
+      return res.status(403).json({
+        error: 'Your temporary password has expired. Ask the person who added you to send a new one.',
+        code: 'TEMP_PASSWORD_EXPIRED',
+      });
+    }
+
     const requestedRole = toCanonicalRole(req.body?.activeRole || req.body?.role);
     const canonicalRoles = normalizeRoleList(user.roles || user.role);
     const activeRole = requestedRole && canonicalRoles.includes(requestedRole)
@@ -253,22 +262,30 @@ exports.changePassword = async (req, res, next) => {
     const user = await db.User.scope('withHash').findByPk(req.user.user_id);
     if (!user) return res.status(404).json({ error: 'User not found.' });
 
-    if (currentPassword) {
-      const ok = await bcrypt.compare(currentPassword, user.password_hash);
-      if (!ok) return res.status(400).json({ error: 'Current password is incorrect.' });
+    // Always confirm the current (or temporary) password: a stolen session alone can't change it.
+    const ok = currentPassword ? await bcrypt.compare(currentPassword, user.password_hash) : false;
+    if (!ok) return res.status(400).json({ error: 'Current password is incorrect.' });
+    if (await bcrypt.compare(newPassword, user.password_hash)) {
+      return res.status(400).json({ error: 'Choose a password different from your current one.' });
     }
 
     const hash = await bcrypt.hash(newPassword, 10);
     await user.update({
       password_hash: hash,
       must_change_password: false,
+      temp_password_expires_at: null,
       password_changed_at: new Date(),
     });
+    // Re-read the stored timestamp: MySQL keeps whole seconds, and the session
+    // token's password version must match what resolveSessionUser will read back.
+    await user.reload();
 
     const token = signSessionToken(user, req.user.activeRole);
     setSessionCookie(res, token);
 
-    return res.json({ ok: true, token, message: 'Password updated successfully.' });
+    // The updated user (must_change_password now false) so the client leaves the "Set your password" screen.
+    const payload = await buildClientUserPayload(user, req.user.activeRole);
+    return res.json({ ok: true, token, user: payload, message: 'Password updated successfully.' });
   } catch (err) {
     return next(err);
   }

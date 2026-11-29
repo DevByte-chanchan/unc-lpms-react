@@ -1,9 +1,16 @@
 ﻿'use strict';
 
-const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const db = require('../../models');
-const { normalizeEmail, normalizeRoleList, toCanonicalRole } = require('../../utils/roles');
+const { normalizeEmail, toCanonicalRole } = require('../../utils/roles');
+const {
+  grantRole,
+  sendNewTempPassword,
+  accessFor,
+  accessByUserId,
+  handleAccountError,
+  mailNotice,
+} = require('../../services/accountService');
 
 /** Trimmed Faculty ID, or null when blank. */
 function cleanFacultyNo(value) {
@@ -56,7 +63,7 @@ exports.listFaculty = async (req, res, next) => {
       order: [['faculty_id', 'ASC']],
     });
 
-    // Attach linked user account status
+    // Attach the linked account and its plain Access state.
     const users = await db.User.findAll({ attributes: ['user_id', 'email', 'faculty_id', 'roles', 'status'] });
     const byFacId = new Map();
     const byEmail = new Map();
@@ -64,13 +71,16 @@ exports.listFaculty = async (req, res, next) => {
       if (u.faculty_id) byFacId.set(u.faculty_id, u);
       if (u.email) byEmail.set(u.email.toLowerCase(), u);
     }
+    const linkedOf = (f) => byFacId.get(f.faculty_id) || (f.email ? byEmail.get(f.email.toLowerCase()) : null);
+    const access = await accessByUserId(rows.map((f) => linkedOf(f)?.user_id));
 
     const enriched = rows.map((f) => {
       const json = f.toJSON();
-      const linked = byFacId.get(f.faculty_id) || (f.email ? byEmail.get(f.email.toLowerCase()) : null);
+      const linked = linkedOf(f);
       json.user_id = linked?.user_id || null;
       json.hasAccount = Boolean(linked);
       json.accountStatus = linked?.status || null;
+      json.access = linked ? access.get(linked.user_id) : accessFor(null);
       return json;
     });
 
@@ -92,7 +102,8 @@ exports.createFaculty = async (req, res, next) => {
     if (taken) return res.status(409).json(taken);
 
     const email = req.body?.email ? normalizeEmail(req.body.email) : null;
-    const role = toCanonicalRole(req.body?.role || req.body?.position) || 'Instructor';
+    // The rank as entered (Professor, Instructor, Dean…); the login role is its canonical form.
+    const role = String(req.body?.role || req.body?.position || 'Instructor').trim();
     let department_id = req.body?.department_id ? Number(req.body.department_id) : (req.user?.departmentId || 3);
     let department = req.body?.department || null;
 
@@ -119,28 +130,28 @@ exports.createFaculty = async (req, res, next) => {
       academic_period_id: req.body?.academic_period_id || activePeriod?.academic_period_id || null,
     });
 
-    // Auto-provision or link User account if email is given
+    // First time this person is added: one account, a temporary password, one email.
+    // Already has an account: they gain the role only.
+    let account = null;
     if (email && req.body?.provisionAccount !== false) {
-      let user = await db.User.findOne({ where: { email } });
-      if (!user) {
-        const hash = await bcrypt.hash('Instructor@2026', 10);
-        await db.User.create({
-          name,
-          email,
-          password_hash: hash,
-          role,
-          roles: [role],
-          active_role: role,
-          faculty_id: created.faculty_id,
-          status: 'Active',
-          is_active: true,
-        });
-      } else if (!user.faculty_id) {
-        await user.update({ faculty_id: created.faculty_id });
-      }
+      account = await grantRole({
+        email,
+        name,
+        role: toCanonicalRole(role) || 'Instructor',
+        actor: req.user,
+        link: { faculty_id: created.faculty_id },
+        source: 'faculty',
+        periodId: created.academic_period_id,
+      });
     }
 
-    return res.status(201).json(created);
+    const body = created.toJSON();
+    if (account) {
+      body.user_id = account.user?.user_id || null;
+      body.account = { created: account.created, roleAdded: account.roleAdded, mail: account.mail };
+      body.message = mailNotice(account, name);
+    }
+    return res.status(201).json(body);
   } catch (err) {
     return next(err);
   }
@@ -189,30 +200,48 @@ exports.inviteFaculty = async (req, res, next) => {
     const fac = await db.Faculty.findByPk(Number(req.params.id));
     if (!fac) return res.status(404).json({ error: 'Faculty member not found.' });
     const email = normalizeEmail(req.body?.email || fac.email);
-    if (!email) return res.status(400).json({ error: 'Faculty email is required.' });
+    if (!email) return res.status(400).json({ error: 'Add an email address for this faculty member first.' });
 
-    let user = await db.User.findOne({ where: { email } });
-    const role = toCanonicalRole(fac.role) || 'Instructor';
-    if (!user) {
-      const hash = await bcrypt.hash('Instructor@2026', 10);
-      user = await db.User.create({
-        name: fac.name,
-        email,
-        password_hash: hash,
-        role,
-        roles: [role],
-        active_role: role,
-        faculty_id: fac.faculty_id,
-        status: 'Active',
-        is_active: true,
-      });
-    } else {
-      const roles = normalizeRoleList([...(user.roles || [user.role]), role]);
-      await user.update({ roles, role: roles[0], faculty_id: fac.faculty_id });
-    }
-    return res.json({ ok: true, faculty: fac, user: user.toJSON() });
+    const result = await grantRole({
+      email,
+      name: fac.name,
+      role: toCanonicalRole(fac.role) || 'Instructor',
+      actor: req.user,
+      link: { faculty_id: fac.faculty_id },
+      source: 'faculty',
+      periodId: fac.academic_period_id,
+    });
+    const access = (await accessByUserId([result.user.user_id])).get(result.user.user_id);
+    return res.json({
+      ok: true,
+      faculty: fac,
+      user: result.user.toJSON(),
+      created: result.created,
+      access,
+      message: mailNotice(result, fac.name) || `${fac.name} already has an account with this role.`,
+    });
   } catch (err) {
     return next(err);
+  }
+};
+
+/** The account linked to a faculty row: by faculty_id, else by email. */
+async function linkedUserFor(fac) {
+  const byId = await db.User.findOne({ where: { faculty_id: fac.faculty_id } });
+  if (byId) return byId;
+  return fac.email ? db.User.findOne({ where: { email: normalizeEmail(fac.email) } }) : null;
+}
+
+exports.sendTempPassword = async (req, res, next) => {
+  try {
+    const fac = await db.Faculty.findByPk(Number(req.params.id));
+    if (!fac) return res.status(404).json({ error: 'Faculty member not found.' });
+    const user = await linkedUserFor(fac);
+    const result = await sendNewTempPassword({ userId: user?.user_id, actor: req.user, source: 'faculty', periodId: fac.academic_period_id });
+    const access = (await accessByUserId([result.user.user_id])).get(result.user.user_id);
+    return res.json({ ok: true, access, mail: result.mail, message: mailNotice(result, fac.name) });
+  } catch (err) {
+    return handleAccountError(err, res, next);
   }
 };
 

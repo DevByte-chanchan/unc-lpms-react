@@ -470,21 +470,21 @@ const ProgramHeadIndustryConsultant = () => {
     const shaped = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
     if (!isAllowedEmail(email) && !(externalEmails && shaped)) throw new Error('Email: ' + (externalEmails ? 'Enter a valid email address.' : DOMAIN_MESSAGE));
     const created = await ConsultantsAPI.create({ ...record, email }, periodId);
-    setAccessNotice(created && created.access_message ? created.access_message : null);
+    setAccessNotice(created && (created.message || created.access_message) ? (created.message || created.access_message) : null);
     await refresh();
     setUploadCount((n) => n + 1);   // a manual add is undoable too
   };
 
-  // Invite now / Resend for one row. 409 = already has a password.
+  // Send new temporary password for one row (until they sign in). 409 = already signed in; 429 = 5 per hour.
   const onInvite = async (row) => {
     if (invitingId) return;
     setInvitingId(row.id);
     try {
-      const r = await ConsultantsAPI.invite(row.id);
+      const r = await ConsultantsAPI.sendTempPassword(row.id);
       setAccessNotice(r.message);
       await refresh();
     } catch (err) {
-      setAccessNotice(err.message || 'Could not send the invitation.');
+      setAccessNotice(err.message || 'Could not send the email.');
     } finally {
       setInvitingId(null);
     }

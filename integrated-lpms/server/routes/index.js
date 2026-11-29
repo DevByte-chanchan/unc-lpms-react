@@ -113,6 +113,7 @@ router.post('/departments', requireAuth, requireRole('VPAA'), departmentCtrl.cre
 router.put('/departments/:id', requireAuth, requireRole('VPAA'), departmentCtrl.updateDepartment);
 router.post('/departments/:id/unlist', requireAuth, requireRole('VPAA'), departmentCtrl.unlistDepartment);
 router.post('/departments/:id/invite-dean', requireAuth, requireRole('VPAA'), departmentCtrl.inviteDean);
+router.post('/departments/:id/send-temp-password', requireAuth, requireRole('VPAA'), departmentCtrl.sendDeanTempPassword);
 router.delete('/departments/:id', requireAuth, requireRole('VPAA'), departmentCtrl.deleteDepartment);
 
 // Faculty Directory & Accounts
@@ -121,12 +122,14 @@ router.post('/faculty', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.cr
 router.put('/faculty/:id', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.updateFaculty);
 router.post('/faculty/:id/inactivate', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.inactivateFaculty);
 router.post('/faculty/:id/invite', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.inviteFaculty);
+router.post('/faculty/:id/send-temp-password', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.sendTempPassword);
 router.delete('/faculty/:id', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.deleteFaculty);
 
 // Programs & Program Heads
 router.get('/programs', requireAuth, programCtrl.listPrograms);
 router.post('/programs', requireAuth, requireRole('VPAA', 'Dean'), programCtrl.createProgram);
 router.put('/programs/:id', requireAuth, requireRole('VPAA', 'Dean'), programCtrl.updateProgram);
+router.post('/programs/:id/send-temp-password', requireAuth, requireRole('Dean'), programCtrl.sendProgramHeadTempPassword);
 router.delete('/programs/:id', requireAuth, requireRole('VPAA', 'Dean'), programCtrl.deleteProgram);
 
 // Courses & Program of Study
@@ -150,6 +153,7 @@ router.get('/industry-consultants', requireAuth, consultantCtrl.listConsultants)
 router.post('/industry-consultants', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.createConsultant);
 router.post('/industry-consultants/:id/assign-course', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.assignCourse);
 router.put('/industry-consultants/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.updateConsultant);
+router.post('/industry-consultants/:id/send-temp-password', requireAuth, requireRole('Program Head'), consultantCtrl.sendTempPassword);
 router.delete('/industry-consultants/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.deleteConsultant);
 
 // University VMGO, Department Vision/Mission, Archive, Supporting Records

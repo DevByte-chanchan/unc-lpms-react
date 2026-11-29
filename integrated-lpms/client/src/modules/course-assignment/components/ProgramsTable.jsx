@@ -5,6 +5,7 @@ import { statusPillStyle } from '../services/statusPolicy.js'
 import { sortRows, statusRank, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
 import SortableTh from './SortableTh.jsx'
+import AccessChip, { inviteRowAction } from './AccessChip.jsx'
 
 /**
  * Programs table.
@@ -25,8 +26,10 @@ const COLUMNS = [
   { key: 'faculty_name', label: 'PROGRAM HEAD', width: 240, type: 'text', sortValue: headOf, thStyle: { flex: '1 1 auto', minWidth: 180 } },
   { key: 'status',       label: 'STATUS',       width: 120, type: 'number', sortable: false, sortValue: (r) => statusRank('program', r.status || 'Active') },
 ];
+const ACCESS_COLUMN = { key: 'access', label: 'ACCESS', width: 170, type: 'text', sortable: false };
 
-const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, facultyNameSet, normalizeFacultyName }) => {
+const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null }) => {
+  const columns = showAccess ? [...COLUMNS, ACCESS_COLUMN] : COLUMNS;
   const isUnmatched = (head) => {
     if (!facultyNameSet || !normalizeFacultyName) return false;
     if (!head) return false;
@@ -34,14 +37,14 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, fa
   };
   const [sort, setSort] = React.useState({ sortKey: COLUMNS[0].key, sortDir: 'asc' });
   const onSort = (key) => setSort((s) => nextSort(s, key));
-  const rows = sortRows(programs, COLUMNS, sort.sortKey, sort.sortDir);
+  const rows = sortRows(programs, columns, sort.sortKey, sort.sortDir);
 
   return (
     <div className={styles['table-container']} style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
       <table>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
-            {COLUMNS.map((col) => (
+            {columns.map((col) => (
               <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} />
             ))}
             <th className={styles.fill} style={{ flex: '0 0 150px', minWidth: 150, marginLeft: 56 }}></th>
@@ -71,12 +74,19 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, fa
                   {status}
                 </span>
               </td>
+              {showAccess && (
+                <td width={170}>
+                  {head ? <AccessChip access={p.access} /> : <span style={{ color: '#9CA3AF', fontSize: 12, fontStyle: 'italic' }}>No Program Head</span>}
+                </td>
+              )}
               <td className={styles.fill} style={{ flex: '0 0 150px', minWidth: 150, marginLeft: 56, paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
                 <RowActionsMenu
                   row={p}
                   inline={[
                     onView && { key: 'view', label: 'View', icon: <Eye size={16} />, onClick: onView },
                     onEdit && { key: 'edit', label: 'Edit', icon: <Edit3 size={16} />, onClick: onEdit },
+                    // The Program Head's account is made when they're set, so only a new temporary password is offered here.
+                    showAccess && head && inviteRowAction(p.access, onInvite, invitingId === p.id, { canCreate: false }),
                   ].filter(Boolean)}
                   actions={[
                     onViewProgramOfStudy && { key: 'pos', label: 'View Program of Study', icon: <FileText size={16} />, onClick: onViewProgramOfStudy },

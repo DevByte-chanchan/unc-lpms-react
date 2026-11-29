@@ -1,9 +1,16 @@
 ﻿'use strict';
 
-const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const db = require('../../models');
-const { normalizeEmail, normalizeRoleList } = require('../../utils/roles');
+const { normalizeEmail } = require('../../utils/roles');
+const {
+  grantRole,
+  sendNewTempPassword,
+  accessFor,
+  accessByUserId,
+  handleAccountError,
+  mailNotice,
+} = require('../../services/accountService');
 
 exports.listConsultants = async (req, res, next) => {
   try {
@@ -28,7 +35,12 @@ exports.listConsultants = async (req, res, next) => {
       ],
       order: [['industry_consultant_id', 'ASC']],
     });
-    return res.json(rows);
+    const access = await accessByUserId(rows.map((c) => c.user_id));
+    return res.json(rows.map((c) => {
+      const json = c.toJSON();
+      json.access = (c.user_id && access.get(c.user_id)) || accessFor(null);
+      return json;
+    }));
   } catch (err) {
     return next(err);
   }
@@ -41,44 +53,18 @@ exports.createConsultant = async (req, res, next) => {
     const email = req.body?.email ? normalizeEmail(req.body.email) : null;
     const activePeriod = await db.AcademicPeriod.findOne({ where: { is_active: true } });
 
+    // 1. The consultant record (and its course link), committed first.
     const created = await db.sequelize.transaction(async (t) => {
-      let userId = req.body?.user_id ? Number(req.body.user_id) : null;
-      if (!userId && email) {
-        let user = await db.User.findOne({ where: { email }, transaction: t });
-        if (!user) {
-          const hash = await bcrypt.hash('Consultant@2026', 10);
-          user = await db.User.create({
-            name,
-            email,
-            password_hash: hash,
-            role: 'Industry Consultant',
-            roles: ['Industry Consultant'],
-            active_role: 'Industry Consultant',
-            status: 'Active',
-            is_active: true,
-          }, { transaction: t });
-        } else {
-          const roles = normalizeRoleList([...(user.roles || [user.role]), 'Industry Consultant']);
-          await user.update({ roles }, { transaction: t });
-        }
-        userId = user.user_id;
-      }
-
       const consultant = await db.IndustryConsultant.create({
         name,
         email,
-        user_id: userId,
+        user_id: null,
         assigned_course_code: req.body?.assigned_course_code || null,
         assigned_course_id: req.body?.assigned_course_id || null,
         status: req.body?.status || 'Active',
         academic_period_id: req.body?.academic_period_id || activePeriod?.academic_period_id || null,
       }, { transaction: t });
 
-      if (userId) {
-        await db.User.update({ industry_consultant_id: consultant.industry_consultant_id }, { where: { user_id: userId }, transaction: t });
-      }
-
-      // Bridge into ConsultantCourse + M3 CourseConsultant if a course was supplied
       if (req.body?.assigned_course_id) {
         const c = await db.Course.findByPk(Number(req.body.assigned_course_id), { transaction: t });
         if (c) {
@@ -87,22 +73,42 @@ exports.createConsultant = async (req, res, next) => {
             course_id: c.course_id,
             course_code: c.course_no,
           }, { transaction: t });
-
-          if (userId) {
-            await db.CourseConsultant.create({
-              course_id: c.course_id,
-              consultant_user_id: userId,
-              assigned_by_user_id: req.user?.user_id || null,
-              is_active: true,
-            }, { transaction: t });
-          }
         }
       }
-
       return consultant;
     });
 
-    return res.status(201).json(created);
+    // 2. Their account: created with a temporary password the first time, or
+    //    the Industry Consultant role added to an existing one. Done after the
+    //    commit so a failed save never leaves an emailed account behind.
+    let message = null;
+    if (email) {
+      const account = await grantRole({
+        email,
+        name,
+        role: 'Industry Consultant',
+        actor: req.user,
+        link: { industry_consultant_id: created.industry_consultant_id },
+        source: 'consultant',
+        periodId: created.academic_period_id,
+      });
+      const userId = account.user.user_id;
+      await created.update({ user_id: userId });
+      if (!account.user.industry_consultant_id) {
+        await db.User.update({ industry_consultant_id: created.industry_consultant_id }, { where: { user_id: userId } });
+      }
+      if (created.assigned_course_id) {
+        await db.CourseConsultant.findOrCreate({
+          where: { course_id: Number(created.assigned_course_id), consultant_user_id: userId, is_active: true },
+          defaults: { assigned_by_user_id: req.user?.user_id || null, is_active: true },
+        });
+      }
+      message = mailNotice(account, name);
+    }
+
+    const body = created.toJSON();
+    if (message) body.message = message;
+    return res.status(201).json(body);
   } catch (err) {
     return next(err);
   }
@@ -148,6 +154,18 @@ exports.updateConsultant = async (req, res, next) => {
     return res.json(row);
   } catch (err) {
     return next(err);
+  }
+};
+
+exports.sendTempPassword = async (req, res, next) => {
+  try {
+    const row = await db.IndustryConsultant.findByPk(Number(req.params.id));
+    if (!row) return res.status(404).json({ error: 'Industry consultant not found.' });
+    const result = await sendNewTempPassword({ userId: row.user_id, actor: req.user, source: 'consultant', periodId: row.academic_period_id });
+    const access = (await accessByUserId([result.user.user_id])).get(result.user.user_id);
+    return res.json({ ok: true, access, mail: result.mail, message: mailNotice(result, row.name) });
+  } catch (err) {
+    return handleAccountError(err, res, next);
   }
 };
 

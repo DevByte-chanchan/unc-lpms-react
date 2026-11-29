@@ -68,7 +68,7 @@ const DeanPrograms = () => {
   }, [periodId]);
 
   // Set of normalized faculty names available for matching the program_head
-  // field. Active faculty only — Inactive/Emeritus/On Leave shouldn't be
+  // field. Active faculty only — Inactive/Emeritus shouldn't be
   // valid program chairs going forward.
   const facultyNameSet = React.useMemo(() => {
     const s = new Set();
@@ -155,13 +155,38 @@ const DeanPrograms = () => {
     advanceReview();
   };
 
+  // Result line for account actions: { text, tone }.
+  const [notice, setNotice] = React.useState(null);
+  const [invitingId, setInvitingId] = React.useState(null);
+  React.useEffect(() => {
+    if (!notice) return undefined;
+    const id = setTimeout(() => setNotice(null), 10000);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  // Send new temporary password to the row's Program Head (Dean only, until they sign in).
+  const onInvite = async (row) => {
+    if (invitingId) return;
+    setInvitingId(row.id);
+    try {
+      const r = await ProgramsAPI.sendTempPassword(row.id);
+      setNotice({ text: r.message, tone: r.mail && ['sent', 'captured'].includes(r.mail.status) ? 'ok' : 'warn' });
+    } catch (err) {
+      setNotice({ text: err.message || 'Could not send the email.', tone: [409, 429].includes(err.status) ? 'warn' : 'error' });
+    } finally {
+      setInvitingId(null);
+      refresh();
+    }
+  };
+
   const onAddProgram = async (record) => {
-    await ProgramsAPI.create({
+    const created = await ProgramsAPI.create({
       code: record.code,
       name: record.name,
       program_head: record.program_head,
       status: record.status || 'Active',
     }, periodId);
+    if (created && created.message) setNotice({ text: created.message, tone: 'ok' });
     await refresh();
     setUploadCount((n) => n + 1);   // a manual add is undoable too
   };
@@ -171,6 +196,8 @@ const DeanPrograms = () => {
     try {
       const saved = await ProgramsAPI.update(editingProgram.id, patch);
       setProgramsList((prev) => prev.map((r) => r.id === editingProgram.id ? { ...r, ...saved } : r));
+      if (saved && saved.message) setNotice({ text: saved.message, tone: 'ok' });
+      await refresh();
     } catch (err) {
       await refresh();
       throw err;
@@ -217,6 +244,13 @@ const DeanPrograms = () => {
         </div>
       )}
 
+      {notice && (
+        <div role="status" style={{ ...(notice.tone === 'error' ? { background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B' } : notice.tone === 'warn' ? { background: '#FEF3C7', border: '1px solid #FCD34D', color: '#92400E' } : { background: '#F0FDF4', border: '1px solid #BBF7D0', color: '#166534' }), marginBottom: 12, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: '1.4', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <span>{notice.text}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontSize: 16, lineHeight: 1 }}>×</button>
+        </div>
+      )}
+
       {/* Top toolbar — Current Term (left), View Archived (far right). */}
       <div className={syllabusStyles.header} style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <PeriodSelector prominent />
@@ -241,6 +275,9 @@ const DeanPrograms = () => {
           onViewProgramOfStudy={(p) => setPosProgram(p)}
           facultyNameSet={facultyNameSet}
           normalizeFacultyName={normalizeFacultyName}
+          showAccess
+          onInvite={isCurrentTermActive ? onInvite : undefined}
+          invitingId={invitingId}
         />
       )}
 

@@ -46,10 +46,15 @@ async function request(path, { method = 'GET', body, headers = {}, query } = {})
       expiredAnnounced = true;
       window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
     }
+    if (res.status === 403 && payload && payload.code === 'PASSWORD_CHANGE_REQUIRED' && window.location.pathname !== '/change-password') {
+      window.location.assign('/change-password');
+    }
+    // Prefer the server's error text: success replies may carry `message`, failures carry `error`.
     const message =
-      (payload && (payload.message || payload.error)) || `Request failed (${res.status})`;
+      (payload && (payload.error || payload.message)) || `Request failed (${res.status})`;
     const error = new Error(message);
     error.status = res.status;
+    error.code = payload && payload.code;
     error.details = payload;
     throw error;
   }
@@ -78,13 +83,12 @@ const normPeriod = (p) => {
 const normDepartment = (d) => {
   if (!d) return d;
   const deanUser = d.deanUser || null;
-  const hasDeanAccount = Boolean(deanUser || d.stakeholder_id);
   return {
     ...d,
     id: d.id ?? d.dept_id,
     dean: d.dean || deanUser?.name || '',
     dean_email: d.dean_email || deanUser?.email || '',
-    access: d.access || (hasDeanAccount ? { state: 'active', label: 'Active' } : { state: 'not_invited', label: 'Not invited yet' }),
+    access: d.access || null,
   };
 };
 
@@ -95,7 +99,7 @@ const normFaculty = (f) => {
     id: f.id ?? f.faculty_id,
     department_id: f.department_id ?? f.departmentRef?.dept_id ?? null,
     department: f.department || f.departmentRef?.name || '',
-    access: f.access || (f.hasAccount ? { state: 'active', label: 'Active' } : { state: 'not_invited', label: 'Not invited yet' }),
+    access: f.access || null,
   };
 };
 
@@ -110,6 +114,7 @@ const normProgram = (p) => {
     department_code: p.department?.code || p.department_code || '',
     program_head: p.program_head || p.programHeadFaculty?.name || '',
     program_head_id: p.program_head_id ?? p.programHeadFaculty?.faculty_id ?? null,
+    access: p.access || null,
   };
 };
 
@@ -155,12 +160,11 @@ const normConsultant = (c) => {
         title: cc.course?.course_title || '',
       }))
     : [];
-  const hasUser = Boolean(c.user_id);
   return {
     ...c,
     id: c.id ?? c.industry_consultant_id,
     courses: joined,
-    access: c.access || (hasUser ? { state: 'active', label: 'Active' } : { state: 'not_invited', label: 'Not invited yet' }),
+    access: c.access || null,
   };
 };
 
@@ -233,10 +237,9 @@ export const DepartmentsAPI = {
     return { updated: results.length };
   },
   remove: (id) => request(`/departments/${id}`, { method: 'DELETE' }),
-  inviteDean: async (id) => {
-    const res = await request(`/departments/${id}/invite-dean`, { method: 'POST' });
-    return { message: 'Dean account provisioned and active.', access: { state: 'active' }, ...res };
-  },
+  // Creates the Dean's account (temporary password emailed) or adds the Dean role to an existing one.
+  inviteDean: (id) => request(`/departments/${id}/invite-dean`, { method: 'POST' }),
+  sendTempPassword: (id) => request(`/departments/${id}/send-temp-password`, { method: 'POST' }),
   upload: () => unportedError('Department spreadsheet bulk upload'),
   uploadPreview: () => unportedError('Department spreadsheet preview'),
 };
@@ -264,13 +267,12 @@ export const FacultyAPI = {
   remove: (id) => request(`/faculty/${id}`, { method: 'DELETE' }),
   upload: () => unportedError('Faculty spreadsheet bulk upload'),
   uploadPreview: () => unportedError('Faculty spreadsheet preview'),
-  invite: async (id) => {
-    const res = await request(`/faculty/${id}/invite`, { method: 'POST' });
-    return { message: 'Faculty account provisioned and active.', access: { state: 'active' }, ...res };
-  },
+  // Creates the account (temporary password emailed) or adds the role to an existing one.
+  invite: (id) => request(`/faculty/${id}/invite`, { method: 'POST' }),
+  sendTempPassword: (id) => request(`/faculty/${id}/send-temp-password`, { method: 'POST' }),
   inviteAll: async (periodId) => {
     const rows = await FacultyAPI.list(periodId);
-    const eligible = rows.filter((f) => f.email && !f.hasAccount && f.status !== 'Inactive');
+    const eligible = rows.filter((f) => f.email && f.access?.status === 'none' && f.status === 'Active');
     let sent = 0;
     let failed = 0;
     for (const f of eligible) {
@@ -384,6 +386,7 @@ export const ProgramsAPI = {
       })
     ),
   remove: (id) => request(`/programs/${id}`, { method: 'DELETE' }),
+  sendTempPassword: (id) => request(`/programs/${id}/send-temp-password`, { method: 'POST' }),
   upload: () => unportedError('Programs spreadsheet bulk upload'),
   uploadPreview: () => unportedError('Programs spreadsheet preview'),
 };
@@ -425,7 +428,7 @@ export const ConsultantsAPI = {
   upload: () => unportedError('Industry Consultants spreadsheet bulk upload'),
   uploadPreview: () => unportedError('Industry Consultants spreadsheet preview'),
   myCourses: () => request('/industry-consultants/my-courses'),
-  invite: async () => ({ message: 'Industry consultant account is active.', access: { state: 'active' } }),
+  sendTempPassword: (id) => request(`/industry-consultants/${id}/send-temp-password`, { method: 'POST' }),
 };
 
 export const CourseOfferingAssignmentsAPI = {
@@ -658,17 +661,14 @@ export const UserAccountsAPI = {
     const list = Array.isArray(res) ? res : res?.accounts || res?.users || [];
     return list.map(normAccount);
   },
+  // The server creates the account with a random temporary password and emails it.
   create: async (data) => {
-    const tempPassword = data.password || `Unc${Math.random().toString(36).slice(2, 8)}!1`;
+    const { password: _ignored, ...rest } = data || {};
     const res = await request('/user-accounts', {
       method: 'POST',
-      body: {
-        ...data,
-        name: data.display_name || data.name,
-        password: tempPassword,
-      },
+      body: { ...rest, name: rest.display_name || rest.name },
     });
-    return { account: normAccount(res.account || res.user || res), temp_password: tempPassword };
+    return { account: normAccount(res.account || res.user || res), message: res.message || null };
   },
   update: async (id, patch) => {
     const res = await request(`/user-accounts/${id}`, {
@@ -680,14 +680,6 @@ export const UserAccountsAPI = {
     });
     return normAccount(res.account || res.user || res);
   },
-  resetPassword: async (id) => {
-    const tempPassword = `Unc${Math.random().toString(36).slice(2, 8)}!1`;
-    const res = await request(`/user-accounts/${id}`, {
-      method: 'PUT',
-      body: { password: tempPassword },
-    });
-    return { account: normAccount(res.account || res.user || res), temp_password: tempPassword };
-  },
   fromFaculty: async (periodId) => {
     const rows = await FacultyAPI.list(periodId);
     const created = [];
@@ -697,13 +689,13 @@ export const UserAccountsAPI = {
         skipped.push({ name: f.name, email: '', reason: 'No email address' });
         continue;
       }
-      if (f.hasAccount) {
+      if (f.access && f.access.status !== 'none') {
         skipped.push({ name: f.name, email: f.email, reason: 'Account already exists' });
         continue;
       }
       try {
         await request(`/faculty/${f.id}/invite`, { method: 'POST' });
-        created.push({ email: f.email, display_name: f.name, roles: [f.role || 'Instructor'], temp_password: 'Instructor@2026' });
+        created.push({ email: f.email, display_name: f.name, roles: [f.role || 'Instructor'] });
       } catch (err) {
         skipped.push({ name: f.name, email: f.email, reason: err.message });
       }

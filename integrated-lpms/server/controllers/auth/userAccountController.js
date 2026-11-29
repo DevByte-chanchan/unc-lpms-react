@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const db = require('../../models');
 const { normalizeEmail, normalizeRoleList, pickDefaultActiveRole, toKebabRole } = require('../../utils/roles');
+const { grantRole, mailNotice } = require('../../services/accountService');
 
 exports.listAccounts = async (req, res, next) => {
   try {
@@ -45,7 +46,7 @@ exports.createAccount = async (req, res, next) => {
   try {
     const name = String(req.body?.name || req.body?.full_name || req.body?.display_name || '').trim();
     const email = normalizeEmail(req.body?.email);
-    const password = String(req.body?.password || 'UncLpms@2026');
+    const password = req.body?.password ? String(req.body.password) : null;
     const roles = normalizeRoleList(req.body?.roles || req.body?.role || ['Instructor']);
 
     if (!name || !email) {
@@ -55,6 +56,21 @@ exports.createAccount = async (req, res, next) => {
     const existing = await db.User.findOne({ where: { email } });
     if (existing) {
       return res.status(409).json({ error: 'An account with this email already exists.' });
+    }
+
+    // No password given: the shared account service creates the account with a
+    // random temporary password and emails it (never a fixed default).
+    if (!password) {
+      const [first, ...rest] = roles;
+      let result = await grantRole({ email, name, role: first, actor: req.user, source: 'user_accounts' });
+      for (const role of rest) {
+        result = { ...result, user: (await grantRole({ email, name, role, actor: req.user, source: 'user_accounts' })).user };
+      }
+      const account = result.user.toJSON();
+      return res.status(201).json({ account, user: account, message: mailNotice(result, name) });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters.' });
     }
 
     const hash = await bcrypt.hash(password, 10);
