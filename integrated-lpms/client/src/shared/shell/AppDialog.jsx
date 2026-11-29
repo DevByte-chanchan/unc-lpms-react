@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { CircleAlert as AlertCircle, TriangleAlert as AlertTriangle, X } from 'lucide-react';
 import useDialogFocus from './useDialogFocus.js';
 import styles from './DueDateDialog.module.sass';
-import Mascot from './Mascot.jsx';
 
 const TONES = {
   error: { Icon: AlertCircle, color: 'var(--danger-solid)' },
@@ -37,12 +36,9 @@ const AppDialog = ({ title, message, confirmLabel, cancelLabel, danger, tone, on
           </button>
         </div>
         <div className={styles.body}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-            <Mascot pose={tone === 'error' ? 'worried' : 'thinking'} size={56} />
-            <p style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.5, color: 'var(--ink)', whiteSpace: 'pre-wrap' }}>
-              {message}
-            </p>
-          </div>
+          <p style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.5, color: 'var(--ink)', whiteSpace: 'pre-wrap' }}>
+            {message}
+          </p>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             {cancelLabel && (
               <button type="button" className="btn btn-secondary" onClick={() => onDone(false)}>

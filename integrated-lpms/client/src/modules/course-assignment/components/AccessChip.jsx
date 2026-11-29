@@ -15,12 +15,13 @@
  * source of truth for wording; the server's label is only a fallback.
  *
  * Also exported:
- *   AccessLegend              the "What do these mean?" button beside the Access header
+ *   AccessLegend              the "?" button beside the Access header (explains every label)
  *   accessAction / inviteRowAction   the row action that fits the state
  *   ACCESS_RANK               sort order, who needs attention first
  */
 import React from 'react';
-import { Send, HelpCircle, X } from 'react-feather';
+import { Send } from 'react-feather';
+import Legend from './AccessLegend.jsx';
 
 export const ACCESS_STATES = {
   none:     { label: 'No account yet',          tone: { background: '#F3F4F6', color: '#374151' }, means: 'This person has no LPMS account. One is created, with a temporary password, when they are added with an email address.' },
@@ -70,71 +71,8 @@ const AccessChip = ({ access }) => {
   );
 };
 
-/** "What do these mean?" — a small button beside the Access header that explains every label. */
-export const AccessLegend = () => {
-  const [pos, setPos] = React.useState(null);
-  const btnRef = React.useRef(null);
-
-  React.useEffect(() => {
-    if (!pos) return undefined;
-    const close = (e) => {
-      if (e.type === 'keydown' && e.key !== 'Escape') return;
-      if (e.type === 'mousedown' && e.target.closest && e.target.closest('[data-access-legend]')) return;
-      setPos(null);
-    };
-    const onScroll = () => setPos(null);
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    window.addEventListener('resize', onScroll);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', close);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, [pos]);
-
-  const toggle = (e) => {
-    e.stopPropagation();
-    if (pos) { setPos(null); return; }
-    const r = btnRef.current.getBoundingClientRect();
-    const width = Math.min(360, window.innerWidth - 32);
-    setPos({ top: r.bottom + 6, left: Math.max(16, Math.min(r.left, window.innerWidth - width - 16)), width });
-  };
-
-  return (
-    <span data-access-legend style={{ display: 'inline-flex', marginLeft: 6, verticalAlign: 'middle', textTransform: 'none', letterSpacing: 'normal' }}>
-      <button
-        ref={btnRef}
-        type="button"
-        onClick={toggle}
-        aria-expanded={Boolean(pos)}
-        aria-label="What do these access labels mean?"
-        style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#2563EB', fontSize: 11, fontWeight: 500, whiteSpace: 'nowrap' }}
-      >
-        <HelpCircle size={13} /> What do these mean?
-      </button>
-      {pos && (
-        <div role="dialog" aria-label="Access labels" style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, zIndex: 300, background: '#FFFFFF', border: '1px solid #D1D5DB', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,0.15)', padding: 14, textAlign: 'left', fontWeight: 400 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <strong style={{ fontSize: 13, color: '#18191A' }}>What the Access labels mean</strong>
-            <button type="button" onClick={() => setPos(null)} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6B7280', display: 'inline-flex', padding: 0 }}><X size={14} /></button>
-          </div>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {LEGEND_ORDER.map((key) => {
-              const s = ACCESS_STATES[key];
-              return (
-                <li key={key} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                  <span style={{ ...s.tone, alignSelf: 'flex-start', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{s.label}</span>
-                  <span style={{ fontSize: 12, color: '#4B5563', lineHeight: 1.4, whiteSpace: 'normal' }}>{s.means}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-    </span>
-  );
-};
+/** The "?" button beside the Access header that explains every label (AccessLegend.jsx). */
+export const AccessLegend = () => <Legend states={ACCESS_STATES} order={LEGEND_ORDER} />;
 
 /**
  * The account row action for this access state, or null:

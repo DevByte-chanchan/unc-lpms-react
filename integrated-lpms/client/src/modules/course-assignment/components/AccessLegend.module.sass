@@ -1,0 +1,127 @@
+// The "?" beside the ACCESS header, and its popup (AccessLegend.jsx).
+
+.trigger
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 22px
+  height: 22px
+  margin-left: 6px
+  padding: 0
+  border: 0
+  border-radius: 9999px
+  background: transparent
+  color: #94A3B8
+  cursor: pointer
+  vertical-align: middle
+  flex-shrink: 0
+  transition: color 0.15s ease, background 0.15s ease
+
+  &:hover
+    color: #334155
+    background: #F1F5F9
+
+  &:focus
+    outline: none
+
+  &:focus-visible
+    outline: 2px solid #2563EB
+    outline-offset: 1px
+    color: #334155
+
+.backdrop
+  position: fixed
+  inset: 0
+  background: rgba(15, 23, 42, 0.35)
+  z-index: 299
+
+.popup
+  position: fixed
+  z-index: 300
+  display: flex
+  flex-direction: column
+  box-sizing: border-box
+  overflow: hidden
+  background: #FFFFFF
+  border: 1px solid #D1D5DB
+  border-radius: 10px
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15)
+  text-align: left
+  font-weight: 400
+  text-transform: none
+  letter-spacing: normal
+  white-space: normal
+
+// Title row: always visible.
+.head
+  flex: 0 0 auto
+  display: flex
+  justify-content: space-between
+  align-items: center
+  gap: 12px
+  padding: 12px 14px 10px
+  border-bottom: 1px solid #EEF0F3
+
+  strong
+    font-size: 13px
+    color: #18191A
+
+.close
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 26px
+  height: 26px
+  padding: 0
+  border: 0
+  border-radius: 6px
+  background: transparent
+  color: #6B7280
+  cursor: pointer
+
+  &:hover
+    background: #F3F4F6
+    color: #18191A
+
+  &:focus-visible
+    outline: 2px solid #2563EB
+    outline-offset: 1px
+
+// Only the list scrolls, with a thin scrollbar.
+.list
+  flex: 1 1 auto
+  min-height: 0
+  overflow-y: auto
+  margin: 0
+  padding: 10px 14px 14px
+  list-style: none
+  display: flex
+  flex-direction: column
+  gap: 10px
+  scrollbar-width: thin
+  scrollbar-color: #CBD5E1 transparent
+
+  &::-webkit-scrollbar
+    width: 6px
+
+  &::-webkit-scrollbar-thumb
+    background: #CBD5E1
+    border-radius: 3px
+
+.item
+  display: flex
+  flex-direction: column
+  gap: 3px
+
+.chip
+  align-self: flex-start
+  padding: 2px 8px
+  border-radius: 4px
+  font-size: 12px
+  font-weight: 600
+  white-space: nowrap
+
+.means
+  font-size: 12px
+  color: #4B5563
+  line-height: 1.4

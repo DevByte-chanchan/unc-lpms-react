@@ -1,6 +1,6 @@
 import React from 'react'
 import { planLazyImportRecovery } from '../utils/lazyImportRecovery'
-import Mascot from './Mascot.jsx'
+import { TriangleAlert as AlertTriangle } from 'lucide-react'
 
 const LAZY_IMPORT_RECOVERY_KEY = 'lpms:lazy-import-recovery'
 
@@ -58,12 +58,12 @@ class ErrorBoundary extends React.Component {
 
       const isDev = import.meta.env?.DEV
 
-      // A plain, friendly page: the greyhound looking worried, what happened in everyday words, and two ways out.
+      // A plain, friendly page: a grey alert icon, what happened in everyday words, and two ways out.
       // The real error is only shown while developing; users never see a stack trace.
       return (
         <div role="alert" style={{ display: 'grid', placeItems: 'center', minHeight: this.props.minHeight || 300, padding: 24 }}>
           <div style={{ maxWidth: 440, textAlign: 'center', padding: '28px 32px', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-sm, 0 4px 16px rgb(0 0 0 / 0.06))' }}>
-            <Mascot pose="worried" size={88} />
+            <AlertTriangle size={40} strokeWidth={1.5} color="var(--ink-muted, #94A3B8)" aria-hidden="true" />
             <h2 style={{ margin: '12px 0 6px', fontSize: 'var(--fs-lg)', fontWeight: 600, color: 'var(--ink)' }}>
               {this.props.title || 'This page hit a snag'}
             </h2>
