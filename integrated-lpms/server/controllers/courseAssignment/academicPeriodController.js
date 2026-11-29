@@ -2,6 +2,7 @@
 
 const { Op } = require('sequelize');
 const db = require('../../models');
+const { carryOverAllPrograms } = require('../../services/carryOverService');
 
 function makeLabel(semester, schoolYear) {
   const sem = String(semester || '1st Semester').trim();
@@ -70,6 +71,9 @@ exports.createPeriod = async (req, res, next) => {
         final_exam: req.body?.final_exam || null,
       }, { transaction: t });
     });
+
+    // A new current term starts with last school year's same-semester assignments, per program.
+    if (created.is_active) await carryOverAllPrograms(created, req.user);
 
     return res.status(201).json(created);
   } catch (err) {

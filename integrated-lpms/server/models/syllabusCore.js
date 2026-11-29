@@ -49,6 +49,12 @@ module.exports = (sequelize, DataTypes) => {
     date_submitted: { type: DataTypes.DATE, allowNull: true },
     date_updated: { type: DataTypes.DATE, allowNull: true },
     official_confirmed_at: { type: DataTypes.DATE, allowNull: true },
+    // Carry-over from the same semester of the previous school year (defense revision, part 7).
+    carried_over: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    carried_from_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    carry_confirmed_at: { type: DataTypes.DATE, allowNull: true },
+    carry_notified_at: { type: DataTypes.DATE, allowNull: true },
+    dropped_contributors: { type: DataTypes.JSON, allowNull: true },
   }, {
     tableName: 'CourseOfferingAssignments',
     timestamps: true,

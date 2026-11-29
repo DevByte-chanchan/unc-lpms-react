@@ -473,6 +473,137 @@ async function part6PastTerms(t) {
   pass('A Dean is limited to their own department on the server (list, open and download)');
 }
 
+async function part7CarryOver(t) {
+  console.log('\n--- 7. Carry over the course assignments into a new term ---');
+  const carryOver = require('../services/carryOverService');
+  const demo = await db.AcademicPeriod.findOne({ where: { is_active: true } });
+  const created = [];
+
+  // Source rows in the demo term: a Lead and a Contributor who later become Inactive.
+  const z = await api('POST', '/api/faculty', { token: t.dean, body: { name: `Zed Leaving ${RUN}`, faculty_no: `T${RUN}-Z`, role: 'Instructor', department_id: 3 } });
+  const w = await api('POST', '/api/faculty', { token: t.dean, body: { name: `Wes Leaving ${RUN}`, faculty_no: `T${RUN}-W`, role: 'Instructor', department_id: 3 } });
+  const bit205 = await db.Course.findOne({ where: { course_no: 'BIT205' } });
+  const src = await api('POST', '/api/course-assignments', { token: t.ph, body: {
+    course_id: bit205.course_id, faculty_id: z.body.faculty_id, program_id: 1, academic_period_id: demo.academic_period_id,
+    contributors: [{ faculty_id: w.body.faculty_id, faculty_name: `Wes Leaving ${RUN}` }, 'Juan Dela Cruz'], sections: ['BSIT 2A'],
+  } });
+  assert.strictEqual(src.status, 201, JSON.stringify(src.body));
+  // They leave after this term (direct update: the demo term's rows keep them as history).
+  await db.Faculty.update({ status: 'Inactive' }, { where: { faculty_id: [z.body.faculty_id, w.body.faculty_id] } });
+
+  const sourceRows = await db.CourseOfferingAssignment.count({ where: { academic_period_id: demo.academic_period_id, program_id: 1, status: { [require('sequelize').Op.ne]: 'Archived' } } });
+  const sourceOfferings = await db.ProgramCourseOffering.count({ where: { academic_period_id: demo.academic_period_id, program_id: 1 }, distinct: true, col: 'course_id' });
+
+  // A. Skipped course (service level): a term that already offers only BIT313L.
+  const x = await db.AcademicPeriod.create({ label: `1st Semester SY 2031-2032 (test ${RUN})`, school_year: '2031-2032', semester: '1st Semester', is_active: false, status: 'Closed', sort_order: 0 });
+  created.push(x.academic_period_id);
+  const bit313 = await db.Course.findOne({ where: { course_no: 'BIT313L' } });
+  await db.ProgramCourseOffering.create({ course_id: bit313.course_id, program_id: 1, dept_id: 3, academic_period_id: x.academic_period_id, school_year: '2031-2032', semester: '1st Semester' });
+  const skip = await carryOver.runCarryOver({ period: x, programId: 1, sourcePeriodId: demo.academic_period_id });
+  assert.strictEqual(skip.record.status, 'copied');
+  assert.strictEqual(skip.record.offerings_copied, 0, 'offerings are not copied when the term already has some');
+  const xRows = await db.CourseOfferingAssignment.findAll({ where: { academic_period_id: x.academic_period_id, program_id: 1 } });
+  assert.deepStrictEqual(xRows.map((r) => r.course_code), ['BIT313L'], 'only the offered course is carried over');
+  assert.ok(skip.record.courses_skipped.includes('BIT205'), 'the rest are listed as skipped');
+  pass('A course not offered in the new term is skipped', `skipped: ${skip.record.courses_skipped.join(', ')}`);
+
+  // B. A new term created by the VPAA starts with last year's same-semester assignments, and sends nothing.
+  const mailsBefore = outbox.length;
+  const notesBefore = await db.Notification.count();
+  const next = await api('POST', '/api/academic-periods', { token: t.vpaa, body: { school_year: '2027-2028', semester: '1st Semester' } });
+  assert.strictEqual(next.status, 201, JSON.stringify(next.body));
+  const pid = next.body.academic_period_id;
+  created.push(pid);
+  const rec = await db.TermCarryover.findOne({ where: { academic_period_id: pid, program_id: 1 } });
+  assert.strictEqual(rec.status, 'copied');
+  assert.strictEqual(rec.source_period_id, demo.academic_period_id, '1st Semester 2027-2028 copies 1st Semester 2026-2027');
+  assert.strictEqual(rec.offerings_copied, sourceOfferings, 'the course offerings are copied first');
+  const rows = await db.CourseOfferingAssignment.findAll({ where: { academic_period_id: pid, program_id: 1 } });
+  assert.strictEqual(rows.length, sourceRows, `every source row carried over (${rows.length}/${sourceRows})`);
+  assert.ok(rows.every((r) => r.carried_over && r.carried_from_period_id === demo.academic_period_id && !r.carry_confirmed_at));
+  const hist = await db.CourseAssignmentHistory.count({ where: { academic_period_id: pid, action: 'carried_over' } });
+  assert.strictEqual(hist, rows.length, 'each copied row records its source term in the history');
+  assert.strictEqual(outbox.length, mailsBefore, 'no email for carried-over rows');
+  assert.strictEqual(await db.Notification.count(), notesBefore, 'no notification for carried-over rows');
+  assert.strictEqual(await db.AssignmentWorkflowLog.count({ where: { co_assign_id: rows.map((r) => r.co_assign_id) } }), 0, 'no ASSIGNED log yet');
+  pass('A new term starts with last year\'s same-semester offerings and assignments, marked Carried over; nothing is sent', `${rows.length} rows from ${demo.label}`);
+
+  const carried205 = rows.find((r) => r.course_code === 'BIT205');
+  assert.strictEqual(carried205.status, 'Unassigned');
+  assert.strictEqual(carried205.faculty_id, null);
+  assert.strictEqual(carried205.previous_lead_name, `Zed Leaving ${RUN}`);
+  assert.deepStrictEqual(carried205.dropped_contributors, [`Wes Leaving ${RUN}`]);
+  assert.deepStrictEqual(carried205.contributors, ['Juan Dela Cruz'], 'active contributors stay');
+  assert.deepStrictEqual(carried205.sections, ['BSIT 2A'], 'sections are copied');
+  pass('An inactive Lead becomes Unassigned ("Previously: <name>"); inactive Contributors are dropped and listed');
+
+  // C. Runs once.
+  const lazy = await api('GET', `/api/course-assignments/carry-over?academic_period_id=${pid}&program_id=1`, { token: t.ph });
+  assert.strictEqual(lazy.status, 200);
+  assert.strictEqual(lazy.body.state, 'copied');
+  assert.strictEqual(lazy.body.source.label, demo.label);
+  assert.strictEqual(lazy.body.pending, rows.length);
+  const again = await carryOver.runCarryOver({ period: await db.AcademicPeriod.findByPk(pid), programId: 1 });
+  assert.strictEqual(again.ran, false);
+  const manualAgain = await api('POST', '/api/course-assignments/carry-over', { token: t.ph, body: { academic_period_id: pid, program_id: 1, source_period_id: (await db.AcademicPeriod.findOne({ where: { school_year: '2025-2026' } })).academic_period_id } });
+  assert.strictEqual(manualAgain.status, 409);
+  assert.strictEqual(await db.CourseOfferingAssignment.count({ where: { academic_period_id: pid, program_id: 1 } }), rows.length);
+  pass('The copy runs once per term and program; running it again does nothing');
+
+  // D. Confirm: one row, by editing, then all. Only confirmed rows with a Lead notify, once.
+  const r313 = rows.find((r) => r.course_code === 'BIT313L');
+  const byDean = await api('POST', `/api/course-assignments/${r313.co_assign_id}/confirm`, { token: t.dean });
+  assert.strictEqual(byDean.status, 403, 'only the Program Head confirms');
+  const monicaBefore = mailsTo('monica.norton@unc.edu.ph').length;
+  const one = await api('POST', `/api/course-assignments/${r313.co_assign_id}/confirm`, { token: t.ph });
+  assert.strictEqual(one.status, 200, JSON.stringify(one.body));
+  assert.ok(one.body.assignment.carry_confirmed_at);
+  assert.strictEqual(mailsTo('monica.norton@unc.edu.ph').length, monicaBefore + 1, 'the Lead is emailed on confirmation');
+  assert.strictEqual(await db.AssignmentWorkflowLog.count({ where: { co_assign_id: r313.co_assign_id, action_type: 'ASSIGNED' } }), 1);
+  const twice = await api('POST', `/api/course-assignments/${r313.co_assign_id}/confirm`, { token: t.ph });
+  assert.strictEqual(twice.body.confirmed, 0);
+  assert.strictEqual(mailsTo('monica.norton@unc.edu.ph').length, monicaBefore + 1, 'confirming again sends nothing');
+  const other = rows.find((r) => r.course_code !== 'BIT313L' && r.faculty_id);
+  const edited = await api('PUT', `/api/course-assignments/${other.co_assign_id}`, { token: t.ph, body: { sections: ['BSIT 3C'] } });
+  assert.strictEqual(edited.status, 200);
+  assert.ok(edited.body.carry_confirmed_at, 'editing a row confirms it');
+  const all = await api('POST', '/api/course-assignments/carry-over/confirm', { token: t.ph, body: { academic_period_id: pid, program_id: 1 } });
+  assert.strictEqual(all.status, 200);
+  assert.strictEqual(all.body.confirmed, rows.length - 2);
+  assert.strictEqual((await carried205.reload()).carry_notified_at, null, 'an Unassigned row notifies nobody');
+  const state = await api('GET', `/api/course-assignments/carry-over?academic_period_id=${pid}&program_id=1`, { token: t.ph });
+  assert.strictEqual(state.body.pending, 0);
+  pass('The Program Head confirms one row, by editing, or all; faculty are told only then, once per row');
+
+  // E. No source term: blank, plus "Copy from a previous term".
+  const second = await api('POST', '/api/academic-periods', { token: t.vpaa, body: { school_year: '2027-2028', semester: '2nd Semester' } });
+  assert.strictEqual(second.status, 201);
+  created.push(second.body.academic_period_id);
+  assert.strictEqual(await db.CourseOfferingAssignment.count({ where: { academic_period_id: second.body.academic_period_id } }), 0, 'starts blank');
+  const noSrc = await api('GET', `/api/course-assignments/carry-over?academic_period_id=${second.body.academic_period_id}&program_id=1`, { token: t.ph });
+  assert.strictEqual(noSrc.body.state, 'no_source');
+  const wrongSem = await api('POST', '/api/course-assignments/carry-over', { token: t.ph, body: { academic_period_id: second.body.academic_period_id, program_id: 1, source_period_id: demo.academic_period_id } });
+  assert.strictEqual(wrongSem.status, 400, 'only a past term of the same semester can be the source');
+  pass('No same-semester term last school year: the table starts blank (state no_source)');
+
+  const later = await api('POST', '/api/academic-periods', { token: t.vpaa, body: { school_year: '2029-2030', semester: '1st Semester' } });
+  created.push(later.body.academic_period_id);
+  const lpid = later.body.academic_period_id;
+  assert.strictEqual(await db.CourseOfferingAssignment.count({ where: { academic_period_id: lpid } }), 0);
+  const choices = await api('GET', `/api/course-assignments/carry-over?academic_period_id=${lpid}&program_id=1`, { token: t.ph });
+  assert.strictEqual(choices.body.state, 'no_source');
+  assert.ok(choices.body.choices.some((c) => c.academic_period_id === demo.academic_period_id), 'past 1st semesters are offered');
+  const copy = await api('POST', '/api/course-assignments/carry-over', { token: t.ph, body: { academic_period_id: lpid, program_id: 1, source_period_id: demo.academic_period_id } });
+  assert.strictEqual(copy.status, 200, JSON.stringify(copy.body));
+  assert.strictEqual(copy.body.state, 'copied');
+  assert.strictEqual(await db.CourseOfferingAssignment.count({ where: { academic_period_id: lpid, program_id: 1 } }), sourceRows);
+  pass('"Copy from a previous term" copies any past term of the same semester, by the same rules');
+
+  // Leave the demo term current again; the test terms become past terms.
+  await api('PUT', `/api/academic-periods/${demo.academic_period_id}`, { token: t.vpaa, body: { is_active: true } });
+  await db.AcademicPeriod.update({ status: 'Closed', is_active: false }, { where: { academic_period_id: created } });
+}
+
 async function loginAsRole(email, password) {
   return login(email, password);
 }
@@ -499,6 +630,7 @@ async function run() {
     await part4AccessLabels(t);
     await part5EmptyNewTerm(t);
     await part6PastTerms(t);
+    await part7CarryOver(t);
 
     console.log(`\nALL ${passed} DEFENSE REVISION TESTS PASSED\n`);
   } finally {

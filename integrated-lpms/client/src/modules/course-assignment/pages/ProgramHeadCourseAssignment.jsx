@@ -13,8 +13,10 @@
  * Inactive and Archived route the row to the global Archive (that faculty's
  * assignment is hidden). Emeritus stays VISIBLE in the main table, flagged, so
  * the course is available for reassignment to another faculty.
- * The table starts blank each term; Add/Edit use dropdowns bound to the
- * period's Course Offerings + Faculty. The page re-derives status on every load.
+ * A new term starts with the same semester's assignments from the previous
+ * school year ("Carried over", for the Program Head to confirm); with no such
+ * term it starts blank, with "Copy from a previous term". Add/Edit use dropdowns
+ * bound to the period's Course Offerings + Faculty. The page re-derives status on every load.
  */
 import React from "react";
 import SkeletonA from "../layouts/SkeletonA.jsx";
@@ -61,10 +63,10 @@ const SectionsLine = ({ sections }) => (sections && sections.length ? (
     {sections.join(', ')}
   </span>
 ) : null);
-import { Search, Upload, Plus, Clipboard, Edit3, ChevronDown, Check, AlertTriangle, RefreshCw, GitPullRequest, Download, MoreHorizontal } from "react-feather";
+import { Search, Upload, Plus, Clipboard, Edit3, ChevronDown, Check, CheckCircle, AlertTriangle, RefreshCw, GitPullRequest, Download, MoreHorizontal } from "react-feather";
 import styles from '../styles/CoursesTable.module.sass';
 import syllabusStyles from '../styles/SyllabusSections.module.sass';
-import { CourseOfferingAssignmentsAPI, CoursesAPI, FacultyAPI } from '../services/api.js';
+import { CourseOfferingAssignmentsAPI, CoursesAPI, FacultyAPI, CarryOverAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
 import { useHeadProgram } from '../services/useHeadProgram.js';
 import { statusPillStyle, partitionByArchive } from '../services/statusPolicy.js';
@@ -166,6 +168,52 @@ const ProgramHeadCourseAssignment = () => {
   }, [periodId, selectedProgramId]);
 
   const progress = React.useMemo(() => progressOf(assignments, { programId: selectedProgramId, offered }), [assignments, selectedProgramId, offered]);
+
+  // Carry-over: the first open of the current term copies last school year's same-semester
+  // assignments (server side, once). Then the banner asks the Program Head to review and confirm.
+  const [carry, setCarry] = React.useState(null);
+  const [carryBusy, setCarryBusy] = React.useState(null); // 'all' | 'copy' | row id
+  const [carryNotice, setCarryNotice] = React.useState(null); // { text, tone }
+  const [copyOpen, setCopyOpen] = React.useState(false);
+  const [copySource, setCopySource] = React.useState('');
+  const loadCarry = React.useCallback(async () => {
+    if (!periodId || !selectedProgramId) { setCarry(null); return; }
+    try {
+      const s = await CarryOverAPI.status(periodId, selectedProgramId);
+      setCarry(s);
+      if (s && s.assignments_copied) refresh();
+    } catch { setCarry(null); }
+  }, [periodId, selectedProgramId, refresh]);
+  React.useEffect(() => { loadCarry(); }, [loadCarry]);
+  const confirmAllCarried = async () => {
+    setCarryBusy('all');
+    try {
+      const r = await CarryOverAPI.confirmAll(periodId, selectedProgramId);
+      setCarryNotice({ tone: 'ok', text: `${r.confirmed} assignment${r.confirmed === 1 ? '' : 's'} confirmed. ${r.notified ? r.notified + ' faculty emailed.' : ''}`.trim() });
+      await loadCarry(); refresh();
+    } catch (err) { setCarryNotice({ tone: 'error', text: err.message || 'Could not confirm.' }); }
+    finally { setCarryBusy(null); }
+  };
+  const confirmOneCarried = async (row) => {
+    setCarryBusy(row.id);
+    try {
+      await CarryOverAPI.confirmOne(row.id);
+      await loadCarry(); refresh();
+    } catch (err) { setCarryNotice({ tone: 'error', text: err.message || 'Could not confirm.' }); }
+    finally { setCarryBusy(null); }
+  };
+  const copyFromTerm = async () => {
+    if (!copySource) return;
+    setCarryBusy('copy');
+    try {
+      const s = await CarryOverAPI.copyFrom(periodId, selectedProgramId, Number(copySource));
+      setCarry(s); setCopyOpen(false);
+      setCarryNotice({ tone: 'ok', text: `${s.assignments_copied} assignment${s.assignments_copied === 1 ? '' : 's'} copied from ${s.source ? s.source.label : 'the chosen term'}. Review and confirm them.` });
+      refresh();
+    } catch (err) { setCarryNotice({ tone: 'error', text: err.message || 'Could not copy.' }); }
+    finally { setCarryBusy(null); }
+  };
+  const isPendingCarry = (row) => Boolean(row && row.carried_over && !row.carry_confirmed_at);
 
   const onDownload = async (format) => {
     if (downloading || !periodId || !selectedProgramId) return;
@@ -559,6 +607,47 @@ const ProgramHeadCourseAssignment = () => {
       )}
       <TermOpenNote what="this semester's course assignments" />
 
+      {carryNotice && (
+        <div role="status" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.4, display: 'flex', justifyContent: 'space-between', gap: 12, ...(carryNotice.tone === 'error' ? { background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B' } : { background: '#F0FDF4', border: '1px solid #BBF7D0', color: '#166534' }) }}>
+          <span>{carryNotice.text}</span>
+          <button type="button" onClick={() => setCarryNotice(null)} aria-label="Dismiss" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontSize: 16, lineHeight: 1 }}>×</button>
+        </div>
+      )}
+      {carry && carry.state === 'copied' && carry.pending > 0 && (
+        <div role="status" style={{ marginBottom: 12, padding: '12px 14px', background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, color: '#1E3A8A', fontSize: 13, lineHeight: 1.45, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <span>
+            These assignments were carried over from <strong>{carry.source ? carry.source.label : 'the previous school year'}</strong>. Review and confirm.
+            {' '}{carry.pending} still to confirm. Faculty are told only when a row is confirmed.
+            {carry.courses_skipped && carry.courses_skipped.length > 0 && (
+              <span style={{ display: 'block', marginTop: 4, color: '#334155' }}>Not carried over (not offered this term): {carry.courses_skipped.join(', ')}.</span>
+            )}
+          </span>
+          {isCurrentTermActive && (
+            <ActionBtn onClick={confirmAllCarried} disabled={carryBusy === 'all'} icon={<CheckCircle size={18} color="#FFFFFF" />} label={carryBusy === 'all' ? 'Confirming…' : `Confirm all (${carry.pending})`} />
+          )}
+        </div>
+      )}
+      {carry && carry.state === 'no_source' && isCurrentTermActive && (
+        <div role="status" style={{ marginBottom: 12, padding: '12px 14px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, color: '#334155', fontSize: 13, lineHeight: 1.45 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>There is no {currentPeriod ? currentPeriod.semester : 'same-semester'} term in the previous school year to copy from, so this term starts blank.</span>
+            {carry.choices && carry.choices.length > 0 && !copyOpen && (
+              <ActionBtn variant="white" onClick={() => { setCopySource(String(carry.choices[0].academic_period_id)); setCopyOpen(true); }} icon={<Clipboard size={18} color="#374151" />} label="Copy from a previous term" />
+            )}
+          </div>
+          {copyOpen && (
+            <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <label htmlFor="carry-source" style={{ fontWeight: 600 }}>Copy the assignments of</label>
+              <select id="carry-source" value={copySource} onChange={(e) => setCopySource(e.target.value)} style={{ height: 36, borderRadius: 6, border: '1px solid #D1D5DB', padding: '0 8px', fontSize: 13 }}>
+                {carry.choices.map((c) => <option key={c.academic_period_id} value={c.academic_period_id}>{c.label}</option>)}
+              </select>
+              <ActionBtn onClick={copyFromTerm} disabled={carryBusy === 'copy'} icon={<Clipboard size={18} color="#FFFFFF" />} label={carryBusy === 'copy' ? 'Copying…' : 'Copy'} />
+              <ActionBtn variant="white" onClick={() => setCopyOpen(false)} icon={null} label="Cancel" />
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Progress strip: each part filters the table (utils/assignmentProgress.js). */}
       {showTable && (() => {
         const part = (key, text, tone) => {
@@ -701,14 +790,25 @@ const ProgramHeadCourseAssignment = () => {
                     )}
                   </td>
                   <td width={140}>
-                    <span style={{ ...statusPillStyle('courseassign', row.status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                      {row.status}
+                    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                      <span style={{ ...statusPillStyle('courseassign', row.status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        {row.status}
+                      </span>
+                      {isPendingCarry(row) && (
+                        <span title="Copied from the same semester last school year. Confirm it, or edit it (which also confirms it)." style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#DBEAFE', color: '#1E40AF', whiteSpace: 'nowrap', cursor: 'help' }}>
+                          Carried over
+                        </span>
+                      )}
+                      {Array.isArray(row.dropped_contributors) && row.dropped_contributors.length > 0 && (
+                        <span style={{ fontSize: 11, color: '#6B7280', whiteSpace: 'normal' }}>Not carried over (inactive): {row.dropped_contributors.map(displayName).join(', ')}</span>
+                      )}
                     </span>
                   </td>
                   <td className={styles.fill} style={{ whiteSpace: 'nowrap' }}>
                     <RowActionsMenu
                       row={row}
                       inline={[
+                        isCurrentTermActive && isPendingCarry(row) && { key: 'confirm', label: carryBusy === row.id ? 'Confirming…' : 'Confirm', icon: <CheckCircle size={16} />, onClick: (r) => { if (!carryBusy) confirmOneCarried(r); } },
                         isCurrentTermActive && { key: 'edit', label: 'Edit', icon: <Edit3 size={16} />, onClick: (r) => setEditingAssignment(r) },
                       ].filter(Boolean)}
                     />

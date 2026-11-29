@@ -9,6 +9,33 @@ const {
 } = require('../../services/offeringSyncService');
 const { assignmentStatusProblem } = require('../../services/facultyStatusService');
 const { pastTermProblem } = require('../../services/termGuard');
+const carryOver = require('../../services/carryOverService');
+
+/** True when `user` is the Program Head of `programId` (by account or by faculty row). */
+async function headsProgram(user, programId) {
+  if (!user || !programId) return false;
+  const program = await db.Program.findByPk(Number(programId));
+  if (!program) return false;
+  return Number(program.stakeholder_id) === Number(user.user_id)
+    || (user.facultyId && Number(program.program_head_id) === Number(user.facultyId));
+}
+
+/** The carry-over state of (term, program) for the Course Assignment page. */
+async function carryOverState(period, programId) {
+  const record = await db.TermCarryover.findOne({ where: { academic_period_id: period.academic_period_id, program_id: programId } });
+  const pending = await db.CourseOfferingAssignment.count({ where: { academic_period_id: period.academic_period_id, program_id: programId, carried_over: true, carry_confirmed_at: null } });
+  const source = record && record.source_period_id ? await db.AcademicPeriod.findByPk(record.source_period_id) : null;
+  const choices = record && record.status === 'no_source' ? await carryOver.pastTermsOfSameSemester(period) : [];
+  return {
+    state: record ? record.status : 'not_run',
+    source: source ? { academic_period_id: source.academic_period_id, label: source.label } : null,
+    pending,
+    offerings_copied: record ? record.offerings_copied : 0,
+    assignments_copied: record ? record.assignments_copied : 0,
+    courses_skipped: record && record.courses_skipped ? record.courses_skipped : [],
+    choices: choices.map((p) => ({ academic_period_id: p.academic_period_id, label: p.label })),
+  };
+}
 
 /**
  * M1 Course Offering Assignments Controller
@@ -183,6 +210,9 @@ exports.updateAssignment = async (req, res, next) => {
       updates.status = req.body.status;
     }
     if (req.body?.year_level !== undefined) updates.year_level = req.body.year_level;
+    // Editing a carried-over row also confirms it.
+    const confirmsCarry = assignment.carried_over && !assignment.carry_confirmed_at;
+    if (confirmsCarry) updates.carry_confirmed_at = new Date();
 
     if (updates.faculty_id) {
       const fac = await db.Faculty.findByPk(updates.faculty_id);
@@ -222,6 +252,7 @@ exports.updateAssignment = async (req, res, next) => {
       changed_by_account_id: req.user?.user_id || null,
     });
 
+    if (confirmsCarry) await carryOver.notifyConfirmedRow(assignment, req.user);
     return res.json(assignment);
   } catch (err) {
     return next(err);
@@ -270,6 +301,82 @@ exports.getFacultyLoad = async (req, res, next) => {
     }
 
     return res.json([...loadMap.values()]);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/**
+ * GET /course-assignments/carry-over?academic_period_id=&program_id=
+ * The first time the Program Head opens the current term's Course Assignment
+ * for their program, this runs the carry-over (once). Everyone else just reads
+ * the state.
+ */
+exports.getCarryOver = async (req, res, next) => {
+  try {
+    const programId = Number(req.query?.program_id) || null;
+    const period = req.query?.academic_period_id
+      ? await db.AcademicPeriod.findByPk(Number(req.query.academic_period_id))
+      : await db.AcademicPeriod.findOne({ where: { is_active: true } });
+    if (!period || !programId) return res.status(400).json({ error: 'academic_period_id and program_id are required.' });
+    if (period.is_active && req.user.activeRole === 'Program Head' && await headsProgram(req.user, programId)) {
+      await carryOver.runCarryOver({ period, programId, actor: req.user });
+    }
+    return res.json(await carryOverState(period, programId));
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/** POST /course-assignments/carry-over { academic_period_id, program_id, source_period_id } — "Copy from a previous term". */
+exports.copyFromTerm = async (req, res, next) => {
+  try {
+    const programId = Number(req.body?.program_id) || null;
+    const period = await db.AcademicPeriod.findByPk(Number(req.body?.academic_period_id));
+    if (!period || !programId || !req.body?.source_period_id) {
+      return res.status(400).json({ error: 'academic_period_id, program_id and source_period_id are required.' });
+    }
+    const pastTerm = await pastTermProblem(period.academic_period_id);
+    if (pastTerm) return res.status(403).json(pastTerm);
+    if (!(await headsProgram(req.user, programId))) return res.status(403).json({ error: 'Only the Program Head of this program can do this.' });
+    const { ran, record } = await carryOver.runCarryOver({ period, programId, sourcePeriodId: req.body.source_period_id, actor: req.user });
+    if (!ran && record && record.status === 'copied') {
+      return res.status(409).json({ error: 'This term already has its carried-over assignments.', ...(await carryOverState(period, programId)) });
+    }
+    return res.json(await carryOverState(period, programId));
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/** POST /course-assignments/carry-over/confirm { academic_period_id, program_id, ids? } — Confirm all (or the given rows). */
+exports.confirmCarryOver = async (req, res, next) => {
+  try {
+    const programId = Number(req.body?.program_id) || null;
+    const periodId = Number(req.body?.academic_period_id) || null;
+    if (!periodId || !programId) return res.status(400).json({ error: 'academic_period_id and program_id are required.' });
+    const pastTerm = await pastTermProblem(periodId);
+    if (pastTerm) return res.status(403).json(pastTerm);
+    if (!(await headsProgram(req.user, programId))) return res.status(403).json({ error: 'Only the Program Head of this program can confirm.' });
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : null;
+    const result = await carryOver.confirmRows({ periodId, programId, ids, actor: req.user });
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/** POST /course-assignments/:id/confirm — confirm one carried-over row. */
+exports.confirmOne = async (req, res, next) => {
+  try {
+    const row = await db.CourseOfferingAssignment.findByPk(Number(req.params.id));
+    if (!row) return res.status(404).json({ error: 'Course assignment not found.' });
+    const pastTerm = await pastTermProblem(row.academic_period_id);
+    if (pastTerm) return res.status(403).json(pastTerm);
+    if (!(await headsProgram(req.user, row.program_id))) return res.status(403).json({ error: 'Only the Program Head of this program can confirm.' });
+    if (!row.carried_over) return res.status(400).json({ error: 'This row was not carried over.' });
+    const result = await carryOver.confirmRows({ periodId: row.academic_period_id, programId: row.program_id, ids: [row.co_assign_id], actor: req.user });
+    return res.json({ ok: true, ...result, assignment: await row.reload() });
   } catch (err) {
     return next(err);
   }

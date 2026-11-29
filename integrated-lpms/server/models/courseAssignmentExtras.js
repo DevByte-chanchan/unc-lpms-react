@@ -274,7 +274,26 @@ module.exports = (sequelize, DataTypes) => {
     },
   });
 
+  // 37. term_carryovers — the carry-over ran once for (term, program) (defense revision, part 7)
+  const TermCarryover = sequelize.define('TermCarryover', {
+    term_carryover_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    academic_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    program_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    source_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    status: { type: DataTypes.STRING(16), allowNull: false }, // copied | no_source
+    offerings_copied: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    assignments_copied: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    courses_skipped: { type: DataTypes.JSON, allowNull: true },
+    ran_by_account_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+  }, {
+    tableName: 'term_carryovers',
+    timestamps: true,
+    underscored: true,
+    indexes: [{ unique: true, fields: ['academic_period_id', 'program_id'], name: 'uq_term_carryovers_period_program' }],
+  });
+
   return {
+    TermCarryover,
     Notification,
     AccountInvitation,
     PasswordReset,

@@ -502,6 +502,15 @@ export const CourseOfferingAssignmentsAPI = {
   compareOfficial: () => unportedError('Official Subject Offerings comparison'),
 };
 
+// Carry-over: a new term starts with the same semester's assignments from the previous school year.
+export const CarryOverAPI = {
+  // The first time the Program Head opens the current term, this runs the copy (once).
+  status: (periodId, programId) => request('/course-assignments/carry-over', { query: { academic_period_id: periodId, program_id: programId } }),
+  copyFrom: (periodId, programId, sourcePeriodId) => request('/course-assignments/carry-over', { method: 'POST', body: { academic_period_id: periodId, program_id: programId, source_period_id: sourcePeriodId } }),
+  confirmAll: (periodId, programId) => request('/course-assignments/carry-over/confirm', { method: 'POST', body: { academic_period_id: periodId, program_id: programId } }),
+  confirmOne: (id) => request(`/course-assignments/${id}/confirm`, { method: 'POST' }),
+};
+
 // VPAA dashboard charts: real submitted-learning-plan counts per department for one term.
 export const TermDashboardAPI = {
   counts: (periodId) => request('/term-submission-counts', { query: { academic_period_id: periodId } }),

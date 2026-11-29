@@ -144,6 +144,10 @@ router.delete('/courses/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program 
 // M1 Course Offering Assignments (wired to M2 ProgramCourseOffering via offeringSyncService)
 router.get('/course-assignments/faculty-load', requireAuth, courseAssignCtrl.getFacultyLoad);
 router.get('/course-assignments/history', requireAuth, courseAssignCtrl.getHistory);
+router.get('/course-assignments/carry-over', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), courseAssignCtrl.getCarryOver);
+router.post('/course-assignments/carry-over', requireAuth, requireRole('Program Head'), courseAssignCtrl.copyFromTerm);
+router.post('/course-assignments/carry-over/confirm', requireAuth, requireRole('Program Head'), courseAssignCtrl.confirmCarryOver);
+router.post('/course-assignments/:id/confirm', requireAuth, requireRole('Program Head'), courseAssignCtrl.confirmOne);
 router.get('/course-assignments', requireAuth, courseAssignCtrl.listAssignments);
 router.post('/course-assignments', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseAssignCtrl.createAssignment);
 router.put('/course-assignments/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseAssignCtrl.updateAssignment);
