@@ -2,7 +2,7 @@
 // Who is signed in, the role switch, Settings and the bell are in the top bar.
 //
 // ONE layout for both states. The rail (NavRail.module.sass) is 72px wide when
-// collapsed and 260px when open, and only reveals more of this layout:
+// collapsed and 288px when open, and only reveals more of this layout:
 //   - the seal and every icon are centred on x = 36px in both states;
 //   - the name block always takes the same space;
 //   - labels never wrap (nowrap + overflow hidden) and only fade:
@@ -14,7 +14,11 @@ $inset: 12px           // the list's side margin
 $icon: 18px
 
 .container
-  width: 260px          // laid out at the open width; the rail clips it when collapsed
+  // As wide as the rail (72px closed, 288px open), so every item keeps its 12px
+  // side margins in both states: the selected highlight never touches the edge.
+  // Labels don't wrap (nowrap + overflow hidden), so nothing reflows as it opens.
+  width: 100%
+  min-width: 0
   height: 100%
   display: flex
   flex-direction: column
@@ -60,7 +64,7 @@ $icon: 18px
 // Collapsed, the item is 48px wide (72 − 2×12) with the icon in its middle.
 .list, .listB
   height: 44px
-  padding: 0 0 0 ($center - $inset - $icon / 2)
+  padding: 0 12px 0 ($center - $inset - $icon / 2)
   box-sizing: border-box
   border-radius: var(--radius-lg)
   display: flex
@@ -106,6 +110,8 @@ $icon: 18px
 .listText
   white-space: nowrap
   overflow: hidden
+  text-overflow: ellipsis   // only if a label is ever longer than the open nav
+  min-width: 0
 
 .logoutWrapper
   margin-top: auto

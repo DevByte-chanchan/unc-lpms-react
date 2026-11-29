@@ -457,7 +457,7 @@ const ApprovalCoursesTable = ({
         >
             {!embedded && (
                 <div className={`${styles.header} ${styleHooks.header || ''}`.trim()} style={{ marginBottom: 0 }}>
-                    <h2>{approvedOnly ? 'APPROVED LEARNING PLANS' : 'SUBMITTED LEARNING PLANS'}</h2>
+                    <h2>{approvedOnly ? 'APPROVED LEARNING PLANS' : 'LEARNING PLAN APPROVAL'}</h2>
 
                     <div className={styles.fill}></div>
 
@@ -565,7 +565,7 @@ const ApprovalCoursesTable = ({
             )}
 
             {!notSubmitted && layoutMode === 'list' && <TableScrollRegion
-                label={approvedOnly ? "Approved Learning Plans" : "Submitted Learning Plans"}
+                label={approvedOnly ? "Approved Learning Plans" : "Learning Plan Approval"}
                 minWidth={0}
                 className={`${styles['table-container']} ${styles.approvalRegion} ${dt.card}`}
             >
