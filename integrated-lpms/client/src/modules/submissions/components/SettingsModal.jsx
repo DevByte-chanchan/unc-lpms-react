@@ -6,6 +6,7 @@ import { changePassword, getSession, roleMeta } from '../utils/session.js'
 import SignOutDialog from '../../../shared/shell/SignOutDialog.jsx'
 import styles from '../styles/SettingsModal.module.sass'
 import SignatureTab from './SignatureTab.jsx'
+import { initialsOf } from '../../../shared/initials.js'
 
 // The account settings window, opened from the sidebar's Settings item and from the account card: who is signed in
 // (Account) and the password (Security). It is a window like the app's other large
@@ -20,10 +21,6 @@ const TABS = [
 ]
 
 // "DANILA, JUNAR" -> "JD": the first letters of the given and the family name, like the account button.
-const initialsOf = (name) => {
-  const [family = '', given = ''] = String(name || '').split(',').map(part => part.trim())
-  return ((given[0] || '') + (family[0] || '')).toUpperCase() || '?'
-}
 
 const Row = ({ label, hint, children }) => (
   <div className={styles.row}>

@@ -4,13 +4,9 @@ import EmptyState from './EmptyState.jsx'
 import Select from './Select.jsx'
 import styles from '../styles/ApprovalSyllabusSections.module.sass'
 import { parseApprovalCommentDisplay, compactCommentIlo, reviewerRoleLabel, commentTypeMeta } from '../utils/reviewGate.js'
+import { initialsOf as initials } from '../../../shared/initials.js'
 
 // 'REYES, AGNES' or 'Agnes Reyes' -> 'AR'.
-const initials = (name = '') => {
-  const [last, first] = String(name).split(',').map(p => p.trim())
-  const parts = first ? [first, last] : String(name).trim().split(/\s+/)
-  return parts.filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('')
-}
 
 // The comments panel beside a learning plan: the approvers' review page and the instructor's plan page share it.
 // It shows exactly the comments it is given (the server decides who may read which), open ones first, with an

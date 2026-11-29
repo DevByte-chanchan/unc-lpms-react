@@ -40,17 +40,7 @@ const TABS = [
   },
 ];
 
-export const initialsOf = (name) => {
-  const raw = String(name || '').trim();
-  if (!raw) return '?';
-  if (raw.includes(',')) {
-    const [family = '', given = ''] = raw.split(',').map((part) => part.trim());
-    return ((given[0] || '') + (family[0] || '')).toUpperCase() || '?';
-  }
-  const parts = raw.split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return ((parts[0][0] || '') + (parts[parts.length - 1][0] || '')).toUpperCase();
-};
+export { initialsOf } from '../initials.js';
 
 const Row = ({ label, hint, children }) => (
   <div className={styles.row}>

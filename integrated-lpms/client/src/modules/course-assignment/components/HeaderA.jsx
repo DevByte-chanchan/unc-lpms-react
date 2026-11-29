@@ -22,6 +22,7 @@ import { NotificationsAPI } from '../services/api.js'
 import { resolveTarget } from '../services/notificationTarget.js'
 import { APP_TOAST_EVENT, showToast } from '../services/appToast.js'
 import styles from '../styles/HeaderA.module.sass'
+import { initialsOf } from '../../../shared/initials.js';
 
 const POLL_MS = 60 * 1000
 const TICK_MS = 30 * 1000
@@ -30,17 +31,7 @@ const DROPDOWN_LIMIT = 10
 const VIEW_ALL_LIMIT = 100
 
 // Words that open a surname: "Kristine San Lorenzo" is K + San Lorenzo, so "KS".
-const SURNAME_PARTICLES = new Set(['san', 'sta', 'de', 'del', 'dela', 'delos', 'la', 'los'])
 
-const initialsOf = (name) => {
-    const words = String(name || '').trim().split(/\s+/).filter(Boolean)
-    if (!words.length) return '?'
-    const first = words[0][0] || ''
-    let surname = words.length - 1
-    while (surname > 1 && SURNAME_PARTICLES.has(words[surname - 1].toLowerCase())) surname -= 1
-    const last = words.length > 1 ? words[surname][0] : ''
-    return (first + last).toUpperCase()
-}
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago", else a short date. */
 export const relativeTime = (value, now = Date.now()) => {
