@@ -15,9 +15,9 @@ const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = nul
       <table>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
-            <th width={380}>NAME</th>
+            <th width={340}>NAME</th>
             <th width={140} style={{ paddingLeft: 28 }}>CODE</th>
-            <th width={260}>DEAN</th>
+            <th width={360}>DEAN</th>
             <th width={120} style={{ paddingLeft: 24 }}>STATUS</th>
             <th width={170}>ACCESS</th>
             <th className={styles.fill}></th>
@@ -30,11 +30,14 @@ const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = nul
             const busy = invitingId === d.id;
             return (
               <tr key={d.id || (d.code + '-' + d.name)}>
-                <td width={380}>{d.name}</td>
+                <td width={340}>{d.name}</td>
                 <td width={140} style={{ paddingLeft: 28 }}>{d.code}</td>
-                <td width={260}>
-                  {d.dean ? displayName(d.dean) : ''}
-                  {d.dean && d.dean_email && <div style={{ color: '#6B7280', fontSize: 12, marginTop: 2 }}>{d.dean_email}</div>}
+                {/* Name over email: cells are flex rows by default, so stack them. */}
+                <td width={360} style={{ flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: 2 }}>
+                  <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.dean ? displayName(d.dean) : ''}</span>
+                  {d.dean && d.dean_email && (
+                    <span style={{ color: '#6B7280', fontSize: 12, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.3 }}>{d.dean_email}</span>
+                  )}
                 </td>
                 <td width={120} style={{ paddingLeft: 24 }}>
                   <span style={{ ...statusPillStyle('department', status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600 }}>

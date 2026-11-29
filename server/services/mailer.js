@@ -94,6 +94,28 @@ export function explainMailError(err, mode) {
   return process.env.SMTP_PASS ? message.split(process.env.SMTP_PASS).join('***') : message;
 }
 
+/**
+ * Checks the mail settings without sending anything: in live mode it signs in
+ * to the SMTP server, in capture mode it connects to Mailpit.
+ * Resolves to { ok, mode, reason? } and never throws.
+ */
+export async function verifyMail() {
+  const mode = currentMode();
+  if (mode === 'off') return { ok: false, mode, reason: 'MAIL_MODE=off: nothing will be emailed.' };
+  if (mode === 'live' && !smtpConfigured()) {
+    return { ok: false, mode, reason: 'MAIL_MODE=live but SMTP_HOST, SMTP_USER or SMTP_PASS is empty.' };
+  }
+  try {
+    await transportFor(mode).verify();
+    return { ok: true, mode };
+  } catch (err) {
+    return { ok: false, mode, reason: explainMailError(err, mode) };
+  }
+}
+
+/** The addresses live mail may reach outside production (MAIL_DEV_ALLOWLIST). */
+export const devAllowlist = () => allowlist();
+
 let testSink = null;
 /**
  * Tests only: route every send through `fn(message)` instead of SMTP (and

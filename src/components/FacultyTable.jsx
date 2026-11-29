@@ -12,11 +12,11 @@ const ACCESS_RANK = { waiting: 0, failed: 1, expired: 2, held: 3, scheduled: 4, 
 
 const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = null, hideDepartment = false, showAccess = false }) => {
   const columns = React.useMemo(() => [
-    { key: 'name', label: 'NAME', width: hideDepartment ? 300 : 360, type: 'text' },
+    { key: 'name', label: 'NAME', width: hideDepartment ? 380 : 360, type: 'text' },
     ...(!hideDepartment ? [{ key: 'department', label: 'DEPARTMENT', width: 180, type: 'text' }] : []),
-    { key: 'role', label: 'ROLE', width: 220, type: 'text' },
-    { key: 'status', label: 'STATUS', width: 120, type: 'number', sortValue: (r) => statusRank('faculty', r.status || 'Active') },
-    ...(showAccess ? [{ key: 'access', label: 'ACCESS', width: 150, type: 'number', sortValue: (r) => ACCESS_RANK[r.access ? r.access.status : 'none'] ?? 9 }] : []),
+    { key: 'role', label: 'ROLE', width: hideDepartment ? 300 : 220, type: 'text' },
+    { key: 'status', label: 'STATUS', width: hideDepartment ? 170 : 120, type: 'number', sortValue: (r) => statusRank('faculty', r.status || 'Active') },
+    ...(showAccess ? [{ key: 'access', label: 'ACCESS', width: 200, type: 'number', sortValue: (r) => ACCESS_RANK[r.access ? r.access.status : 'none'] ?? 9 }] : []),
   ], [hideDepartment, showAccess]);
 
   const [sort, setSort] = React.useState({ sortKey: 'name', sortDir: 'asc' });
@@ -39,16 +39,16 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = nul
             const status = f.status || 'Active';
             return (
               <tr key={f.id || idx}>
-                <td width={hideDepartment ? 300 : 360}>{f.name}</td>
+                <td width={hideDepartment ? 380 : 360}>{f.name}</td>
                 {!hideDepartment && <td width={180}>{f.department}</td>}
-                <td width={220}>{f.role}</td>
-                <td width={120}>
+                <td width={hideDepartment ? 300 : 220}>{f.role}</td>
+                <td width={hideDepartment ? 170 : 120}>
                   <span style={{ ...statusPillStyle('faculty', status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600 }}>
                     {status}
                   </span>
                 </td>
                 {showAccess && (
-                  <td width={150}><AccessChip access={f.access} /></td>
+                  <td width={200}><AccessChip access={f.access} /></td>
                 )}
                 <td className={styles.fill} style={{ paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
                   <RowActionsMenu
