@@ -1,12 +1,13 @@
 import styles from '../styles/CoursesTable.module.sass';
-import { Edit3 } from 'react-feather';
+import { Edit3, Archive } from 'react-feather';
+import { defaultArchiveStatus } from '../services/statusPolicy.js';
 import { statusPillStyle } from '../services/statusPolicy.js';
 import { displayName } from '../utils/nameCase.js';
 import RowActionsMenu from './RowActionsMenu.jsx';
 import AccessChip, { AccessLegend, inviteRowAction } from './AccessChip.jsx';
 import dt, { TwoLine, EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
-const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = null }) => {
+const DepartmentsTable = ({ departments = [], onEdit, onArchive, onInvite, invitingId = null }) => {
   const fit = useTableFit();
   return (
     <div className={`${styles['table-container']} ${dt.card}`}>
@@ -49,6 +50,9 @@ const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = nul
                     inline={[
                       onEdit && { key: 'edit', label: 'Edit', icon: <Edit3 size={14} />, onClick: (r) => onEdit(r), primary: true },
                       accountAction,
+                    ].filter(Boolean)}
+                    actions={[
+                      onArchive && { key: 'archive', label: 'Archive', icon: <Archive size={16} />, onClick: (r) => onArchive(r, defaultArchiveStatus('department')), danger: true },
                     ].filter(Boolean)}
                   />
                 </td>

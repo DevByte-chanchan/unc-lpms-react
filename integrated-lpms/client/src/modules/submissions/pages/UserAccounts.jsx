@@ -39,7 +39,7 @@ const json = (method, body) => ({ method, headers: { 'Content-Type': 'applicatio
 
 const Dialog = ({ label, onClose, children, actions }) => (
   <div>
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 30 }} onClick={onClose} />
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 2998 }} onClick={onClose} />
     <div role="dialog" aria-modal="true" aria-label={label}
       className={`${pageStyles.managementDialog} ${pageStyles.dialogNarrow} ${pageStyles.dialogElevated}`}>
       <div className={pageStyles.dialogHeader}>

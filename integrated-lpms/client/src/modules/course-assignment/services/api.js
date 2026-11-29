@@ -7,6 +7,7 @@
 import * as XLSX from 'xlsx';
 import { API_BASE, getStoredToken, AuthAPI as SharedAuthAPI } from '../../../shared/api.js';
 import { signOut } from '../../../shared/AuthContext.jsx';
+import { isArchived } from './statusPolicy.js';
 
 const BASE_URL = `${API_BASE}/api`;
 
@@ -581,39 +582,28 @@ export const ImportsAPI = {
 };
 
 export const ArchiveAPI = {
+  // The rows of one list that are in the Archive for this term. "Archived" means exactly what moves a
+  // row out of its main table (statusPolicy.isArchived), so a row is always in one of the two.
   list: async (moduleType, periodId) => {
-    try {
-      const res = await request('/archive', { query: { module: moduleType, academic_period_id: periodId } });
-      if (moduleType === 'academic_terms') {
-        return { rows: (res.periods || []).filter((p) => p.status === 'Closed' || !p.is_active).map(normPeriod) };
-      }
-      if (moduleType === 'course_offering_assignments') {
-        return {
-          rows: (res.assignments || [])
-            .filter((a) => ['Inactive', 'Archived'].includes(a.status))
-            .map(normAssignment),
-        };
-      }
-      if (moduleType === 'departments') {
-        const all = await DepartmentsAPI.list(periodId);
-        return { rows: all.filter((d) => ['Inactive', 'Unlisted', 'Archived'].includes(d.status)) };
-      }
-      if (moduleType === 'faculty') {
-        const all = await FacultyAPI.list(periodId);
-        return { rows: all.filter((f) => ['Inactive', 'Archived'].includes(f.status)) };
-      }
-      if (moduleType === 'programs') {
-        const all = await ProgramsAPI.list(periodId);
-        return { rows: all.filter((p) => ['Inactive', 'Archived'].includes(p.status)) };
-      }
-      if (moduleType === 'consultants') {
-        const all = await ConsultantsAPI.list(periodId);
-        return { rows: all.filter((c) => ['Inactive', 'Archived'].includes(c.status)) };
-      }
-      return { rows: [] };
-    } catch {
-      return { rows: [] };
+    if (moduleType === 'academic_terms') {
+      const res = await request('/archive', { query: { module: moduleType } });
+      return { rows: (res.periods || []).map(normPeriod).filter((p) => isArchived('academicterm', p.status)) };
     }
+    if (moduleType === 'course_offering_assignments') {
+      const res = await request('/archive', { query: { module: moduleType, academic_period_id: periodId } });
+      return { rows: (res.assignments || []).map(normAssignment).filter((a) => isArchived('courseassign', a.status)) };
+    }
+    const sources = {
+      departments: ['department', () => DepartmentsAPI.list(periodId)],
+      faculty: ['faculty', () => FacultyAPI.list(periodId)],
+      programs: ['program', () => ProgramsAPI.list(periodId)],
+      consultants: ['consultant', () => ConsultantsAPI.list(periodId)],
+    };
+    const src = sources[moduleType];
+    if (!src) return { rows: [] };
+    const [entity, load] = src;
+    const all = await load();
+    return { rows: (Array.isArray(all) ? all : []).filter((r) => isArchived(entity, r.status)) };
   },
 };
 

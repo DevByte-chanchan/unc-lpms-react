@@ -1431,8 +1431,8 @@ const ProgramHeadCourses = () => {
           (and, in turn, the Industry Consultant picker + Course Assignment). */}
       {archiveOpen && (
         <>
-          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 6 }} onClick={() => setArchiveOpen(false)} />
-          <div role="dialog" aria-modal="true" style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(640px, 96vw)', maxHeight: '90vh', background: '#FFFFFF', borderRadius: 12, zIndex: 7, display: 'flex', flexDirection: 'column', boxShadow: '0 20px 48px rgba(0,0,0,0.22)' }}>
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 70 }} onClick={() => setArchiveOpen(false)} />
+          <div role="dialog" aria-modal="true" style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(640px, 96vw)', maxHeight: '90vh', background: '#FFFFFF', borderRadius: 12, zIndex: 71, display: 'flex', flexDirection: 'column', boxShadow: '0 20px 48px rgba(0,0,0,0.22)' }}>
             <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid ' + SLATE2 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                 <div style={{ minWidth: 0 }}>

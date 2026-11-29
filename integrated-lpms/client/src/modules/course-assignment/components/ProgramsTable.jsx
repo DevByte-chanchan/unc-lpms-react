@@ -29,7 +29,7 @@ const COLUMNS = [
 ];
 const ACCESS_COLUMN = { key: 'access', label: 'ACCESS', className: dt.cAccess, type: 'text', sortable: false, extra: <AccessLegend /> };
 
-const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, hasProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null }) => {
+const ProgramsTable = ({ programs = [], onView, onEdit, onArchive, onViewProgramOfStudy, hasProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null }) => {
   const columns = showAccess ? [...COLUMNS, ACCESS_COLUMN] : COLUMNS;
   const isUnmatched = (head) => {
     if (!facultyNameSet || !normalizeFacultyName) return false;
@@ -93,6 +93,7 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, ha
                   actions={[
                     // Only when this program has an uploaded Program of Study; otherwise the item isn't shown.
                     onViewProgramOfStudy && (!hasProgramOfStudy || hasProgramOfStudy(p)) && { key: 'pos', label: 'View Program of Study', icon: <FileText size={16} />, onClick: onViewProgramOfStudy },
+                    onArchive && { key: 'archive', label: 'Archive', icon: <Archive size={16} />, onClick: (r) => onArchive(r, defaultArchiveStatus('program')), danger: true },
                   ].filter(Boolean)}
                 />
               </td>

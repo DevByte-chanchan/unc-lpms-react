@@ -1,5 +1,6 @@
 import React from 'react';
-import { Eye, Edit3 } from 'react-feather';
+import { Eye, Edit3, Archive } from 'react-feather';
+import { defaultArchiveStatus } from '../services/statusPolicy.js';
 import styles from '../styles/CoursesTable.module.sass';
 import { statusPillStyle } from '../services/statusPolicy.js';
 import { sortRows, statusRank, nextSort } from '../services/tableSort.js';
@@ -8,7 +9,7 @@ import SortableTh from './SortableTh.jsx';
 import AccessChip, { AccessLegend, ACCESS_RANK, inviteRowAction } from './AccessChip.jsx';
 import dt, { EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
-const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = null, hideDepartment = false, showAccess = false }) => {
+const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, invitingId = null, hideDepartment = false, showAccess = false }) => {
   const columns = React.useMemo(() => [
     { key: 'name', label: 'NAME', className: dt.cMain, type: 'text' },
     { key: 'faculty_no', label: 'FACULTY ID', className: dt.cId, type: 'text' },
@@ -58,6 +59,9 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = nul
                       onView && { key: 'view', label: 'View', icon: <Eye size={16} />, onClick: onView },
                       onEdit && { key: 'edit', label: 'Edit', icon: <Edit3 size={14} />, onClick: onEdit, primary: true },
                       showAccess && inviteRowAction(f.access, onInvite, invitingId === f.id),
+                    ].filter(Boolean)}
+                    actions={[
+                      onArchive && { key: 'archive', label: 'Set Inactive (archive)', icon: <Archive size={16} />, onClick: (r) => onArchive(r, defaultArchiveStatus('faculty')), danger: true },
                     ].filter(Boolean)}
                   />
                 </td>

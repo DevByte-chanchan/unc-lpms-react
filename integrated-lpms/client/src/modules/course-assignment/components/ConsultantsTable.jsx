@@ -1,6 +1,7 @@
 import React from 'react'
 import styles from '../styles/CoursesTable.module.sass'
-import { User } from 'react-feather'
+import { User, Archive } from 'react-feather'
+import { defaultArchiveStatus } from '../services/statusPolicy.js'
 import { statusPillStyle } from '../services/statusPolicy.js'
 import { sortRows, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
@@ -13,7 +14,7 @@ const courseCodeOf = (x) => (x && typeof x === 'object') ? (x.code || '') : (x |
 const courseTitleOf = (x) => (x && typeof x === 'object') ? (x.title || '') : '';
 const firstCourse = (c) => (Array.isArray(c.assignedCourse) ? courseCodeOf(c.assignedCourse[0]) : courseCodeOf(c.assignedCourse));
 
-const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = null, hideDepartment = false, readOnly = false, showAccess = false }) => {
+const ConsultantsTable = ({ consultants = [], onAssign, onArchive, onInvite, invitingId = null, hideDepartment = false, readOnly = false, showAccess = false }) => {
   const columns = React.useMemo(() => [
     { key: 'name', label: 'NAME', className: dt.cHead, type: 'text' },
     ...(!hideDepartment ? [{ key: 'department', label: 'DEPARTMENT', className: dt.cHead, type: 'text' }] : []),
@@ -82,6 +83,9 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
                         onAssign && { key: 'manage', label: 'Manage', icon: <User size={14} />, onClick: (r) => onAssign(r), primary: true },
                         // Consultants get their account when added, so the only action is a new temporary password.
                         showAccess && inviteRowAction(c.access, onInvite, invitingId === c.id, { canCreate: false }),
+                      ].filter(Boolean)}
+                      actions={[
+                        onArchive && { key: 'archive', label: 'Archive', icon: <Archive size={16} />, onClick: (r) => onArchive(r, defaultArchiveStatus('consultant')), danger: true },
                       ].filter(Boolean)}
                     />
                   )}

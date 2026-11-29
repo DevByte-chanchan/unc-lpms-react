@@ -42,7 +42,7 @@ const MODULES = {
     title:  'Academic Terms',
     entity: 'academicterm',
     cols:   [['label', 'Term', 'cMain'], ['school_year', 'School Year', 'cShort'], ['semester', 'Semester', 'cShort']],
-    // Academic Terms ARE the period — no separate Period column.
+    // Academic Terms ARE the terms: a different subtitle.
     hidePeriodColumn: true,
   },
   departments: {
@@ -156,7 +156,7 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                 ? 'All closed terms. To restore a term, use the Edit Status button on its row.'
                 : 'Archived ' + title.toLowerCase() + ' for '
                     + (currentPeriod ? prettifyLabel(currentPeriod.label) : 'this period')
-                    + '. Switch the dashboard term to see archives from other periods.'}
+                    + '. Change the Current Term to see other terms.'}
             </div>
           </div>
           <button onClick={onClose} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}>
@@ -180,9 +180,6 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                     <th key={k} className={dt[type]} style={archiveHeaderStyle}>{label}</th>
                   ))}
                   <th className={dt.cStatus} style={archiveHeaderStyle}>Status</th>
-                  {!cfg.hidePeriodColumn && (
-                    <th className={dt.cHead} style={archiveHeaderStyle}>Period</th>
-                  )}
                   {showActionColumn && (
                     <th className={dt.cActions} style={archiveHeaderStyle}>{DIRECT_RESTORE[moduleType] ? 'Action' : 'Edit Status'}</th>
                   )}
@@ -205,11 +202,6 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                         {r.status}
                       </span>
                     </td>
-                    {!cfg.hidePeriodColumn && (
-                      <td className={dt.cHead} style={{ color: '#6B7280' }}>
-                        {r.period && r.period.label ? prettifyLabel(r.period.label) : '—'}
-                      </td>
-                    )}
                     {showActionColumn && (
                       <td className={dt.cActions} data-edit-status-menu>
                         <button
