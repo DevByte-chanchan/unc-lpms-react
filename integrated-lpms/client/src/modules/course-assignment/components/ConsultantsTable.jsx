@@ -6,7 +6,7 @@ import { sortRows, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
 import SortableTh from './SortableTh.jsx'
 import AccessChip, { AccessLegend, ACCESS_RANK, inviteRowAction } from './AccessChip.jsx'
-import dt, { TwoLine, EmptyTable } from '../../../shared/table/DataTable.jsx';
+import dt, { TwoLine, EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
 // An assigned course is either a plain code string (legacy) or { code, title }.
 const courseCodeOf = (x) => (x && typeof x === 'object') ? (x.code || '') : (x || '');
@@ -15,27 +15,28 @@ const firstCourse = (c) => (Array.isArray(c.assignedCourse) ? courseCodeOf(c.ass
 
 const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = null, hideDepartment = false, readOnly = false, showAccess = false }) => {
   const columns = React.useMemo(() => [
-    { key: 'name', label: 'NAME', width: 260, type: 'text', thStyle: { flex: '1 1 auto', minWidth: 200 } },
-    ...(!hideDepartment ? [{ key: 'department', label: 'DEPARTMENT', width: 400, type: 'text' }] : []),
-    // Wider so "CODE — Course Name" fits on one line before the Status column.
-    { key: 'assignedCourse', label: 'ASSIGNED COURSE OFFERING', width: 400, type: 'text', sortValue: firstCourse, thStyle: { flex: '1 1 auto', minWidth: 260 } },
-    { key: 'status', label: 'STATUS', width: 130, type: 'number', thStyle: { paddingLeft: 0 }, sortable: false },
-    ...(showAccess ? [{ key: 'access', label: 'ACCESS', width: 230, type: 'number', sortValue: (r) => ACCESS_RANK[r.access ? r.access.status : 'none'] ?? 9, extra: <AccessLegend /> }] : []),
+    { key: 'name', label: 'NAME', className: dt.cHead, type: 'text' },
+    ...(!hideDepartment ? [{ key: 'department', label: 'DEPARTMENT', className: dt.cHead, type: 'text' }] : []),
+    // The main column: the course code and title, the longest text in the row.
+    { key: 'assignedCourse', label: 'ASSIGNED COURSE OFFERING', className: dt.cMain, type: 'text', sortValue: firstCourse },
+    { key: 'status', label: 'STATUS', className: dt.cStatus, type: 'number', sortable: false },
+    ...(showAccess ? [{ key: 'access', label: 'ACCESS', className: dt.cAccess, type: 'number', sortValue: (r) => ACCESS_RANK[r.access ? r.access.status : 'none'] ?? 9, extra: <AccessLegend /> }] : []),
   ], [hideDepartment, showAccess]);
 
   const [sort, setSort] = React.useState({ sortKey: 'name', sortDir: 'asc' });
   const onSort = (key) => setSort((s) => nextSort(s, key));
   const rows = sortRows(consultants, columns, sort.sortKey, sort.sortDir);
+  const fit = useTableFit();
 
   return (
-    <div className={`${styles['table-container']} ${dt.card}`} style={{ flex: '0 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
-      <table className={dt.table}>
+    <div className={`${styles['table-container']} ${dt.card}`}>
+      <table ref={fit} className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
             {columns.map((col) => (
               <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} />
             ))}
-            <th className={styles.fill} style={{ flex: '1 0 330px', minWidth: 330, overflow: 'visible', marginLeft: 24 }}></th>
+            <th className={dt.cActions} aria-label="Actions"></th>
           </tr>
         </thead>
         <tbody>
@@ -45,9 +46,9 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
             const status = c.status || '';
             return (
               <tr key={c.id || idx}>
-                <td width={260} style={{ flex: '1 1 auto', minWidth: 200 }}>{c.name}</td>
-                {!hideDepartment && <td width={400}>{c.department}</td>}
-                <td width={400} style={{ flex: '1 1 auto', minWidth: 260 }}>
+                <td className={dt.cHead}>{c.name}</td>
+                {!hideDepartment && <td className={dt.cHead}>{c.department}</td>}
+                <td className={dt.cMain}>
                   {Array.isArray(c.assignedCourse) ? (
                     <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
                       {c.assignedCourse.map((course, i) => (
@@ -58,7 +59,7 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
                     (c.assignedCourse || '')
                   )}
                 </td>
-                <td width={130} style={{ paddingLeft: 0 }}>
+                <td className={dt.cStatus}>
                   {status ? (
                     <span style={{ ...statusPillStyle('consultant', status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600 }}>
                       {status}
@@ -68,9 +69,9 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
                   )}
                 </td>
                 {showAccess && (
-                  <td width={230}><AccessChip access={c.access} /></td>
+                  <td className={dt.cAccess}><AccessChip access={c.access} /></td>
                 )}
-                <td className={styles.fill} style={{ flex: '1 0 330px', minWidth: 330, overflow: 'visible', marginLeft: 24, paddingRight: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <td className={dt.cActions}>
                   {/* Manage opens the popup for both status and course
                       assignment in one place; "Send new temporary password"
                       is there until the person signs in. */}

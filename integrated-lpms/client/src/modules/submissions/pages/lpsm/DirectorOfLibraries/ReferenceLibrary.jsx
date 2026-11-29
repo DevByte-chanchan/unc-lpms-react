@@ -24,7 +24,7 @@ import TitleRequestsPanel from '../../../components/TitleRequestsPanel.jsx';
 import CatalogRulesDialog from '../../../components/CatalogRulesDialog.jsx';
 import EmptyState from '../../../components/EmptyState.jsx';
 import TableScrollRegion from '../../../components/TableScrollRegion.jsx';
-import dt from '../../../../../shared/table/DataTable.jsx';
+import dt, { useTableFit } from '../../../../../shared/table/DataTable.jsx';
 import SortableTh from '../../../components/SortableTh.jsx';
 import styles from '../../../styles/ReferenceLibrary.module.scss';
 import cards from '../../../styles/CoursesTable.module.sass';
@@ -55,7 +55,12 @@ import {
 const CURRENT_YEAR = new Date().getFullYear();
 
 // The record ID is not a column (it is in the preview header); the list is sorted by title by default.
-const REFERENCE_LIBRARY_COLUMNS = referenceLibraryColumns().filter(column => column.key !== 'actions' && column.key !== 'id');
+// Title grows; author, type and year keep the shared column-type widths.
+// Type is a chip column (its badges, up to "Online Subscription", get the chip width).
+const COLUMN_TYPE = { title: 'cMain', authors: 'cHead', type: 'cAccess', year: 'cNum' };
+const REFERENCE_LIBRARY_COLUMNS = referenceLibraryColumns()
+  .filter(column => column.key !== 'actions' && column.key !== 'id')
+  .map(column => ({ ...column, className: dt[COLUMN_TYPE[column.key]] }));
 
 const YEAR_LABELS = {
   recent: 'Last 3 years',
@@ -112,6 +117,7 @@ const ReferenceLibrary = () => {
   const [tab, setTab] = useState('active');
   const [recentOnly, setRecentOnly] = useState(false);
   const [sort, setSort] = useState({ sortKey: 'title', sortDir: 'asc' });
+  const fit = useTableFit();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(() => referencePageSizeForWidth(
     typeof window === 'undefined' ? 0 : window.innerWidth
@@ -640,9 +646,9 @@ const ReferenceLibrary = () => {
             </div>
           )}
 
-          <TableScrollRegion label="Reference Library" minWidth={520} className={`${styles.tableWrapper} app-table ${dt.card}`}>
-            <table className={dt.table}>
-              <thead><tr>{REFERENCE_LIBRARY_COLUMNS.map(column => <SortableTh key={column.key} col={column} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={handleSort} fill />)}</tr></thead>
+          <TableScrollRegion label="Reference Library" minWidth={0} className={`${styles.tableWrapper} app-table ${dt.card}`}>
+            <table ref={fit} className={dt.table}>
+              <thead><tr>{REFERENCE_LIBRARY_COLUMNS.map(column => <SortableTh key={column.key} col={column} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={handleSort} />)}</tr></thead>
               <tbody ref={setTbodyEl}>
                 {pageResult.items.length > 0 ? pageResult.items.map(ref => (
                   <tr
@@ -653,10 +659,10 @@ const ReferenceLibrary = () => {
                     onClick={() => setViewRef(ref)}
                     onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setViewRef(ref); } }}
                   >
-                    <td><div className={styles.titleCell}><div className={styles.titleLine}><span className={styles.refTitle} title={ref.title}>{ref.title}</span>{unavailableReason(ref) && <span className={styles.issueBadge} title="Cannot be attached to a new plan">{unavailableReason(ref) === 'no copies left' ? 'No copies' : unavailableReason(ref).charAt(0).toUpperCase() + unavailableReason(ref).slice(1)}</span>}</div>{ref.filename && <span className={styles.refFilename}>{ref.filename}</span>}</div></td>
-                    <td><span className={styles.cellEllipsis} title={ref.authors || undefined}>{ref.authors || '—'}</span></td>
-                    <td className={styles.cellNowrap}><span className={styles.typeBadge} title={typeLabel(ref.type)}>{shortTypeLabel(ref.type)}</span></td>
-                    <td className={`${styles.cellNowrap} ${styles.yearCell}`}><span className={styles.yearValue}>{ref.year || '—'}</span>{isReferenceDeprecated(ref, CURRENT_YEAR, rules.recencyYears) && <span className={styles.deprecatedMarker} role="img" title={`May need review — published ${rules.recencyYears} or more years ago`} aria-label={`May need review — published ${rules.recencyYears} or more years ago`} />}</td>
+                    <td className={dt.cMain}><div className={styles.titleCell}><div className={styles.titleLine}><span className={styles.refTitle} title={ref.title}>{ref.title}</span>{unavailableReason(ref) && <span className={styles.issueBadge} title="Cannot be attached to a new plan">{unavailableReason(ref) === 'no copies left' ? 'No copies' : unavailableReason(ref).charAt(0).toUpperCase() + unavailableReason(ref).slice(1)}</span>}</div>{ref.filename && <span className={styles.refFilename}>{ref.filename}</span>}</div></td>
+                    <td className={dt.cHead}><span className={styles.cellEllipsis} title={ref.authors || undefined}>{ref.authors || '—'}</span></td>
+                    <td className={`${styles.cellNowrap} ${dt.cAccess}`}><span className={styles.typeBadge} title={typeLabel(ref.type)}>{shortTypeLabel(ref.type)}</span></td>
+                    <td className={`${styles.cellNowrap} ${styles.yearCell} ${dt.cNum}`}><span className={styles.yearValue}>{ref.year || '—'}</span>{isReferenceDeprecated(ref, CURRENT_YEAR, rules.recencyYears) && <span className={styles.deprecatedMarker} role="img" title={`May need review — published ${rules.recencyYears} or more years ago`} aria-label={`May need review — published ${rules.recencyYears} or more years ago`} />}</td>
                   </tr>
                 )) : loadState.loading ? (
                   Array.from({ length: 8 }, (_, row) => (

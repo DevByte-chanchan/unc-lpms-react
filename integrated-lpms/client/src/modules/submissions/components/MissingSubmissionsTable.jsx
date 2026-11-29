@@ -2,7 +2,7 @@ import React from 'react'
 import styles from '../styles/CoursesTable.module.sass'
 import { BellRing } from 'lucide-react'
 import TableScrollRegion from './TableScrollRegion.jsx'
-import dt, { TwoLine } from '../../../shared/table/DataTable.jsx'
+import dt, { TwoLine, useTableFit } from '../../../shared/table/DataTable.jsx'
 import SortableTh from './SortableTh.jsx'
 import { nextSort, sortRows } from '../utils/tableSort.js'
 import { shortDay, statusLabel, lastReminderShort, remindedToday, courseSubline, programCode, niceName } from '../utils/missingSubmissions.js'
@@ -37,13 +37,13 @@ const Switch = ({ on, disabled, label, onClick }) => (
 // The columns, sortable like the other lists (SortableTh + utils/tableSort.js). No column picked: the page's own
 // order (most urgent first).
 const columnsFor = (showProgram) => [
-  { key: 'course', label: 'COURSE', width: 330, sortValue: r => r.courseCode },
-  { key: 'instructor', label: 'INSTRUCTOR', width: 170, sortValue: r => r.instructorName || '' },
-  ...(showProgram ? [{ key: 'program', label: 'PROGRAM', width: 80, sortValue: r => r.programName || '' }] : []),
-  { key: 'due', label: 'DUE', width: 90, type: 'date', sortValue: r => r.syllabusDue },
-  { key: 'standing', label: 'STANDING', width: 170, type: 'number', sortValue: r => (r.daysLeft == null ? Number.MAX_SAFE_INTEGER : r.daysLeft) },
-  { key: 'last', label: 'LAST REMINDER', width: 170, type: 'date', sortValue: r => r.lastReminderAt },
-  { key: 'reminders', label: 'REMINDERS', sortable: false, className: styles.fill }
+  { key: 'course', label: 'COURSE', className: dt.cMain, sortValue: r => r.courseCode },
+  { key: 'instructor', label: 'INSTRUCTOR', className: dt.cHead, sortValue: r => r.instructorName || '' },
+  ...(showProgram ? [{ key: 'program', label: 'PROGRAM', className: dt.cCode, sortValue: r => r.programName || '' }] : []),
+  { key: 'due', label: 'DUE', className: dt.cShort, type: 'date', sortValue: r => r.syllabusDue },
+  { key: 'standing', label: 'STANDING', className: dt.cRole, type: 'number', sortValue: r => (r.daysLeft == null ? Number.MAX_SAFE_INTEGER : r.daysLeft) },
+  { key: 'last', label: 'LAST REMINDER', className: dt.cRole, type: 'date', sortValue: r => r.lastReminderAt },
+  { key: 'reminders', label: 'REMINDERS', sortable: false, className: dt.cActions }
 ]
 
 const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, busyId = null, today = '' }) => {
@@ -51,9 +51,10 @@ const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, b
   const columns = columnsFor(showProgram)
   const [sort, setSort] = React.useState({ sortKey: null, sortDir: 'asc' })
   const rows = sort.sortKey ? sortRows(given, columns, sort.sortKey, sort.sortDir) : given
+  const fit = useTableFit()
   return (
-    <TableScrollRegion label="Learning plans not yet submitted" minWidth={1000} className={`${styles['table-container']} ${dt.card}`}>
-      <table className={dt.table}>
+    <TableScrollRegion label="Learning plans not yet submitted" minWidth={0} className={`${styles['table-container']} ${dt.card}`}>
+      <table ref={fit} className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, zIndex: 1, whiteSpace: 'nowrap' }}>
           <tr>
             {columns.map(col => (
@@ -64,24 +65,24 @@ const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, b
         <tbody>
           {rows.map(row => (
             <tr key={row.offeringId}>
-              <td width={330} style={{ minWidth: 0 }}>
+              <td className={dt.cMain}>
                 <div style={{ minWidth: 0, width: '100%' }}>
                   <TwoLine primary={row.courseCode} secondary={row.courseTitle} title={`${row.courseCode} — ${row.courseTitle}`} />
                   <div style={{ ...clip, fontSize: 'var(--fs-2xs)', color: 'var(--ink-muted)' }} title={courseSubline(row, today)}>{courseSubline(row, today)}</div>
                 </div>
               </td>
-              <td width={170} style={{ minWidth: 0 }}>
+              <td className={dt.cHead}>
                 <div style={{ minWidth: 0, width: '100%' }}>
                   <div style={clip} title={row.instructorName || ''}>{row.instructorName ? niceName(row.instructorName) : 'No instructor'}</div>
                   {row.instructorName && !row.instructorActive && <div style={{ fontSize: 'var(--fs-2xs)', color: 'var(--danger)' }}>Deactivated</div>}
                 </div>
               </td>
-              {showProgram && <td width={80}><div title={row.programName}>{programCode(row.programName)}</div></td>}
-              <td width={90}><div style={{ whiteSpace: "nowrap" }}>{shortDay(row.syllabusDue, today)}</div></td>
-              <td width={170}><Standing row={row} /></td>
-              <td width={170}><div style={clip}>{lastReminderShort(row, today)}</div></td>
-              <td className={styles.fill}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14 }}>
+              {showProgram && <td className={dt.cCode}><div title={row.programName}>{programCode(row.programName)}</div></td>}
+              <td className={dt.cShort}><div style={{ whiteSpace: "nowrap" }}>{shortDay(row.syllabusDue, today)}</div></td>
+              <td className={dt.cRole}><Standing row={row} /></td>
+              <td className={dt.cRole}><div style={clip}>{lastReminderShort(row, today)}</div></td>
+              <td className={dt.cActions}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14, verticalAlign: 'middle' }}>
                   {onRemind && (
                     <button type="button" className={`${dt.btn} ${dt.btnOutline}`}
                       disabled={busyId === row.offeringId || !row.instructorActive || remindedToday(row, today)}

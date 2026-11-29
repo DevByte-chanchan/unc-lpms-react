@@ -78,6 +78,125 @@ $unc-red-hover: #991B1B
     padding-top: 15px
     padding-bottom: 15px
 
+// ─── a real table: every header cell and body cell share one column ───
+// The module base rules draw tables as flex rows with a fixed pixel width per
+// cell and a ".fill" cell soaking up the rest; that left big gaps and let the
+// header drift from the rows. These tables are real tables again, with fixed
+// layout: the column types below set each column's width once (the header
+// row decides), only the main column grows, and the actions column is exactly
+// as wide as its buttons (useTableFit measures it).
+.table.table.table
+  display: table
+  width: 100%
+  table-layout: fixed
+  border-collapse: collapse
+  flex: 0 0 auto
+  overflow: visible
+
+  thead
+    display: table-header-group
+
+  tbody
+    display: table-row-group
+    overflow: visible
+
+  tr
+    display: table-row
+
+  th, td
+    display: table-cell
+    vertical-align: middle
+    text-align: left
+    padding-left: 16px
+    padding-right: 16px
+    min-width: 0
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+
+  th:first-child, td:first-child
+    padding-left: 20px
+
+  th:last-child, td:last-child
+    padding-right: 16px
+
+  // ─── column types (on the <th> and its <td>s) ───
+  // --dt-min is the narrowest the column gets; useTableFit adds them up for the
+  // table's min-width, so on a narrow screen the table scrolls inside its card.
+  .cCode
+    width: 112px
+    --dt-min: 112px
+
+  .cId
+    width: 110px
+    --dt-min: 110px
+
+  // The main name/title column: the only one that grows. May wrap to two lines.
+  .cMain
+    --dt-min: 220px
+
+  td.cMain
+    white-space: normal
+    overflow-wrap: anywhere
+
+    .primary, .secondary
+      white-space: normal
+
+  // A person shown as name + email (two lines).
+  .cPerson
+    width: 24%
+    --dt-min: 220px
+
+  .cRole
+    width: 160px
+    --dt-min: 160px
+
+  // A named person in a list: Dean, Program Head, instructor, author.
+  .cHead
+    width: 220px
+    --dt-min: 220px
+
+  // A short one-line value: year level, type, due.
+  .cShort
+    width: 120px
+    --dt-min: 120px
+
+  .cStatus
+    width: 120px
+    --dt-min: 120px
+
+  .cAccess
+    width: 200px
+    --dt-min: 200px
+
+  .cDate
+    width: 128px
+    --dt-min: 128px
+
+  .cNum
+    width: 88px
+    --dt-min: 88px
+    text-align: right
+
+  .cActions
+    text-align: right
+    overflow: visible
+
+  // Chip columns: every chip in the column has the same width, stays on one
+  // line, and the header label starts where the chip text does.
+  th.cStatus, th.cAccess
+    padding-left: 26px
+
+  td.cStatus > span, td.cAccess > span
+    display: inline-block
+    width: 100%
+    max-width: 100%
+    box-sizing: border-box
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+    vertical-align: middle
+
 // ─── two-line cells: bold first line, small grey second line ───
 .twoLine
   display: inline-flex
@@ -270,3 +389,9 @@ $unc-red-hover: #991B1B
   color: $muted
   font-size: 13.5px
   width: 100%
+
+// The empty-state row inside a table: short, centred, may wrap.
+.table.table.table td.empty
+  padding: 32px 20px
+  text-align: center
+  white-space: normal

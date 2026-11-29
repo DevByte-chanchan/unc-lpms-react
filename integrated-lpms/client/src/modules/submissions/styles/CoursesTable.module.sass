@@ -192,7 +192,8 @@ $cell-inset: 18px
   align-items: center
   gap: 14px
   width: 100%
-  margin-bottom: 10px
+  // + the 10px column gap = 12px between the toolbar and the table, as on every list page
+  margin-bottom: 2px
 
 .searchContainer
   display: flex
@@ -303,20 +304,6 @@ $cell-inset: 18px
   &:hover
     background: var(--hover-tint)
     text-decoration: none
-
-.growCol
-  flex-grow: 1
-
-// 230px: View + Export + the ? (details) measure about 190px, plus the cell inset.
-.actionsCol
-  flex: 0 0 230px
-  width: 230px
-  box-sizing: border-box
-  display: flex
-  align-items: center
-  justify-content: flex-start
-  gap: 5px
-  font-weight: 500 !important
 
 .fill
   flex-grow: 1
@@ -456,60 +443,9 @@ $cell-inset: 18px
     width: auto
     max-height: calc(100dvh - 24px)
 
-// The approvers' course lists. index.css gives tables `min-width: fit-content`, so the fixed column widths (about
-// 920px) pushed past the scroll canvas and every list scrolled sideways at 1024px. Letting the table shrink to its
-// canvas makes the columns give way instead.
-table.approvalTable
-  min-width: 0
+// The approvers' course lists use the shared table layout (DataTable): real table,
+// column types for widths; on a phone they scroll sideways inside their card.
 
-// The approvers' course lists at phone width. The desktop columns add up to about 1,090px, so on a phone only the
-// date and the code showed and View / Export sat off-screen. Here each row becomes a small card: code and actions on
-// top, then the name. The header row goes (sorting stays on wider screens) and the date
-// columns go, since the list is already in date order.
-@media (max-width: 600px)
-  // TableScrollRegion sets the 760px desktop width inline; the card rows do not need it.
-  .approvalRegion > div
-    min-width: 0 !important
-
-  table.approvalTable
-    min-width: 0
-
-    thead
-      display: none
-
-    tbody tr
-      flex-wrap: wrap
-      row-gap: 0
-
-    td
-      width: auto
-      flex: 1 1 auto
-      font-size: 14px
-
-    td:first-child
-      display: none
-
-    td:nth-child(2)
-      order: 1
-      font-weight: 600
-
-    .actionsCol
-      order: 2
-      flex: 0 0 auto
-      width: auto
-      justify-content: flex-end
-
-    .growCol
-      order: 3
-      flex: 1 0 100%
-      padding-top: 0
-
-      > span
-        white-space: normal
-
-  table.approvedTable
-    td:nth-child(4)
-      display: none
 .listActionTopRow
   display: flex
   align-items: center

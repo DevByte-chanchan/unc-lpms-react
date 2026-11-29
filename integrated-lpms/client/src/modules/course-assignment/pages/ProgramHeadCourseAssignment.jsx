@@ -73,7 +73,7 @@ import { sortRows, statusRank, nextSort } from '../services/tableSort.js';
 import SortableTh from "../components/SortableTh.jsx";
 import { courseMatchesPeriod } from '../services/courseTerm.js';
 import TermOpenNote from "../components/TermOpenNote.jsx";
-import dt, { ShowingCount } from '../../../shared/table/DataTable.jsx';
+import dt, { ShowingCount, useTableFit } from '../../../shared/table/DataTable.jsx';
 
 const ActionBtn = ({ onClick, icon, label, disabled, variant }) => (
   <button onClick={onClick} disabled={disabled} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '8px 16px', gap: 6, height: 40, background: variant === 'white' ? '#FFFFFF' : (disabled ? '#9CA3AF' : '#18191A'), borderRadius: 6, color: variant === 'white' ? '#374151' : '#fff', border: variant === 'white' ? '1px solid #D1D5DB' : 'none', cursor: disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', opacity: disabled ? (variant === 'white' ? 0.6 : 0.7) : 1 }}>
@@ -409,20 +409,22 @@ const ProgramHeadCourseAssignment = () => {
 
   // Column-header sort for the assignments table (default: Course No. asc).
   const ASSIGN_COLUMNS = [
-    { key: 'course_code',   label: 'COURSE NO.',       width: 160, type: 'text' },
-    { key: 'course_name',   label: 'COURSE OFFERING',  width: 280, type: 'text', thStyle: { flex: '1 1 auto', minWidth: 240 } },
-    { key: 'year_level',    label: 'YEAR LEVEL',       width: 150, type: 'number', sortValue: (r) => yearLevelNum(r.year_level) || 99 },
-    { key: 'faculty_name',  label: 'LEAD FACULTY',     width: 170, type: 'text', thStyle: { flex: '1 1 auto', minWidth: 140 } },
-    { key: 'contributors',  label: 'CONTRIBUTORS',     width: 150, type: 'text', sortable: false, thStyle: { flex: '1 1 auto', minWidth: 120 } },
+    { key: 'course_code',   label: 'COURSE NO.',       className: dt.cCode, type: 'text' },
+    { key: 'course_name',   label: 'COURSE OFFERING',  className: dt.cMain, type: 'text' },
+    { key: 'year_level',    label: 'YEAR LEVEL',       className: dt.cShort, type: 'number', sortValue: (r) => yearLevelNum(r.year_level) || 99 },
+    { key: 'faculty_name',  label: 'LEAD FACULTY',     className: dt.cRole, type: 'text' },
+    { key: 'contributors',  label: 'CONTRIBUTORS',     className: dt.cRole, type: 'text', sortable: false },
     // When the CURRENT Lead was assigned (earlier Leads are in the History tab).
-    { key: 'date_assigned', label: 'DATE ASSIGNED',    width: 180, type: 'date' },
-    { key: 'last_change',   label: 'LAST UPDATED',     width: 210, type: 'date', sortValue: (r) => (r.last_change ? r.last_change.at : null) },
+    { key: 'date_assigned', label: 'DATE ASSIGNED',    className: dt.cDate, type: 'date' },
+    { key: 'last_change',   label: 'LAST UPDATED',     className: dt.cDate, type: 'date', sortValue: (r) => (r.last_change ? r.last_change.at : null) },
     // Pre-assigned until the registrar's Subject Offerings confirm it.
-    { key: 'official_confirmed_at', label: 'OFFICIAL',  width: 170, type: 'date' },
-    { key: 'status',        label: 'STATUS',           width: 140, type: 'number', sortValue: (r) => statusRank('courseassign', r.status) },
+    // An access-width chip column: "Confirmed (official) · Jun 1" doesn't fit a status chip.
+    { key: 'official_confirmed_at', label: 'OFFICIAL',  className: dt.cAccess, type: 'date' },
+    { key: 'status',        label: 'STATUS',           className: dt.cStatus, type: 'number', sortValue: (r) => statusRank('courseassign', r.status) },
   ];
   const [assignSort, setAssignSort] = React.useState({ sortKey: 'course_code', sortDir: 'asc' });
   const onAssignSort = (key) => setAssignSort((s) => nextSort(s, key));
+  const fit = useTableFit();
   const sortedAssignments = sortRows(visibleAssignments, ASSIGN_COLUMNS, assignSort.sortKey, assignSort.sortDir);
 
   // Faculty options for the searchable Assigned-Faculty dropdown.
@@ -678,7 +680,7 @@ const ProgramHeadCourseAssignment = () => {
       {/* Filter bar directly above the table — left-aligned: search beside the
           year-level filter. */}
       {showTable && (
-        <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div className={syllabusStyles['section-select']} style={{ display: 'flex', alignItems: 'center', padding: '6px 12px', height: 40, borderRadius: 9999, background: 'transparent', border: '1px solid #D1D5DB', flex: '0 1 360px', minWidth: 220, maxWidth: 420 }}>
             <Search size={16} style={{ marginRight: 8, color: '#374151' }} />
             <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by course no., offering, or faculty" style={{ border: 0, outline: 'none', background: 'transparent', width: '100%', fontSize: 14 }} />
@@ -689,7 +691,7 @@ const ProgramHeadCourseAssignment = () => {
       )}
 
       {showTable && (
-        <div className={`${styles['table-container']} ${dt.card}`} style={{ flex: '0 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
+        <div className={`${styles['table-container']} ${dt.card}`}>
           {sortedAssignments.length === 0 ? (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '48px 20px', textAlign: 'center' }}>
               <div style={{ width: 72, height: 72, borderRadius: 12, background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -705,26 +707,22 @@ const ProgramHeadCourseAssignment = () => {
               </div>
             </div>
           ) : (
-          <table className={`${styles.alignFixed} ${dt.table}`} style={{ width: '100%' }}>
+          <table ref={fit} className={dt.table}>
             <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
               <tr>
                 {ASSIGN_COLUMNS.map((col) => (
                   <SortableTh key={col.key} col={col} sortKey={assignSort.sortKey} sortDir={assignSort.sortDir} onSort={onAssignSort} />
                 ))}
-                <th className={styles.fill} style={{ flex: '1 0 190px', minWidth: 190, overflow: 'visible' }}></th>
+                <th className={dt.cActions} aria-label="Actions"></th>
               </tr>
             </thead>
             <tbody>
               {sortedAssignments.map((row) => (
                 <tr key={row.id} data-course-row={row.course_code} style={highlightCode === row.course_code ? { background: '#FEF9C3' } : undefined}>
-                  <td width={160}>{row.course_code}</td>
-                  <td width={280} style={{ flex: '1 1 auto', minWidth: 240 }}>
-                    <span title={row.course_name || ''} style={{ minWidth: 0, flex: '1 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {row.course_name || ''}
-                    </span>
-                  </td>
-                  <td width={150}>{(() => { const n = yearLevelNum(row.year_level); return n ? (YEAR_ORDINAL[n] + ' Year') : (row.year_level || <span style={{ color: '#9CA3AF' }}>—</span>); })()}</td>
-                  <td width={170} style={{ flex: '1 1 auto', minWidth: 140 }}>
+                  <td className={dt.cCode}>{row.course_code}</td>
+                  <td className={dt.cMain}>{row.course_name || ''}</td>
+                  <td className={dt.cShort}>{(() => { const n = yearLevelNum(row.year_level); return n ? (YEAR_ORDINAL[n] + ' Year') : (row.year_level || <span style={{ color: '#9CA3AF' }}>—</span>); })()}</td>
+                  <td className={dt.cRole}>
                     {row.faculty_name ? (
                       <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0, maxWidth: '100%' }}>
                         <span title={displayName(row.faculty_name)} style={{ display: 'inline-flex', alignItems: 'center', maxWidth: '100%', padding: '2px 9px', borderRadius: 9999, fontSize: 12, color: '#0F172A', background: '#F1F5F9', border: '1px solid #E2E8F0' }}>
@@ -742,7 +740,7 @@ const ProgramHeadCourseAssignment = () => {
                       </span>
                     )}
                   </td>
-                  <td width={150} style={{ flex: '1 1 auto', minWidth: 120 }}>
+                  <td className={dt.cRole}>
                     {(() => {
                       const list = Array.isArray(row.contributors) ? row.contributors : [];
                       if (list.length === 0) return <span style={{ color: '#9CA3AF' }}>—</span>;
@@ -767,17 +765,17 @@ const ProgramHeadCourseAssignment = () => {
                       );
                     })()}
                   </td>
-                  <td width={180} style={{ whiteSpace: 'nowrap' }}>
+                  <td className={dt.cDate}>
                     <DateCell value={row.date_assigned} />
                   </td>
-                  <td width={210}>
+                  <td className={dt.cDate}>
                     {row.last_change ? (
                       <span title={formatTimestamp(row.last_change.at)} style={{ fontSize: 13, color: '#374151', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'help' }}>
                         {lastUpdatedText(row.last_change)}
                       </span>
                     ) : <span style={{ color: '#9CA3AF' }}>—</span>}
                   </td>
-                  <td width={170} style={{ whiteSpace: 'nowrap' }}>
+                  <td className={dt.cAccess}>
                     {row.official_confirmed_at ? (
                       <span title={'Matched the registrar’s Subject Offerings ' + formatTimestamp(row.official_confirmed_at)}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0', cursor: 'help' }}>
@@ -790,8 +788,8 @@ const ProgramHeadCourseAssignment = () => {
                       </span>
                     )}
                   </td>
-                  <td width={140}>
-                    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                  <td className={dt.cStatus}>
+                    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
                       <span style={{ ...statusPillStyle('courseassign', row.status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
                         {row.status}
                       </span>
@@ -805,7 +803,7 @@ const ProgramHeadCourseAssignment = () => {
                       )}
                     </span>
                   </td>
-                  <td className={styles.fill} style={{ flex: '1 0 190px', minWidth: 190, overflow: 'visible', whiteSpace: 'nowrap' }}>
+                  <td className={dt.cActions}>
                     <RowActionsMenu
                       row={row}
                       inline={[

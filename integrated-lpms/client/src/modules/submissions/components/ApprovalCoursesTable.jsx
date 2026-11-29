@@ -1,6 +1,6 @@
 import Select from './Select.jsx'
 import PeriodSelector from '../../../shared/PeriodSelector.jsx';
-import dt, { TwoLine, SearchBox, PillFilter, ShowingCount, shortDate } from '../../../shared/table/DataTable.jsx';
+import dt, { TwoLine, SearchBox, PillFilter, ShowingCount, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { useTermFilter, termName } from '../../../shared/period.jsx';
 import { alertDialog } from "../utils/appDialog.jsx";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -167,6 +167,8 @@ const ApprovalCoursesTable = ({
     // Newest first is the useful default for an approver: the plan that just
     // arrived is the one they have not seen.
     const [sort, setSort] = useState({ sortKey: 'date_assigned', sortDir: 'desc' });
+    // One of the two list tables shows at a time; both use this.
+    const fit = useTableFit();
     // A column that is not the sort yet starts ascending, unless the list is already in that order: then it starts
     // descending, so the first click always visibly moves something. The same column flips on every click after.
     const onSort = (key) => setSort(current => {
@@ -343,13 +345,13 @@ const ApprovalCoursesTable = ({
     // ProgramCourseOffering, so sorting on `row.code` would compare undefined
     // to undefined and appear to do nothing.
     const COLUMNS = [
-        { key: 'date_assigned', label: 'DATE ASSIGNED', width: 165, type: 'date' },
+        { key: 'date_assigned', label: 'DATE ASSIGNED', className: dt.cDate, type: 'date' },
         // Code and name share one two-line cell (bold code, grey name); it sorts by code.
-        { key: 'code', label: 'COURSE', width: 330, className: styles.growCol, type: 'text', sortValue: (r) => `${getCode(r)} ${getName(r)}` },
+        { key: 'code', label: 'COURSE', className: dt.cMain, type: 'text', sortValue: (r) => `${getCode(r)} ${getName(r)}` },
         ...(selectedStatus === 'APPROVED'
-            ? [{ key: 'date_approved', label: 'DATE APPROVED', width: 165, type: 'date' }]
+            ? [{ key: 'date_approved', label: 'DATE APPROVED', className: dt.cDate, type: 'date' }]
             : []),
-        { key: 'actions', label: 'ACTIONS', className: styles.actionsCol, sortable: false }
+        { key: 'actions', label: 'ACTIONS', className: dt.cActions, sortable: false }
     ];
 
     const sortedRows = sortRows(filteredRows, COLUMNS, sort.sortKey, sort.sortDir);
@@ -366,7 +368,7 @@ const ApprovalCoursesTable = ({
     // is the normal way to use this screen, and a button that calls navigate()
     // cannot be middle-clicked or copied.
     const rowActions = (row) => (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
+        <div className={dt.rowActions}>
             <Link className={`${dt.btn} ${dt.btnOutline}`} to={getCourseLink(row)} style={{ textDecoration: 'none' }}>
                 <Eye size={14} aria-hidden="true" /> View
             </Link>
@@ -562,7 +564,7 @@ const ApprovalCoursesTable = ({
 
             {!notSubmitted && layoutMode === 'list' && <TableScrollRegion
                 label="Assigned Course Offerings"
-                minWidth={760}
+                minWidth={0}
                 className={`${styles['table-container']} ${styles.approvalRegion} ${dt.card}`}
             >
                 {/* While loading, show ONLY the spinner. Rendering it above the
@@ -581,22 +583,22 @@ const ApprovalCoursesTable = ({
                 )}
 
                 {!effectiveLoading && !effectiveLoadError && selectedStatus === 'APPROVED' &&
-                    <table className={`${styles.truncate} ${styles.approvalTable} ${styles.approvedTable} ${dt.table}`}>
+                    <table ref={fit} className={`${styles.truncate} ${dt.table}`}>
                         <thead>
                         <tr>
                             {COLUMNS.map(col => (
-                                <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} fill />
+                                <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} />
                             ))}
                         </tr>
                         </thead>
                         <tbody>
                         {sortedRows.map((row, index) => (
                             <tr key={index}>
-                                <td width={165}>{formatDate(row.date_assigned)}</td>
+                                <td className={dt.cDate}>{formatDate(row.date_assigned)}</td>
                                 {/* `title` is not decoration: the cell clips, so it is the only way to read a long name in full. */}
-                                <td width={330} className={styles.growCol} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
-                                <td width={165}>{formatDate(row.date_approved)}</td>
-                                <td className={styles.actionsCol}>{rowActions(row)}</td>
+                                <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
+                                <td className={dt.cDate}>{formatDate(row.date_approved)}</td>
+                                <td className={dt.cActions}>{rowActions(row)}</td>
                             </tr>
                         ))}
                         {!effectiveLoading && sortedRows.length === 0 && emptyRow(4)}
@@ -605,20 +607,20 @@ const ApprovalCoursesTable = ({
                 }
 
                 {!effectiveLoading && !effectiveLoadError && (selectedStatus === 'PENDING' || selectedStatus === 'RETURNED') &&
-                    <table className={`${styles.truncate} ${styles.approvalTable} ${dt.table}`}>
+                    <table ref={fit} className={`${styles.truncate} ${dt.table}`}>
                         <thead>
                         <tr>
                             {COLUMNS.map(col => (
-                                <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} fill />
+                                <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} />
                             ))}
                         </tr>
                         </thead>
                         <tbody>
                         {sortedRows.map((row, index) => (
                             <tr key={index}>
-                                <td width={165}>{formatDate(row.date_assigned)}</td>
-                                <td width={330} className={styles.growCol} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
-                                <td className={styles.actionsCol}>{rowActions(row)}</td>
+                                <td className={dt.cDate}>{formatDate(row.date_assigned)}</td>
+                                <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
+                                <td className={dt.cActions}>{rowActions(row)}</td>
                             </tr>
                         ))}
                         {!effectiveLoading && sortedRows.length === 0 && emptyRow(3)}

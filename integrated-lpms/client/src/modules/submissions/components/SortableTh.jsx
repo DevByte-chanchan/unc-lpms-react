@@ -32,14 +32,14 @@ const SortableTh = ({ col, sortKey, sortDir, onSort, fill = false }) => {
     // nothing to click. Used for the actions column, which sorts by nothing.
     if (col.sortable === false) {
         return (
-            <th width={col.width} className={col.className} style={{ overflow: 'visible', ...(col.thStyle || {}) }}>
+            <th width={col.className ? undefined : col.width} className={col.className} style={{ overflow: 'visible', ...(col.thStyle || {}) }}>
                 <span className={styles.label}>{col.label}</span>
             </th>
         )
     }
 
     return (
-        <th width={col.width} className={col.className} aria-sort={ariaSort} style={{ overflow: 'visible', ...(fill ? { padding: 6 } : {}), ...(col.thStyle || {}) }}>
+        <th width={col.className ? undefined : col.width} className={col.className} aria-sort={ariaSort} style={{ overflow: 'visible', ...(fill ? { padding: 6 } : {}), ...(col.thStyle || {}) }}>
             <button type="button" className={fill ? `${styles.btn} ${styles.btnFill}` : styles.btn} onClick={() => onSort(col.key)} aria-label={`Sort by ${col.label}`}>
                 <span className={styles.label}>{col.label}</span>
                 <span className={styles.arrow} style={{ opacity: active ? 1 : 0.35 }} aria-hidden="true">

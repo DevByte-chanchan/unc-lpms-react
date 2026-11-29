@@ -6,33 +6,32 @@ import { sortRows, statusRank, nextSort } from '../services/tableSort.js';
 import RowActionsMenu from './RowActionsMenu.jsx';
 import SortableTh from './SortableTh.jsx';
 import AccessChip, { AccessLegend, ACCESS_RANK, inviteRowAction } from './AccessChip.jsx';
-import dt, { EmptyTable } from '../../../shared/table/DataTable.jsx';
+import dt, { EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
 const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = null, hideDepartment = false, showAccess = false }) => {
   const columns = React.useMemo(() => [
-    { key: 'name', label: 'NAME', width: hideDepartment ? 250 : 300, type: 'text' },
-    { key: 'faculty_no', label: 'FACULTY ID', width: 140, type: 'text' },
-    ...(!hideDepartment ? [{ key: 'department', label: 'DEPARTMENT', width: 180, type: 'text' }] : []),
-    { key: 'role', label: 'ROLE', width: 170, type: 'text' },
-    { key: 'status', label: 'STATUS', width: 120, type: 'number', sortValue: (r) => statusRank('faculty', r.status || 'Active') },
-    ...(showAccess ? [{ key: 'access', label: 'ACCESS', width: 230, type: 'number', sortValue: (r) => ACCESS_RANK[r.access ? r.access.status : 'none'] ?? 9, extra: <AccessLegend /> }] : []),
+    { key: 'name', label: 'NAME', className: dt.cMain, type: 'text' },
+    { key: 'faculty_no', label: 'FACULTY ID', className: dt.cId, type: 'text' },
+    ...(!hideDepartment ? [{ key: 'department', label: 'DEPARTMENT', className: dt.cHead, type: 'text' }] : []),
+    { key: 'role', label: 'ROLE', className: dt.cRole, type: 'text' },
+    { key: 'status', label: 'STATUS', className: dt.cStatus, type: 'number', sortValue: (r) => statusRank('faculty', r.status || 'Active') },
+    ...(showAccess ? [{ key: 'access', label: 'ACCESS', className: dt.cAccess, type: 'number', sortValue: (r) => ACCESS_RANK[r.access ? r.access.status : 'none'] ?? 9, extra: <AccessLegend /> }] : []),
   ], [hideDepartment, showAccess]);
 
-  // Room for View, Edit and the account action as buttons.
-  const actionsWidth = showAccess ? 350 : 190;
+  const fit = useTableFit();
   const [sort, setSort] = React.useState({ sortKey: 'name', sortDir: 'asc' });
   const onSort = (key) => setSort((s) => nextSort(s, key));
   const rows = sortRows(faculty, columns, sort.sortKey, sort.sortDir);
 
   return (
-    <div className={`${styles['table-container']} ${dt.card}`} style={{ flex: '0 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
-      <table className={dt.table}>
+    <div className={`${styles['table-container']} ${dt.card}`}>
+      <table ref={fit} className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
             {columns.map((col) => (
               <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} />
             ))}
-            <th className={styles.fill} style={{ flex: `1 0 ${actionsWidth}px`, minWidth: actionsWidth }}></th>
+            <th className={dt.cActions} aria-label="Actions"></th>
           </tr>
         </thead>
         <tbody>
@@ -40,19 +39,19 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = nul
             const status = f.status || 'Active';
             return (
               <tr key={f.id || idx}>
-                <td width={hideDepartment ? 250 : 300}>{f.name}</td>
-                <td width={140}>{f.faculty_no || <span style={{ color: '#9CA3AF', fontStyle: 'italic' }}>Not set</span>}</td>
-                {!hideDepartment && <td width={180}>{f.department}</td>}
-                <td width={170}>{f.role}</td>
-                <td width={120}>
+                <td className={dt.cMain}>{f.name}</td>
+                <td className={dt.cId}>{f.faculty_no || <span style={{ color: '#9CA3AF', fontStyle: 'italic' }}>Not set</span>}</td>
+                {!hideDepartment && <td className={dt.cHead}>{f.department}</td>}
+                <td className={dt.cRole}>{f.role}</td>
+                <td className={dt.cStatus}>
                   <span style={{ ...statusPillStyle('faculty', status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600 }}>
                     {status}
                   </span>
                 </td>
                 {showAccess && (
-                  <td width={230}><AccessChip access={f.access} /></td>
+                  <td className={dt.cAccess}><AccessChip access={f.access} /></td>
                 )}
-                <td className={styles.fill} style={{ flex: `1 0 ${actionsWidth}px`, minWidth: actionsWidth, overflow: 'visible', paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <td className={dt.cActions}>
                   <RowActionsMenu
                     row={f}
                     inline={[

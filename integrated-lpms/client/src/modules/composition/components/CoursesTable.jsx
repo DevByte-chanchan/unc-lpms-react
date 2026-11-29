@@ -4,7 +4,7 @@ import { useTermFilter } from '../../../shared/period.jsx';
 import { Link } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
 import { ChevronRight, Edit, XCircle, HelpCircle, List, Grid, ChevronDown, ChevronUp, Search, Download, Eye } from 'react-feather';
-import dt, { TwoLine, SearchBox, ShowingCount, shortDate } from '../../../shared/table/DataTable.jsx';
+import dt, { TwoLine, SearchBox, ShowingCount, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { fetchJson } from "../utils/api.js";
 import { useCurrentUser } from "../services/currentUser.jsx";
 import Select from "./Select.jsx";
@@ -32,6 +32,8 @@ const formatDateTime = (dateString) => {
 };
 
 const CoursesTable = () => {
+    // One of the two list tables shows at a time; both use this.
+    const fit = useTableFit();
     const { user } = useCurrentUser();
     const currentYear = new Date().getFullYear();
     const startYear = 2000;
@@ -549,24 +551,24 @@ const CoursesTable = () => {
                 <div className={`${styles['table-container']} ${dt.card}`}>
                     {/* DRAFT and APPROVED TABLE */}
                     {(selectedStatus === 'DRAFT' || selectedStatus === 'APPROVED') &&
-                        <table className={dt.table}>
+                        <table ref={fit} className={dt.table}>
                             <thead>
                             <tr>
-                                <th width={200}>DATE ASSIGNED</th>
-                                <th width={500}>COURSE</th>
-                                {selectedStatus === 'APPROVED' && <th width={200}>DATE APPROVED</th>}
-                                <th className={styles.fill}></th>
+                                <th className={dt.cDate}>DATE ASSIGNED</th>
+                                <th className={dt.cMain}>COURSE</th>
+                                {selectedStatus === 'APPROVED' && <th className={dt.cDate}>DATE APPROVED</th>}
+                                <th className={dt.cActions} aria-label="Actions"></th>
                             </tr>
                             </thead>
                             <tbody>
                             {filteredRows.map((row, index) => (
                                 <tr key={index}>
-                                    <td width={200}>{formatDate(row.date_assigned)}</td>
-                                    <td width={500} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
-                                    {selectedStatus === 'APPROVED' && <td width={200}>{formatDate(row.date_approved)}</td>}
-                                    <td className={styles.fill}>
+                                    <td className={dt.cDate}>{formatDate(row.date_assigned)}</td>
+                                    <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
+                                    {selectedStatus === 'APPROVED' && <td className={dt.cDate}>{formatDate(row.date_approved)}</td>}
+                                    <td className={dt.cActions}>
                                         {selectedStatus === 'APPROVED' ? (
-                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
+                                            <div className={dt.rowActions}>
                                                 <Link className={`${dt.btn} ${dt.btnOutline}`} style={{ textDecoration: 'none' }}
                                                     to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
                                                 >
@@ -585,7 +587,7 @@ const CoursesTable = () => {
                                                 </button>
                                             </div>
                                         ) : (
-                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
+                                            <div className={dt.rowActions}>
                                                 <Link className={`${dt.btn} ${dt.btnSolid}`} style={{ textDecoration: 'none' }}
                                                     to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
                                                 >
@@ -594,7 +596,6 @@ const CoursesTable = () => {
                                             </div>
                                         )}
                                     </td>
-                                    <td></td>
                                 </tr>
                             ))}
                             {filteredRows.length === 0 && (
@@ -610,12 +611,12 @@ const CoursesTable = () => {
 
                     {/* PENDING and RETURNED TABLE (Status column completely removed) */}
                     {(selectedStatus === 'PENDING' || selectedStatus === 'RETURNED') &&
-                        <table className={dt.table}>
+                        <table ref={fit} className={dt.table}>
                             <thead>
                             <tr>
-                                <th width={200}>DATE ASSIGNED</th>
-                                <th width={500}>COURSE</th>
-                                <th className={styles.fill}></th>
+                                <th className={dt.cDate}>DATE ASSIGNED</th>
+                                <th className={dt.cMain}>COURSE</th>
+                                <th className={dt.cActions} aria-label="Actions"></th>
                             </tr>
                             </thead>
                             <tbody>
@@ -623,11 +624,11 @@ const CoursesTable = () => {
                                 const overallStatus = computeOverallStatus(row);
                                 return (
                                     <tr key={index}>
-                                        <td width={200}>{formatDate(row.date_assigned)}</td>
-                                        <td width={500} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
+                                        <td className={dt.cDate}>{formatDate(row.date_assigned)}</td>
+                                        <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
 
-                                        <td className={styles.fill}>
-                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
+                                        <td className={dt.cActions}>
+                                            <div className={dt.rowActions}>
                                                 {overallStatus === 'Returned' ? (
                                                     <Link className={`${dt.btn} ${dt.btnSolid}`} style={{ textDecoration: 'none' }}
                                                           to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}

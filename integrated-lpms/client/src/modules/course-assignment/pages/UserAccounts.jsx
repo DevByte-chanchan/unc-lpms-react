@@ -23,7 +23,7 @@ import tableStyles from '../styles/CoursesTable.module.sass';
 import syllabusStyles from '../styles/SyllabusSections.module.sass';
 import { UserAccountsAPI } from '../services/api.js';
 import AccessChip, { AccessLegend, accessAction, accessLabel } from '../components/AccessChip.jsx';
-import dt, { TwoLine, RowButton, EmptyTable, ShowingCount } from '../../../shared/table/DataTable.jsx';
+import dt, { TwoLine, RowButton, EmptyTable, ShowingCount, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { Send, Key } from 'react-feather';
 import { useAuth } from '../../../shared/AuthContext.jsx';
 
@@ -75,6 +75,7 @@ const rowAction = (access, deanMode) => {
 const UserAccounts = () => {
   const { activeRole, user } = useAuth();
   const deanMode = activeRole === 'Dean';
+  const fit = useTableFit();
   const [accounts, setAccounts] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState(null);
@@ -199,15 +200,15 @@ const UserAccounts = () => {
       {loading ? (
         <div style={{ color: '#6B7280', fontSize: 14 }}>Loading accounts…</div>
       ) : (
-        <div className={`${tableStyles['table-container']} ${dt.card}`} style={{ flex: '0 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'auto' }}>
-          <table className={dt.table}>
+        <div className={`${tableStyles['table-container']} ${dt.card}`} style={{ overflowY: 'auto' }}>
+          <table ref={fit} className={dt.table}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
               <tr>
-                <th width={320}>NAME</th>
-                <th width={230}>ROLES</th>
-                <th width={100}>STATUS</th>
-                <th width={300} style={{ overflow: 'visible' }}>ACCESS<AccessLegend /></th>
-                <th className={tableStyles.fill} style={{ flex: '1 0 240px', minWidth: 240 }}></th>
+                <th className={dt.cMain}>NAME</th>
+                <th className={dt.cHead}>ROLES</th>
+                <th className={dt.cShort}>STATUS</th>
+                <th className={dt.cAccess} style={{ overflow: 'visible' }}>ACCESS<AccessLegend /></th>
+                <th className={dt.cActions} aria-label="Actions"></th>
               </tr>
             </thead>
             <tbody>
@@ -217,11 +218,11 @@ const UserAccounts = () => {
                 const action = self ? null : rowAction(a.access, deanMode);
                 return (
                   <tr key={a.id}>
-                    <td width={320}><TwoLine primary={a.display_name} secondary={a.email} title={a.email} /></td>
-                    <td width={230}><RoleChips roles={a.roles} /></td>
-                    <td width={100}>{a.status}</td>
-                    <td width={300}><AccessChip access={a.access} /></td>
-                    <td className={tableStyles.fill} style={{ flex: '1 0 240px', minWidth: 240, overflow: 'visible', paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <td className={dt.cMain}><TwoLine primary={a.display_name} secondary={a.email} title={a.email} /></td>
+                    <td className={dt.cHead}><RoleChips roles={a.roles} /></td>
+                    <td className={dt.cShort}>{a.status}</td>
+                    <td className={dt.cAccess}><AccessChip access={a.access} /></td>
+                    <td className={dt.cActions}>
                       {action && (
                         <RowButton icon={action.kind === 'reset' ? <Key size={14} /> : <Send size={14} />} onClick={() => setConfirm({ account: a, kind: action.kind })}>
                           {action.label}

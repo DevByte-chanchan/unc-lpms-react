@@ -15,7 +15,7 @@ import { buildSyllabusExportFile } from "../utils/exportSyllabus.js";
 import PDFViewerModal from "./PDFViewerModal.jsx";
 import unclogo from '../assets/unclogo.png';
 import TableScrollRegion from './TableScrollRegion.jsx';
-import dt, { TwoLine, SearchBox, ShowingCount, shortDate } from '../../../shared/table/DataTable.jsx';
+import dt, { TwoLine, SearchBox, ShowingCount, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import SortableTh from './SortableTh.jsx';
 import ApprovalDetailsPopup from './ApprovalDetailsPopup.jsx';
 import { instructorCourseColumns, nextSort, sortRows } from '../utils/tableSort.js';
@@ -62,6 +62,8 @@ const CoursesTable = () => {
     const [loading, setLoading] = useState(false);
     const [popup, setPopup] = useState({ open: false, data: null });
     const [sort, setSort] = useState({ sortKey: 'date_assigned', sortDir: 'desc' });
+    // One of the two list tables shows at a time; both use this.
+    const fit = useTableFit();
     // Card (grid) or table (list) view, and the code/name search (weekly-planner branch).
     const [layoutMode, setLayoutMode] = useState('grid');
     const [searchTerm, setSearchTerm] = useState('');
@@ -194,11 +196,14 @@ const CoursesTable = () => {
     })
         // Code and name share one two-line cell (bold code, grey name); it sorts by code.
         .filter((column) => column.key !== 'name')
+        // Column types from the shared table layout set the widths.
         .map(column => column.key === 'actions'
-        ? { ...column, className: styles.fill }
+        ? { ...column, className: dt.cActions }
         : column.key === 'code'
-            ? { ...column, label: 'COURSE', width: 500, sortValue: (r) => `${getCode(r)} ${getName(r)}` }
-            : column);
+            ? { ...column, label: 'COURSE', className: dt.cMain, sortValue: (r) => `${getCode(r)} ${getName(r)}` }
+            : (column.key === 'date_assigned' || column.key === 'date_approved')
+                ? { ...column, className: dt.cDate }
+                : column);
     const sortedRows = sortRows(filteredRows, columns, sort.sortKey, sort.sortDir);
     const handleSort = (key) => setSort(current => nextSort(current, key));
 
@@ -405,7 +410,7 @@ const CoursesTable = () => {
             {layoutMode === 'list' && (
             <TableScrollRegion
                 label="Assigned course offerings"
-                minWidth={900}
+                minWidth={0}
                 className={`${styles['table-container']} ${dt.card}`}
             >
                 {loading && <Spinner label="Loading course offerings…" />}
@@ -415,7 +420,7 @@ const CoursesTable = () => {
                     table are on screen together, which says two different
                     things at once. */}
                 {!loading && (selectedStatus === 'DRAFT' || selectedStatus === 'APPROVED') &&
-                    <table className={dt.table}>
+                    <table ref={fit} className={dt.table}>
                         <thead>
                         <tr>
                             {columns.map(column => (
@@ -432,11 +437,11 @@ const CoursesTable = () => {
                         <tbody>
                         {sortedRows.map((row, index) => (
                             <tr key={index}>
-                                <td width={200}>{formatDate(row.date_assigned)}</td>
-                                <td width={500} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
-                                {selectedStatus === 'APPROVED' && <td width={200}>{formatDate(row.date_approved)}</td>}
-                                <td className={styles.fill}>
-                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
+                                <td className={dt.cDate}>{formatDate(row.date_assigned)}</td>
+                                <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
+                                {selectedStatus === 'APPROVED' && <td className={dt.cDate}>{formatDate(row.date_approved)}</td>}
+                                <td className={dt.cActions}>
+                                    <div className={dt.rowActions}>
                                         <Link
                                             className={`${dt.btn} ${selectedStatus === 'DRAFT' ? dt.btnSolid : dt.btnOutline}`}
                                             style={{ textDecoration: 'none' }}
@@ -483,7 +488,7 @@ const CoursesTable = () => {
 
                 {/* PENDING and RETURNED TABLE (Status column completely removed) */}
                 {!loading && (selectedStatus === 'PENDING' || selectedStatus === 'RETURNED') &&
-                    <table className={dt.table}>
+                    <table ref={fit} className={dt.table}>
                         <thead>
                         <tr>
                             {columns.map(column => (
@@ -502,11 +507,11 @@ const CoursesTable = () => {
                             const overallStatus = computeOverallStatus(row);
                             return (
                                 <tr key={index}>
-                                    <td width={200}>{formatDate(row.date_assigned)}</td>
-                                    <td width={500} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
+                                    <td className={dt.cDate}>{formatDate(row.date_assigned)}</td>
+                                    <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
 
-                                    <td className={styles.fill}>
-                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
+                                    <td className={dt.cActions}>
+                                        <div className={dt.rowActions}>
                                             {overallStatus === 'Returned' ? (
                                                 <Link className={`${dt.btn} ${dt.btnSolid}`} style={{ textDecoration: 'none' }}
                                                       to={offeringPath(getOfferingID(row), getRevNum(row), selectedStatus.toLowerCase())}

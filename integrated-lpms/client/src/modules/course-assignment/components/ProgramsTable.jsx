@@ -6,7 +6,7 @@ import { sortRows, statusRank, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
 import SortableTh from './SortableTh.jsx'
 import AccessChip, { AccessLegend, inviteRowAction } from './AccessChip.jsx'
-import dt, { EmptyTable } from '../../../shared/table/DataTable.jsx';
+import dt, { EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
 /**
  * Programs table.
@@ -22,12 +22,12 @@ import dt, { EmptyTable } from '../../../shared/table/DataTable.jsx';
 const headOf = (p) => p.program_head || p.head || p.faculty_name || '';
 
 const COLUMNS = [
-  { key: 'code',         label: 'CODE',         width: 120, type: 'text' },
-  { key: 'name',         label: 'NAME',         width: 460, type: 'text', thStyle: { flex: '1 1 auto', minWidth: 280 } },
-  { key: 'faculty_name', label: 'PROGRAM HEAD', width: 240, type: 'text', sortValue: headOf, thStyle: { flex: '1 1 auto', minWidth: 180 } },
-  { key: 'status',       label: 'STATUS',       width: 120, type: 'number', sortable: false, sortValue: (r) => statusRank('program', r.status || 'Active') },
+  { key: 'code',         label: 'CODE',         className: dt.cCode, type: 'text' },
+  { key: 'name',         label: 'NAME',         className: dt.cMain, type: 'text' },
+  { key: 'faculty_name', label: 'PROGRAM HEAD', className: dt.cHead, type: 'text', sortValue: headOf },
+  { key: 'status',       label: 'STATUS',       className: dt.cStatus, type: 'number', sortable: false, sortValue: (r) => statusRank('program', r.status || 'Active') },
 ];
-const ACCESS_COLUMN = { key: 'access', label: 'ACCESS', width: 230, type: 'text', sortable: false, extra: <AccessLegend /> };
+const ACCESS_COLUMN = { key: 'access', label: 'ACCESS', className: dt.cAccess, type: 'text', sortable: false, extra: <AccessLegend /> };
 
 const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, hasProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null }) => {
   const columns = showAccess ? [...COLUMNS, ACCESS_COLUMN] : COLUMNS;
@@ -39,16 +39,17 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, ha
   const [sort, setSort] = React.useState({ sortKey: COLUMNS[0].key, sortDir: 'asc' });
   const onSort = (key) => setSort((s) => nextSort(s, key));
   const rows = sortRows(programs, columns, sort.sortKey, sort.sortDir);
+  const fit = useTableFit();
 
   return (
-    <div className={`${styles['table-container']} ${dt.card}`} style={{ flex: '0 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
-      <table className={dt.table}>
+    <div className={`${styles['table-container']} ${dt.card}`}>
+      <table ref={fit} className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
             {columns.map((col) => (
               <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} />
             ))}
-            <th className={styles.fill} style={{ flex: '1 0 360px', minWidth: 360, overflow: 'visible', marginLeft: 24 }}></th>
+            <th className={dt.cActions} aria-label="Actions"></th>
           </tr>
         </thead>
         <tbody>
@@ -58,29 +59,29 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, ha
             const unmatched = isUnmatched(head);
             return (
             <tr key={p.id || (p.code + '-' + p.name)}>
-              <td width={120}>{p.code}</td>
-              <td width={460} style={{ flex: '1 1 auto', minWidth: 280 }}>{p.name}</td>
-              <td width={240} style={{ flex: '1 1 auto', minWidth: 180 }}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', gap: 2 }}>
+              <td className={dt.cCode}>{p.code}</td>
+              <td className={dt.cMain}>{p.name}</td>
+              <td className={dt.cHead}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', gap: 2, minWidth: 0 }}>
                   {unmatched && (
                     <span style={{ color: '#B91C1C', fontSize: 11, fontWeight: 600, lineHeight: 1.2 }}>
                       Unmatched
                     </span>
                   )}
-                  <span>{head}</span>
+                  <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{head}</span>
                 </div>
               </td>
-              <td width={120}>
+              <td className={dt.cStatus}>
                 <span style={{ ...statusPillStyle('program', status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600 }}>
                   {status}
                 </span>
               </td>
               {showAccess && (
-                <td width={230}>
+                <td className={dt.cAccess}>
                   {head ? <AccessChip access={p.access} /> : <span style={{ color: '#9CA3AF', fontSize: 12, fontStyle: 'italic' }}>No Program Head</span>}
                 </td>
               )}
-              <td className={styles.fill} style={{ flex: '1 0 360px', minWidth: 360, overflow: 'visible', marginLeft: 24, paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
+              <td className={dt.cActions}>
                 <RowActionsMenu
                   row={p}
                   inline={[

@@ -737,11 +737,11 @@ button.previewClose.previewClose {
 .tableWrapper {
   display: flex;
   flex-direction: column;
-  flex-grow: 1;
+  flex: 0 1 auto; // as tall as its rows (scrolls when the page is shorter): no empty band under a short page
   overflow-x: auto;
   overflow-y: hidden;
   min-height: 0;
-  margin-top: 10px;
+  margin-top: 4px; // + the 8px under the toolbar = 12px, as on every list page
   border: 0;
   border-radius: 0;
 }
@@ -793,46 +793,7 @@ button.previewClose.previewClose {
     text-overflow: ellipsis;
   }
 
-  /* Title, author(s), type, year: the record ID is not shown (it is in the preview header). */
-  // Type gets room for its longest badge ("Online Resource"); Title keeps the most and shows the rest on hover.
-  th:nth-child(1), td:nth-child(1) { width: 43%; }
-  th:nth-child(2), td:nth-child(2) { width: 25%; }
-  th:nth-child(3), td:nth-child(3) { width: 20%; }
-  th:nth-child(4), td:nth-child(4) {
-    width: 12%;
-    padding-right: 8px;
-    padding-left: 8px;
-    text-align: center;
-  }
-
-  td:nth-child(4) { justify-content: center; }
-
-  td.yearCell {
-    display: grid;
-    grid-template-columns: 4ch 7px;
-    justify-content: center;
-    column-gap: 6px;
-  }
-
-  th:nth-child(4) button {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    flex: 1 1 auto;
-    width: 100%;
-    min-width: 0;
-    gap: 0;
-  }
-
-  th:nth-child(4) button > span:first-child {
-    grid-column: 2;
-  }
-
-  th:nth-child(4) button > span:nth-child(2) {
-    position: static;
-    grid-column: 3;
-    justify-self: end;
-  }
+  /* Column widths: the shared table column types (DataTable): title grows, author, type and year are fixed. */
 }
 
 // the header of the approver course lists: dark capitals, not the small grey headers of .app-table

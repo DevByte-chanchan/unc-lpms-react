@@ -173,7 +173,7 @@ const NotSubmittedPanel = ({ active, schoolYear, semester, query = '', onCount, 
   const empty = !loading && !error && visible.length === 0
 
   return (
-    <div style={{ display: active ? 'flex' : 'none', flexDirection: 'column', flex: '1 1 auto', minHeight: 0, gap: 10 }}>
+    <div style={{ display: active ? 'flex' : 'none', flexDirection: 'column', flex: '1 1 auto', minHeight: 0, gap: 12 }}>
       {error && <div role="alert" style={{ color: 'var(--danger)' }}>{error} <button type="button" className="btn btn-secondary btn-sm" onClick={load} style={{ marginLeft: 8 }}>Try again</button></div>}
 
       {(() => {

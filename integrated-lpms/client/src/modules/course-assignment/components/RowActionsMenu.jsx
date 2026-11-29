@@ -129,7 +129,7 @@ const RowActionsMenu = ({ row, inline = [], actions = [], label = 'More actions'
   };
 
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, width: '100%' }}>
+    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, verticalAlign: 'middle' }}>
       {inlineItems.map((a) => (
         <button
           key={a.key || a.label}

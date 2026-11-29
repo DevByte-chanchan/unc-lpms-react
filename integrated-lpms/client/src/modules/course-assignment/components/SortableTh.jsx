@@ -8,7 +8,10 @@
  * Enter/Space). The <th> carries aria-sort="ascending" | "descending" |
  * "none", and a visually-hidden span announces the current sort state.
  *
- *   col = { key, label, width, type, sortValue?, thStyle?, extra? }
+ *   col = { key, label, width, className?, type, sortValue?, thStyle?, extra? }
+ *
+ * `className` is a DataTable column type (dt.cMain, dt.cDate…); it sets the
+ * width, so `width` is then ignored.
  *
  * `extra` is rendered after the label (e.g. the Access column's "What do these mean?").
  *
@@ -26,7 +29,7 @@ const SortableTh = ({ col, sortKey, sortDir, onSort }) => {
   // header (no sort button, no arrow).
   if (col.sortable === false) {
     return (
-      <th width={col.width} style={{ overflow: 'visible', ...(col.thStyle || {}) }}>
+      <th className={col.className} width={col.className ? undefined : col.width} style={{ overflow: 'visible', ...(col.thStyle || {}) }}>
         <span className={styles.label}>{col.label}</span>
         {col.extra}
       </th>
@@ -36,7 +39,7 @@ const SortableTh = ({ col, sortKey, sortDir, onSort }) => {
   return (
     // overflow:visible so the button's keyboard focus ring isn't clipped by
     // the global `th { overflow: hidden }`.
-    <th width={col.width} aria-sort={ariaSort} style={{ overflow: 'visible', ...(col.thStyle || {}) }}>
+    <th className={col.className} width={col.className ? undefined : col.width} aria-sort={ariaSort} style={{ overflow: 'visible', ...(col.thStyle || {}) }}>
       <button type="button" className={styles.btn} onClick={() => onSort(col.key)} aria-label={'Sort by ' + col.label}>
         <span className={styles.label}>{col.label}</span>
         <span className={styles.arrow} style={{ opacity: active ? 1 : 0.35 }} aria-hidden="true">

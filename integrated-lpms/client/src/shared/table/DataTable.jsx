@@ -112,3 +112,86 @@ export const EmptyTable = ({ colSpan = 1, children }) => (
     <td colSpan={colSpan} className={dt.empty}>{children}</td>
   </tr>
 );
+
+// ─── column sizing ───────────────────────────────────────────────────────────
+
+const contentWidth = (cell) => {
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+  if (!rects.length) return 0;
+  return Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left));
+};
+
+const px = (v) => parseFloat(v) || 0;
+
+/** Text cut off with "…" gets its full text on hover (a title of its own is kept after it). */
+const titleCutText = (table) => {
+  for (const body of table.tBodies) {
+    for (const el of body.querySelectorAll('td, td *')) {
+      const cut = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible';
+      if (cut && el.dataset.dtTitle !== '1') {
+        const text = el.innerText.trim();
+        // Nothing to add when it already shows its full text on hover.
+        if (!text || el.title === text) continue;
+        if (el.title) el.dataset.dtOwnTitle = el.title;
+        el.title = el.dataset.dtOwnTitle ? `${text}\n${el.dataset.dtOwnTitle}` : text;
+        el.dataset.dtTitle = '1';
+      } else if (!cut && el.dataset.dtTitle === '1') {
+        el.title = el.dataset.dtOwnTitle || '';
+        if (!el.title) el.removeAttribute('title');
+        delete el.dataset.dtTitle;
+        delete el.dataset.dtOwnTitle;
+      }
+    }
+  }
+};
+
+/**
+ * Size a DataTable table: the actions column exactly as wide as its widest
+ * buttons, and a min-width (the columns' narrowest widths added up) so on a
+ * narrow screen it scrolls sideways inside its card instead of squeezing.
+ */
+export const fitTable = (table) => {
+  const head = table.tHead && table.tHead.rows[0];
+  if (!head) return;
+  const ths = [...head.cells];
+  const actions = ths.findIndex((th) => th.classList.contains(dt.cActions));
+  if (actions >= 0) {
+    const th = ths[actions];
+    const cs = getComputedStyle(th);
+    let w = contentWidth(th);
+    for (const body of table.tBodies) {
+      for (const row of body.rows) {
+        const cell = row.cells.length === ths.length ? row.cells[actions] : null;
+        if (cell) w = Math.max(w, contentWidth(cell));
+      }
+    }
+    th.style.width = `${Math.ceil(w + px(cs.paddingLeft) + px(cs.paddingRight))}px`;
+  }
+  const min = ths.reduce((sum, th, i) => {
+    if (i === actions) return sum + px(th.style.width);
+    const m = px(getComputedStyle(th).getPropertyValue('--dt-min'));
+    return sum + (m || th.getBoundingClientRect().width);
+  }, 0);
+  table.style.minWidth = `${Math.ceil(min)}px`;
+  titleCutText(table);
+};
+
+/**
+ *   const fit = useTableFit();
+ *   <table ref={fit} className={dt.table}>…
+ * Re-fits after every render, once the web fonts are in, and on resize.
+ */
+export const useTableFit = () => {
+  const ref = React.useRef(null);
+  React.useLayoutEffect(() => { if (ref.current) fitTable(ref.current); });
+  React.useEffect(() => {
+    let alive = true;
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (alive && ref.current) fitTable(ref.current); });
+    const ro = typeof ResizeObserver === 'function' && ref.current ? new ResizeObserver(() => { if (ref.current) titleCutText(ref.current); }) : null;
+    if (ro) ro.observe(ref.current);
+    return () => { alive = false; if (ro) ro.disconnect(); };
+  }, []);
+  return ref;
+};

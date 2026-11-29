@@ -13,7 +13,7 @@ import { X, Edit2 } from 'react-feather';
 import { ArchiveAPI } from '../services/api.js';
 import { statusPillStyle } from '../services/statusPolicy.js';
 import { usePeriod } from '../services/period.jsx';
-import dt from '../../../shared/table/DataTable.jsx';
+import dt, { useTableFit } from '../../../shared/table/DataTable.jsx';
 import { prettifyLabel, formatSemester } from '../services/periodLabel.js';
 
 // Per-module list of statuses an archived row can be RESTORED to via the
@@ -35,40 +35,40 @@ const DIRECT_RESTORE = {
 };
 
 // moduleType slug → { title, entity (for pill styling), columns to render }.
-// `cols` is [rowKey, headerLabel] pairs; the row's value at rowKey is
-// shown verbatim, or '—' when missing.
+// `cols` is [rowKey, headerLabel, columnType] triples; the row's value at rowKey is
+// shown verbatim, or '—' when missing. columnType is a DataTable column class name.
 const MODULES = {
   academic_terms: {
     title:  'Academic Terms',
     entity: 'academicterm',
-    cols:   [['label', 'Term'], ['school_year', 'School Year'], ['semester', 'Semester']],
+    cols:   [['label', 'Term', 'cMain'], ['school_year', 'School Year', 'cShort'], ['semester', 'Semester', 'cShort']],
     // Academic Terms ARE the period — no separate Period column.
     hidePeriodColumn: true,
   },
   departments: {
     title:  'Departments',
     entity: 'department',
-    cols:   [['name', 'Name'], ['code', 'Code'], ['dean', 'Dean']],
+    cols:   [['name', 'Name', 'cMain'], ['code', 'Code', 'cCode'], ['dean', 'Dean', 'cHead']],
   },
   faculty: {
     title:  'Faculty',
     entity: 'faculty',
-    cols:   [['name', 'Name'], ['role', 'Role'], ['department', 'Department']],
+    cols:   [['name', 'Name', 'cMain'], ['role', 'Role', 'cRole'], ['department', 'Department', 'cHead']],
   },
   programs: {
     title:  'Programs',
     entity: 'program',
-    cols:   [['code', 'Code'], ['name', 'Name'], ['program_head', 'Faculty Name']],
+    cols:   [['code', 'Code', 'cCode'], ['name', 'Name', 'cMain'], ['program_head', 'Program Head', 'cHead']],
   },
   consultants: {
     title:  'Industry Consultants',
     entity: 'consultant',
-    cols:   [['name', 'Name'], ['assigned_course_code', 'Assigned Course']],
+    cols:   [['name', 'Name', 'cMain'], ['assigned_course_code', 'Assigned Course', 'cCode']],
   },
   course_offering_assignments: {
     title:  'Course Assignments',
     entity: 'courseassign',
-    cols:   [['course_code', 'Course ID'], ['course_name', 'Course Name'], ['faculty_name', 'Assigned Faculty']],
+    cols:   [['course_code', 'Course ID', 'cCode'], ['course_name', 'Course Name', 'cMain'], ['faculty_name', 'Assigned Faculty', 'cHead']],
   },
 };
 
@@ -85,6 +85,7 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
 
   const restoreOptions = RESTORE_OPTIONS[moduleType] || [];
   const showActionColumn = !!onEditStatus && restoreOptions.length > 0;
+  const fit = useTableFit();
 
   const load = React.useCallback(() => {
     if (!cfg) { setError('Unknown module: ' + moduleType); return; }
@@ -170,49 +171,47 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
             <div className={dt.card}><div className={dt.empty}>No archived {title.toLowerCase()}.</div></div>
           )}
           {rows && !error && rows.length > 0 && cfg && (
-            // Override the global flex-table layout from index.css with
-            // explicit display:table / table-row / table-cell so headers
-            // render cleanly and cells don't clip absolute children.
+            // The shared table layout (DataTable): real table, column types set the widths.
             <div className={dt.card}>
-            <table className={dt.table} style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, display: 'table', tableLayout: 'auto' }}>
-              <thead style={{ display: 'table-header-group' }}>
-                <tr style={{ display: 'table-row' }}>
-                  {cfg.cols.map(([k, label]) => (
-                    <th key={k} style={archiveHeaderStyle}>{label}</th>
+            <table ref={fit} className={dt.table}>
+              <thead>
+                <tr>
+                  {cfg.cols.map(([k, label, type]) => (
+                    <th key={k} className={dt[type]} style={archiveHeaderStyle}>{label}</th>
                   ))}
-                  <th style={archiveHeaderStyle}>Status</th>
+                  <th className={dt.cStatus} style={archiveHeaderStyle}>Status</th>
                   {!cfg.hidePeriodColumn && (
-                    <th style={archiveHeaderStyle}>Period</th>
+                    <th className={dt.cHead} style={archiveHeaderStyle}>Period</th>
                   )}
                   {showActionColumn && (
-                    <th style={{ ...archiveHeaderStyle, textAlign: 'right' }}>{DIRECT_RESTORE[moduleType] ? 'Action' : 'Edit Status'}</th>
+                    <th className={dt.cActions} style={archiveHeaderStyle}>{DIRECT_RESTORE[moduleType] ? 'Action' : 'Edit Status'}</th>
                   )}
                 </tr>
               </thead>
-              <tbody style={{ display: 'table-row-group' }}>
+              <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} style={{ display: 'table-row' }}>
-                    {cfg.cols.map(([k]) => {
+                  <tr key={r.id}>
+                    {cfg.cols.map(([k, , type]) => {
                       // The Academic Terms archive renders the row's own
                       // `semester` column — format it with the ordinal label.
                       const val = k === 'semester' ? formatSemester(r[k])
                                 : (r[k] != null && r[k] !== '' ? String(r[k]) : '—');
                       return (
-                        <td key={k} style={archiveCellStyle}>{val}</td>
+                        <td key={k} className={dt[type]}>{val}</td>
                       );
                     })}
-                    <td style={archiveCellStyle}>
+                    <td className={dt.cStatus}>
                       <span style={{ ...statusPillStyle(cfg.entity, r.status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600 }}>
                         {r.status}
                       </span>
                     </td>
                     {!cfg.hidePeriodColumn && (
-                      <td style={{ ...archiveCellStyle, color: '#6B7280' }}>
+                      <td className={dt.cHead} style={{ color: '#6B7280' }}>
                         {r.period && r.period.label ? prettifyLabel(r.period.label) : '—'}
                       </td>
                     )}
                     {showActionColumn && (
-                      <td style={{ ...archiveCellStyle, textAlign: 'right' }} data-edit-status-menu>
+                      <td className={dt.cActions} data-edit-status-menu>
                         <button
                           onClick={(e) => (DIRECT_RESTORE[moduleType] ? pickStatus(r, DIRECT_RESTORE[moduleType].status) : toggleMenu(r, e))}
                           disabled={busyId === r.id}
@@ -269,24 +268,13 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
   );
 };
 
-// Inline style helpers — kept outside the component body so the styles
-// aren't reallocated on every render.
-// Layout only: colours, type and lines come from the shared table design (DataTable.module.sass).
+// The header stays in view while the archive list scrolls. Everything else
+// (layout, widths, colours, lines) comes from the shared table design.
 const archiveHeaderStyle = {
-  display: 'table-cell',
-  padding: '12px 16px',
-  textAlign: 'left',
-  whiteSpace: 'nowrap',
   background: '#F8FAFC',
   position: 'sticky',
   top: 0,
   zIndex: 1,
-};
-
-const archiveCellStyle = {
-  display: 'table-cell',
-  padding: '15px 16px',
-  verticalAlign: 'middle',
 };
 
 export default PageArchive;
