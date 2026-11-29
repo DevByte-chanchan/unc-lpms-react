@@ -297,8 +297,8 @@ export const FacultyAPI = {
     return { updated: results.length };
   },
   remove: (id) => request(`/faculty/${id}`, { method: 'DELETE' }),
-  upload: () => unportedError('Faculty spreadsheet bulk upload'),
-  uploadPreview: () => unportedError('Faculty spreadsheet preview'),
+  upload: (file, periodId) => uploadFile('/faculty/upload', file, periodId),
+  uploadPreview: (file, periodId) => uploadPreview('/faculty/upload', file, periodId),
   // Creates the account (temporary password emailed) or adds the role to an existing one.
   invite: (id) => request(`/faculty/${id}/invite`, { method: 'POST' }),
   sendTempPassword: (id) => request(`/faculty/${id}/send-temp-password`, { method: 'POST' }),

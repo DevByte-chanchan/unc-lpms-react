@@ -13,6 +13,7 @@ const {
 const { uploadSingle, uploadSheet, uploadSheetOrPdf, uploadPdf, uploadCourseFiles, uploadCalendar } = require('../middleware/upload');
 const importCtrl = require('../controllers/courseAssignment/importController');
 const departmentUpload = require('../controllers/courseAssignment/uploads/departmentUpload');
+const facultyUpload = require('../controllers/courseAssignment/uploads/facultyUpload');
 
 // Auth & Account Controllers
 const authCtrl = require('../controllers/auth/authController');
@@ -132,6 +133,7 @@ router.delete('/departments/:id', requireAuth, requireRole('VPAA'), departmentCt
 // Faculty Directory & Accounts
 router.get('/faculty', requireAuth, facultyCtrl.listFaculty);
 router.post('/faculty', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.createFaculty);
+router.post('/faculty/upload', requireAuth, requireRole('VPAA', 'Dean'), uploadSheet, facultyUpload.uploadFaculty);
 router.put('/faculty/:id', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.updateFaculty);
 router.post('/faculty/:id/inactivate', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.inactivateFaculty);
 router.post('/faculty/:id/invite', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.inviteFaculty);

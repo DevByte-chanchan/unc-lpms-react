@@ -165,7 +165,63 @@ async function part2(t, ctx) {
   pass('After 30 seconds: no undo, and the held emails go out', `${outbox.length} emails sent (to the mailer)`);
 }
 
-const PARTS = { 1: part1, 2: part2 };
+async function part3(t, ctx) {
+  console.log('\n--- 3. Faculty list (Dean) ---');
+  const ph = await upload('/api/faculty/upload', t.ph, sample('sample_faculty.xlsx'), { preview: true });
+  assert.strictEqual(ph.status, 403);
+  pass('A Program Head cannot upload the faculty list (403)');
+
+  const pv = await upload('/api/faculty/upload', t.dean, sample('sample_faculty.xlsx'), { preview: true });
+  assert.strictEqual(pv.status, 200, JSON.stringify(pv.body));
+  const byName = (n) => pv.body.rows.find((r) => r.cells.Name === n);
+  assert.strictEqual(byName('Marco Dela Rosa').level, 'error');
+  assert.match(byName('Marco Dela Rosa').errors[0].message, /not a UNC email/);
+  assert.strictEqual(byName('Gregorio P. Santos').level, 'warning');
+  assert.match(byName('Gregorio P. Santos').errors[0].message, /On Leave/);
+  assert.ok(pv.body.detectedColumns.includes('Faculty ID'));
+  pass('Preview: Faculty ID column read, non-UNC email is an error, "On Leave" becomes Inactive', `${pv.body.validCount} valid, ${pv.body.errorCount} errors`);
+
+  const dup = await upload('/api/faculty/upload', t.dean, sheet([
+    ['Name', 'Role', 'Faculty ID', 'Email'],
+    ['Someone Else', 'Instructor', 'FAC-0001', 'someone.else@unc.edu.ph'],
+    ['Twin One', 'Instructor', 'FAC-7777', 'twin.one@unc.edu.ph'],
+    ['Twin Two', 'Instructor', 'FAC-7777', 'twin.two@unc.edu.ph'],
+    ['No Number', 'Instructor', '', 'no.number@unc.edu.ph'],
+  ]), { preview: true });
+  assert.strictEqual(dup.status, 200);
+  assert.match(dup.body.rows[0].errors[0].message, /already belongs to Monica Norton/);
+  assert.match(dup.body.rows[2].errors[0].message, /already on row 3/);
+  assert.match(dup.body.rows[3].errors[0].message, /Missing Faculty ID/);
+  pass('A Faculty ID that belongs to someone else, repeats, or is missing is an error on that row', dup.body.rows[0].errors[0].message);
+
+  outbox.length = 0;
+  const up = await upload('/api/faculty/upload', t.dean, sample('sample_faculty.xlsx'));
+  assert.strictEqual(up.status, 201, JSON.stringify(up.body));
+  const monica = await db.Faculty.findOne({ where: { faculty_no: 'FAC-0001' } });
+  assert.strictEqual(monica.name, 'Monica Norton');
+  assert.ok(up.body.updated >= 2 && up.body.inserted >= 15, `inserted ${up.body.inserted}, updated ${up.body.updated}`);
+  const kristine = await db.User.findOne({ where: { email: 'kristine.sanlorenzo@unc.edu.ph' } });
+  assert.deepStrictEqual(kristine.roles, ['Instructor'], 'the Role column "Program Head" gives no access');
+  const greg = await db.Faculty.findOne({ where: { name: 'Gregorio P. Santos' } });
+  assert.strictEqual(greg.status, 'Inactive');
+  assert.strictEqual(outbox.length, 0);
+  pass('Confirm: matched by Faculty ID, Active faculty get Instructor accounts (Role is information only), emails held', `inserted ${up.body.inserted}, updated ${up.body.updated}, ${up.body.invitations.scheduled} held`);
+
+  const blank = await upload('/api/faculty/upload', t.dean, sheet([['Name', 'Role', 'Faculty ID', 'Email'], ['Pia Noemail Valdez', 'Instructor', 'FAC-8801', '']]));
+  assert.strictEqual(blank.status, 201, JSON.stringify(blank.body));
+  const pia = await db.Faculty.findOne({ where: { faculty_no: 'FAC-8801' } });
+  assert.strictEqual(pia.email, 'pia.valdez@unc.edu.ph');
+  assert.ok(!(await db.User.findOne({ where: { email: pia.email } })), 'held: no account yet');
+  assert.strictEqual(blank.body.invitations.held, 1);
+  pass('No Email: firstname.surname@unc.edu.ph is formed and held for the Dean (no account yet)', pia.email);
+  const undo = await api('POST', `/api/imports/${blank.body.batch_id}/undo`, { token: t.dean });
+  assert.strictEqual(undo.status, 200);
+  assert.ok(!(await db.Faculty.findOne({ where: { faculty_no: 'FAC-8801' } })));
+  pass('Undo removes the row again');
+  ctx.facultyBatch = up.body.batch_id;
+}
+
+const PARTS = {1: part1, 2: part2, 3: part3 };
 
 (async () => {
   const server = http.createServer(app);
