@@ -13,14 +13,12 @@ import {
   Layers,
   LayoutGrid,
   LogOut,
-  PanelLeft,
   UserCheck,
   Users,
 } from 'lucide-react';
 import unclogo from '../../assets/unclogo.png';
 import { useAuth } from '../AuthContext.jsx';
 import { SIDEBAR_ITEMS } from '../navConfig.js';
-import { useNav } from './NavContext.js';
 import SignOutDialog from './SignOutDialog.jsx';
 import styles from './CoreSideNavigation.module.sass';
 
@@ -44,10 +42,10 @@ const CoreSideNavigation = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { activeRole, logout } = useAuth();
-  const nav = useNav();
 
   const [showSignOut, setShowSignOut] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(true);
+  // Labels show once the rail is wide enough (it opens on hover / focus; NavRail.jsx).
+  const [isExpanded, setIsExpanded] = useState(false);
   const navRef = useRef(null);
 
   const items = SIDEBAR_ITEMS[activeRole] || [];
@@ -95,18 +93,6 @@ const CoreSideNavigation = () => {
     <div ref={navRef} className={styles.container}>
       <div className={styles.logo}>
         <img src={unclogo} alt="University Of Nueva Caceres Logo" />
-        {nav.available && (
-          <button
-            type="button"
-            className={styles.navToggle}
-            onClick={nav.toggle}
-            aria-label={nav.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-expanded={!nav.collapsed}
-            title={nav.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            <PanelLeft size={18} />
-          </button>
-        )}
       </div>
 
       {isExpanded && (

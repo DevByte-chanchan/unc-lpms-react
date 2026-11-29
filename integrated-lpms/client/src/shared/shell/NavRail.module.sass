@@ -1,0 +1,53 @@
+// The rail reserves only the collapsed width; the panel inside grows over the
+// page when it opens (hover, keyboard focus, or the header's menu button).
+$collapsed: 90px
+$collapsed-tablet: 72px
+$collapsed-phone: 60px
+$open: 268px
+
+.rail
+  position: relative
+  flex: 0 0 $collapsed
+  width: $collapsed
+  min-width: $collapsed
+  height: 100%
+  z-index: 40
+
+.panel
+  position: absolute
+  inset: 0 auto 0 0
+  width: $collapsed
+  height: 100%
+  background: var(--surface, #FFFFFF)
+  border-right: 1px solid var(--line, #E5E7EB)
+  overflow: hidden
+  transition: width 200ms ease, box-shadow 200ms ease
+
+  &[data-nav-collapsed='false']
+    width: $open
+    box-shadow: 8px 0 24px rgba(15, 23, 42, 0.08)
+
+@media (prefers-reduced-motion: reduce)
+  .panel
+    transition: none
+
+@media (max-width: 1024px)
+  .rail
+    flex-basis: $collapsed-tablet
+    width: $collapsed-tablet
+    min-width: $collapsed-tablet
+
+  .panel[data-nav-collapsed='true']
+    width: $collapsed-tablet
+
+@media (max-width: 720px)
+  .rail
+    flex-basis: $collapsed-phone
+    width: $collapsed-phone
+    min-width: $collapsed-phone
+
+  .panel[data-nav-collapsed='true']
+    width: $collapsed-phone
+
+  .panel[data-nav-collapsed='false']
+    width: min(#{$open}, 85vw)

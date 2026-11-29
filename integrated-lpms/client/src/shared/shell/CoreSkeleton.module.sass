@@ -7,20 +7,7 @@
   gap: 10px
   overflow: hidden
 
-.left
-  // Open (labelled) by default; the top bar's button collapses it to icons. Narrow screens always use icons.
-  flex: 0 0 268px
-  width: 268px
-  min-width: 268px
-  height: 100%
-  background: var(--surface)
-  border-right: 1px solid var(--line)
-  transition: flex-basis var(--t-med), min-width var(--t-med), width var(--t-med)
-
-.left[data-nav-collapsed='true']
-  flex-basis: 90px
-  width: 90px
-  min-width: 90px
+// The side nav's frame and widths live in NavRail.module.sass.
 
 .right
   background: var(--surface-sunken)
@@ -53,18 +40,6 @@
   .main-layout
     gap: 6px
 
-  .left, .left[data-nav-collapsed='true']
-    flex: 0 0 72px
-    width: 72px
-    min-width: 72px
-    max-width: 72px
-
 @media (max-width: 720px)
-  .left, .left[data-nav-collapsed='true']
-    flex-basis: 60px
-    width: 60px
-    min-width: 60px
-    max-width: 60px
-
   .up
     min-height: 58px

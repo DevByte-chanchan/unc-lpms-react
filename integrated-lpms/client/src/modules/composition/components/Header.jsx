@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import NavMenuButton from '../../../shared/shell/NavMenuButton.jsx';
 import { Check, ChevronDown, Key, Settings } from 'lucide-react';
 import { useAuth } from '../../../shared/AuthContext.jsx';
 import { ROLE_DESCRIPTIONS, getDefaultRouteForRole } from '../../../shared/navConfig.js';
@@ -56,6 +57,7 @@ const Header = ({ department }) => {
 
   return (
     <div className={styles.header}>
+      <NavMenuButton />
       <div className={styles.department}>{departmentLabel}</div>
       {user && (
         <div className={styles.userMenu} ref={ref}>

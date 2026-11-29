@@ -6,6 +6,7 @@ import { ROLE_DESCRIPTIONS, getDefaultRouteForRole } from '../navConfig.js';
 import CoreNotificationBell from './CoreNotificationBell.jsx';
 import FullscreenToggle from './FullscreenToggle.jsx';
 import SettingsModal, { initialsOf } from './SettingsModal.jsx';
+import NavMenuButton from './NavMenuButton.jsx';
 import styles from './CoreHeader.module.sass';
 
 const CoreHeader = ({ department }) => {
@@ -55,6 +56,7 @@ const CoreHeader = ({ department }) => {
 
   return (
     <div className={styles.header}>
+      <NavMenuButton />
       <div className={styles.department}>{departmentLabel}</div>
       {user && (
         <div className={styles.userMenu} ref={ref}>

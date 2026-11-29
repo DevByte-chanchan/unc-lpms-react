@@ -1,39 +1,15 @@
-import { useCallback, useMemo, useState } from 'react';
 import styles from './CoreSkeleton.module.sass';
-import { NavContext } from './NavContext.js';
-import { readCollapsed, writeCollapsed } from './navPreference.js';
-
-const storage = () => {
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-};
+import NavRail, { NavProvider } from './NavRail.jsx';
 
 const CoreSkeleton = ({ nav, header, content, scopeClass = '' }) => {
-  const [collapsed, setCollapsed] = useState(() => readCollapsed(storage()));
-  const toggle = useCallback(() => {
-    setCollapsed((previous) => {
-      writeCollapsed(storage(), !previous);
-      return !previous;
-    });
-  }, []);
-  const value = useMemo(() => ({ collapsed, toggle, available: true }), [collapsed, toggle]);
-
+  // The side nav opens on hover / focus / the header's menu button and overlays the page (NavRail).
   return (
-    <NavContext.Provider value={value}>
+    <NavProvider>
       <div
         className={`${styles['main-layout']} lpms-core-scope ${scopeClass}`.trim()}
         data-layout-shell
       >
-        <div
-          className={styles.left}
-          data-layout-nav
-          data-nav-collapsed={collapsed ? 'true' : 'false'}
-        >
-          {nav}
-        </div>
+        <NavRail>{nav}</NavRail>
         <div className={styles.right}>
           <div className={styles.up} data-layout-header>
             {header}
@@ -43,7 +19,7 @@ const CoreSkeleton = ({ nav, header, content, scopeClass = '' }) => {
           </div>
         </div>
       </div>
-    </NavContext.Provider>
+    </NavProvider>
   );
 };
 

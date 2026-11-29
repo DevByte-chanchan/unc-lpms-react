@@ -93,30 +93,7 @@
   flex-direction: column
   padding-bottom: 30px
 
-// The sidebar's open / collapse button, beside the logo (under it when collapsed).
-.navToggle
-  flex: 0 0 auto
-  width: 36px
-  height: 36px
-  display: inline-flex
-  align-items: center
-  justify-content: center
-  padding: 0
-  border: 0
-  border-radius: var(--control-radius)
-  background: transparent
-  color: #6B7280
-  cursor: pointer
-
-  &:hover
-    background: #F3F4F6
-    color: #18191A
-
-  &:focus-visible
-    outline: 2px solid var(--accent)
-    outline-offset: 2px
-
-// Icons only: narrow screens always, and wider ones when the person collapses it.
+// Icons only while the rail is collapsed (NavRail sets data-nav-collapsed); labels when it opens.
 @mixin icons-only
   .logo
     padding: 12px 8px
@@ -143,9 +120,6 @@
 
   .listText
     display: none
-
-@media (max-width: 1024px)
-  @include icons-only
 
 :global([data-nav-collapsed='true'])
   @include icons-only

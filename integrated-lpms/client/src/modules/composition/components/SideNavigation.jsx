@@ -38,7 +38,6 @@ const SideNavigation = ({ mode = 'instructor' }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const logoutRef = useRef(null);
   const navRef = useRef(null);
-  const [pinned, setPinned] = useState(false);
 
   const handlePageChange = (page) => {
     if (page === 'Dashboard') {
@@ -77,64 +76,12 @@ const SideNavigation = ({ mode = 'instructor' }) => {
     };
   }, []);
 
-  useEffect(() => {
-    const el = navRef.current;
-    if (!el) return;
-    const findSidebarAncestor = (node) => {
-      let n = node.parentElement;
-      while (n && n !== document.body) {
-        try {
-          const w = window.getComputedStyle(n).width;
-          const num = parseFloat(w);
-          if (!isNaN(num) && num <= 110) return n;
-        } catch {
-          // ignore
-        }
-        n = n.parentElement;
-      }
-      return null;
-    };
-    const target = findSidebarAncestor(el) || el.parentElement;
-    const enter = () => {
-      if (target && !pinned) {
-        target.classList.add('expanded');
-        target.classList.add('expanded-left');
-      }
-    };
-    const leave = () => {
-      if (target && !pinned) {
-        target.classList.remove('expanded');
-        target.classList.remove('expanded-left');
-      }
-    };
-    el.addEventListener('mouseenter', enter);
-    el.addEventListener('mouseleave', leave);
-    return () => {
-      el.removeEventListener('mouseenter', enter);
-      el.removeEventListener('mouseleave', leave);
-      if (target) {
-        target.classList.remove('expanded');
-        target.classList.remove('expanded-left');
-      }
-    };
-  }, [pinned]);
+  // Opening on hover / keyboard focus is handled by the shared NavRail around this nav.
 
   return (
     <div ref={navRef} className={styles.container}>
       <div className={styles.logo}>
-        <img
-          src={unclogo}
-          alt="University Of Nueva Caceres Logo"
-          onClick={() => {
-            setPinned((p) => !p);
-            const target = navRef.current ? navRef.current.parentElement : null;
-            if (target) {
-              target.classList.toggle('expanded');
-              target.classList.toggle('expanded-left');
-            }
-          }}
-          style={{ cursor: 'pointer' }}
-        />
+        <img src={unclogo} alt="University Of Nueva Caceres Logo" />
       </div>
 
       <div className={styles.lpms}>
@@ -152,6 +99,9 @@ const SideNavigation = ({ mode = 'instructor' }) => {
       <div className={styles['nav-list']}>
         <div
           onClick={() => handlePageChange('Dashboard')}
+          role="link"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handlePageChange('Dashboard'); } }}
           className={`${styles.list} ${!isExpanded ? styles.collapsed : ''} ${selected === 'Dashboard' ? styles.selected : ''}`}
           title="Dashboard"
           aria-label="Dashboard"
@@ -162,6 +112,9 @@ const SideNavigation = ({ mode = 'instructor' }) => {
 
         <div
           onClick={() => handlePageChange('Learning Plans')}
+          role="link"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handlePageChange('Learning Plans'); } }}
           className={`${styles.list} ${!isExpanded ? styles.collapsed : ''} ${(selected === 'Learning Plans' || selected === 'Syllabus') ? styles.selected : ''}`}
           title="Learning Plans"
           aria-label="Learning Plans"
@@ -174,6 +127,9 @@ const SideNavigation = ({ mode = 'instructor' }) => {
           <div
             className={`${styles.listB} ${!isExpanded ? styles.collapsed : ''}`}
             onClick={onLogoutClick}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onLogoutClick(); } }}
             title="Log Out"
             aria-label="Log Out"
           >

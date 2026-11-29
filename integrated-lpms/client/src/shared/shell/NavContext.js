@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
 
-export const NavContext = createContext({ collapsed: false, toggle: () => {}, available: false });
+// The side navigation's open state (NavProvider in NavRail.jsx). Outside one: closed, no-op controls.
+export const NavContext = createContext({ expanded: false, collapsed: true, open: () => {}, close: () => {}, toggle: () => {}, setLater: () => {}, available: false });
 export const useNav = () => useContext(NavContext);
