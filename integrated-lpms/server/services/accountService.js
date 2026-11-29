@@ -10,6 +10,10 @@
  *     Account already exists → add the role only (no new account, no new
  *       password) and send a short "you now have the <role> role" email.
  *
+ *     With sendAfter (an upload), the email is held as a 'scheduled' row and sent
+ *     by services/accountEmailWorker.js once the 30-second undo window is over, so
+ *     an undone upload sends nothing (cancelScheduledForBatch).
+ *
  *   sendNewTempPassword({ userId, actor, source })
  *     A fresh temporary password, allowed only while the person has not yet
  *     set their own password, at most 5 per person per hour.
@@ -97,19 +101,22 @@ function roleAddedEmail({ name, email, role, actor }) {
   };
 }
 
-async function logEmail({ user, kind, source, actor, created, result, periodId }) {
+async function logEmail({ user, kind, source, actor, created, result, periodId, role = null, sendAfter = null, importBatchId = null }) {
   try {
     await db.AccountInvitation.create({
       user_id: user.user_id,
       email: user.email,
       display_name: user.name,
       email_source: kind,
+      role,
+      send_after: sendAfter,
+      import_batch_id: importBatchId,
       source_entity: source || null,
       academic_period_id: periodId || null,
       created_account: Boolean(created),
       sent_by_user_id: actor?.user_id || null,
       status: result.status,
-      attempts: 1,
+      attempts: result.status === 'scheduled' ? 0 : 1,
       last_error: result.reason ? String(result.reason).slice(0, 255) : null,
       sent_at: ['sent', 'captured'].includes(result.status) ? new Date() : null,
     });
@@ -139,7 +146,7 @@ async function issueTempPassword(user) {
  * Resolves to { user, created, roleAdded, mail } where mail is the mailer
  * result (or null when nothing needed sending). Never throws for mail problems.
  */
-async function grantRole({ email, name, role, actor = null, link = {}, source = null, periodId = null }) {
+async function grantRole({ email, name, role, actor = null, link = {}, source = null, periodId = null, sendAfter = null, importBatchId = null }) {
   const address = normalizeEmail(email);
   const canonicalRole = toCanonicalRole(role) || 'Instructor';
   if (!address) return { user: null, created: false, roleAdded: false, mail: { status: 'skipped', reason: 'No email address.' } };
@@ -161,6 +168,12 @@ async function grantRole({ email, name, role, actor = null, link = {}, source = 
       is_active: true,
       must_change_password: true,
     });
+    if (sendAfter) {
+      // An upload: the password is made and emailed when the undo window is over.
+      const mail = { status: 'scheduled', reason: null };
+      await logEmail({ user, kind: 'temp_password', source, actor, created: true, result: mail, periodId, role: canonicalRole, sendAfter, importBatchId });
+      return { user: await db.User.findByPk(user.user_id), created: true, roleAdded: true, mail };
+    }
     const password = await issueTempPassword(user);
     const msg = tempPasswordEmail({ name: user.name, email: address, password, role: canonicalRole, actor, isNew: true });
     const mail = await sendMail({ to: address, ...msg });
@@ -183,7 +196,10 @@ async function grantRole({ email, name, role, actor = null, link = {}, source = 
   if (Object.keys(updates).length) await user.update(updates);
 
   let mail = null;
-  if (roleAdded) {
+  if (roleAdded && sendAfter) {
+    mail = { status: 'scheduled', reason: null };
+    await logEmail({ user, kind: 'role_added', source, actor, created: false, result: mail, periodId, role: canonicalRole, sendAfter, importBatchId });
+  } else if (roleAdded) {
     mail = await sendMail({ to: address, ...roleAddedEmail({ name: user.name, email: address, role: canonicalRole, actor }) });
     await logEmail({ user, kind: 'role_added', source, actor, created: false, result: mail, periodId });
   }
@@ -241,6 +257,10 @@ function accessFor(user, lastEmail = null) {
   if (tempPasswordExpired(user)) {
     return { status: 'expired', label: 'Password expired', reason: 'The temporary password expired before it was changed. Send a new one.', expired_at: user.temp_password_expires_at };
   }
+  // An upload's email waiting out the undo window: it goes out within seconds.
+  if (lastEmail && ['scheduled', 'sending'].includes(lastEmail.status)) {
+    return { status: 'sent', label: 'Temporary password sent', sent_at: lastEmail.send_after || lastEmail.createdAt, scheduled: true };
+  }
   if (!lastEmail || !['sent', 'captured'].includes(lastEmail.status)) {
     return { status: 'failed', label: 'Email not sent', reason: lastEmail?.last_error || 'The temporary password email was not sent.' };
   }
@@ -265,6 +285,73 @@ async function accessByUserId(userIds) {
   return map;
 }
 
+/**
+ * Send one held upload email (a 'scheduled' row whose send_after has passed).
+ * A temporary password is made only now, and only if the person still has none
+ * of their own. Records the mailer result on the row.
+ */
+async function deliverScheduled(row) {
+  const user = row.user_id ? await db.User.findByPk(row.user_id) : null;
+  const sender = row.sent_by_user_id ? await db.User.findByPk(row.sent_by_user_id) : null;
+  const actor = sender ? { name: sender.name, activeRole: sender.active_role } : null;
+  const role = row.role || (user ? normalizeRoleList(user.roles || user.role)[0] : null) || 'Instructor';
+  let mail;
+  if (!user) mail = { status: 'skipped', reason: 'The account no longer exists.' };
+  else if (user.is_active === false || user.status === 'Disabled') mail = { status: 'skipped', reason: 'The account is disabled.' };
+  else if (row.email_source === 'temp_password') {
+    if (!user.must_change_password) mail = { status: 'skipped', reason: 'They already set their own password.' };
+    else {
+      const password = await issueTempPassword(user);
+      mail = await sendMail({ to: user.email, ...tempPasswordEmail({ name: user.name, email: user.email, password, role, actor, isNew: Boolean(row.created_account) }) });
+    }
+  } else {
+    mail = await sendMail({ to: user.email, ...roleAddedEmail({ name: user.name, email: user.email, role, actor }) });
+  }
+  await row.update({
+    status: mail.status,
+    attempts: (row.attempts || 0) + 1,
+    last_error: mail.reason ? String(mail.reason).slice(0, 255) : null,
+    sent_at: ['sent', 'captured'].includes(mail.status) ? new Date() : null,
+  });
+  return mail;
+}
+
+/**
+ * An upload was undone: its held emails never go out. Accounts the upload made
+ * (and nobody has used) are removed; a role it added to an existing account is
+ * taken back. Returns { cancelled, accountsRemoved, rolesRemoved }.
+ */
+async function cancelScheduledForBatch(importBatchId) {
+  const out = { cancelled: 0, accountsRemoved: 0, rolesRemoved: 0 };
+  if (!importBatchId) return out;
+  const rows = await db.AccountInvitation.findAll({ where: { import_batch_id: importBatchId } });
+  for (const row of rows) {
+    if (row.status === 'scheduled') {
+      await row.update({ status: 'cancelled', last_error: 'The upload was undone.' });
+      out.cancelled += 1;
+    }
+    const user = row.user_id ? await db.User.findByPk(row.user_id) : null;
+    if (!user) continue;
+    if (row.created_account) {
+      // Only an account nobody has signed in to: never remove a real one.
+      if (user.must_change_password && !user.last_login_at) {
+        await db.Department.update({ stakeholder_id: null }, { where: { stakeholder_id: user.user_id } });
+        await db.Program.update({ stakeholder_id: null }, { where: { stakeholder_id: user.user_id } });
+        await db.IndustryConsultant.update({ user_id: null }, { where: { user_id: user.user_id } });
+        await user.destroy();
+        out.accountsRemoved += 1;
+      }
+    } else if (row.role && row.email_source === 'role_added') {
+      const roles = normalizeRoleList(user.roles || user.role).filter((r) => r !== row.role);
+      if (roles.length) {
+        await user.update({ roles, role: roles[0], active_role: pickDefaultActiveRole(roles, user.active_role) });
+        out.rolesRemoved += 1;
+      }
+    }
+  }
+  return out;
+}
+
 /** Send AccountError as its HTTP response; anything else goes to `next`. */
 function handleAccountError(err, res, next) {
   if (err instanceof AccountError) return res.status(err.status).json({ error: err.message, code: err.code });
@@ -275,6 +362,7 @@ function handleAccountError(err, res, next) {
 function mailNotice(result, name) {
   if (!result || !result.mail) return null;
   const { status, reason } = result.mail;
+  if (status === 'scheduled') return result.created ? `Account created. ${name} is emailed a temporary password in a few seconds.` : `${name} now has the new role and is emailed about it in a few seconds.`;
   if (status === 'sent' || status === 'captured') {
     if (result.resent) return `New temporary password emailed to ${name}.`;
     if (result.created) return `Account created. Temporary password emailed to ${name}.`;
@@ -295,4 +383,6 @@ module.exports = {
   handleAccountError,
   mailNotice,
   AccountError,
+  deliverScheduled,
+  cancelScheduledForBatch,
 };

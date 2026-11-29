@@ -10,7 +10,8 @@ const {
   requireEditableByWeek,
   requireEditableByIloRef,
 } = require('../middleware/editLock');
-const { uploadSingle } = require('../middleware/upload');
+const { uploadSingle, uploadSheet, uploadSheetOrPdf, uploadPdf, uploadCourseFiles, uploadCalendar } = require('../middleware/upload');
+const importCtrl = require('../controllers/courseAssignment/importController');
 
 // Auth & Account Controllers
 const authCtrl = require('../controllers/auth/authController');
@@ -180,6 +181,9 @@ router.put('/department-statements', requireAuth, requireRole('VPAA', 'Dean'), s
 
 router.get('/archive', requireAuth, supportingCtrl.getArchive);
 router.get('/imports', requireAuth, supportingCtrl.listImports);
+// Undo for the uploads: the batch you can still undo (30 s), and undoing it.
+router.get('/imports/latest', requireAuth, importCtrl.getLatestBatch);
+router.post('/imports/:id/undo', requireAuth, importCtrl.undoBatch);
 router.get('/curriculum-documents', requireAuth, supportingCtrl.listCurriculumDocuments);
 router.get('/school-calendars', requireAuth, supportingCtrl.listSchoolCalendars);
 

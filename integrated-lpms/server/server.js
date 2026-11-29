@@ -71,6 +71,8 @@ if (require.main === module) {
   db.sequelize
     .authenticate()
     .then(() => {
+      // Held upload emails go out once their 30-second undo window is over.
+      require('./services/accountEmailWorker').startAccountEmailWorker();
       app.listen(PORT, () => {
         console.log(`[UNC-LPMS Unified Server] Listening on http://localhost:${PORT} (DB: ${db.sequelize.config.database})`);
       });

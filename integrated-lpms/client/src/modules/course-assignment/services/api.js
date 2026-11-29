@@ -62,10 +62,38 @@ async function request(path, { method = 'GET', body, headers = {}, query } = {})
   return payload;
 }
 
+// ---------------- Uploads (preview, then confirm; undoable for 30 seconds) ----------------
+
+/** Save an upload. */
+function uploadFile(path, file, periodId, extra) {
+  const fd = new FormData();
+  fd.append('file', file);
+  if (periodId) fd.append('period_id', String(periodId));
+  Object.entries(extra || {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') fd.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+  });
+  return request(path, { method: 'POST', body: fd });
+}
+
+/**
+ * Dry-run an upload against the SAME route that saves it (`?preview=1`): the
+ * server reads and checks every row and saves nothing. Returns
+ *   { preview, filename, detectedColumns, total, validCount, errorCount,
+ *     rows: [{ rowNum, level: 'ok'|'warning'|'error', cells, errors }] }
+ */
+function uploadPreview(path, file, periodId, extra) {
+  const fd = new FormData();
+  fd.append('file', file);
+  if (periodId) fd.append('period_id', String(periodId));
+  Object.entries(extra || {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') fd.append(k, String(v));
+  });
+  return request(path, { method: 'POST', body: fd, query: { preview: 1 } });
+}
+
+// Removed once every upload is ported (temporary, part by part).
 const unportedError = (featureName) => {
-  const err = new Error(
-    `${featureName} requires a server-side file parser endpoint not yet ported to integrated-lpms/server. Use manual Add/Edit for now.`
-  );
+  const err = new Error(`${featureName} requires a server-side file parser endpoint not yet ported to integrated-lpms/server. Use manual Add/Edit for now.`);
   err.status = 501;
   return Promise.reject(err);
 };
@@ -527,9 +555,11 @@ export const TermDashboardAPI = {
   counts: (periodId) => request('/term-submission-counts', { query: { academic_period_id: periodId } }),
 };
 
+// Undo for the upload buttons: the server photographs the affected tables before each
+// upload and keeps them restorable for 30 seconds (the batch's ms_remaining).
 export const ImportsAPI = {
-  latest: async () => null,
-  undo: () => unportedError('Import batch undo'),
+  latest: (entity, periodId) => request('/imports/latest', { query: { entity, period_id: periodId } }),
+  undo: (batchId) => request(`/imports/${batchId}/undo`, { method: 'POST' }),
 };
 
 export const ArchiveAPI = {

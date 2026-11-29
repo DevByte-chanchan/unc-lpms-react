@@ -38,6 +38,8 @@ module.exports = (sequelize, DataTypes) => {
     email: { type: DataTypes.STRING(160), allowNull: false },
     display_name: { type: DataTypes.STRING(150), allowNull: true },
     email_source: { type: DataTypes.STRING(16), allowNull: false, defaultValue: 'manual' },
+    // The role the email is about (an upload's held emails: which role an undo takes back).
+    role: { type: DataTypes.STRING(60), allowNull: true },
     source_entity: { type: DataTypes.STRING(32), allowNull: true },
     import_batch_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     academic_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
