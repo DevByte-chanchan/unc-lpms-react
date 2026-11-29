@@ -191,16 +191,15 @@ One idempotent seeder (`server/seeders/seedIntegratedMaster.js`, runnable via `n
    - `academic_period_id = 1`: `1st Semester SY 2025-2026` (`status: 'Closed'`, `is_active: false`) — owns historical Approved HCI Rev 1 baseline.
    - `academic_period_id = 2`: `1st Semester SY 2026-2027` (`status: 'Active'`, `is_active: true`, with full 5 school calendar milestones: `classes_start`, `prelim_exam`, `midterm_exam`, `semifinal_exam`, `final_exam`) — active term for live testing!
 2. **Unified Role Accounts (`Users`, 6 canonical test accounts, `status: 'Active'`, `is_active: true`, `must_change_password: false`):**
-   - `user_id = 1`: **Monica Norton** (`monica.norton@unc.edu.ph` / `Instructor@2026`) — `['Instructor']`
-   - `user_id = 2`: **Olivia Vance** (`olivia.vance@unc.edu.ph` / `ProgramHead@2026`) — `['Program Head', 'Instructor']` *(multi-role test account!)*
+   - `user_id = 2`: **Kristine San Lorenzo** (`kristine.sanlorenzo@unc.edu.ph` / `ProgramHead@2026`) — `['Program Head', 'Instructor']` *(multi-role test account!)*
    - `user_id = 3`: **Maria Santos** (`maria.santos@unc.edu.ph` / `Library@2026`) — `['Director of Libraries']`
    - `user_id = 4`: **Roberto Cruz** (`roberto.cruz@unc.edu.ph` / `Consultant@2026`) — `['Industry Consultant']`
-   - `user_id = 5`: **Sophia Sterling** (`sophia.sterling@unc.edu.ph` / `Dean@2026`) — `['Dean']`
+   - `user_id = 5`: **Edrian Lait** (`edrian.lait@unc.edu.ph` / `Dean@2026`) — `['Dean']`
    - `user_id = 6`: **Carlos Garcia** (`carlos.garcia@unc.edu.ph` / `Vpaa@2026`) — `['VPAA']`
 3. **Institutional Hierarchy (linked across both periods & M1/M3 tables):**
-   - **Departments (5):** SBA, CEA, **SCIS (`dept_id = 3`, Dean Sophia Sterling `stakeholder_id = 5`)**, CON, CJE.
-   - **Faculty (`faculty`):** Active rows in SCIS for Monica Norton (`Instructor`), Olivia Vance (`Program Head`), Sophia Sterling (`Dean`), plus 2 additional SCIS faculty (`Juan Dela Cruz`, `Elena Reyes`) for testing Course Assignment Lead/Contributors.
-   - **Programs (6):** **BSIT (`program_id = 1`, `code: 'BSIT'`, `dept_id: 3`, Program Head Olivia Vance `stakeholder_id = 2`, `program_head_id` linked)**, BSCS, ACT, BLIS, BSA, BSCE.
+   - **Departments (5):** SBA, CEA, **SCIS (`dept_id = 3`, Dean Edrian Lait `stakeholder_id = 5`)**, CON, CJE.
+   - **Faculty (`faculty`):** Active rows in SCIS for Kristine San Lorenzo (`Program Head`, also Instructor) and Edrian Lait (`Dean`), plus 2 additional SCIS faculty (`Juan Dela Cruz`, `Elena Reyes`) for testing Course Assignment Lead/Contributors.
+   - **Programs (6):** **BSIT (`program_id = 1`, `code: 'BSIT'`, `dept_id: 3`, Program Head Kristine San Lorenzo `stakeholder_id = 2`, `program_head_id` linked)**, BSCS, ACT, BLIS, BSA, BSCE.
    - **Industry Consultant:** Roberto Cruz (`industry_consultants` + `CourseConsultants` linkable to approved courses).
    - **University VMGO & SCIS Dept Vision/Mission:** 1 active baseline `university_statements` row + 1 active `department_statements` row (`SCIS`), plus default `FormSettings`, `CatalogSettings` (`recency_years: 5`), `ProgramEducationalObjectives` (3 BSIT PEOs), and `TermDeadlines` for BSIT SY 2026-2027.
 4. **Courses & Complete HCI Learning Plan (from `20260512030000-seed-composition-foundation.js`):**
@@ -208,12 +207,12 @@ One idempotent seeder (`server/seeders/seedIntegratedMaster.js`, runnable via `n
    - **BSIT Program Outcomes (10 POs)** with `peo_numbers` & `ga_numbers` populated for M3 PO–PEO matrix.
    - **HCI Offering #1 (`pc_offering_id = 1`, SY 2025-2026, `Rev 1`, `approved_at` set, Approved):**
      - Complete 4 COs, 12 CO-PO Alignments, 13 ILOs (Orientation + 12 graded ILOs w/ 20%/30%/50% weights, `target='60'`, `ied_level`, `target_students_percent=90`, `target_score_percent=60`), 16 Weeks, **32 canonical Topics, 96 Subtopics** (exact minute totals), **96 TLAs, 48 TLAAssessments, 28 References** (all filed in `CourseReferences` + unified `` `References` `` table with `status='available'` and `Online Subscriptions` sample added so all 4 reference types work out of the box!), **32 WeeklyReferences**, and complete 5-step `AssignmentWorkflowLogs` (`ASSIGNED → SUBMITTED → LD ACCEPTED → PH ACCEPTED → DEAN ACCEPTED`).
-   - **HCI Offering #2 (`pc_offering_id = 2`, SY 2026-2027, `Rev 1`, `base_pc_offering_id = 1`, `approved_at = NULL`, Active Draft assigned to Monica Norton `user_id = 1`):**
+   - **HCI Offering #2 (`pc_offering_id = 2`, SY 2026-2027, `Rev 1`, `base_pc_offering_id = 1`, `approved_at = NULL`, Active Draft assigned to Kristine San Lorenzo `user_id = 2`):**
      - Complete cloned COAEP metadata (4 COs, 12 CO-PO Alignments, 13 ILOs w/ grading weights/targets, 16 Weeks) AND **populated initial weekly content OR ready for Import Previous** — wait: let's check Prompt Guardrail #8 & QA Test 4!
      - **CRITICAL CHECK ON PROMPT GUARDRAIL #8 & QA TEST 4:**
        - Guardrail #8 says: *"so that its COAEP/COs/ILOs/Grading Criteria, References (now in Submissions tables), and Topics, Subtopics, TLAs, and Assessments (in Composition tables) all load seamlessly together on first boot."*
        - QA Test 4 says: *"open the HCI Learning Plan → verify Course Details, CO-PO Alignment, COAEP ILOs, Weekly Content Mapping (Topics/Subtopics/TLAs/Assessments CRUD), References (from Submissions Management), and Criteria for Grading → Submit Learning Plan → verify status transitions to Pending."*
-       - **BRILLIANT INSIGHT:** In `pc_offering_id = 1` (Approved SY 2025-2026) all 16 weeks of Topics/Subtopics/TLAs/Assessments/References are 100% populated (for Revision History & Import Previous!). On `pc_offering_id = 2` (Active Draft SY 2026-2027), if we ALSO populate its 16 weeks of Topics/Subtopics/TLAs/Assessments/References (while keeping `base_pc_offering_id = 1` and `BIT302` / newly assigned courses starting blank-slate for Import Previous testing), then on first boot when Instructor Monica Norton opens her active Draft **HCI Learning Plan**, **all sections including Course Coverage, Weekly Topics/Subtopics/TLAs/Assessments, References, and Grading Criteria load completely populated AND immediately pass Submit validation**, while still letting her test CRUD edits, Import Previous from Rev 1, AND testing a blank-slate new assignment! That satisfies BOTH Guardrail #8 AND QA Test 4 with zero friction!
+       - **BRILLIANT INSIGHT:** In `pc_offering_id = 1` (Approved SY 2025-2026) all 16 weeks of Topics/Subtopics/TLAs/Assessments/References are 100% populated (for Revision History & Import Previous!). On `pc_offering_id = 2` (Active Draft SY 2026-2027), if we ALSO populate its 16 weeks of Topics/Subtopics/TLAs/Assessments/References (while keeping `base_pc_offering_id = 1` and `BIT302` / newly assigned courses starting blank-slate for Import Previous testing), then on first boot when Instructor Kristine San Lorenzo opens her active Draft **HCI Learning Plan**, **all sections including Course Coverage, Weekly Topics/Subtopics/TLAs/Assessments, References, and Grading Criteria load completely populated AND immediately pass Submit validation**, while still letting her test CRUD edits, Import Previous from Rev 1, AND testing a blank-slate new assignment! That satisfies BOTH Guardrail #8 AND QA Test 4 with zero friction!
 
 ---
 

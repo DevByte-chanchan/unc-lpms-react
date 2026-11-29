@@ -10,6 +10,8 @@
  */
 
 const assert = require('assert');
+// Tests never email anyone: the demo accounts are real addresses on MAIL_DEV_ALLOWLIST.
+require('../services/mailer').setTestSink(() => ({ status: 'captured' }));
 
 const FRONTEND_URL = process.env.QA_FRONTEND_URL || 'http://127.0.0.1:5173';
 const API_BASE = process.env.QA_API_BASE || FRONTEND_URL; // routes through Vite proxy -> :5000!
@@ -45,8 +47,8 @@ async function api(method, path, { token, body } = {}) {
   return { status: res.status, ok: res.ok, body: json };
 }
 
-async function loginAs(email, password) {
-  const r = await api('POST', '/api/auth/login', { body: { email, password } });
+async function loginAs(email, password, role = undefined) {
+  const r = await api('POST', '/api/auth/login', { body: { email, password, role } });
   assert.strictEqual(r.status, 200, `Login failed for ${email}: HTTP ${r.status} ${JSON.stringify(r.body)}`);
   assert.ok(r.body.token, `Missing JWT token for ${email}`);
   return r.body;
@@ -67,7 +69,7 @@ async function run() {
   assert.strictEqual(health.status, 200, `Proxied /api/health failed: ${JSON.stringify(health.body)}`);
   assert.strictEqual(health.body.status, 'ok');
   assert.strictEqual(health.body.dialect, 'mysql');
-  assert.ok(health.body.counts.users >= 6, 'Expected >= 6 seeded users');
+  assert.ok(health.body.counts.users >= 5, 'Expected >= 5 seeded users (6 roles, 5 people)');
   assert.ok(health.body.counts.offerings >= 2, 'Expected >= 2 seeded offerings');
   assert.ok(health.body.counts.references >= 28, 'Expected >= 28 seeded references');
   pass(
@@ -80,21 +82,22 @@ async function run() {
   const demo = await api('GET', '/api/auth/demo-accounts');
   assert.strictEqual(demo.status, 200);
   const demoList = demo.body.accounts || demo.body;
-  assert.ok(Array.isArray(demoList) && demoList.length >= 6, 'Expected >= 6 demo accounts');
+  assert.ok(Array.isArray(demoList) && demoList.length >= 5, 'Expected >= 5 demo accounts');
   pass('GET /api/auth/demo-accounts', `${demoList.length} quick-login accounts exposed`);
 
   const tokens = {};
   const accounts = [
     ['vpaa', 'carlos.garcia@unc.edu.ph', 'Vpaa@2026', 'VPAA'],
-    ['dean', 'sophia.sterling@unc.edu.ph', 'Dean@2026', 'Dean'],
-    ['ph', 'olivia.vance@unc.edu.ph', 'ProgramHead@2026', 'Program Head'],
+    ['dean', 'edrian.lait@unc.edu.ph', 'Dean@2026', 'Dean'],
+    ['ph', 'kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Program Head'],
     ['library', 'maria.santos@unc.edu.ph', 'Library@2026', 'Director of Libraries'],
-    ['instructor', 'monica.norton@unc.edu.ph', 'Instructor@2026', 'Instructor'],
+    // The same person as the Program Head, signed in as Instructor.
+    ['instructor', 'kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Instructor'],
     ['consultant', 'roberto.cruz@unc.edu.ph', 'Consultant@2026', 'Industry Consultant'],
   ];
 
   for (const [key, email, pw, expectedRole] of accounts) {
-    const login = await loginAs(email, pw);
+    const login = await loginAs(email, pw, expectedRole);
     tokens[key] = login.token;
     const me = await api('GET', '/api/auth/me', { token: login.token });
     assert.strictEqual(me.status, 200);
@@ -109,7 +112,7 @@ async function run() {
   assert.strictEqual(swPh.status, 200);
   assert.strictEqual(swPh.body.user.activeRole, 'Program Head');
   tokens.ph = swPh.body.token;
-  pass('Multi-Role Switch (Olivia Vance)', 'Program Head -> Instructor -> Program Head');
+  pass('Multi-Role Switch (Kristine San Lorenzo)', 'Program Head -> Instructor -> Program Head');
 
   /* 2. VPAA & DEAN M1 ACADEMIC GOVERNANCE */
   section('QA Test 2: VPAA & Dean Governance (Module 1)');
@@ -123,9 +126,12 @@ async function run() {
   assert.strictEqual(deptsRes.status, 200);
   const vmgoRes = await api('GET', '/api/university-statements', { token: tokens.vpaa });
   assert.strictEqual(vmgoRes.status, 200);
+  // User Accounts is the Superuser's (in full) and the Dean's (own faculty); the VPAA has neither.
   const usersRes = await api('GET', '/api/user-accounts', { token: tokens.vpaa });
-  assert.strictEqual(usersRes.status, 200);
-  const auditRes = await api('GET', '/api/audit-logs', { token: tokens.vpaa });
+  assert.strictEqual(usersRes.status, 403);
+  const deanUsers = await api('GET', '/api/user-accounts/mine', { token: tokens.dean });
+  assert.strictEqual(deanUsers.status, 200);
+  const auditRes = await api('GET', '/api/audit-logs', { token: tokens.dean });
   assert.strictEqual(auditRes.status, 200);
   pass(
     'VPAA Academic Terms, Departments, VMGO, User Accounts & Audit Logs',
@@ -135,8 +141,8 @@ async function run() {
   const facRes = await api('GET', '/api/faculty', { token: tokens.dean });
   assert.strictEqual(facRes.status, 200);
   const facultyList = facRes.body.faculty || facRes.body;
-  const monicaFac = facultyList.find((f) => String(f.email || '').includes('monica.norton'));
-  assert.ok(monicaFac, 'Faculty Monica Norton missing');
+  const kristineFac = facultyList.find((f) => String(f.email || '').includes('kristine.sanlorenzo'));
+  assert.ok(kristineFac, 'Faculty Kristine San Lorenzo missing');
 
   const progRes = await api('GET', '/api/programs', { token: tokens.dean });
   assert.strictEqual(progRes.status, 200);
@@ -159,7 +165,7 @@ async function run() {
     token: tokens.ph,
     body: {
       course_id: bit302.course_id,
-      faculty_id: monicaFac.faculty_id,
+      faculty_id: kristineFac.faculty_id,
       academic_period_id: activePeriod.academic_period_id,
       section: 'BSIT-3A',
     },
@@ -167,7 +173,7 @@ async function run() {
   assert.ok(createAssign.status === 200 || createAssign.status === 201, `Create assignment failed: ${JSON.stringify(createAssign.body)}`);
   const newPcId = createAssign.body.offering?.pc_offering_id || createAssign.body.assignment?.pc_offering_id;
   assert.ok(newPcId, `Missing pc_offering_id from offeringSyncService: ${JSON.stringify(createAssign.body)}`);
-  pass('SEAM #1: PH POST /api/course-assignments (BIT302 -> Monica)', `auto-created pc_offering_id=${newPcId}`);
+  pass('SEAM #1: PH POST /api/course-assignments (BIT302 -> Kristine)', `auto-created pc_offering_id=${newPcId}`);
 
   const instDash = await api('GET', '/api/dashboard/summary', { token: tokens.instructor });
   assert.strictEqual(instDash.status, 200);
@@ -261,11 +267,12 @@ async function run() {
   ]) {
     const q = await api('GET', '/api/assignments?year=2026&semester=1st', { token: tok });
     assert.strictEqual(q.status, 200, `${roleLabel} SY 2026 query failed`);
-    const rows2026 = q.body.rows || q.body.data || [];
+    // Only the unsubmitted HCI draft (offering #2) matters here: the seed's approved OOP Rev 2 is in SY 2026 by design.
+    const rows2026 = (q.body.rows || q.body.data || []).filter((r) => Number(r.pc_offering_id) === 2);
     assert.strictEqual(
       rows2026.length,
       0,
-      `${roleLabel} must see 0 rows in SY 2026 review queue before submission, got ${rows2026.length}: ${JSON.stringify(rows2026.map((r) => ({ id: r.pc_offering_id, sy: r.school_year, stage: r.workflowStage })))}`
+      `${roleLabel} must not see the unsubmitted HCI draft in the SY 2026 review queue, got ${rows2026.length}: ${JSON.stringify(rows2026.map((r) => ({ id: r.pc_offering_id, sy: r.school_year, stage: r.workflowStage })))}`
     );
   }
   const missingRes = await api('GET', '/api/missing-submissions', { token: tokens.ph });

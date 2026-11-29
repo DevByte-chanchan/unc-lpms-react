@@ -8,10 +8,10 @@ import { getDefaultRouteForRole } from './navConfig.js';
 
 const FALLBACK_ACCOUNTS = [
   { role: 'VPAA', name: 'Dr. Carlos Garcia', email: 'carlos.garcia@unc.edu.ph', password: 'Vpaa@2026', note: 'Terms, Depts, VMGO, Approved LPs' },
-  { role: 'Dean', name: 'Dr. Sophia Sterling', email: 'sophia.sterling@unc.edu.ph', password: 'Dean@2026', note: 'Faculty, Programs, Dept VM, Final Approval' },
-  { role: 'Program Head', name: 'Prof. Olivia Vance', email: 'olivia.vance@unc.edu.ph', password: 'ProgramHead@2026', note: 'Assignments, COAEP/CO-PO, Review (+ Instructor Switch)' },
+  { role: 'Dean', name: 'Edrian Lait', email: 'edrian.lait@unc.edu.ph', password: 'Dean@2026', note: 'Faculty, Programs, Dept VM, Final Approval' },
+  { role: 'Program Head', name: 'Kristine San Lorenzo', email: 'kristine.sanlorenzo@unc.edu.ph', password: 'ProgramHead@2026', note: 'Assignments, COAEP/CO-PO, Review (+ Instructor Switch)' },
   { role: 'Director of Libraries', name: 'Maria Santos', email: 'maria.santos@unc.edu.ph', password: 'Library@2026', note: 'Reference Repository & Reference Verification' },
-  { role: 'Instructor', name: 'Monica Norton', email: 'monica.norton@unc.edu.ph', password: 'Instructor@2026', note: 'Assigned Courses & Full HCI Composition Workspace' },
+  { role: 'Instructor', name: 'Kristine San Lorenzo', email: 'kristine.sanlorenzo@unc.edu.ph', password: 'ProgramHead@2026', note: 'Same account as Program Head: choose Instructor after signing in. Full HCI Composition Workspace' },
   { role: 'Industry Consultant', name: 'Engr. Roberto Cruz', email: 'roberto.cruz@unc.edu.ph', password: 'Consultant@2026', note: 'Approved Plans Review, Suggestions & Sign-Off' },
 ];
 

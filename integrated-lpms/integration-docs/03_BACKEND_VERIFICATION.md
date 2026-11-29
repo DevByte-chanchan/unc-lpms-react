@@ -48,7 +48,7 @@ npm.cmd run db:seed
 | `Department` / `Faculty` / `Program` | **5 / 5 / 6** | Full UNC SCIS org hierarchy |
 | `Course` / `Prerequisite` | **8 / 1** | BSIT curriculum including `BIT313L` (HCI) + `BIT302` + `Web Development II` prereq |
 | `ProgramCourseOffering` | **2** | `pc_offering_id=1` (Approved SY 2025-2026 baseline) + `pc_offering_id=2` (Active Draft SY 2026-2027) |
-| `CourseOfferingAssignment` | **2** | Assigned to Instructor Monica Norton (`user_id=1`) |
+| `CourseOfferingAssignment` | **2** | Assigned to Instructor Kristine San Lorenzo (`user_id=2`) |
 | `CourseOutcome` / `ProgramOutcome` / `ProgramOutcomeAlignment` | **8 / 10 / 24** | 4 COs per HCI offering mapped to 10 BSIT POs |
 | `IntendedLearningOutcome` / `Week` | **26 / 32** | 13 ILOs + 16 Weeks per offering (18-week / 80-hour distribution) |
 | `Topic` / `Subtopic` | **64 / 192** | Full cloned HCI weekly topics & subtopics (CoW lineage preserved) |
@@ -62,11 +62,11 @@ npm.cmd run db:seed
 
 | Role | Name | Email | Password |
 | --- | --- | --- | --- |
-| Instructor | Monica Norton | `monica.norton@unc.edu.ph` | `Instructor@2026` |
-| Program Head *(+ Instructor role switch)* | Olivia Vance | `olivia.vance@unc.edu.ph` | `ProgramHead@2026` |
+| Instructor *(same account as Program Head)* | Kristine San Lorenzo | `kristine.sanlorenzo@unc.edu.ph` | `ProgramHead@2026` |
+| Program Head *(+ Instructor role switch)* | Kristine San Lorenzo | `kristine.sanlorenzo@unc.edu.ph` | `ProgramHead@2026` |
 | Director of Libraries | Maria Santos | `maria.santos@unc.edu.ph` | `Library@2026` |
 | Industry Consultant | Roberto Cruz | `roberto.cruz@unc.edu.ph` | `Consultant@2026` |
-| Dean | Sophia Sterling | `sophia.sterling@unc.edu.ph` | `Dean@2026` |
+| Dean | Edrian Lait | `edrian.lait@unc.edu.ph` | `Dean@2026` |
 | VPAA | Carlos Garcia | `carlos.garcia@unc.edu.ph` | `Vpaa@2026` |
 
 ---

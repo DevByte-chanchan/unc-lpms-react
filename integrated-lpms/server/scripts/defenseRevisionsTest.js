@@ -40,8 +40,8 @@ async function api(method, path, { token, body } = {}) {
   return { status: res.status, body: json };
 }
 
-async function login(email, password) {
-  const r = await api('POST', '/api/auth/login', { body: { email, password } });
+async function login(email, password, role = undefined) {
+  const r = await api('POST', '/api/auth/login', { body: { email, password, role } });
   assert.strictEqual(r.status, 200, `Login failed for ${email}: ${r.status} ${JSON.stringify(r.body)}`);
   return r.body.token;
 }
@@ -81,7 +81,7 @@ async function part1FacultyId(t) {
   assert.strictEqual(search.status, 200);
   assert.ok(search.body.some((f) => f.faculty_no === idB), 'search by Faculty ID');
   const seeded = await api('GET', '/api/faculty', { token: t.dean });
-  assert.ok(seeded.body.some((f) => f.faculty_no === 'FAC-0001'), 'seeded faculty have sample IDs');
+  assert.ok(seeded.body.some((f) => f.faculty_no === 'FAC-1001'), 'seeded faculty have sample IDs');
   pass('Faculty list is searchable by Faculty ID; seeded rows have sample IDs');
 }
 
@@ -140,7 +140,7 @@ async function part2Accounts(t) {
   assert.strictEqual(first.length, 1, 'exactly one email');
   const temp = passwordIn(first[0]);
   assert.ok(temp && temp.length >= 12, 'temporary password of 12+ characters');
-  for (const part of [`Ana Account ${RUN}`, email, '/login', 'You will be asked to change it when you sign in. It expires in 7 days.', 'Sophia Sterling (Dean)']) {
+  for (const part of [`Ana Account ${RUN}`, email, '/login', 'You will be asked to change it when you sign in. It expires in 7 days.', 'Edrian Lait (Dean)']) {
     assert.ok(first[0].text.includes(part), `email mentions: ${part}`);
   }
   assert.ok(!JSON.stringify(add.body).includes(temp), 'the API never returns the password');
@@ -352,7 +352,7 @@ async function part4AccessLabels(t) {
   const rows = (await api('GET', '/api/faculty', { token: t.dean })).body;
   const states = new Set(rows.map((f) => f.access && f.access.status));
   assert.strictEqual(rows.find((f) => f.faculty_id === noMail.body.faculty_id).access.status, 'none');
-  assert.strictEqual(rows.find((f) => f.faculty_no === 'FAC-0001').access.status, 'active', 'seeded demo account is active');
+  assert.strictEqual(rows.find((f) => f.faculty_no === 'FAC-1002').access.status, 'active', 'seeded demo account is active');
   for (const s of states) assert.ok(['none', 'sent', 'failed', 'expired', 'active', 'disabled'].includes(s), `only the six plain states (got ${s})`);
   pass('Faculty Access uses only the six plain states; no email → "No account yet"', [...states].join(', '));
 
@@ -364,16 +364,17 @@ async function part4AccessLabels(t) {
   assert.strictEqual(dis.access.status, 'disabled');
   pass('A disabled account shows "Disabled"');
 
-  const accounts = await api('GET', '/api/user-accounts', { token: t.vpaa });
+  // User Accounts: the Dean's own faculty (/mine); the full list is the Superuser's, not the VPAA's.
+  const accounts = await api('GET', '/api/user-accounts/mine', { token: t.dean });
   assert.strictEqual(accounts.status, 200);
   assert.ok(accounts.body.accounts.every((a) => a.access && a.access.status), 'every account has an Access state');
   const pending = accounts.body.accounts.find((a) => a.access.status === 'sent');
   assert.ok(pending, 'some account is waiting for first sign-in');
-  const viaAccounts = await api('POST', `/api/user-accounts/${pending.user_id}/send-temp-password`, { token: t.vpaa });
+  const viaAccounts = await api('POST', `/api/user-accounts/${pending.user_id}/resend`, { token: t.dean });
   assert.strictEqual(viaAccounts.status, 200, JSON.stringify(viaAccounts.body));
-  const byDean = await api('POST', `/api/user-accounts/${pending.user_id}/send-temp-password`, { token: t.dean });
-  assert.strictEqual(byDean.status, 403);
-  pass('User Accounts lists the same Access states; the VPAA can send a new temporary password there');
+  const byVpaa = await api('POST', `/api/user-accounts/${pending.user_id}/send-temp-password`, { token: t.vpaa });
+  assert.strictEqual(byVpaa.status, 403);
+  pass('User Accounts lists the same Access states; the Dean can send a new temporary password there (the VPAA cannot)');
 }
 
 async function part5EmptyNewTerm(t) {
@@ -555,15 +556,15 @@ async function part7CarryOver(t) {
   const r313 = rows.find((r) => r.course_code === 'BIT313L');
   const byDean = await api('POST', `/api/course-assignments/${r313.co_assign_id}/confirm`, { token: t.dean });
   assert.strictEqual(byDean.status, 403, 'only the Program Head confirms');
-  const monicaBefore = mailsTo('monica.norton@unc.edu.ph').length;
+  const leadBefore = mailsTo('kristine.sanlorenzo@unc.edu.ph').length;
   const one = await api('POST', `/api/course-assignments/${r313.co_assign_id}/confirm`, { token: t.ph });
   assert.strictEqual(one.status, 200, JSON.stringify(one.body));
   assert.ok(one.body.assignment.carry_confirmed_at);
-  assert.strictEqual(mailsTo('monica.norton@unc.edu.ph').length, monicaBefore + 1, 'the Lead is emailed on confirmation');
+  assert.strictEqual(mailsTo('kristine.sanlorenzo@unc.edu.ph').length, leadBefore + 1, 'the Lead is emailed on confirmation');
   assert.strictEqual(await db.AssignmentWorkflowLog.count({ where: { co_assign_id: r313.co_assign_id, action_type: 'ASSIGNED' } }), 1);
   const twice = await api('POST', `/api/course-assignments/${r313.co_assign_id}/confirm`, { token: t.ph });
   assert.strictEqual(twice.body.confirmed, 0);
-  assert.strictEqual(mailsTo('monica.norton@unc.edu.ph').length, monicaBefore + 1, 'confirming again sends nothing');
+  assert.strictEqual(mailsTo('kristine.sanlorenzo@unc.edu.ph').length, leadBefore + 1, 'confirming again sends nothing');
   const other = rows.find((r) => r.course_code !== 'BIT313L' && r.faculty_id);
   const edited = await api('PUT', `/api/course-assignments/${other.co_assign_id}`, { token: t.ph, body: { sections: ['BSIT 3C'] } });
   assert.strictEqual(edited.status, 200);
@@ -620,10 +621,10 @@ async function run() {
 
   try {
     const t = {
-      dean: await login('sophia.sterling@unc.edu.ph', 'Dean@2026'),
+      dean: await login('edrian.lait@unc.edu.ph', 'Dean@2026'),
       vpaa: await login('carlos.garcia@unc.edu.ph', 'Vpaa@2026'),
-      ph: await login('olivia.vance@unc.edu.ph', 'ProgramHead@2026'),
-      instructor: await login('monica.norton@unc.edu.ph', 'Instructor@2026'),
+      ph: await login('kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Program Head'),
+      instructor: await login('kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Instructor'),
     };
     await part1FacultyId(t);
     await part2Accounts(t);

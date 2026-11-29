@@ -89,7 +89,7 @@ Because **`(0, 1, 1) > (0, 1, 0)`**, **almost every single-class `<button>` and 
 | :--- | :--- | :--- | :--- |
 | `layouts/Skeleton.jsx` | **OVERWRITTEN** (stub → `UnifiedShell`) | Replaced `#F3F4F6` light frame + `90px` hover rail with dark `#141923` `UnifiedShell`; dropped `Skeleton.module.sass` import | Restore original `Skeleton.jsx` + `.lpms-composition-scope` wrapper |
 | `components/SideNavigation.jsx` | **OVERWRITTEN** (stub → `UnifiedSidebar`) | Replaced compact white icon rail (`unclogo.png` + `LPMS`, `Dashboard` / `Learning Plans`, red `Log Out` + `ConfirmModal`) | Restore original `SideNavigation.jsx` wired to `/instructor/dashboard`, `/instructor/assigned-courses`, and unified `logout()` |
-| `components/Header.jsx` | **OVERWRITTEN** (stub → `UnifiedHeader`) | Replaced clean white `70px` header (user `LASTNAME, FIRSTNAME`, crimson role, rich `NotificationBell.jsx` popover) | Restore original `Header.jsx` + `NotificationBell.jsx` (plus unobtrusive role-switch dropdown if user has >1 role, e.g., Olivia Vance) |
+| `components/Header.jsx` | **OVERWRITTEN** (stub → `UnifiedHeader`) | Replaced clean white `70px` header (user `LASTNAME, FIRSTNAME`, crimson role, rich `NotificationBell.jsx` popover) | Restore original `Header.jsx` + `NotificationBell.jsx` (plus unobtrusive role-switch dropdown if user has >1 role, e.g., Kristine San Lorenzo) |
 | `services/currentUser.jsx` | Shimmed → `AuthContext.jsx` | Working — keep | Keep & ensure `name`, `role`, `roles`, `user`, `logout`, `switchRole` match |
 | `utils/api.js` | Shimmed → `shared/api.js` | Working — keep | Keep |
 | `utils/spellChecker.js` | Path-adjusted `../../../../node_modules/dictionary-en` | Working — keep | Keep |
@@ -159,7 +159,7 @@ Because **`(0, 1, 1) > (0, 1, 0)`**, **almost every single-class `<button>` and 
 
 #### Skeleton 1 — Instructor Role (`CompositionSkeleton` in `modules/composition/layouts/Skeleton.jsx`)
 - **Exact Transplant Source:** `_ref_ui_audit/composition/composition/client/src/layouts/Skeleton.jsx`, `components/SideNavigation.jsx`, `components/Header.jsx`, `components/NotificationBell.jsx`, `components/ConfirmModal.jsx`, and their 4 `.module.sass` stylesheets.
-- **Visual Design:** `#F3F4F6` frame canvas (`10px` / `6px` gutters), `90px` compact white left hover-expanding (`280px`) icon rail with `unclogo.png` + `LPMS` / `Learning Plan Management System`, `70px` white top bar with user `LASTNAME, FIRSTNAME` + UNC crimson `#DC2626` role + `NotificationBell` (and if the user has multiple roles like Prof. Olivia Vance, clicking the user block opens the clean role-switcher dropdown to return to Program Head).
+- **Visual Design:** `#F3F4F6` frame canvas (`10px` / `6px` gutters), `90px` compact white left hover-expanding (`280px`) icon rail with `unclogo.png` + `LPMS` / `Learning Plan Management System`, `70px` white top bar with user `LASTNAME, FIRSTNAME` + UNC crimson `#DC2626` role + `NotificationBell` (and if the user has multiple roles like Kristine San Lorenzo, clicking the user block opens the clean role-switcher dropdown to return to Program Head).
 - **CSS Scope:** Wrapped in `.lpms-composition-scope` (using zero-specificity `:where(.lpms-composition-scope)` for element resets).
 
 #### Skeleton 2 — ONE Unified Authentic Shell for All Non-Instructor Roles (`CoreShell` in `src/shared/CoreShell.jsx`)

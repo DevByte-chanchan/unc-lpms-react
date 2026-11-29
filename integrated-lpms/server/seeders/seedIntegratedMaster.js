@@ -71,18 +71,16 @@ async function seedIntegratedMaster() {
     ], { transaction: t, ignoreDuplicates: true });
 
     // ------------------------------------------------------------------
-    // 2. Unified Role Accounts (All 6 Roles)
+    // 2. Unified Role Accounts (6 roles, 5 people: Kristine San Lorenzo is both Program Head and Instructor)
     // ------------------------------------------------------------------
     const saltRounds = 10;
     const [
-      instructorHash,
       phHash,
       libHash,
       consultantHash,
       deanHash,
       vpaaHash,
     ] = await Promise.all([
-      bcrypt.hash('Instructor@2026', saltRounds),
       bcrypt.hash('ProgramHead@2026', saltRounds),
       bcrypt.hash('Library@2026', saltRounds),
       bcrypt.hash('Consultant@2026', saltRounds),
@@ -92,20 +90,9 @@ async function seedIntegratedMaster() {
 
     await db.User.bulkCreate([
       {
-        user_id: 1,
-        name: 'Monica Norton',
-        email: 'monica.norton@unc.edu.ph',
-        password_hash: instructorHash,
-        role: 'Instructor',
-        roles: ['Instructor'],
-        active_role: 'Instructor',
-        status: 'Active',
-        is_active: true,
-      },
-      {
         user_id: 2,
-        name: 'Olivia Vance',
-        email: 'olivia.vance@unc.edu.ph',
+        name: 'Kristine San Lorenzo',
+        email: 'kristine.sanlorenzo@unc.edu.ph',
         password_hash: phHash,
         role: 'Program Head',
         roles: ['Program Head', 'Instructor'],
@@ -137,8 +124,8 @@ async function seedIntegratedMaster() {
       },
       {
         user_id: 5,
-        name: 'Sophia Sterling',
-        email: 'sophia.sterling@unc.edu.ph',
+        name: 'Edrian Lait',
+        email: 'edrian.lait@unc.edu.ph',
         password_hash: deanHash,
         role: 'Dean',
         roles: ['Dean'],
@@ -165,7 +152,7 @@ async function seedIntegratedMaster() {
     await db.Department.bulkCreate([
       { dept_id: 1, name: 'School of Business and Accountancy', code: 'SBA', dean: 'Dr. Teresita L. Gomez', dean_email: 'teresita.gomez@unc.edu.ph', stakeholder_id: null, status: 'Active', academic_period_id: 2 },
       { dept_id: 2, name: 'College of Engineering and Architecture', code: 'CEA', dean: 'Engr. Ramon T. Villanueva', dean_email: 'ramon.villanueva@unc.edu.ph', stakeholder_id: null, status: 'Active', academic_period_id: 2 },
-      { dept_id: 3, name: 'School of Computer and Information Sciences', code: 'SCIS', dean: 'Sophia Sterling', dean_email: 'sophia.sterling@unc.edu.ph', stakeholder_id: 5, status: 'Active', academic_period_id: 2 },
+      { dept_id: 3, name: 'School of Computer and Information Sciences', code: 'SCIS', dean: 'Edrian Lait', dean_email: 'edrian.lait@unc.edu.ph', stakeholder_id: 5, status: 'Active', academic_period_id: 2 },
       { dept_id: 4, name: 'School of Nursing & Allied Health Sciences', code: 'SNAHS', dean: 'Dr. Lourdes A. Bautista', dean_email: 'lourdes.bautista@unc.edu.ph', stakeholder_id: null, status: 'Active', academic_period_id: 2 },
       { dept_id: 5, name: 'College of Criminal Justice Education', code: 'CJE', dean: 'Atty. Ramon D. Fernandez', dean_email: 'ramon.fernandez@unc.edu.ph', stakeholder_id: null, status: 'Active', academic_period_id: 2 },
       { dept_id: 6, name: 'School of Social & Natural Sciences', code: 'SSNS', dean: 'Dr. Maria Elena Santos', dean_email: 'mariaelena.santos@unc.edu.ph', stakeholder_id: null, status: 'Active', academic_period_id: 2 },
@@ -176,15 +163,13 @@ async function seedIntegratedMaster() {
     // 4. Faculty (M1 Course Assignment Roster)
     // ------------------------------------------------------------------
     await db.Faculty.bulkCreate([
-      { faculty_id: 1, faculty_no: 'FAC-0001', name: 'Monica Norton', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'monica.norton@unc.edu.ph', contact_number: '0917-555-0101', academic_period_id: 2 },
-      { faculty_id: 2, faculty_no: 'FAC-0002', name: 'Olivia Vance', role: 'Program Head', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'olivia.vance@unc.edu.ph', contact_number: '0917-555-0102', academic_period_id: 2 },
-      { faculty_id: 3, faculty_no: 'FAC-0003', name: 'Sophia Sterling', role: 'Dean', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'sophia.sterling@unc.edu.ph', contact_number: '0917-555-0105', academic_period_id: 2 },
+      { faculty_id: 2, faculty_no: 'FAC-1002', name: 'Kristine San Lorenzo', role: 'Program Head', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'kristine.sanlorenzo@unc.edu.ph', contact_number: '0917-555-0102', academic_period_id: 2 },
+      { faculty_id: 3, faculty_no: 'FAC-1001', name: 'Edrian Lait', role: 'Dean', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'edrian.lait@unc.edu.ph', contact_number: '0917-555-0105', academic_period_id: 2 },
       { faculty_id: 4, faculty_no: 'FAC-0004', name: 'Juan Dela Cruz', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'juan.delacruz@unc.edu.ph', contact_number: '0917-555-0107', academic_period_id: 2 },
       { faculty_id: 5, faculty_no: 'FAC-0005', name: 'Elena Reyes', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Part-time', status: 'Active', email: 'elena.reyes@unc.edu.ph', contact_number: '0917-555-0108', academic_period_id: 2 },
     ], { transaction: t, ignoreDuplicates: true });
 
     // Link faculty_id on Users
-    await db.User.update({ faculty_id: 1 }, { where: { user_id: 1 }, transaction: t });
     await db.User.update({ faculty_id: 2 }, { where: { user_id: 2 }, transaction: t });
     await db.User.update({ faculty_id: 3 }, { where: { user_id: 5 }, transaction: t });
 
@@ -192,7 +177,7 @@ async function seedIntegratedMaster() {
     // 5. Programs
     // ------------------------------------------------------------------
     await db.Program.bulkCreate([
-      { program_id: 1, code: 'BSIT', name: 'Bachelor of Science in Information Technology', dept_id: 3, program_head: 'Olivia Vance', program_head_id: 2, stakeholder_id: 2, status: 'Active', academic_period_id: 2 },
+      { program_id: 1, code: 'BSIT', name: 'Bachelor of Science in Information Technology', dept_id: 3, program_head: 'Kristine San Lorenzo', program_head_id: 2, stakeholder_id: 2, status: 'Active', academic_period_id: 2 },
       { program_id: 2, code: 'BSCS', name: 'Bachelor of Science in Computer Science', dept_id: 3, program_head: null, program_head_id: null, stakeholder_id: null, status: 'Active', academic_period_id: 2 },
       { program_id: 3, code: 'ACT', name: 'Associate in Computer Technology', dept_id: 3, program_head: null, program_head_id: null, stakeholder_id: null, status: 'Active', academic_period_id: 2 },
       { program_id: 4, code: 'BLIS', name: 'Bachelor of Library and Information Science', dept_id: 3, program_head: null, program_head_id: null, stakeholder_id: null, status: 'Active', academic_period_id: 2 },
@@ -280,7 +265,7 @@ async function seedIntegratedMaster() {
         vision: 'To be a premier center of excellence in computing, digital innovation, and human-centered information technology education in the Bicol Region.',
         mission: 'To cultivate globally competitive, ethically grounded, and innovative computing professionals equipped with strong foundations in software engineering, human-computer interaction, and emerging technologies.',
         status: 'Active',
-        uploaded_by: 'Sophia Sterling',
+        uploaded_by: 'Edrian Lait',
       },
     ], { transaction: t, ignoreDuplicates: true });
 
@@ -617,9 +602,9 @@ async function seedIntegratedMaster() {
         course_code: 'BIT313L',
         course_name: 'Human and Computer Interaction',
         year_level: 'THIRD YEAR',
-        stakeholder_id: 1,
-        faculty_id: 1,
-        faculty_name: 'Monica Norton',
+        stakeholder_id: 2,
+        faculty_id: 2,
+        faculty_name: 'Kristine San Lorenzo',
         contributors: [],
         sections: ['BSIT 3A', 'BSIT 3B'],
         status: 'Active',
@@ -638,9 +623,9 @@ async function seedIntegratedMaster() {
         course_code: 'BIT313L',
         course_name: 'Human and Computer Interaction',
         year_level: 'THIRD YEAR',
-        stakeholder_id: 1,
-        faculty_id: 1,
-        faculty_name: 'Monica Norton',
+        stakeholder_id: 2,
+        faculty_id: 2,
+        faculty_name: 'Kristine San Lorenzo',
         contributors: ['Juan Dela Cruz'],
         sections: ['BSIT 3A', 'BSIT 3B'],
         status: 'Active',
@@ -654,13 +639,13 @@ async function seedIntegratedMaster() {
 
     await db.AssignmentWorkflowLog.bulkCreate([
       // Offering #1 full historical approval chain
-      { log_id: 1, co_assign_id: 1, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Olivia Vance', actor_role: 'PROGRAM_HEAD', action_type: 'ASSIGNED', is_viewed: true, createdAt: prevTermAssigned, updatedAt: prevTermAssigned },
-      { log_id: 2, co_assign_id: 1, stakeholder_id: '1', actor_user_id: 1, actor_name: 'Monica Norton', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: prevTermSubmitted, updatedAt: prevTermSubmitted },
+      { log_id: 1, co_assign_id: 1, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ASSIGNED', is_viewed: true, createdAt: prevTermAssigned, updatedAt: prevTermAssigned },
+      { log_id: 2, co_assign_id: 1, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: prevTermSubmitted, updatedAt: prevTermSubmitted },
       { log_id: 3, co_assign_id: 1, stakeholder_id: '3', actor_user_id: 3, actor_name: 'Maria Santos', actor_role: 'LIBRARY_DIRECTOR', action_type: 'ACCEPTED', is_viewed: true, createdAt: new Date('2025-06-11T10:00:00Z'), updatedAt: new Date('2025-06-11T10:00:00Z') },
-      { log_id: 4, co_assign_id: 1, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Olivia Vance', actor_role: 'PROGRAM_HEAD', action_type: 'ACCEPTED', is_viewed: true, createdAt: new Date('2025-06-12T14:00:00Z'), updatedAt: new Date('2025-06-12T14:00:00Z') },
-      { log_id: 5, co_assign_id: 1, stakeholder_id: '5', actor_user_id: 5, actor_name: 'Sophia Sterling', actor_role: 'DEAN', action_type: 'ACCEPTED', is_viewed: true, createdAt: prevTermApproved, updatedAt: prevTermApproved },
+      { log_id: 4, co_assign_id: 1, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ACCEPTED', is_viewed: true, createdAt: new Date('2025-06-12T14:00:00Z'), updatedAt: new Date('2025-06-12T14:00:00Z') },
+      { log_id: 5, co_assign_id: 1, stakeholder_id: '5', actor_user_id: 5, actor_name: 'Edrian Lait', actor_role: 'DEAN', action_type: 'ACCEPTED', is_viewed: true, createdAt: prevTermApproved, updatedAt: prevTermApproved },
       // Offering #2 initial assignment log
-      { log_id: 6, co_assign_id: 2, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Olivia Vance', actor_role: 'PROGRAM_HEAD', action_type: 'ASSIGNED', is_viewed: false, createdAt: now, updatedAt: now },
+      { log_id: 6, co_assign_id: 2, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ASSIGNED', is_viewed: false, createdAt: now, updatedAt: now },
     ], { transaction: t, ignoreDuplicates: true });
 
     // ------------------------------------------------------------------
@@ -713,15 +698,15 @@ async function seedIntegratedMaster() {
       },
     ], { transaction: t, ignoreDuplicates: true });
 
-    // Initial welcome notification for Instructor Monica Norton
+    // Initial welcome notification for Kristine San Lorenzo (as Instructor)
     await db.Notification.bulkCreate([
       {
         id: 1,
-        recipient_user_id: 1,
+        recipient_user_id: 2,
         academic_period_id: 2,
         type: 'assignment',
         title: 'Course Assigned: BIT313L',
-        message: 'Program Head Olivia Vance assigned you as Lead Instructor for BIT313L — Human and Computer Interaction (1st Semester SY 2026-2027).',
+        message: 'You are the Lead Instructor for BIT313L — Human and Computer Interaction (1st Semester SY 2026-2027).',
         link: '/courses/2/1/draft',
         offering_id: 2,
         actor_role: 'PROGRAM_HEAD',

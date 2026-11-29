@@ -13,7 +13,7 @@ Built on **React 19 + Vite 7 + React Router 7 + Sass 1.93 + Lucide/Feather + nsp
 - **`api.js`:** Unified HTTP client supporting cookie credentials + `Authorization: Bearer` token fallback, FormData uploads, and M2-compatible `fetchJson` / `AuthAPI` exports.
 - **`AuthContext.jsx`:** Unified React auth provider with `/api/auth/me` hydration, multi-role switching (`POST /api/auth/switch-role`), and M2-compatible `CurrentUserProvider` / `useCurrentUser` exports.
 - **`navConfig.js`:** Single source of truth for canonical role names, role landing pages, and combined multi-module sidebar navigation per role.
-- **`UnifiedShell.jsx` & `UnifiedShell.css`:** Persistent UNC-branded multi-module sidebar (grouped by section/module badge), Multi-Role Switcher dropdown (e.g., `Program Head` ↔ `Instructor` on Olivia Vance), live Unified Notification Bell popover with direct links & mark-read, Profile & E-Signature shortcut, and Logout.
+- **`UnifiedShell.jsx` & `UnifiedShell.css`:** Persistent UNC-branded multi-module sidebar (grouped by section/module badge), Multi-Role Switcher dropdown (e.g., `Program Head` ↔ `Instructor` on Kristine San Lorenzo), live Unified Notification Bell popover with direct links & mark-read, Profile & E-Signature shortcut, and Logout.
 - **`LoginPage.jsx`:** Institutional login form + visible **Dev/QA Quick-Login Role Switcher** cards displaying credentials and 1-click sign-in for all 6 seeded roles.
 - **`ProfilePage.jsx`:** Profile editor, password update, and E-Signature PNG/JPG upload, preview, and removal.
 - **`RequireRole.jsx`:** Unified authentication and RBAC route guard.

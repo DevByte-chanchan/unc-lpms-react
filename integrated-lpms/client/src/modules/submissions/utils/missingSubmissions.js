@@ -79,7 +79,7 @@ export const programCode = (name) => {
   return code || '—'
 }
 
-// "NORTON, MONICA" -> "Norton, Monica" (names are stored in capitals).
+// "CASIMERO, DANNY" -> "Casimero, Danny" (names are stored in capitals).
 export const niceName = (name) => String(name || '').toLowerCase().replace(/(^|[\s,.-])([a-z])/g, (all, before, letter) => before + letter.toUpperCase())
 
 export const SEMESTERS = ['1st', '2nd', 'Summer']

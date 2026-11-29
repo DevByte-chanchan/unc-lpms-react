@@ -43,11 +43,10 @@
 - **Invitations & Resets:** `account_invitations` (SHA-256 `token_hash`, 7-day TTL, statuses `waiting|held|scheduled|sending|sent|failed|cancelled|accepted`, 40s delay after bulk upload for undo safety) & `password_resets` (1h TTL).
 - **Period-Dynamic Person Linking:** `user_accounts` has no FK to `faculty`/`industry_consultants`; `GET /api/auth/me?period_id=` resolves `facultyId` by email/nameKey and `consultantId` by nameKey.
 - **Demo Accounts (non-prod):**
-  - `monica.norton@unc.edu.ph` / `Instructor@2026` — `['Instructor']`
   - `kristine.sanlorenzo@unc.edu.ph` / `ProgramHead@2026` — `['Program Head', 'Instructor']`
   - `maria.santos@unc.edu.ph` / `Library@2026` — `['Director of Libraries']`
   - `roberto.cruz@unc.edu.ph` / `Consultant@2026` — `['Industry Consultant']`
-  - `sophia.sterling@unc.edu.ph` / `Dean@2026` — `['Dean']`
+  - `edrian.lait@unc.edu.ph` / `Dean@2026` — `['Dean']`
   - `carlos.garcia@unc.edu.ph` / `Vpaa@2026` — `['VPAA']`
 
 ## 1.2 Pages, Routes, Sidebar & Inner Sections
@@ -119,11 +118,10 @@
 - **Workflow/Comment Role Strings:** UPPER_SNAKE (`'INSTRUCTOR'`, `'PROGRAM_HEAD'`, `'LIBRARY_DIRECTOR'`, `'INDUSTRY_CONSULTANT'`, `'DEAN'`, `'VPAA'`).
 - **Auth Flow:** `lpms_session` httpOnly JWT cookie (12h) OR `Authorization: Bearer`. `attachUser` runs globally, loading `UserAccount` + `Faculty` + `Department` + `IndustryConsultant`. **Gap in source branch:** only `/api/auth/switch-role` and `/api/auth/change-password` enforce `requireAuth`; business routes fall back to `stakeholder_id = '1'` when unauthenticated.
 - **Seeded Accounts (`Login.jsx` & controllers):**
-  - `1`: Monica Norton (`monica.norton@unc.edu.ph` / `Instructor@2026`) — `['Instructor']`
-  - `2`: Olivia Vance (`olivia.vance@unc.edu.ph` / `ProgramHead@2026`) — `['Program Head', 'Instructor']`
+  - `2`: Kristine San Lorenzo (`kristine.sanlorenzo@unc.edu.ph` / `ProgramHead@2026`) — `['Program Head', 'Instructor']`
   - `3`: Maria Santos (`maria.santos@unc.edu.ph` / `Library@2026`) — `['Director of Libraries']`
   - `4`: Roberto Cruz (`roberto.cruz@unc.edu.ph` / `Consultant@2026`) — `['Industry Consultant']`
-  - `5`: Sophia Sterling (`sophia.sterling@unc.edu.ph` / `Dean@2026`) — `['Dean']`
+  - `5`: Edrian Lait (`edrian.lait@unc.edu.ph` / `Dean@2026`) — `['Dean']`
   - `6`: Carlos Garcia (`carlos.garcia@unc.edu.ph` / `Vpaa@2026`) — `['VPAA']`
 
 ## 2.2 Pages, Routes & Inner Composition Sections (100% PRESERVE)
@@ -189,7 +187,7 @@
   - `industry-consultant`: **ONLY `'details'`, `'alignment'`, `'coverage'`** on Dean-approved plans for courses they are assigned to in `CourseConsultants`.
   - `instructor`, `program-head`, `dean`, `vpaa`: All 5 sections.
 - **Auth & Security Pipeline:** `lpms_session` httpOnly JWT cookie (8h, includes `pv = password_changed_at`), `X-LPMS-Role` request header for multi-role switching, global `requireAuth`, `restrictSuperuser`, `auditMiddleware` (append-only `AuditLogs`), 5-fail/15-min lockout, `AccountInvitations` (7d) & `PasswordResets` (1h), `must_change_password` 72h lock, AES-256-GCM encrypted PNG e-signatures (`LPMS_SIGNATURE_KEY`).
-- **Demo Accounts (`seed-demo.js`, password `demo1234`):** `monica.norton` (`instructor`), `junar.danila` (`program-head`, `instructor`), `maria.santos` (`director-of-libraries`), `roberto.cruz` (`industry-consultant`), `agnes.reyes` (`dean`), `carlos.garcia` (`vpaa`).
+- **Demo Accounts (`seed-demo.js`, password `demo1234`):** `kristine.sanlorenzo` (`instructor`), `junar.danila` (`program-head`, `instructor`), `maria.santos` (`director-of-libraries`), `roberto.cruz` (`industry-consultant`), `agnes.reyes` (`dean`), `carlos.garcia` (`vpaa`).
 
 ## 3.2 Pages, Routes, Sidebar & Inner Sections per Role (Unique LPSM Surface)
 

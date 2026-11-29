@@ -32,7 +32,7 @@ function initSyllabi() {
 }
 
 const normalizeInstructor = (s) => {
-  if (!s.instructor || s.instructor.toLowerCase().includes('norton') || s.instructor.toLowerCase().includes('monica')) {
+  if (!s.instructor) {
     return { ...s, instructor: 'CASIMERO, DANNY' }
   }
   return s

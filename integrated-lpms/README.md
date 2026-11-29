@@ -79,8 +79,8 @@ node scripts/qaE2ESuite.js
 | Role | Name | Email | Password | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | **VPAA** | Dr. Carlos Garcia | `carlos.garcia@unc.edu.ph` | `Vpaa@2026` | Terms, Departments, VMGO, User Accounts, Audit Logs, Approved Monitoring |
-| **Dean** | Dr. Sophia Sterling | `sophia.sterling@unc.edu.ph` | `Dean@2026` | Faculty, Programs, Dept V/M, Final LP Approval/Return & Export |
-| **Program Head** | Prof. Olivia Vance | `olivia.vance@unc.edu.ph` | `ProgramHead@2026` | Supports live **Role Switcher** (`Program Head` ↔ `Instructor`); Courses, Assignments, COAEP/CO-PO, Parallel Review & Dean Return Triage |
+| **Dean** | Edrian Lait | `edrian.lait@unc.edu.ph` | `Dean@2026` | Faculty, Programs, Dept V/M, Final LP Approval/Return & Export |
+| **Program Head** | Kristine San Lorenzo | `kristine.sanlorenzo@unc.edu.ph` | `ProgramHead@2026` | Supports live **Role Switcher** (`Program Head` ↔ `Instructor`); Courses, Assignments, COAEP/CO-PO, Parallel Review & Dean Return Triage |
 | **Director of Libraries** | Maria Santos, RL | `maria.santos@unc.edu.ph` | `Library@2026` | Reference Repository (30 seeded refs), Catalog Health, Parallel Reference Verification |
-| **Instructor** | Prof. Monica Norton | `monica.norton@unc.edu.ph` | `Instructor@2026` | Assigned HCI `BIT313L` (`SY 2026-2027` Active Draft + `SY 2025-2026` Approved Baseline) |
+| **Instructor** | Kristine San Lorenzo (same account as Program Head; choose Instructor after signing in) | `kristine.sanlorenzo@unc.edu.ph` | `ProgramHead@2026` | Assigned HCI `BIT313L` (`SY 2026-2027` Active Draft + `SY 2025-2026` Approved Baseline) |
 | **Industry Consultant** | Engr. Roberto Cruz | `roberto.cruz@unc.edu.ph` | `Consultant@2026` | Read-only review, advisory suggestions & sign-off on Approved Learning Plans |

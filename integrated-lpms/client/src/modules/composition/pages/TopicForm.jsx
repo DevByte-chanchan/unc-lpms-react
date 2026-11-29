@@ -33,11 +33,10 @@ const formatApproverRoleLabel = (rawRole) => {
 };
 
 const STAKEHOLDER_NAME_BY_ID = {
-    '1': 'Monica Norton',
-    '2': 'Olivia Vance',
+    '2': 'Kristine San Lorenzo',
     '3': 'Maria Santos',
     '4': 'Roberto Cruz',
-    '5': 'Sophia Sterling',
+    '5': 'Edrian Lait',
     '6': 'Carlos Garcia',
     '7': 'Juan Dela Cruz',
     '8': 'Elena Reyes',
@@ -46,11 +45,11 @@ const STAKEHOLDER_NAME_BY_ID = {
 
 const STAKEHOLDER_NAME_BY_ROLE = {
     INDUSTRY_CONSULTANT: 'Roberto Cruz',
-    PROGRAM_HEAD: 'Olivia Vance',
+    PROGRAM_HEAD: 'Kristine San Lorenzo',
     LIBRARY_DIRECTOR: 'Maria Santos',
-    DEAN: 'Sophia Sterling',
+    DEAN: 'Edrian Lait',
     VPAA: 'Carlos Garcia',
-    INSTRUCTOR: 'Monica Norton'
+    INSTRUCTOR: 'Kristine San Lorenzo'
 };
 
 export function InlineModal({ isOpen, title, onClose, children, actions, modalClassName = '' }) {

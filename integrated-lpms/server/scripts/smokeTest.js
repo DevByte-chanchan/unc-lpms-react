@@ -5,6 +5,8 @@ const http = require('http');
 const assert = require('assert');
 const app = require('../server');
 const db = require('../models');
+// Tests never email anyone: the demo accounts are real addresses on MAIL_DEV_ALLOWLIST.
+require('../services/mailer').setTestSink(() => ({ status: 'captured' }));
 
 let baseUrl = '';
 const results = [];
@@ -32,8 +34,8 @@ async function api(method, path, { token, body } = {}) {
   return { status: res.status, ok: res.ok, body: json };
 }
 
-async function loginAs(email, password) {
-  const r = await api('POST', '/api/auth/login', { body: { email, password } });
+async function loginAs(email, password, role = undefined) {
+  const r = await api('POST', '/api/auth/login', { body: { email, password, role } });
   assert.strictEqual(r.status, 200, `Login failed for ${email}: ${r.status} ${JSON.stringify(r.body)}`);
   assert.ok(r.body.token, `Missing JWT for ${email}`);
   return r.body;
@@ -54,7 +56,8 @@ async function run() {
     assert.strictEqual(health.status, 200, `Health failed: ${JSON.stringify(health.body)}`);
     assert.strictEqual(health.body.status, 'ok');
     assert.strictEqual(health.body.dialect, 'mysql');
-    assert.ok(health.body.counts.users >= 6, 'Expected >= 6 seeded users');
+    // 6 roles, 5 people: Kristine San Lorenzo is both Program Head and Instructor.
+    assert.ok(health.body.counts.users >= 5, 'Expected >= 5 seeded users');
     assert.ok(health.body.counts.offerings >= 2, 'Expected >= 2 seeded offerings');
     assert.ok(health.body.counts.references >= 28, 'Expected >= 28 seeded references');
     record('GET /api/health', `DB=${health.body.database}, users=${health.body.counts.users}, offerings=${health.body.counts.offerings}, refs=${health.body.counts.references}`);
@@ -63,20 +66,21 @@ async function run() {
     console.log('\n--- 2. Unified Auth (All 6 Roles & Multi-Role Switch) ---');
     const demo = await api('GET', '/api/auth/demo-accounts');
     assert.strictEqual(demo.status, 200);
-    assert.ok((demo.body.accounts || demo.body).length >= 6);
+    assert.ok((demo.body.accounts || demo.body).length >= 5);
     record('GET /api/auth/demo-accounts', `${(demo.body.accounts || demo.body).length} accounts`);
 
     const tokens = {};
     const creds = [
-      ['instructor', 'monica.norton@unc.edu.ph', 'Instructor@2026', 'Instructor'],
-      ['ph', 'olivia.vance@unc.edu.ph', 'ProgramHead@2026', 'Program Head'],
+      // Kristine San Lorenzo is both: signed in once as Instructor, once as Program Head.
+      ['instructor', 'kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Instructor'],
+      ['ph', 'kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Program Head'],
       ['library', 'maria.santos@unc.edu.ph', 'Library@2026', 'Director of Libraries'],
       ['consultant', 'roberto.cruz@unc.edu.ph', 'Consultant@2026', 'Industry Consultant'],
-      ['dean', 'sophia.sterling@unc.edu.ph', 'Dean@2026', 'Dean'],
+      ['dean', 'edrian.lait@unc.edu.ph', 'Dean@2026', 'Dean'],
       ['vpaa', 'carlos.garcia@unc.edu.ph', 'Vpaa@2026', 'VPAA'],
     ];
     for (const [key, email, pw, expectedRole] of creds) {
-      const login = await loginAs(email, pw);
+      const login = await loginAs(email, pw, expectedRole);
       tokens[key] = login.token;
       const me = await api('GET', '/api/auth/me', { token: login.token });
       assert.strictEqual(me.status, 200);
@@ -84,7 +88,7 @@ async function run() {
       record(`Auth login + /me (${expectedRole})`, email);
     }
 
-    // Switch role test on Olivia Vance (Program Head <-> Instructor)
+    // Switch role test on Kristine San Lorenzo (Program Head <-> Instructor)
     const sw1 = await api('POST', '/api/auth/switch-role', { token: tokens.ph, body: { role: 'Instructor' } });
     assert.strictEqual(sw1.status, 200, `switch-role failed: ${JSON.stringify(sw1.body)}`);
     assert.strictEqual(sw1.body.user.activeRole, 'Instructor');
@@ -111,8 +115,8 @@ async function run() {
     const facRes = await api('GET', '/api/faculty', { token: tokens.dean });
     assert.strictEqual(facRes.status, 200);
     const facList = facRes.body.faculty || facRes.body;
-    const monicaFac = facList.find((f) => String(f.email || '').includes('monica.norton'));
-    assert.ok(monicaFac, 'Seeded faculty Monica Norton not found');
+    const kristineFac = facList.find((f) => String(f.email || '').includes('kristine.sanlorenzo'));
+    assert.ok(kristineFac, 'Seeded faculty Kristine San Lorenzo not found');
 
     const progRes = await api('GET', '/api/programs', { token: tokens.dean });
     assert.strictEqual(progRes.status, 200);
@@ -126,12 +130,12 @@ async function run() {
     const bit302 = courses.find((c) => c.course_no === 'BIT302');
     assert.ok(bit302, 'Seeded course BIT302 not found');
 
-    // Seam #1: Program Head assigns BIT302 to Monica Norton -> auto-creates ProgramCourseOffering!
+    // Seam #1: Program Head assigns BIT302 to Kristine San Lorenzo (as Instructor) -> auto-creates ProgramCourseOffering!
     const createAssign = await api('POST', '/api/course-assignments', {
       token: tokens.ph,
       body: {
         course_id: bit302.course_id,
-        faculty_id: monicaFac.faculty_id,
+        faculty_id: kristineFac.faculty_id,
         academic_period_id: activePeriod.academic_period_id,
         section: 'BSIT-3A',
       },

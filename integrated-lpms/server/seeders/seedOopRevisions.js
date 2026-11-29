@@ -539,7 +539,7 @@ const REV1_DATA = {
     {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
-      commenter_name: 'Olivia Vance',
+      commenter_name: 'Kristine San Lorenzo',
       message: "REVISION REQUIRED: The topic 'Interface Implementation and Polymorphism' is currently too theoretical. Update the subtopics to explicitly include 'Dependency Injection using Interfaces', as this is a strict requirement for modern OOP architectures before approval.",
       resolved_status: true,
       weekIdx: 5,
@@ -550,7 +550,7 @@ const REV1_DATA = {
     {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
-      commenter_name: 'Olivia Vance',
+      commenter_name: 'Kristine San Lorenzo',
       message: "SECURITY FLAW DETECTED: The topic 'Database Connectivity Fundamentals' needs revision. Please replace the generic 'CRUD Operations' subtopic with 'Connection Pooling and Prepared Statements' to prevent students from being taught SQL injection vulnerabilities by mistake.",
       resolved_status: true,
       weekIdx: 14,
@@ -561,7 +561,7 @@ const REV1_DATA = {
     {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
-      commenter_name: 'Olivia Vance',
+      commenter_name: 'Kristine San Lorenzo',
       message: "ACTION NEEDED: In the 'Exception Handling' post-class lab, the activity description relies on generic print stacks. Change the TLA requirements to strictly force students to log exceptions to a flat file using a custom Logger class. Standard output is not sufficient for this year level.",
       resolved_status: true,
       weekIdx: 8,
@@ -572,7 +572,7 @@ const REV1_DATA = {
     {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
-      commenter_name: 'Olivia Vance',
+      commenter_name: 'Kristine San Lorenzo',
       message: "UPDATE REQUIRED: The 'GUI Layout Design' pre-class reading is insufficient as an activity. Add a strict requirement in this TLA description for students to specifically draft UI wireframes before entering the coding lab, to align with our software engineering design standards.",
       resolved_status: true,
       weekIdx: 9,
@@ -1102,7 +1102,7 @@ const REV2_DATA = {
     {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
-      commenter_name: 'Olivia Vance',
+      commenter_name: 'Kristine San Lorenzo',
       message: 'The topic outline for Lambda Expressions is missing critical coverage of side-effects and immutability. You must add a specific subtopic addressing state mutation and concurrency risks before this can be approved.',
       resolved_status: true,
       weekIdx: 6,
@@ -1113,7 +1113,7 @@ const REV2_DATA = {
     {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
-      commenter_name: 'Olivia Vance',
+      commenter_name: 'Kristine San Lorenzo',
       message: 'Your current topic breakdown for the Singleton pattern is too basic for an advanced course. Please revise the syllabus topics to explicitly include thread-safety mechanisms, specifically double-checked locking, as required subtopics.',
       resolved_status: true,
       weekIdx: 8,
@@ -1124,7 +1124,7 @@ const REV2_DATA = {
     {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
-      commenter_name: 'Olivia Vance',
+      commenter_name: 'Kristine San Lorenzo',
       message: "The description for the 'Factory Method Sandbox' TLA is currently too vague. Revise the TLA description in the learning plan to explicitly require the use of reflection or a registry pattern, rather than basic switch statements.",
       resolved_status: true,
       weekIdx: 8,
@@ -1135,7 +1135,7 @@ const REV2_DATA = {
     {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
-      commenter_name: 'Olivia Vance',
+      commenter_name: 'Kristine San Lorenzo',
       message: "The 'Observer Pattern Event Wiring Lab' TLA must address the Lapsed Listener Problem. Update the TLA description and assessment criteria in the syllabus to explicitly require students to implement unregistering mechanisms.",
       resolved_status: true,
       weekIdx: 10,
@@ -1192,9 +1192,9 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
       course_code: OOP_COURSE_META.course_no,
       course_name: OOP_COURSE_META.course_title,
       year_level: OOP_COURSE_META.year_lvl,
-      stakeholder_id: 1, // Monica Norton
-      faculty_id: 1,
-      faculty_name: 'Monica Norton',
+      stakeholder_id: 2, // Kristine San Lorenzo (Program Head + Instructor)
+      faculty_id: 2,
+      faculty_name: 'Kristine San Lorenzo',
       contributors: [],
       sections: ['BSIT 2A', 'BSIT 2B'],
       status: 'Active',
@@ -1210,13 +1210,13 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
 
   // 3. Workflow Logs (Full realistic cycle: Assigned -> Submitted -> PH Return -> Resubmit -> LD Accept -> PH Accept -> Dean Approve -> IC Suggest)
   const workflowLogRows = [
-    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Olivia Vance', actor_role: 'PROGRAM_HEAD', action_type: 'ASSIGNED', is_viewed: true, createdAt: dates.assigned, updatedAt: dates.assigned },
-    { co_assign_id: assignId, stakeholder_id: '1', actor_user_id: 1, actor_name: 'Monica Norton', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: dates.submitted1, updatedAt: dates.submitted1 },
-    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Olivia Vance', actor_role: 'PROGRAM_HEAD', action_type: 'RETURNED', is_viewed: true, createdAt: dates.phReturned, updatedAt: dates.phReturned },
-    { co_assign_id: assignId, stakeholder_id: '1', actor_user_id: 1, actor_name: 'Monica Norton', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: dates.resubmitted, updatedAt: dates.resubmitted },
+    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ASSIGNED', is_viewed: true, createdAt: dates.assigned, updatedAt: dates.assigned },
+    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: dates.submitted1, updatedAt: dates.submitted1 },
+    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'RETURNED', is_viewed: true, createdAt: dates.phReturned, updatedAt: dates.phReturned },
+    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: dates.resubmitted, updatedAt: dates.resubmitted },
     { co_assign_id: assignId, stakeholder_id: '3', actor_user_id: 3, actor_name: 'Maria Santos', actor_role: 'LIBRARY_DIRECTOR', action_type: 'ACCEPTED', is_viewed: true, createdAt: dates.ldAccepted, updatedAt: dates.ldAccepted },
-    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Olivia Vance', actor_role: 'PROGRAM_HEAD', action_type: 'ACCEPTED', is_viewed: true, createdAt: dates.phAccepted, updatedAt: dates.phAccepted },
-    { co_assign_id: assignId, stakeholder_id: '5', actor_user_id: 5, actor_name: 'Sophia Sterling', actor_role: 'DEAN', action_type: 'ACCEPTED', is_viewed: revData.revision_number === 1, createdAt: dates.deanApproved, updatedAt: dates.deanApproved },
+    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ACCEPTED', is_viewed: true, createdAt: dates.phAccepted, updatedAt: dates.phAccepted },
+    { co_assign_id: assignId, stakeholder_id: '5', actor_user_id: 5, actor_name: 'Edrian Lait', actor_role: 'DEAN', action_type: 'ACCEPTED', is_viewed: revData.revision_number === 1, createdAt: dates.deanApproved, updatedAt: dates.deanApproved },
     { co_assign_id: assignId, stakeholder_id: '4', actor_user_id: 4, actor_name: 'Roberto Cruz', actor_role: 'INDUSTRY_CONSULTANT', action_type: 'Suggest', is_viewed: true, createdAt: dates.icSuggest, updatedAt: dates.icSuggest },
   ];
   await db.AssignmentWorkflowLog.bulkCreate(workflowLogRows, { transaction: t });

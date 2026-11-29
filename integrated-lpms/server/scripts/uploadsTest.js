@@ -183,13 +183,13 @@ async function part3(t, ctx) {
 
   const dup = await upload('/api/faculty/upload', t.dean, sheet([
     ['Name', 'Role', 'Faculty ID', 'Email'],
-    ['Someone Else', 'Instructor', 'FAC-0001', 'someone.else@unc.edu.ph'],
+    ['Someone Else', 'Instructor', 'FAC-1002', 'someone.else@unc.edu.ph'],
     ['Twin One', 'Instructor', 'FAC-7777', 'twin.one@unc.edu.ph'],
     ['Twin Two', 'Instructor', 'FAC-7777', 'twin.two@unc.edu.ph'],
     ['No Number', 'Instructor', '', 'no.number@unc.edu.ph'],
   ]), { preview: true });
   assert.strictEqual(dup.status, 200);
-  assert.match(dup.body.rows[0].errors[0].message, /already belongs to Monica Norton/);
+  assert.match(dup.body.rows[0].errors[0].message, /already belongs to Kristine San Lorenzo/);
   assert.match(dup.body.rows[2].errors[0].message, /already on row 3/);
   assert.match(dup.body.rows[3].errors[0].message, /Missing Faculty ID/);
   pass('A Faculty ID that belongs to someone else, repeats, or is missing is an error on that row', dup.body.rows[0].errors[0].message);
@@ -197,11 +197,11 @@ async function part3(t, ctx) {
   outbox.length = 0;
   const up = await upload('/api/faculty/upload', t.dean, sample('sample_faculty.xlsx'));
   assert.strictEqual(up.status, 201, JSON.stringify(up.body));
-  const monica = await db.Faculty.findOne({ where: { faculty_no: 'FAC-0001' } });
-  assert.strictEqual(monica.name, 'Monica Norton');
+  const kristine0 = await db.Faculty.findOne({ where: { faculty_no: 'FAC-1002' } });
+  assert.strictEqual(kristine0.name, 'Kristine San Lorenzo');
   assert.ok(up.body.updated >= 2 && up.body.inserted >= 15, `inserted ${up.body.inserted}, updated ${up.body.updated}`);
-  const kristine = await db.User.findOne({ where: { email: 'kristine.sanlorenzo@unc.edu.ph' } });
-  assert.deepStrictEqual(kristine.roles, ['Instructor'], 'the Role column "Program Head" gives no access');
+  const alan = await db.User.findOne({ where: { email: 'alan.turing@unc.edu.ph' } });
+  assert.deepStrictEqual(alan.roles, ['Instructor'], 'the Role column "Program Head" gives no access');
   const greg = await db.Faculty.findOne({ where: { name: 'Gregorio P. Santos' } });
   assert.strictEqual(greg.status, 'Inactive');
   assert.strictEqual(outbox.length, 0);
@@ -247,21 +247,22 @@ async function part4(t, ctx) {
 
   const up = await upload('/api/programs/upload', t.dean, sample('sample_programs.xlsx'));
   assert.strictEqual(up.status, 201, JSON.stringify(up.body));
-  const program = await db.Program.findOne({ where: { code: 'BSIT' } });
-  const kristine = await db.User.findOne({ where: { email: 'kristine.sanlorenzo@unc.edu.ph' } });
-  assert.ok(kristine.roles.includes('Program Head'));
-  assert.strictEqual(Number(program.stakeholder_id), Number(kristine.user_id));
+  const program = await db.Program.findOne({ where: { code: 'BSCS' } });
+  const alan = await db.User.findOne({ where: { email: 'alan.turing@unc.edu.ph' } });
+  assert.ok(alan.roles.includes('Program Head'));
+  assert.strictEqual(Number(program.stakeholder_id), Number(alan.user_id));
   const list = await api('GET', '/api/programs', { token: t.dean });
-  const row = list.body.find((p) => p.code === 'BSIT');
+  const row = list.body.find((p) => p.code === 'BSCS');
   assert.ok(row.access && row.access.status === 'sent', JSON.stringify(row.access));
-  pass('Confirm: the Program Head gets the Program Head role and the Access column updates', `BSIT → ${program.program_head}, ${row.access.label}`);
+  pass('Confirm: the Program Head gets the Program Head role and the Access column updates', `BSCS → ${program.program_head}, ${row.access.label}`);
 
   const undo = await api('POST', `/api/imports/${up.body.batch_id}/undo`, { token: t.dean });
   assert.strictEqual(undo.status, 200, JSON.stringify(undo.body));
-  const back = await db.Program.findOne({ where: { code: 'BSIT' } });
-  assert.strictEqual(back.program_head, 'Olivia Vance');
-  const k2 = await db.User.findOne({ where: { email: 'kristine.sanlorenzo@unc.edu.ph' } });
-  assert.ok(!k2.roles.includes('Program Head'), 'the role added by the undone upload is taken back');
+  const back = await db.Program.findOne({ where: { code: 'BSCS' } });
+  assert.strictEqual(back.program_head, null);
+  const a2 = await db.User.findOne({ where: { email: 'alan.turing@unc.edu.ph' } });
+  assert.ok(!a2.roles.includes('Program Head'), 'the role added by the undone upload is taken back');
+  assert.strictEqual((await db.Program.findOne({ where: { code: 'BSIT' } })).program_head, 'Kristine San Lorenzo');
   pass('Undo puts the old Program Heads back and takes the added role back', `${undo.body.invitations.rolesRemoved} roles taken back`);
 }
 
@@ -352,14 +353,14 @@ async function part6(t, ctx) {
   const gmail = await upload('/api/industry-consultants/upload', t.ph, sheet([
     ['Name', 'Email', 'Assigned Course'],
     ['Pat External', 'pat.external@gmail.com', 'BIT313L'],
-    ['Monica Norton', 'monica.norton@gmail.com', ''],
+    ['Kristine San Lorenzo', 'kristine.sanlorenzo@gmail.com', ''],
   ]), { preview: true });
   assert.strictEqual(gmail.body.rows[0].level, 'warning');
   assert.match(gmail.body.rows[0].errors[0].message, /Industry Consultant only/);
   pass('A non-UNC email is allowed for an Industry Consultant-only account', gmail.body.rows[0].errors[0].message);
-  await db.User.update({ email: 'monica.norton@gmail.com' }, { where: { email: 'monica.norton@unc.edu.ph' } });
-  const multi = await upload('/api/industry-consultants/upload', t.ph, sheet([['Name', 'Email'], ['Monica Norton', 'monica.norton@gmail.com']]), { preview: true });
-  await db.User.update({ email: 'monica.norton@unc.edu.ph' }, { where: { email: 'monica.norton@gmail.com' } });
+  await db.User.update({ email: 'kristine.sanlorenzo@gmail.com' }, { where: { email: 'kristine.sanlorenzo@unc.edu.ph' } });
+  const multi = await upload('/api/industry-consultants/upload', t.ph, sheet([['Name', 'Email'], ['Kristine San Lorenzo', 'kristine.sanlorenzo@gmail.com']]), { preview: true });
+  await db.User.update({ email: 'kristine.sanlorenzo@unc.edu.ph' }, { where: { email: 'kristine.sanlorenzo@gmail.com' } });
   assert.strictEqual(multi.body.rows[0].level, 'error');
   assert.match(multi.body.rows[0].errors[0].message, /other roles/);
   pass('...but not for an account that has other roles', multi.body.rows[0].errors[0].message);
@@ -416,9 +417,9 @@ async function part7(t, ctx) {
 
   const bad = await upload('/api/course-assignments/upload', t.ph, sheet([
     ['Course Code', 'Course Name', 'Lead Faculty', 'Contributors'],
-    ['XYZ999', 'Not Offered', 'Monica Norton', ''],
+    ['XYZ999', 'Not Offered', 'Kristine San Lorenzo', ''],
     ['BIT111L', 'Intro', 'Gregorio P. Santos', 'Nobody Known'],
-    ['BIT111L', 'Intro again', 'Monica Norton', ''],
+    ['BIT111L', 'Intro again', 'Kristine San Lorenzo', ''],
   ]), { preview: true, fields: { program_id: bsit.program_id } });
   assert.strictEqual(bad.body.rows[0].level, 'error');
   assert.match(bad.body.rows[0].errors[0].message, /not in BSIT's course offerings/);
@@ -610,8 +611,8 @@ const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5, 6: part6, 7: pa
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   const t = {
     vpaa: await login('carlos.garcia@unc.edu.ph', 'Vpaa@2026'),
-    dean: await login('sophia.sterling@unc.edu.ph', 'Dean@2026'),
-    ph: await login('olivia.vance@unc.edu.ph', 'ProgramHead@2026'),
+    dean: await login('edrian.lait@unc.edu.ph', 'Dean@2026'),
+    ph: await login('kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026'),
   };
   const ctx = {};
   const only = process.argv.slice(2).map(Number).filter(Boolean);

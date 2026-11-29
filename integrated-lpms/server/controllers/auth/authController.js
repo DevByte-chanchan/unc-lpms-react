@@ -22,11 +22,11 @@ const { resolveSessionUser } = require('../../middleware/auth');
 const { tempPasswordExpired } = require('../../services/accountService');
 
 const DEMO_CREDENTIAL_HINTS = {
-  'monica.norton@unc.edu.ph': 'Instructor@2026',
-  'olivia.vance@unc.edu.ph': 'ProgramHead@2026',
+  // Kristine San Lorenzo is Program Head and Instructor (one account; she picks the role after signing in).
+  'kristine.sanlorenzo@unc.edu.ph': 'ProgramHead@2026',
   'maria.santos@unc.edu.ph': 'Library@2026',
   'roberto.cruz@unc.edu.ph': 'Consultant@2026',
-  'sophia.sterling@unc.edu.ph': 'Dean@2026',
+  'edrian.lait@unc.edu.ph': 'Dean@2026',
   'carlos.garcia@unc.edu.ph': 'Vpaa@2026',
 };
 
