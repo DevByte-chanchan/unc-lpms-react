@@ -38,6 +38,7 @@ import {
   calendarChecks, calendarRows, manilaToday, nextCalendarDate, progressText, termProgress, termWeeks,
 } from '../services/termCalendar.js';
 import SchoolCalendarFill, { SchoolCalendarLink } from '../components/SchoolCalendarFill.jsx';
+import { deptColor, tint } from '../../../shared/deptColors.js';
 
 const thisYear = new Date().getFullYear();
 const YEARS = Array.from({ length: 16 }, (_, i) => thisYear - 5 + i);
@@ -579,16 +580,18 @@ const TermChart = ({ title, data, subtitle, emptyText, loading }) => {
       <div style={{ flex: 1, minHeight: 160, position: 'relative' }}>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
           <defs>
-            {/* Vertical gradient — RED at the top of the pill, fading to white at the
-                base. Inverted from the original (which was light-topped and deepened
-                downward), so the colour sits where the value is read.
-                The bars are the one thing on this dashboard carrying a quantity, and
-                the only thing still carrying colour. */}
-            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%"   stopColor="#B91C1C" />
-              <stop offset="55%"  stopColor="#E5837F" />
-              <stop offset="100%" stopColor="#FFFFFF" />
-            </linearGradient>
+            {/* One vertical gradient per bar: the department's colour at the top of the
+                pill (shared/deptColors.js), fading to white at the base. */}
+            {data.map((d, i) => {
+              const c = deptColor(d.dept);
+              return (
+                <linearGradient key={d.dept} id={gradId + '-' + i} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%"   stopColor={c} />
+                  <stop offset="55%"  stopColor={tint(c, 0.45)} />
+                  <stop offset="100%" stopColor="#FFFFFF" />
+                </linearGradient>
+              );
+            })}
           </defs>
 
           {/* Faint dashed gridlines */}
@@ -615,7 +618,7 @@ const TermChart = ({ title, data, subtitle, emptyText, loading }) => {
                 {d.count > 0 && (
                   <rect x={cx - barW / 2} y={top} width={barW} height={Math.max(barH, barW)}
                         rx={r} ry={r}
-                        fill={'url(#' + gradId + ')'}
+                        fill={'url(#' + gradId + '-' + i + ')'}
                         opacity={isTop ? 1 : 0.9} />
                 )}
                 <text x={cx} y={H - padB + 14} textAnchor="middle" fontSize="10" fill={SLATE_600} fontWeight={isTop ? 600 : 500}>
