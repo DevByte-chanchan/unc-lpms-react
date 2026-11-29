@@ -480,8 +480,8 @@ export const ConsultantsAPI = {
     return ConsultantsAPI.get(id);
   },
   remove: (id) => request(`/industry-consultants/${id}`, { method: 'DELETE' }),
-  upload: () => unportedError('Industry Consultants spreadsheet bulk upload'),
-  uploadPreview: () => unportedError('Industry Consultants spreadsheet preview'),
+  upload: (file, periodId) => uploadFile('/industry-consultants/upload', file, periodId),
+  uploadPreview: (file, periodId) => uploadPreview('/industry-consultants/upload', file, periodId),
   myCourses: () => request('/industry-consultants/my-courses'),
   sendTempPassword: (id) => request(`/industry-consultants/${id}/send-temp-password`, { method: 'POST' }),
 };

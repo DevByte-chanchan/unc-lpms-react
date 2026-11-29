@@ -35,7 +35,7 @@ const GROUPS = {
   departments: [whole('Departments')],
   faculty: [whole('faculty')],
   programs: [whole('Programs')],
-  industry_consultants: [whole('industry_consultants'), whole('consultant_courses')],
+  industry_consultants: [whole('industry_consultants'), whole('consultant_courses'), whole('CourseConsultants')],
   courses: [whole('Courses'), whole('Prerequisites'), termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments')],
   course_offering_assignments: [termScoped('CourseOfferingAssignments')],
 };

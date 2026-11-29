@@ -16,6 +16,7 @@ const departmentUpload = require('../controllers/courseAssignment/uploads/depart
 const facultyUpload = require('../controllers/courseAssignment/uploads/facultyUpload');
 const programUpload = require('../controllers/courseAssignment/uploads/programUpload');
 const courseUpload = require('../controllers/courseAssignment/uploads/courseUpload');
+const consultantUpload = require('../controllers/courseAssignment/uploads/consultantUpload');
 const curriculumDocsCtrl = require('../controllers/courseAssignment/curriculumDocumentController');
 
 // Auth & Account Controllers
@@ -176,6 +177,7 @@ router.delete('/course-assignments/:id', requireAuth, requireRole('VPAA', 'Dean'
 router.get('/industry-consultants/my-courses', requireAuth, consultantCtrl.getMyAssignedCourses);
 router.get('/industry-consultants', requireAuth, consultantCtrl.listConsultants);
 router.post('/industry-consultants', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.createConsultant);
+router.post('/industry-consultants/upload', requireAuth, requireRole('Program Head'), uploadSheet, consultantUpload.uploadConsultants);
 router.post('/industry-consultants/:id/assign-course', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.assignCourse);
 router.put('/industry-consultants/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.updateConsultant);
 router.post('/industry-consultants/:id/send-temp-password', requireAuth, requireRole('Program Head'), consultantCtrl.sendTempPassword);

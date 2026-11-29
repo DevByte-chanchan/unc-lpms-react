@@ -336,7 +336,53 @@ async function part5(t, ctx) {
   pass('PDFs and a spreadsheet together are refused', mixed.body.error);
 }
 
-const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5 };
+async function part6(t, ctx) {
+  console.log('\n--- 6. Industry consultants (Program Head) ---');
+  const dean = await upload('/api/industry-consultants/upload', t.dean, sample('sample_industry_consultants.xlsx'), { preview: true });
+  assert.strictEqual(dean.status, 403);
+  pass('Only a Program Head uploads industry consultants (Dean gets 403)');
+
+  const pv = await upload('/api/industry-consultants/upload', t.ph, sample('sample_industry_consultants.xlsx'), { preview: true });
+  assert.strictEqual(pv.status, 200, JSON.stringify(pv.body));
+  const flagged = pv.body.rows.filter((r) => r.errors.some((e) => e.field === 'Assigned Course'));
+  const okCourse = pv.body.rows.find((r) => r.cells['Assigned Course'] === 'BIT313L');
+  assert.ok(okCourse && !okCourse.errors.some((e) => e.field === 'Assigned Course'), 'BIT313L is offered this term');
+  pass('Each assigned course is checked against this term\'s offerings; unknown codes are flagged', `${flagged.length} rows with a course not offered in the 1st semester`);
+
+  const gmail = await upload('/api/industry-consultants/upload', t.ph, sheet([
+    ['Name', 'Email', 'Assigned Course'],
+    ['Pat External', 'pat.external@gmail.com', 'BIT313L'],
+    ['Monica Norton', 'monica.norton@gmail.com', ''],
+  ]), { preview: true });
+  assert.strictEqual(gmail.body.rows[0].level, 'warning');
+  assert.match(gmail.body.rows[0].errors[0].message, /Industry Consultant only/);
+  pass('A non-UNC email is allowed for an Industry Consultant-only account', gmail.body.rows[0].errors[0].message);
+  await db.User.update({ email: 'monica.norton@gmail.com' }, { where: { email: 'monica.norton@unc.edu.ph' } });
+  const multi = await upload('/api/industry-consultants/upload', t.ph, sheet([['Name', 'Email'], ['Monica Norton', 'monica.norton@gmail.com']]), { preview: true });
+  await db.User.update({ email: 'monica.norton@unc.edu.ph' }, { where: { email: 'monica.norton@gmail.com' } });
+  assert.strictEqual(multi.body.rows[0].level, 'error');
+  assert.match(multi.body.rows[0].errors[0].message, /other roles/);
+  pass('...but not for an account that has other roles', multi.body.rows[0].errors[0].message);
+
+  const up = await upload('/api/industry-consultants/upload', t.ph, sample('sample_industry_consultants.xlsx'));
+  assert.strictEqual(up.status, 201, JSON.stringify(up.body));
+  const carlo = await db.IndustryConsultant.findOne({ where: { email: 'carlo.tan@unc.edu.ph' } });
+  const link = await db.ConsultantCourse.findOne({ where: { industry_consultant_id: carlo.industry_consultant_id } });
+  assert.strictEqual(link.course_code, 'BIT313L');
+  const user = await db.User.findOne({ where: { email: 'carlo.tan@unc.edu.ph' } });
+  assert.ok(user.roles.includes('Industry Consultant'));
+  const roberto = await db.User.findOne({ where: { email: 'roberto.cruz@unc.edu.ph' } });
+  assert.ok(roberto.roles.includes('Industry Consultant'));
+  pass('Confirm: consultants saved, offered courses linked, Industry Consultant role through accountService', `inserted ${up.body.inserted}, updated ${up.body.updated}, ${up.body.linksAdded} links, ${up.body.invitations.scheduled} emails held`);
+
+  const undo = await api('POST', `/api/imports/${up.body.batch_id}/undo`, { token: t.ph });
+  assert.strictEqual(undo.status, 200);
+  assert.ok(!(await db.IndustryConsultant.findOne({ where: { email: 'carlo.tan@unc.edu.ph' } })));
+  assert.ok(!(await db.User.findOne({ where: { email: 'carlo.tan@unc.edu.ph' } })));
+  pass('Undo removes them, their links and the new accounts');
+}
+
+const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5, 6: part6 };
 
 (async () => {
   const server = http.createServer(app);
