@@ -71,7 +71,7 @@ export const SIDEBAR_ITEMS = {
     { label: 'Faculty', path: '/dean/faculty', icon: 'users' },
     { label: 'Programs', path: '/dean/programs', icon: 'layers' },
     { label: 'Vision & Mission', path: '/dean/vision-mission', icon: 'award' },
-    { label: 'Learning Plans', path: '/dean/learning-plans', icon: 'fileText', matchPaths: ['/dean/learning-plans', '/submissions/review'] },
+    { label: 'Submitted Learning Plans', path: '/dean/learning-plans', icon: 'fileText', matchPaths: ['/dean/learning-plans', '/submissions/review'] },
     { label: 'User Accounts', path: '/dean/user-accounts', icon: 'userCheck' },
   ],
   'Program Head': [
@@ -79,12 +79,12 @@ export const SIDEBAR_ITEMS = {
     { label: 'Course Assignment', path: '/program-head/course-assignments', icon: 'clipboard', matchPaths: ['/program-head/course-assignments', '/program-head/course-assignment'] },
     { label: 'Industry Consultants', path: '/program-head/industry-consultants', icon: 'briefcase' },
     { label: 'Program Documents', path: '/program-head/program-documents', icon: 'folder' },
-    { label: 'Learning Plans', path: '/program-head/learning-plans', icon: 'fileText', matchPaths: ['/program-head/learning-plans', '/submissions/review'] },
+    { label: 'Submitted Learning Plans', path: '/program-head/learning-plans', icon: 'fileText', matchPaths: ['/program-head/learning-plans', '/submissions/review'] },
   ],
   'Director of Libraries': [
     { label: 'Dashboard', path: '/library/dashboard', icon: 'grid' },
     { label: 'Reference Library', path: '/library/references', icon: 'bookOpen', matchPaths: ['/library/references', '/library/add-reference', '/library/view-reference', '/library/edit-reference'] },
-    { label: 'Learning Plans', path: '/library/learning-plans', icon: 'fileText', matchPaths: ['/library/learning-plans', '/submissions/review'] },
+    { label: 'Submitted Learning Plans', path: '/library/learning-plans', icon: 'fileText', matchPaths: ['/library/learning-plans', '/submissions/review'] },
   ],
   Instructor: [
     { label: 'Dashboard', path: '/instructor/dashboard', icon: 'grid' },

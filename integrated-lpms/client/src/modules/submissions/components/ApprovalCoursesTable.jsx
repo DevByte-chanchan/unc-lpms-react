@@ -457,7 +457,7 @@ const ApprovalCoursesTable = ({
         >
             {!embedded && (
                 <div className={`${styles.header} ${styleHooks.header || ''}`.trim()} style={{ marginBottom: 0 }}>
-                    <h2>{approvedOnly ? 'APPROVED LEARNING PLANS' : 'ASSIGNED COURSE OFFERINGS'}</h2>
+                    <h2>{approvedOnly ? 'APPROVED LEARNING PLANS' : 'SUBMITTED LEARNING PLANS'}</h2>
 
                     <div className={styles.fill}></div>
 
@@ -536,10 +536,10 @@ const ApprovalCoursesTable = ({
 
             {!notSubmitted && layoutMode === 'grid' && (
                 effectiveLoading
-                    ? <Loading label="Loading course offerings…"><TableSkeleton rows={3} cols={['1fr', '1fr', '1fr']} /></Loading>
+                    ? <Loading label="Loading learning plans…"><TableSkeleton rows={3} cols={['1fr', '1fr', '1fr']} /></Loading>
                     : effectiveLoadError
-                        ? <table><tbody><EmptyState colSpan={1} icon={<XCircle size={22} strokeWidth={1.6} />} title="Could not load assigned course offerings"
-                            hint="The course list could not be loaded. Try again."
+                        ? <table><tbody><EmptyState colSpan={1} icon={<XCircle size={22} strokeWidth={1.6} />} title="Could not load the learning plans"
+                            hint="The list could not be loaded. Try again."
                             action={<button type="button" className="btn btn-secondary btn-sm" onClick={loadAssignments}>Try again</button>} /></tbody></table>
                         : sortedRows.length === 0
                             ? <table><tbody>{emptyRow(1)}</tbody></table>
@@ -565,7 +565,7 @@ const ApprovalCoursesTable = ({
             )}
 
             {!notSubmitted && layoutMode === 'list' && <TableScrollRegion
-                label="Assigned Course Offerings"
+                label={approvedOnly ? "Approved Learning Plans" : "Submitted Learning Plans"}
                 minWidth={0}
                 className={`${styles['table-container']} ${styles.approvalRegion} ${dt.card}`}
             >
@@ -573,13 +573,13 @@ const ApprovalCoursesTable = ({
                     table meant the empty state ("No learning plans waiting for
                     you") was on screen at the same time as "Loading…", which
                     tells the reader two contradictory things. */}
-                {effectiveLoading && <Loading label="Loading course offerings…"><TableSkeleton rows={6} cols={[165, 130, '1fr', 165, 230]} /></Loading>}
+                {effectiveLoading && <Loading label="Loading learning plans…"><TableSkeleton rows={6} cols={[165, 130, '1fr', 165, 230]} /></Loading>}
 
                 {!effectiveLoading && effectiveLoadError && (
                     <EmptyState
                         icon={<XCircle size={22} strokeWidth={1.6} />}
-                        title="Could not load assigned course offerings"
-                        hint="The course list could not be loaded. Try again."
+                        title="Could not load the learning plans"
+                        hint="The list could not be loaded. Try again."
                         action={<button type="button" className="btn btn-secondary btn-sm" onClick={loadAssignments}>Try again</button>}
                     />
                 )}
