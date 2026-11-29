@@ -725,6 +725,7 @@ const ProgramHeadCourseAssignment = () => {
                         <span title={displayName(row.faculty_name)} style={{ display: 'inline-flex', alignItems: 'center', maxWidth: '100%', padding: '2px 9px', borderRadius: 9999, fontSize: 12, color: '#0F172A', background: '#F1F5F9', border: '1px solid #E2E8F0' }}>
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName(row.faculty_name)}</span>
                         </span>
+                        {!row.faculty_id && <NotListed />}
                         <SectionsLine sections={sectionsFor(row, { faculty_id: row.faculty_id, faculty_name: row.faculty_name })} />
                         <DeliveryLine status={row.delivery && row.delivery.lead} />
                       </span>
@@ -752,6 +753,7 @@ const ProgramHeadCourseAssignment = () => {
                                 <DeliveryIcon status={row.delivery && row.delivery.contributors ? row.delivery.contributors[c.faculty_id || c.faculty_name] : null} />
                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName(c.faculty_name)}</span>
                               </span>
+                              {c && !c.faculty_id && <NotListed />}
                               <SectionsLine sections={sectionsFor(row, c)} />
                             </span>
                           ))}
@@ -1007,5 +1009,16 @@ const ProgramHeadCourseAssignment = () => {
     />
   );
 };
+
+
+/** A name from the uploaded file that has no record on the Faculty page yet. */
+function NotListed() {
+  return (
+    <span title="This name came from the uploaded file but isn't on the Faculty page. Add them there, then Re-validate, to send them the assignment."
+      style={{ marginTop: 3, padding: '1px 7px', borderRadius: 9999, fontSize: 11, fontWeight: 600, color: '#B45309', background: '#FFFBEB', border: '1px solid #FDE68A', whiteSpace: 'nowrap', cursor: 'help' }}>
+      Not in faculty list
+    </span>
+  );
+}
 
 export default ProgramHeadCourseAssignment;

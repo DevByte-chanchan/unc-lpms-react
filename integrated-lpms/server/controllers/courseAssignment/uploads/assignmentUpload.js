@@ -187,7 +187,14 @@ exports.uploadAssignments = async (req, res, next) => {
       claimed.set(code, rowNum);
       const issues = [];
       let leadFaculty = null;
-      if (row.lead_name && !lead) issues.push({ field: 'Lead Faculty', message: `${displayName(row.lead_name)} was not found in the faculty list: the course is imported Unassigned.` });
+      // A name that isn't in the faculty list is still extracted: it is kept as the
+      // Lead, labelled "Not in faculty list", until that person is added to the
+      // Faculty page (Re-validate then links it).
+      let unlistedLead = null;
+      if (row.lead_name && !lead) {
+        unlistedLead = displayName(row.lead_name);
+        issues.push({ field: 'Lead Faculty', message: `${unlistedLead} is not in the faculty list: kept as Lead and labelled "Not in faculty list". Add them on the Faculty page, then Re-validate, to send them the assignment.` });
+      }
       else if (lead && lead.status !== 'Active') issues.push({ field: 'Lead Faculty', message: `${displayName(lead.name)} is ${lead.status}: only Active faculty are assigned, so the course is imported Unassigned.` });
       else if (lead) leadFaculty = lead;
       if (!row.lead_name) issues.push({ field: 'Lead Faculty', message: 'No Lead Faculty: the course is imported Unassigned.' });
@@ -198,7 +205,14 @@ exports.uploadAssignments = async (req, res, next) => {
       const contributors = [];
       for (const n of row.other_names) {
         const f = lists.find(n);
-        if (!f) { issues.push({ field: 'Contributors', message: `${displayName(n)} was not found in the faculty list: left out.` }); continue; }
+        if (!f) {
+          const nm = displayName(n);
+          if (unlistedLead && nm.toLowerCase() === unlistedLead.toLowerCase()) continue;
+          if (contributors.some((c) => !c.faculty_id && c.faculty_name.toLowerCase() === nm.toLowerCase())) continue;
+          issues.push({ field: 'Contributors', message: `${nm} is not in the faculty list: kept and labelled "Not in faculty list".` });
+          contributors.push({ faculty_id: null, faculty_name: nm, not_listed: true });
+          continue;
+        }
         if (f.status !== 'Active') { issues.push({ field: 'Contributors', message: `${displayName(f.name)} is ${f.status}: left out.` }); continue; }
         if (leadFaculty && f.faculty_id === leadFaculty.faculty_id) continue;
         if (contributors.some((c) => c.faculty_id === f.faculty_id)) continue;
@@ -215,7 +229,7 @@ exports.uploadAssignments = async (req, res, next) => {
       });
       records.push({
         code, course: hit.course, offering: hit.offering, course_name: row.course_name ? String(row.course_name).trim() : hit.course.course_title,
-        lead: leadFaculty, contributors, year_level: yearOf(row.year_level, hit.course), sections,
+        lead: leadFaculty, unlistedLead, contributors, year_level: yearOf(row.year_level, hit.course), sections,
       });
     });
 
@@ -232,9 +246,10 @@ exports.uploadAssignments = async (req, res, next) => {
       for (const r of records) {
         const old = byCode.get(r.code);
         const status = r.lead ? 'Active' : 'Unassigned';
-        const leadName = r.lead ? displayName(r.lead.name) : null;
+        const leadName = r.lead ? displayName(r.lead.name) : (r.unlistedLead || null);
         if (old) {
-          const leadSame = Number(old.faculty_id || 0) === Number(r.lead ? r.lead.faculty_id : 0);
+          const leadSame = Number(old.faculty_id || 0) === Number(r.lead ? r.lead.faculty_id : 0)
+            && (r.lead || String(old.faculty_name || '').toLowerCase() === String(leadName || '').toLowerCase());
           const contribSame = peopleKey(old.contributors) === peopleKey(r.contributors);
           const carry = old.carried_over && !old.carry_confirmed_at;
           if (leadSame && contribSame && old.status === status && !carry) {
@@ -251,7 +266,7 @@ exports.uploadAssignments = async (req, res, next) => {
           await old.update({
             faculty_id: r.lead ? r.lead.faculty_id : null,
             faculty_name: leadName,
-            previous_lead_name: !r.lead && old.faculty_name ? old.faculty_name : old.previous_lead_name,
+            previous_lead_name: !leadName && old.faculty_name ? old.faculty_name : old.previous_lead_name,
             stakeholder_id: r.lead ? stakeholderId : null,
             contributors: r.contributors,
             sections: r.sections.length ? r.sections : old.sections,
@@ -346,17 +361,21 @@ exports.revalidate = async (req, res, next) => {
       const hit = offerCache.get(row.program_id).get(codeKey(row.course_code));
       const lead = row.faculty_id ? faculty.find((f) => f.faculty_id === row.faculty_id) : (row.faculty_name ? lists.find(row.faculty_name) : null);
       const leadOk = Boolean(hit && lead && lead.status === 'Active');
-      const contributors = (Array.isArray(row.contributors) ? row.contributors : []).filter((c) => {
+      // A Lead from the file who isn't in the faculty list keeps their name until added.
+      const keepUnlisted = !leadOk && !row.faculty_id && row.faculty_name && !lead;
+      const contributors = [];
+      for (const c of (Array.isArray(row.contributors) ? row.contributors : [])) {
         const f = c && c.faculty_id ? faculty.find((x) => x.faculty_id === Number(c.faculty_id)) : lists.find(c && (c.faculty_name || c));
-        return f && f.status === 'Active';
-      });
+        if (f && f.status === 'Active') contributors.push({ faculty_id: f.faculty_id, faculty_name: displayName(f.name) });
+        else if (!f && c && !c.faculty_id && c.faculty_name) contributors.push({ faculty_id: null, faculty_name: c.faculty_name, not_listed: true });
+      }
       const next = {
         status: leadOk ? 'Active' : 'Unassigned',
         course_id: hit ? hit.course.course_id : row.course_id,
         pc_offering_id: hit ? hit.offering.pc_offering_id : row.pc_offering_id,
         faculty_id: leadOk ? lead.faculty_id : null,
-        faculty_name: leadOk ? displayName(lead.name) : null,
-        previous_lead_name: !leadOk && row.faculty_name ? row.faculty_name : row.previous_lead_name,
+        faculty_name: leadOk ? displayName(lead.name) : (keepUnlisted ? row.faculty_name : null),
+        previous_lead_name: !leadOk && !keepUnlisted && row.faculty_name ? row.faculty_name : row.previous_lead_name,
         year_level: hit ? (hit.course.year_lvl || row.year_level) : row.year_level,
         contributors,
       };

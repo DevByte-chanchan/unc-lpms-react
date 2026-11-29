@@ -227,7 +227,7 @@ exports.updateAssignment = async (req, res, next) => {
       else if (wanted !== String(assignment.faculty_name || '').trim().toLowerCase()) {
         const all = await db.Faculty.findAll({ attributes: ['faculty_id', 'name'] });
         const hit = all.find((f) => String(f.name || '').trim().toLowerCase() === wanted);
-        if (hit) updates.faculty_id = hit.faculty_id;
+        updates.faculty_id = hit ? hit.faculty_id : null;   // not in the list: name only
       }
     }
 
@@ -244,8 +244,9 @@ exports.updateAssignment = async (req, res, next) => {
     const leadAfter = updates.faculty_id !== undefined ? updates.faculty_id : assignment.faculty_id;
     const nameAfter = updates.faculty_name !== undefined ? updates.faculty_name : assignment.faculty_name;
     const statusAfter = updates.status || assignment.status;
-    if (!leadAfter && !nameAfter && statusAfter !== 'Archived') updates.status = 'Unassigned';
-    else if ((leadAfter || nameAfter) && statusAfter === 'Unassigned') {
+    // A Lead with no faculty record ("Not in faculty list") stays Unassigned.
+    if (!leadAfter && statusAfter !== 'Archived') updates.status = 'Unassigned';
+    else if (leadAfter && statusAfter === 'Unassigned') {
       updates.status = 'Active';
       updates.previous_lead_name = null;
     }
