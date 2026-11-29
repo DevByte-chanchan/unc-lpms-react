@@ -69,7 +69,7 @@ import { CourseOfferingAssignmentsAPI, CoursesAPI, FacultyAPI, CarryOverAPI } fr
 import { usePeriod } from '../services/period.jsx';
 import { useHeadProgram } from '../services/useHeadProgram.js';
 import { statusPillStyle, partitionByArchive } from '../services/statusPolicy.js';
-import { sortRows, statusRank, nextSort } from '../services/tableSort.js';
+import { sortRows, nextSort } from '../services/tableSort.js';
 import SortableTh from "../components/SortableTh.jsx";
 import { courseMatchesPeriod } from '../services/courseTerm.js';
 import TermOpenNote from "../components/TermOpenNote.jsx";
@@ -420,7 +420,6 @@ const ProgramHeadCourseAssignment = () => {
     // Pre-assigned until the registrar's Subject Offerings confirm it.
     // An access-width chip column: "Confirmed (official) · Jun 1" doesn't fit a status chip.
     { key: 'official_confirmed_at', label: 'OFFICIAL',  className: dt.cAccess, type: 'date' },
-    { key: 'status',        label: 'STATUS',           className: dt.cStatus, type: 'number', sortValue: (r) => statusRank('courseassign', r.status) },
   ];
   const [assignSort, setAssignSort] = React.useState({ sortKey: 'course_code', sortDir: 'asc' });
   const onAssignSort = (key) => setAssignSort((s) => nextSort(s, key));
@@ -717,7 +716,17 @@ const ProgramHeadCourseAssignment = () => {
               {sortedAssignments.map((row) => (
                 <tr key={row.id} data-course-row={row.course_code} style={highlightCode === row.course_code ? { background: '#FEF9C3' } : undefined}>
                   <td className={dt.cCode}>{row.course_code}</td>
-                  <td className={dt.cMain}>{row.course_name || ''}</td>
+                  <td className={dt.cMain}>
+                    {row.course_name || ''}
+                    {isPendingCarry(row) && (
+                      <span title="Copied from the same semester last school year. Confirm it, or edit it (which also confirms it)." style={{ marginLeft: 8, padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#DBEAFE', color: '#1E40AF', whiteSpace: 'nowrap', cursor: 'help', verticalAlign: 'middle' }}>
+                        Carried over
+                      </span>
+                    )}
+                    {Array.isArray(row.dropped_contributors) && row.dropped_contributors.length > 0 && (
+                      <div style={{ fontSize: 11, color: '#6B7280', whiteSpace: 'normal', marginTop: 2 }}>Not carried over (inactive): {row.dropped_contributors.map(displayName).join(', ')}</div>
+                    )}
+                  </td>
                   <td className={dt.cShort}>{(() => { const n = yearLevelNum(row.year_level); return n ? (YEAR_ORDINAL[n] + ' Year') : (row.year_level || <span style={{ color: '#9CA3AF' }}>—</span>); })()}</td>
                   <td className={dt.cRole}>
                     {row.faculty_name ? (
@@ -731,7 +740,7 @@ const ProgramHeadCourseAssignment = () => {
                       </span>
                     ) : (
                       <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                        <span style={{ color: '#9CA3AF' }}>— Unassigned —</span>
+                        <span style={{ color: '#9CA3AF' }}>No lead yet</span>
                         {row.previous_lead_name && (
                           <span style={{ color: '#6B7280', fontSize: 12, marginTop: 2 }}>Previously: {displayName(row.previous_lead_name)}</span>
                         )}
@@ -786,21 +795,6 @@ const ProgramHeadCourseAssignment = () => {
                         Pre-assigned
                       </span>
                     )}
-                  </td>
-                  <td className={dt.cStatus}>
-                    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
-                      <span style={{ ...statusPillStyle('courseassign', row.status), padding: '4px 10px', borderRadius: 4, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        {row.status}
-                      </span>
-                      {isPendingCarry(row) && (
-                        <span title="Copied from the same semester last school year. Confirm it, or edit it (which also confirms it)." style={{ padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600, background: '#DBEAFE', color: '#1E40AF', whiteSpace: 'nowrap', cursor: 'help' }}>
-                          Carried over
-                        </span>
-                      )}
-                      {Array.isArray(row.dropped_contributors) && row.dropped_contributors.length > 0 && (
-                        <span style={{ fontSize: 11, color: '#6B7280', whiteSpace: 'normal' }}>Not carried over (inactive): {row.dropped_contributors.map(displayName).join(', ')}</span>
-                      )}
-                    </span>
                   </td>
                   <td className={dt.cActions}>
                     <RowActionsMenu
