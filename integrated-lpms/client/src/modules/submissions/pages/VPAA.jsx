@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Inbox } from 'react-feather'
 import SkeletonA from '../layouts/SkeletonA.jsx'
 import HeaderA from '../components/HeaderA.jsx'
-import SideNavigation from '../components/SideNavigation.jsx'
 import ApprovalCoursesTable from '../components/ApprovalCoursesTable.jsx'
 import vpaaStyles from '../styles/VPAA.module.scss'
 import { UserAccountsPanel } from './UserAccounts.jsx'
@@ -328,7 +327,6 @@ const VPAA = () => {
   return (
     <SkeletonA
       header={<HeaderA role="VPAA" />}
-      nav={<SideNavigation mode="vpaa" />}
       content={accounts ? <UserAccountsPanel /> : (
         <ScopedPeriodProvider>
           <div className={vpaaStyles.container}>

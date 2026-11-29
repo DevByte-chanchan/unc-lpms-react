@@ -7,7 +7,6 @@ import { SOURCE_LABEL } from '../../../utils/scanSource.js';
 import { DocumentBar, TemplateButton } from '../../../components/CourseDocumentBar.jsx';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
-import SideNavigation from '../../../components/SideNavigation.jsx';
 import PDFViewerModal from '../../../components/PDFViewerModal.jsx';
 import PdfViewer from '../../../components/PdfViewer.jsx';
 import { buildPoPeoHtml } from '../../../utils/syllabusPdfHtml.js';
@@ -506,7 +505,6 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
   return (
     <SkeletonA
       header={<HeaderA role="Program Head" />}
-      nav={<SideNavigation mode="program-head" />}
       content={content}
     />
   )

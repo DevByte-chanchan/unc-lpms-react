@@ -7,9 +7,11 @@ import { homeFor, newPasswordChecks } from './authRules.js';
 import { Brand } from './Login.jsx';
 import { PasswordField, PasswordChecklist } from './PasswordFields.jsx';
 import styles from './Login.module.sass';
+import SignOutDialog from '../shell/SignOutDialog.jsx';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 
+// "Sign out instead" opens the one sign-out confirmation (shared/shell/SignOutDialog.jsx).
 const ChangePassword = () => {
   const navigate = useNavigate();
   const { user, activeRole, signIn, logout } = useAuth();
@@ -21,6 +23,7 @@ const ChangePassword = () => {
   const [show, setShow] = React.useState(false);
   const [error, setError] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
+  const [confirmSignOut, setConfirmSignOut] = React.useState(false);
 
   const checks = [
     ...newPasswordChecks(next, confirm),
@@ -111,10 +114,7 @@ const ChangePassword = () => {
             <button
               type="button"
               className={styles.linkBtn}
-              onClick={async () => {
-                await logout();
-                navigate('/login', { replace: true });
-              }}
+              onClick={() => setConfirmSignOut(true)}
             >
               Sign out instead
             </button>
@@ -133,6 +133,7 @@ const ChangePassword = () => {
           )}
         </form>
       </div>
+      <SignOutDialog open={confirmSignOut} onCancel={() => setConfirmSignOut(false)} />
     </div>
   );
 };

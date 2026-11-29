@@ -4,7 +4,6 @@ import Header from "../components/Header.jsx";
 import FormNavigation from "../components/FormNavigation.jsx";
 import styles from "../styles/Form.module.sass";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import SideNavigation from "../components/SideNavigation.jsx";
 import TopicSelector from "../components/TopicSelector.jsx";
 import AiTopicSuggestModal from "../components/AiTopicSuggestModal.jsx";
 import ImportPreviousModal from "../components/ImportPreviousModal.jsx";
@@ -1781,7 +1780,6 @@ const TopicForm = () => {
     return (
         <Skeleton
             header={<Header role={'Instructor'} name={'NORTON, MONICA'} />}
-            nav={<SideNavigation />}
             content={
                 <div className={styles.container}>
                     {/* Weekly Content Planner Navigation Bar */}

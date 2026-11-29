@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { CircleAlert as AlertCircle, CircleCheck as CheckCircle, Lock, LogOut, Maximize, Minimize2, PenLine, User, X } from 'lucide-react'
-import { changePassword, getSession, logout, roleMeta } from '../utils/session.js'
-import SignOutDialog from './SignOutDialog.jsx'
+import { changePassword, getSession, roleMeta } from '../utils/session.js'
+import SignOutDialog from '../../../shared/shell/SignOutDialog.jsx'
 import styles from '../styles/SettingsModal.module.sass'
 import SignatureTab from './SignatureTab.jsx'
 
@@ -103,7 +103,7 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
   const session = getSession()
   const [tab, setTab] = useState(initialTab)
   const [expanded, setExpanded] = useState(false)
-  // Sign out from here too, through the same confirmation as the side bar's Log Out.
+  // Sign out from here too, through the one sign-out confirmation (shared/shell/SignOutDialog.jsx).
   const [signingOut, setSigningOut] = useState(false)
   const navigate = useNavigate()
 
@@ -189,8 +189,7 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
           </div>
         </div>
       </div>
-      <SignOutDialog open={signingOut} onCancel={() => setSigningOut(false)}
-        onConfirm={() => { setSigningOut(false); onClose(); logout(); navigate('/', { replace: true }) }} />
+      <SignOutDialog open={signingOut} onCancel={() => setSigningOut(false)} onBeforeSignOut={onClose} />
     </>,
     document.body
   )

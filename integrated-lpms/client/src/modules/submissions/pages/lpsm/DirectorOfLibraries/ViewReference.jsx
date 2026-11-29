@@ -3,7 +3,6 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Download, FileText } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
-import SideNavigation from '../../../components/SideNavigation.jsx';
 import styles from '../../../styles/ViewReference.module.scss';
 import { loadReference, loadReferenceTypes } from '../../../utils/referenceStore.js';
 import { typeLabel } from '../../../utils/referenceCatalog.js';
@@ -28,7 +27,6 @@ const ViewReference = () => {
     return (
       <SkeletonA
         header={<HeaderA role="Director of Libraries" />}
-        nav={<SideNavigation mode="director-of-libraries" />}
         content={<div style={{ padding: 30, background: 'white', height: '100%' }}>{state === 'loading' ? 'Loading…' : 'Reference not found.'}</div>}
       />
     );
@@ -138,7 +136,6 @@ const ViewReference = () => {
   return (
     <SkeletonA
       header={<HeaderA role="Director of Libraries" />}
-      nav={<SideNavigation mode="director-of-libraries" />}
       content={content}
     />
   );

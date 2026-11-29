@@ -1,6 +1,5 @@
 import Skeleton from "../layouts/SkeletonA.jsx";
 import Header from "../components/HeaderA.jsx";
-import SideNavigation from "../components/SideNavigation.jsx";
 import ApprovalCoursesTable from "../components/ApprovalCoursesTable.jsx";
 import { useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -20,7 +19,6 @@ const IndustryConsultant = () => {
   return (
       <Skeleton
           header={<Header role="Industry Consultant" />}
-          nav={<SideNavigation mode="industry-consultant" />}
           content={<ApprovalCoursesTable role="industry-consultant" />}
       />
   );

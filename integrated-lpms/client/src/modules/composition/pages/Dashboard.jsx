@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Skeleton from '../layouts/Skeleton.jsx';
 import Header from '../components/Header.jsx';
-import SideNavigation from '../components/SideNavigation.jsx';
 import CurrentTermCard from '../components/CurrentTermCard.jsx';
 import { usePeriod } from '../../../shared/period.jsx';
 import MiniAssignedCourses from '../components/MiniAssignedCourses.jsx';
@@ -85,7 +84,6 @@ const Dashboard = () => {
         <Skeleton
             header={<Header role="Instructor" name="NORTON, MONICA" />}
             content={<DashboardContent />}
-            nav={<SideNavigation mode="instructor" />}
         />
     );
 };

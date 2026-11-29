@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AuthAPI, setStoredToken } from './api.js';
 import { normalizeRoleName } from './navConfig.js';
 
@@ -14,6 +15,33 @@ const AuthContext = createContext({
   switchRole: async () => {},
   refresh: async () => {},
 });
+
+// Everything a signed-in person leaves in this browser that the next person must not see.
+// (Device preferences — department logos, the reference library settings, the spell-check
+// dictionary, a panel's open state — are kept.)
+const USER_LOCAL_KEYS = [
+  'unc_lpms_token',            // the session token (shared/api.js)
+  'user', 'userId',            // the submissions session snapshot (submissions/utils/session.js)
+  'lpms.period_id',            // the chosen term (shared/period.jsx)
+  'course_assignment.period_id', // the old course assignment term key
+  'approval_comment_draft_v1', // an unsent review comment
+  'approval_comments_v1',      // old cached review comments
+  'lpms_syllabi_v2',           // cached learning plans
+  'lpms_suggestions_v1',       // cached suggestions
+];
+
+function clearUserStorage() {
+  for (const key of USER_LOCAL_KEYS) {
+    try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
+  }
+  try { sessionStorage.clear(); } catch { /* storage unavailable */ }
+}
+
+// The one sign-out, for code outside React (the module session adapters).
+let signOutHandler = null;
+export function signOut() {
+  return signOutHandler ? signOutHandler() : Promise.resolve();
+}
 
 function hydrateUser(raw) {
   if (!raw) return null;
@@ -80,18 +108,25 @@ function syncSubmissionsSession(hydrated) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  // Bumped by every sign-out: a session reply that started before it is ignored, so a
+  // request still in flight can never bring the old session back.
+  const sessionEpoch = useRef(0);
 
   const refresh = useCallback(async () => {
+    const epoch = sessionEpoch.current;
     try {
       const res = await AuthAPI.me();
+      if (epoch !== sessionEpoch.current) return;
       const hydrated = hydrateUser(res?.user || null);
       setUser(hydrated);
       syncSubmissionsSession(hydrated);
     } catch {
+      if (epoch !== sessionEpoch.current) return;
       setUser(null);
       syncSubmissionsSession(null);
     } finally {
-      setLoading(false);
+      if (epoch === sessionEpoch.current) setLoading(false);
     }
   }, []);
 
@@ -118,19 +153,41 @@ export function AuthProvider({ children }) {
     return hydrated;
   }, []);
 
-  const logout = useCallback(async () => {
+  /**
+   * THE sign-out (every button, dialog and module adapter ends here):
+   *   1. POST /api/auth/logout;
+   *   2. clear the client session even if that fails;
+   *   3. clear the modules' session data (USER_LOCAL_KEYS, sessionStorage);
+   *   4. go to /login with replace, so Back can't return to a signed-in page.
+   * `redirectTo: null` stays on the current page (the set-password link page, which signs the
+   * current person out so the link can be used).
+   */
+  const logout = useCallback(async ({ redirectTo = '/login' } = {}) => {
+    sessionEpoch.current += 1;
+    const epoch = sessionEpoch.current;
     try {
       await AuthAPI.logout();
     } catch {
-      // clear local session regardless
+      // clear the local session regardless
     }
+    if (epoch !== sessionEpoch.current) return; // a newer sign-out already finished the job
     setStoredToken('');
+    clearUserStorage();
     setUser(null);
+    setLoading(false);
     syncSubmissionsSession(null);
-  }, []);
+    if (redirectTo) navigate(redirectTo, { replace: true });
+  }, [navigate]);
+
+  useEffect(() => {
+    signOutHandler = logout;
+    return () => { if (signOutHandler === logout) signOutHandler = null; };
+  }, [logout]);
 
   const switchRole = useCallback(async (nextRole) => {
+    const epoch = sessionEpoch.current;
     const res = await AuthAPI.switchRole(nextRole);
+    if (epoch !== sessionEpoch.current) return null; // signed out meanwhile
     if (res?.token) setStoredToken(res.token);
     const hydrated = hydrateUser(res?.user || null);
     setUser(hydrated);

@@ -155,7 +155,8 @@ const PasswordLinkPage = ({ mode = 'invite' }) => {
                 onClick={async () => {
                   setSwitching(true);
                   try {
-                    await logout();
+                    // Sign the current person out but stay here, so this link can be used.
+                    await logout({ redirectTo: null });
                   } finally {
                     setSwitching(false);
                   }

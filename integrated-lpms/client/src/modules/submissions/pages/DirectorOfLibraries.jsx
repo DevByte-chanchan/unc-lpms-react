@@ -1,13 +1,11 @@
 import Skeleton from "../layouts/SkeletonA.jsx";
 import Header from "../components/HeaderA.jsx";
-import SideNavigation from "../components/SideNavigation.jsx";
 import ApprovalCoursesTable from "../components/ApprovalCoursesTable.jsx";
 
 const DirectorOfLibraries = () => {
   return (
     <Skeleton
       header={<Header role="Director Of Libraries" />}
-      nav={<SideNavigation mode="director-of-libraries" />}
       content={
         <div
           style={{

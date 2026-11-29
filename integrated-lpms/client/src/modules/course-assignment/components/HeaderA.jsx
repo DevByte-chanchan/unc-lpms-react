@@ -4,7 +4,7 @@
  *
  * Clicking it opens the account menu: who you are, Switch role (only for
  * someone with more than one role) and Change password. This is the ONE place
- * roles are switched. Signing out lives in ONE place too: the sidebar's Log Out.
+ * roles are switched. Signing out lives in ONE place too: the sidebar's Sign out.
  *
  * To its right, at the header's far end, sits the bell: the server's unread count (polled every 60 s, on
  * load and when the tab regains focus) and a dropdown of the latest

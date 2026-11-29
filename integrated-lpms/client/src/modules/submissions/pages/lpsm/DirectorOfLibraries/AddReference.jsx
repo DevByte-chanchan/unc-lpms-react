@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
-import SideNavigation from '../../../components/SideNavigation.jsx';
 import ReferenceFields from '../../../components/ReferenceFields.jsx';
 import { useReferenceForm } from '../../../components/useReferenceForm.js';
 import styles from '../../../styles/Form.module.sass';
@@ -71,7 +70,6 @@ const AddReference = () => {
   return (
     <SkeletonA
       header={<HeaderA role="Director of Libraries" />}
-      nav={<SideNavigation mode="director-of-libraries" />}
       content={content}
     />
   );

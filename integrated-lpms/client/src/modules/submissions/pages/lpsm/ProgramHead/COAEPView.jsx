@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { Download, FileText } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
-import SideNavigation from '../../../components/SideNavigation.jsx';
 import PDFViewerModal from '../../../components/PDFViewerModal.jsx';
 import CourseDocumentBar from '../../../components/CourseDocumentBar.jsx';
 import { downloadFromApi, openCourseDocument } from '../../../utils/courseDocuments.js';
@@ -116,7 +115,6 @@ const COAEPView = ({ tabs = null }) => {
   return (
     <SkeletonA
       header={<HeaderA role={session?.roleLabel || 'Program Head'} name={session?.name || ''} />}
-      nav={<SideNavigation mode="program-head" />}
       content={(
         <div className={`${pageStyles.page} ${pageStyles.flowPage}`}>
           <div className={pageStyles.pageHeader}>

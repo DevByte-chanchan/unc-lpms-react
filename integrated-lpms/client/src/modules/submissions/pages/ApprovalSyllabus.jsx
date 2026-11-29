@@ -2,7 +2,6 @@ import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import Skeleton from "../layouts/Skeleton.jsx";
 import Header from "../components/Header.jsx";
-import SideNavigation from "../components/SideNavigation.jsx";
 import ApprovalSyllabusSections from "../components/ApprovalSyllabusSections.jsx";
 import Syllabus from "./Syllabus.jsx";
 import pageStyles from '../styles/ApprovalSyllabus.module.sass'
@@ -50,7 +49,6 @@ const ApprovalSyllabus = () => {
           />
         </div>
       )}
-      nav={<SideNavigation mode={roleKey} />}
     />
   );
 }

@@ -3,7 +3,6 @@ import { ShowingCount } from '../../../shared/table/DataTable.jsx';
 import ReactDOM from "react-dom";
 import SkeletonA from "../layouts/SkeletonA.jsx";
 import HeaderA from "../components/HeaderA.jsx";
-import SideNavigation from "../components/SideNavigation.jsx";
 import { Search, ArrowUp, ArrowDown, Upload, Plus, Clipboard, UserPlus, X, Save, AlertTriangle, ChevronDown, Check } from "react-feather";
 import ConsultantsTable from '../components/ConsultantsTable.jsx';
 import PeriodSelector from "../components/PeriodSelector.jsx";
@@ -952,7 +951,6 @@ const ProgramHeadIndustryConsultant = () => {
   return (
     <SkeletonA
       header={<HeaderA />}
-      nav={<SideNavigation mode="program-head" />}
       content={content}
     />
   );

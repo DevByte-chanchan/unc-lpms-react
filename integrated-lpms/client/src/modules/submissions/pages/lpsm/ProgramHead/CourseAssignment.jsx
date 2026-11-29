@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Upload, Calendar, Search } from 'lucide-react'
 import SkeletonA from '../../../layouts/SkeletonA.jsx'
 import HeaderA from '../../../components/HeaderA.jsx'
-import SideNavigation from '../../../components/SideNavigation.jsx'
 import Select from '../../../components/Select.jsx'
 import TableScrollRegion from '../../../components/TableScrollRegion.jsx'
 import { Loading, TableSkeleton } from '../../../components/LoadingSkeleton.jsx'
@@ -264,7 +263,6 @@ const CourseAssignment = () => {
   return (
     <SkeletonA
       header={<HeaderA role={session?.roleLabel || 'Program Head'} name={session?.name || ''} />}
-      nav={<SideNavigation mode="program-head" />}
       content={content}
     />
   )

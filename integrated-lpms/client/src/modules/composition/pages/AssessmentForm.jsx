@@ -5,7 +5,6 @@ import styles from "../styles/Form.module.sass";
 import {useNavigate, useParams} from "react-router-dom";
 import TextField from "../components/TextField.jsx";
 import TextArea from "../components/TextArea.jsx";
-import SideNavigation from "../components/SideNavigation.jsx";
 import {useEffect, useState, useRef, useMemo} from "react";
 import {X, ChevronDown} from "react-feather";
 import Duplicator from "../components/Duplicator.jsx";
@@ -230,7 +229,6 @@ const AssessmentForm = () => {
     return (
         <Skeleton
             header={<Header role={'Instructor'} name={'NORTON, MONICA'} />}
-            nav={<SideNavigation />}
             content={
                 <div className={styles.container}>
                     <FormNavigation

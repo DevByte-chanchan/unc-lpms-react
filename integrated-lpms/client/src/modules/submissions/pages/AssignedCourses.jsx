@@ -2,7 +2,6 @@
 import Skeleton from "../layouts/Skeleton.jsx";
 import Header from "../components/Header.jsx";
 import CoursesTable from "../components/CoursesTable.jsx";
-import SideNavigation from "../components/SideNavigation.jsx";
 
 const Syllabus = () => {
 
@@ -10,7 +9,6 @@ const Syllabus = () => {
         <Skeleton
             header={<Header role="Instructor"  />}
             content={ <CoursesTable /> }
-            nav={<SideNavigation/> }
         />
     )
 }

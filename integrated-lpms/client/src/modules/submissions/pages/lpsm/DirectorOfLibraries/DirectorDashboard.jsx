@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
-import SideNavigation from '../../../components/SideNavigation.jsx';
 import EmptyState from '../../../components/EmptyState.jsx';
 import { Bone } from '../../../components/LoadingSkeleton.jsx';
 import styles from '../../../styles/DirectorDashboard.module.sass';
@@ -113,7 +112,6 @@ const DirectorDashboard = () => {
   return (
     <SkeletonA
       header={<HeaderA role="Director of Libraries" />}
-      nav={<SideNavigation mode="director-of-libraries" />}
       content={content}
     />
   );

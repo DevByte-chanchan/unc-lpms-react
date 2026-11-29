@@ -1,7 +1,6 @@
 import { useParams } from 'react-router-dom';
 import Skeleton from "../layouts/SkeletonA.jsx";
 import Header from "../components/HeaderA.jsx";
-import SideNavigation from "../components/SideNavigation.jsx";
 import ApprovalCoursesTable from "../components/ApprovalCoursesTable.jsx";
 import CoursesTable from "../components/CoursesTable.jsx";
 
@@ -33,7 +32,6 @@ const ApprovalCourses = ({ isEmbedded = false, roleOverride = null }) => {
         <Skeleton
             header={<Header role={displayRole} />}
             content={content}
-            nav={<SideNavigation mode={role === 'instructor' ? 'instructor' : (approver || 'program-head')} />}
         />
     )
 }

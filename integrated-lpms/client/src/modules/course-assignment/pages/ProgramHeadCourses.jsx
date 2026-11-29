@@ -18,7 +18,6 @@
 import React from "react";
 import SkeletonA from "../layouts/SkeletonA.jsx";
 import HeaderA from "../components/HeaderA.jsx";
-import SideNavigation from "../components/SideNavigation.jsx";
 import PeriodSelector from "../components/PeriodSelector.jsx";
 import EditEntityModal from "../components/EditEntityModal.jsx";
 import UndoUploadButton from "../components/UndoUploadButton.jsx";
@@ -1528,7 +1527,6 @@ const ProgramHeadCourses = () => {
   return (
     <SkeletonA
       header={<HeaderA />}
-      nav={<SideNavigation mode="program-head" />}
       content={content}
     />
   );

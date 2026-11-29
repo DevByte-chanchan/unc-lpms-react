@@ -4,6 +4,7 @@
 
 import { normalizeRoleKey } from './approvalHelpers.js';
 import { API_BASE as SHARED_API_BASE, getStoredToken, setStoredToken } from '../../../shared/api.js';
+import { signOut } from '../../../shared/AuthContext.jsx';
 
 const SESSION_KEY = 'user';
 const SESSION_ID_KEY = 'userId';
@@ -126,11 +127,8 @@ const postAuth = async (path, payload) => {
   }
 };
 
-export const logout = () => {
-  setStoredToken('');
-  clearStoredSession();
-  void postAuth('/logout', {});
-};
+// The one sign-out (shared/AuthContext.jsx): server call, client session, module data, /login.
+export const logout = () => signOut();
 
 export const login = async (email, password) => {
   const res = await postAuth('/login', { email, password });

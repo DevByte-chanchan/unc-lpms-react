@@ -21,7 +21,6 @@
 import React from "react";
 import SkeletonA from "../layouts/SkeletonA.jsx";
 import HeaderA from "../components/HeaderA.jsx";
-import SideNavigation from "../components/SideNavigation.jsx";
 import PeriodSelector from "../components/PeriodSelector.jsx";
 import YearFilter from "../components/YearFilter.jsx";
 import AddRecordModal from "../components/AddRecordModal.jsx";
@@ -1007,7 +1006,6 @@ const ProgramHeadCourseAssignment = () => {
   return (
     <SkeletonA
       header={<HeaderA />}
-      nav={<SideNavigation mode="program-head" />}
       content={content}
     />
   );

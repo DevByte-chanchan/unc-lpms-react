@@ -56,12 +56,6 @@ const CoreSideNavigation = () => {
     }
   };
 
-  const confirmLogout = async () => {
-    setShowSignOut(false);
-    await logout();
-    navigate('/login', { replace: true });
-  };
-
   const isSelected = (item) => {
     const paths = item.matchPaths || [item.path];
     return paths.some(
@@ -109,18 +103,17 @@ const CoreSideNavigation = () => {
             onClick={() => setShowSignOut(true)}
             role="button"
             tabIndex={0}
-            title="Log Out"
-            aria-label="Log Out"
+            title="Sign out"
+            aria-label="Sign out"
             onKeyDown={(event) => activateWithKeyboard(event, () => setShowSignOut(true))}
           >
             <LogOut size={18} />
-            <span className={styles.listText}>Log Out</span>
+            <span className={styles.listText}>Sign out</span>
           </div>
         </div>
 
         <SignOutDialog
           open={showSignOut}
-          onConfirm={confirmLogout}
           onCancel={() => setShowSignOut(false)}
         />
       </div>

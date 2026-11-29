@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
-import SideNavigation from '../../../components/SideNavigation.jsx';
 import AddReferenceModal from '../../../components/AddReferenceModal.jsx';
 import TitleRequestsPanel from '../../../components/TitleRequestsPanel.jsx';
 import CatalogRulesDialog from '../../../components/CatalogRulesDialog.jsx';
@@ -788,7 +787,6 @@ const ReferenceLibrary = () => {
     <>
       <SkeletonA
         header={<HeaderA role="Director of Libraries" />}
-        nav={<SideNavigation mode="director-of-libraries" />}
         content={content}
       />
       <AddReferenceModal

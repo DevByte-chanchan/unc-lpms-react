@@ -6,6 +6,7 @@
  */
 import * as XLSX from 'xlsx';
 import { API_BASE, getStoredToken, AuthAPI as SharedAuthAPI } from '../../../shared/api.js';
+import { signOut } from '../../../shared/AuthContext.jsx';
 
 const BASE_URL = `${API_BASE}/api`;
 
@@ -637,7 +638,8 @@ export const DepartmentStatementsAPI = {
 
 export const AuthAPI = {
   login: SharedAuthAPI.login,
-  logout: SharedAuthAPI.logout,
+  // The one sign-out (shared/AuthContext.jsx), not just the server call.
+  logout: () => signOut(),
   me: SharedAuthAPI.me,
   changePassword: SharedAuthAPI.changePassword,
   invitation: SharedAuthAPI.invitation,

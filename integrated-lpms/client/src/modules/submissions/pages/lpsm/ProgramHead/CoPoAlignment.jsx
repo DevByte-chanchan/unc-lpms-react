@@ -4,7 +4,6 @@ import { Download } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import { Loading, TableSkeleton } from '../../../components/LoadingSkeleton.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
-import SideNavigation from '../../../components/SideNavigation.jsx';
 import PDFViewerModal from '../../../components/PDFViewerModal.jsx';
 import CourseDocumentBar from '../../../components/CourseDocumentBar.jsx';
 import { openCourseDocument } from '../../../utils/courseDocuments.js';
@@ -186,7 +185,6 @@ const CoPoAlignment = ({ tabs = null }) => {
   return (
     <SkeletonA
       header={<HeaderA role="Program Head" />}
-      nav={<SideNavigation mode="program-head" />}
       content={content}
     />
   );

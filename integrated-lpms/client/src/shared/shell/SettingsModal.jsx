@@ -369,12 +369,7 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
       <SignOutDialog
         open={signingOut}
         onCancel={() => setSigningOut(false)}
-        onConfirm={async () => {
-          setSigningOut(false);
-          onClose();
-          await logout();
-          navigate('/login', { replace: true });
-        }}
+        onBeforeSignOut={onClose}
       />
 
       {confirmingReset && (
