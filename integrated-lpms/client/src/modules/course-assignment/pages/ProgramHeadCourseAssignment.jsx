@@ -416,7 +416,7 @@ const ProgramHeadCourseAssignment = () => {
     { key: 'contributors',  label: 'CONTRIBUTORS',     className: dt.cRole, type: 'text', sortable: false },
     // When the CURRENT Lead was assigned (earlier Leads are in the History tab).
     { key: 'date_assigned', label: 'DATE ASSIGNED',    className: dt.cDate, type: 'date' },
-    { key: 'last_change',   label: 'LAST UPDATED',     className: dt.cDate, type: 'date', sortValue: (r) => (r.last_change ? r.last_change.at : null) },
+    { key: 'last_change',   label: 'LAST UPDATED',     className: `${dt.cDate} ${dt.cGapLeft}`, type: 'date', sortValue: (r) => (r.last_change ? r.last_change.at : null) },
     // Pre-assigned until the registrar's Subject Offerings confirm it.
     // An access-width chip column: "Confirmed (official) · Jun 1" doesn't fit a status chip.
     { key: 'official_confirmed_at', label: 'OFFICIAL',  className: dt.cAccess, type: 'date' },
@@ -767,7 +767,7 @@ const ProgramHeadCourseAssignment = () => {
                   <td className={dt.cDate}>
                     <DateCell value={row.date_assigned} />
                   </td>
-                  <td className={dt.cDate}>
+                  <td className={`${dt.cDate} ${dt.cGapLeft}`}>
                     {row.last_change ? (
                       <span title={formatTimestamp(row.last_change.at)} style={{ fontSize: 13, color: '#374151', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'help' }}>
                         {lastUpdatedText(row.last_change)}
@@ -777,12 +777,12 @@ const ProgramHeadCourseAssignment = () => {
                   <td className={dt.cAccess}>
                     {row.official_confirmed_at ? (
                       <span title={'Matched the registrar’s Subject Offerings ' + formatTimestamp(row.official_confirmed_at)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0', cursor: 'help' }}>
+                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0', cursor: 'help' }}>
                         Confirmed (official) · {fmtDay(row.official_confirmed_at)}
                       </span>
                     ) : (
                       <span title="Not yet matched against the registrar’s Subject Offerings"
-                        style={{ display: 'inline-flex', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, background: '#F3F4F6', color: '#6B7280', border: '1px solid #E5E7EB' }}>
+                        style={{ display: 'inline-flex', justifyContent: 'center', padding: '2px 8px', borderRadius: 4, fontSize: 12, fontWeight: 600, background: '#F3F4F6', color: '#6B7280', border: '1px solid #E5E7EB' }}>
                         Pre-assigned
                       </span>
                     )}
