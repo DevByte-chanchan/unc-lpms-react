@@ -14,6 +14,7 @@ const { uploadSingle, uploadSheet, uploadSheetOrPdf, uploadPdf, uploadCourseFile
 const importCtrl = require('../controllers/courseAssignment/importController');
 const departmentUpload = require('../controllers/courseAssignment/uploads/departmentUpload');
 const facultyUpload = require('../controllers/courseAssignment/uploads/facultyUpload');
+const programUpload = require('../controllers/courseAssignment/uploads/programUpload');
 
 // Auth & Account Controllers
 const authCtrl = require('../controllers/auth/authController');
@@ -143,6 +144,7 @@ router.delete('/faculty/:id', requireAuth, requireRole('VPAA', 'Dean'), facultyC
 // Programs & Program Heads
 router.get('/programs', requireAuth, programCtrl.listPrograms);
 router.post('/programs', requireAuth, requireRole('VPAA', 'Dean'), programCtrl.createProgram);
+router.post('/programs/upload', requireAuth, requireRole('Dean'), uploadSheet, programUpload.uploadPrograms);
 router.put('/programs/:id', requireAuth, requireRole('VPAA', 'Dean'), programCtrl.updateProgram);
 router.post('/programs/:id/send-temp-password', requireAuth, requireRole('Dean'), programCtrl.sendProgramHeadTempPassword);
 router.delete('/programs/:id', requireAuth, requireRole('VPAA', 'Dean'), programCtrl.deleteProgram);

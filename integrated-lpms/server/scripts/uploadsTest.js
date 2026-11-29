@@ -221,7 +221,51 @@ async function part3(t, ctx) {
   ctx.facultyBatch = up.body.batch_id;
 }
 
-const PARTS = {1: part1, 2: part2, 3: part3 };
+async function part4(t, ctx) {
+  console.log('\n--- 4. Program list (Dean) ---');
+  const vpaa = await upload('/api/programs/upload', t.ph, sample('sample_programs.xlsx'), { preview: true });
+  assert.strictEqual(vpaa.status, 403);
+  pass('A Program Head cannot upload the program list (403)');
+
+  const pv = await upload('/api/programs/upload', t.dean, sample('sample_programs.xlsx'), { preview: true });
+  assert.strictEqual(pv.status, 200, JSON.stringify(pv.body));
+  const bsit = pv.body.rows.find((r) => r.cells.Code === 'BSIT');
+  assert.strictEqual(bsit.level, 'ok', JSON.stringify(bsit));
+  pass('Preview: each Program Head is matched to the Dean\'s Active faculty', `${pv.body.validCount} valid, ${pv.body.rows.filter((r) => r.level === 'warning').length} warnings`);
+
+  const nomatch = await upload('/api/programs/upload', t.dean, sheet([['Code', 'Name', 'Program Head'], ['BSXX', 'Bachelor of Testing', 'Nobody Atall']]), { preview: true });
+  assert.strictEqual(nomatch.body.rows[0].level, 'warning');
+  assert.match(nomatch.body.rows[0].errors[0].message, /matches no Active faculty member/);
+  pass('A Program Head who matches no faculty member is a warning on that row', nomatch.body.rows[0].errors[0].message);
+
+  const other = await db.Program.create({ code: `OT${Date.now() % 10000}`, name: 'Other Dept Program', dept_id: 1, status: 'Active', academic_period_id: ctx.period.academic_period_id });
+  const cross = await upload('/api/programs/upload', t.dean, sheet([['Code', 'Name', 'Program Head'], [other.code, 'Taken Over', '']]), { preview: true });
+  assert.strictEqual(cross.body.rows[0].level, 'error');
+  assert.match(cross.body.rows[0].errors[0].message, /another department/);
+  await other.destroy();
+  pass('A Dean cannot change another department\'s program', cross.body.rows[0].errors[0].message);
+
+  const up = await upload('/api/programs/upload', t.dean, sample('sample_programs.xlsx'));
+  assert.strictEqual(up.status, 201, JSON.stringify(up.body));
+  const program = await db.Program.findOne({ where: { code: 'BSIT' } });
+  const kristine = await db.User.findOne({ where: { email: 'kristine.sanlorenzo@unc.edu.ph' } });
+  assert.ok(kristine.roles.includes('Program Head'));
+  assert.strictEqual(Number(program.stakeholder_id), Number(kristine.user_id));
+  const list = await api('GET', '/api/programs', { token: t.dean });
+  const row = list.body.find((p) => p.code === 'BSIT');
+  assert.ok(row.access && row.access.status === 'sent', JSON.stringify(row.access));
+  pass('Confirm: the Program Head gets the Program Head role and the Access column updates', `BSIT → ${program.program_head}, ${row.access.label}`);
+
+  const undo = await api('POST', `/api/imports/${up.body.batch_id}/undo`, { token: t.dean });
+  assert.strictEqual(undo.status, 200, JSON.stringify(undo.body));
+  const back = await db.Program.findOne({ where: { code: 'BSIT' } });
+  assert.strictEqual(back.program_head, 'Olivia Vance');
+  const k2 = await db.User.findOne({ where: { email: 'kristine.sanlorenzo@unc.edu.ph' } });
+  assert.ok(!k2.roles.includes('Program Head'), 'the role added by the undone upload is taken back');
+  pass('Undo puts the old Program Heads back and takes the added role back', `${undo.body.invitations.rolesRemoved} roles taken back`);
+}
+
+const PARTS = {1: part1, 2: part2, 3: part3, 4: part4 };
 
 (async () => {
   const server = http.createServer(app);

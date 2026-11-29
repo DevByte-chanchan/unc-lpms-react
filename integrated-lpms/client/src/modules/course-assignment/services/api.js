@@ -426,8 +426,8 @@ export const ProgramsAPI = {
     ),
   remove: (id) => request(`/programs/${id}`, { method: 'DELETE' }),
   sendTempPassword: (id) => request(`/programs/${id}/send-temp-password`, { method: 'POST' }),
-  upload: () => unportedError('Programs spreadsheet bulk upload'),
-  uploadPreview: () => unportedError('Programs spreadsheet preview'),
+  upload: (file, periodId) => uploadFile('/programs/upload', file, periodId),
+  uploadPreview: (file, periodId) => uploadPreview('/programs/upload', file, periodId),
 };
 
 export const ConsultantsAPI = {
