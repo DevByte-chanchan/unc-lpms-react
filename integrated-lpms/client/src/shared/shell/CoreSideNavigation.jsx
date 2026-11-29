@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Award,
@@ -44,30 +44,10 @@ const CoreSideNavigation = () => {
   const { activeRole, logout } = useAuth();
 
   const [showSignOut, setShowSignOut] = useState(false);
-  // Labels show once the rail is wide enough (it opens on hover / focus; NavRail.jsx).
-  const [isExpanded, setIsExpanded] = useState(false);
-  const navRef = useRef(null);
+  // No open/closed state here: one layout for both, and the labels fade by CSS on the
+  // rail's data-nav-collapsed (NavRail.jsx), so hovering never re-renders this component.
 
   const items = SIDEBAR_ITEMS[activeRole] || [];
-
-  useEffect(() => {
-    const navElement = navRef.current;
-    if (!navElement) return undefined;
-    let ro;
-    try {
-      ro = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          setIsExpanded(entry.contentRect.width > 120);
-        }
-      });
-      ro.observe(navElement);
-    } catch {
-      // ignore ResizeObserver errors
-    }
-    return () => {
-      if (ro) ro.disconnect();
-    };
-  }, []);
 
   const activateWithKeyboard = (event, action) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -90,18 +70,16 @@ const CoreSideNavigation = () => {
   };
 
   return (
-    <div ref={navRef} className={styles.container}>
+    <div className={styles.container}>
       <div className={styles.logo}>
         <img src={unclogo} alt="University Of Nueva Caceres Logo" />
       </div>
 
-      {isExpanded && (
-        <div className={styles.lpms}>
-          Learning Plan
-          <br />
-          Management System
-        </div>
-      )}
+      <div className={styles.lpms}>
+        Learning Plan
+        <br />
+        Management System
+      </div>
 
       <div className={styles['nav-list']}>
         {items.map((item) => {

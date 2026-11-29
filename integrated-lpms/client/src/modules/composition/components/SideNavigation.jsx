@@ -1,8 +1,9 @@
-import styles from '../styles/SideNavigation.module.sass';
+// The same layout and styles as every other role's side nav (one layout for open and closed; see NavRail.jsx).
+import styles from '../../../shared/shell/CoreSideNavigation.module.sass';
 import unclogo from '../assets/unclogo.png';
 import { LayoutDashboard, NotebookPen, LogOut } from 'lucide-react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useCurrentUser } from '../services/currentUser.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 
@@ -35,9 +36,7 @@ const SideNavigation = ({ mode = 'instructor' }) => {
   }
 
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
   const logoutRef = useRef(null);
-  const navRef = useRef(null);
 
   const handlePageChange = (page) => {
     if (page === 'Dashboard') {
@@ -57,43 +56,19 @@ const SideNavigation = ({ mode = 'instructor' }) => {
     navigate('/login', { replace: true });
   };
 
-  useEffect(() => {
-    if (!navRef.current) return;
-    let ro;
-    try {
-      ro = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          const w = entry.contentRect.width;
-          setIsExpanded(w > 120);
-        }
-      });
-      ro.observe(navRef.current);
-    } catch {
-      // ignore ResizeObserver errors
-    }
-    return () => {
-      if (ro && navRef.current) ro.disconnect();
-    };
-  }, []);
 
   // Opening on hover / keyboard focus is handled by the shared NavRail around this nav.
 
   return (
-    <div ref={navRef} className={styles.container}>
+    <div className={styles.container}>
       <div className={styles.logo}>
         <img src={unclogo} alt="University Of Nueva Caceres Logo" />
       </div>
 
       <div className={styles.lpms}>
-        {isExpanded ? (
-          <>
-            Learning Plan
-            <br />
-            Management System
-          </>
-        ) : (
-          'LPMS'
-        )}
+        Learning Plan
+        <br />
+        Management System
       </div>
 
       <div className={styles['nav-list']}>
@@ -102,12 +77,12 @@ const SideNavigation = ({ mode = 'instructor' }) => {
           role="link"
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handlePageChange('Dashboard'); } }}
-          className={`${styles.list} ${!isExpanded ? styles.collapsed : ''} ${selected === 'Dashboard' ? styles.selected : ''}`}
+          className={`${styles.list} ${selected === 'Dashboard' ? styles.selected : ''}`}
           title="Dashboard"
           aria-label="Dashboard"
         >
-          <LayoutDashboard size={20} strokeWidth={2} className={styles.navIcon} />
-          {isExpanded && <span className={styles.listText}>Dashboard</span>}
+          <LayoutDashboard size={18} strokeWidth={2} className={styles.navIcon} />
+          <span className={styles.listText}>Dashboard</span>
         </div>
 
         <div
@@ -115,17 +90,17 @@ const SideNavigation = ({ mode = 'instructor' }) => {
           role="link"
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handlePageChange('Learning Plans'); } }}
-          className={`${styles.list} ${!isExpanded ? styles.collapsed : ''} ${(selected === 'Learning Plans' || selected === 'Syllabus') ? styles.selected : ''}`}
+          className={`${styles.list} ${(selected === 'Learning Plans' || selected === 'Syllabus') ? styles.selected : ''}`}
           title="Learning Plans"
           aria-label="Learning Plans"
         >
-          <NotebookPen size={20} strokeWidth={2} className={styles.navIcon} />
-          {isExpanded && <span className={styles.listText}>Learning Plans</span>}
+          <NotebookPen size={18} strokeWidth={2} className={styles.navIcon} />
+          <span className={styles.listText}>Learning Plans</span>
         </div>
 
         <div className={styles.logoutWrapper} ref={logoutRef}>
           <div
-            className={`${styles.listB} ${!isExpanded ? styles.collapsed : ''}`}
+            className={`${styles.listB}`}
             onClick={onLogoutClick}
             role="button"
             tabIndex={0}
@@ -133,8 +108,8 @@ const SideNavigation = ({ mode = 'instructor' }) => {
             title="Log Out"
             aria-label="Log Out"
           >
-            <LogOut size={20} strokeWidth={2} color={'#F94545'} />
-            {isExpanded && <span className={styles.listText}>Log Out</span>}
+            <LogOut size={18} strokeWidth={2} color={'#F94545'} />
+            <span className={styles.listText}>Log Out</span>
           </div>
         </div>
       </div>

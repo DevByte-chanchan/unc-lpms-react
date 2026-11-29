@@ -1,5 +1,6 @@
 import { Menu, X } from 'lucide-react';
 import { useNav } from './NavContext.js';
+import { useNavExpanded } from './NavRail.jsx';
 import styles from './NavMenuButton.module.sass';
 
 /**
@@ -9,6 +10,7 @@ import styles from './NavMenuButton.module.sass';
  */
 export default function NavMenuButton() {
   const nav = useNav();
+  const expanded = useNavExpanded(nav.store);
   if (!nav.available) return null;
   return (
     <button
@@ -16,10 +18,10 @@ export default function NavMenuButton() {
       data-nav-menu-button
       className={styles.button}
       onClick={nav.toggle}
-      aria-label={nav.expanded ? 'Close menu' : 'Open menu'}
-      aria-expanded={Boolean(nav.expanded)}
+      aria-label={expanded ? 'Close menu' : 'Open menu'}
+      aria-expanded={expanded}
     >
-      {nav.expanded ? <X size={20} /> : <Menu size={20} />}
+      {expanded ? <X size={20} /> : <Menu size={20} />}
     </button>
   );
 }

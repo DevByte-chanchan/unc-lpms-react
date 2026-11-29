@@ -1,9 +1,9 @@
-// The rail reserves only the collapsed width; the panel inside grows over the
-// page when it opens (hover, keyboard focus, or the header's menu button).
-$collapsed: 90px
-$collapsed-tablet: 72px
-$collapsed-phone: 60px
-$open: 268px
+// The rail reserves only the collapsed width; the fixed panel inside grows over
+// the page when it opens. Navs inside lay out ONCE for both states, with their
+// icons centred on x = 36px (half the collapsed width), so opening only reveals
+// more: see CoreSideNavigation.module.sass and the composition SideNavigation.
+$collapsed: 72px
+$open: 260px
 
 .rail
   position: relative
@@ -11,43 +11,32 @@ $open: 268px
   width: $collapsed
   min-width: $collapsed
   height: 100%
-  z-index: 40
 
 .panel
-  position: absolute
-  inset: 0 auto 0 0
+  position: fixed
+  top: 0
+  left: 0
+  bottom: 0
+  z-index: 40
   width: $collapsed
-  height: 100%
   background: var(--surface, #FFFFFF)
   border-right: 1px solid var(--line, #E5E7EB)
   overflow: hidden
-  transition: width 200ms ease, box-shadow 200ms ease
+  box-shadow: none
+  transition: width 200ms ease-out, box-shadow 200ms ease-out
 
   &[data-nav-collapsed='false']
     width: $open
-    box-shadow: 8px 0 24px rgba(15, 23, 42, 0.08)
+    box-shadow: 10px 0 30px rgba(15, 23, 42, 0.10)
+
+  // Only while the width animates.
+  &.animating
+    will-change: width
+
+@media (max-width: 720px)
+  .panel[data-nav-collapsed='false']
+    width: min(#{$open}, 85vw)
 
 @media (prefers-reduced-motion: reduce)
   .panel
     transition: none
-
-@media (max-width: 1024px)
-  .rail
-    flex-basis: $collapsed-tablet
-    width: $collapsed-tablet
-    min-width: $collapsed-tablet
-
-  .panel[data-nav-collapsed='true']
-    width: $collapsed-tablet
-
-@media (max-width: 720px)
-  .rail
-    flex-basis: $collapsed-phone
-    width: $collapsed-phone
-    min-width: $collapsed-phone
-
-  .panel[data-nav-collapsed='true']
-    width: $collapsed-phone
-
-  .panel[data-nav-collapsed='false']
-    width: min(#{$open}, 85vw)
