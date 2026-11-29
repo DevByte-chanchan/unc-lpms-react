@@ -13,6 +13,7 @@ import { X, Edit2 } from 'react-feather';
 import { ArchiveAPI } from '../services/api.js';
 import { statusPillStyle } from '../services/statusPolicy.js';
 import { usePeriod } from '../services/period.jsx';
+import dt from '../../../shared/table/DataTable.jsx';
 import { prettifyLabel, formatSemester } from '../services/periodLabel.js';
 
 // Per-module list of statuses an archived row can be RESTORED to via the
@@ -166,15 +167,16 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
           {error && <div style={{ color: '#B91C1C', fontSize: 14 }}>{error}</div>}
           {!rows && !error && <div style={{ color: '#6B7280', fontSize: 14 }}>Loading…</div>}
           {rows && !error && rows.length === 0 && (
-            <div style={{ color: '#6B7280', fontSize: 14 }}>No archived {title.toLowerCase()}.</div>
+            <div className={dt.card}><div className={dt.empty}>No archived {title.toLowerCase()}.</div></div>
           )}
           {rows && !error && rows.length > 0 && cfg && (
             // Override the global flex-table layout from index.css with
             // explicit display:table / table-row / table-cell so headers
             // render cleanly and cells don't clip absolute children.
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, display: 'table', tableLayout: 'auto' }}>
+            <div className={dt.card}>
+            <table className={dt.table} style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, display: 'table', tableLayout: 'auto' }}>
               <thead style={{ display: 'table-header-group' }}>
-                <tr style={{ display: 'table-row', background: '#F3F4F6' }}>
+                <tr style={{ display: 'table-row' }}>
                   {cfg.cols.map(([k, label]) => (
                     <th key={k} style={archiveHeaderStyle}>{label}</th>
                   ))}
@@ -215,13 +217,7 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                           onClick={(e) => (DIRECT_RESTORE[moduleType] ? pickStatus(r, DIRECT_RESTORE[moduleType].status) : toggleMenu(r, e))}
                           disabled={busyId === r.id}
                           title={DIRECT_RESTORE[moduleType] ? DIRECT_RESTORE[moduleType].label : 'Edit Status'}
-                          style={{
-                            display: 'inline-flex', alignItems: 'center', gap: 6,
-                            padding: '6px 10px', borderRadius: 6,
-                            background: '#FFFFFF', border: '1px solid #18191A', color: '#18191A',
-                            cursor: busyId === r.id ? 'not-allowed' : 'pointer',
-                            fontSize: 13, fontWeight: 500, opacity: busyId === r.id ? 0.7 : 1,
-                          }}
+                          className={`${dt.btn} ${DIRECT_RESTORE[moduleType] ? dt.btnSolid : dt.btnOutline}`}
                         >
                           <Edit2 size={13} />
                           {busyId === r.id ? 'Saving…' : (DIRECT_RESTORE[moduleType] ? DIRECT_RESTORE[moduleType].label : 'Edit Status')}
@@ -232,6 +228,7 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       </div>
@@ -274,17 +271,13 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
 
 // Inline style helpers — kept outside the component body so the styles
 // aren't reallocated on every render.
+// Layout only: colours, type and lines come from the shared table design (DataTable.module.sass).
 const archiveHeaderStyle = {
   display: 'table-cell',
   padding: '12px 16px',
   textAlign: 'left',
-  color: '#374151',
-  fontSize: 13,
-  fontWeight: 600,
-  letterSpacing: 0,
-  borderBottom: '1px solid #E5E7EB',
   whiteSpace: 'nowrap',
-  background: '#F3F4F6',
+  background: '#F8FAFC',
   position: 'sticky',
   top: 0,
   zIndex: 1,
@@ -292,9 +285,7 @@ const archiveHeaderStyle = {
 
 const archiveCellStyle = {
   display: 'table-cell',
-  padding: '12px 16px',
-  borderBottom: '1px solid #F3F4F6',
-  color: '#18191A',
+  padding: '15px 16px',
   verticalAlign: 'middle',
 };
 

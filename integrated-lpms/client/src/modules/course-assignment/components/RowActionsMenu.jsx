@@ -13,7 +13,8 @@
  *     actions={[{ key:'archive', label:'Archive', icon:<Archive size={16}/>, onClick:onArchive, danger:true }]}
  *   />
  *
- * Each action is `{ key, label, icon, onClick(row), danger? }`. Pass only
+ * Each action is `{ key, label, icon, onClick(row), danger?, primary? }`. Inline actions are small
+ * outlined buttons; the one marked `primary` is the solid UNC-red main action (shared DataTable design). Pass only
  * the actions a given table needs; empty groups simply render nothing, and
  * if BOTH groups are empty the component renders nothing at all (so a
  * read-only term shows a clean, action-free row).
@@ -28,6 +29,7 @@
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
+import dt from '../../../shared/table/DataTable.jsx';
 
 const MENU_MIN_WIDTH = 184;
 const MENU_MAX_WIDTH = 300;
@@ -50,14 +52,9 @@ const KebabIcon = ({ color = '#374151' }) => (
   </span>
 );
 
-const linkStyle = {
-  background: 'transparent', border: 'none', padding: 0,
-  color: '#18191A', fontWeight: 500, cursor: 'pointer',
-  textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6,
-};
-
 const RowActionsMenu = ({ row, inline = [], actions = [], label = 'More actions', menuHeader }) => {
-  const inlineItems = inline.filter(Boolean);
+  // The solid main action goes last (after the outlined ones), as in the shared table design.
+  const inlineItems = inline.filter(Boolean).sort((a, b) => Number(Boolean(a.primary)) - Number(Boolean(b.primary)));
   const menuItems = actions.filter(Boolean);
 
   const [open, setOpen] = React.useState(false);
@@ -132,17 +129,18 @@ const RowActionsMenu = ({ row, inline = [], actions = [], label = 'More actions'
   };
 
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 16, width: '100%' }}>
+    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, width: '100%' }}>
       {inlineItems.map((a) => (
-        <a
+        <button
           key={a.key || a.label}
-          href="#"
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); a.onClick(row); }}
-          style={{ ...linkStyle, color: a.danger ? '#B91C1C' : '#18191A' }}
+          type="button"
+          onClick={(e) => { e.stopPropagation(); a.onClick(row); }}
+          className={`${dt.btn} ${a.primary ? dt.btnSolid : dt.btnOutline}`}
+          style={a.danger && !a.primary ? { color: '#B91C1C' } : undefined}
         >
           {a.icon}
           <span>{a.label}</span>
-        </a>
+        </button>
       ))}
 
       {menuItems.length > 0 && (

@@ -1,4 +1,5 @@
 import React from "react";
+import { ShowingCount } from '../../../shared/table/DataTable.jsx';
 import ReactDOM from "react-dom";
 import SkeletonA from "../layouts/SkeletonA.jsx";
 import HeaderA from "../components/HeaderA.jsx";
@@ -687,6 +688,7 @@ const ProgramHeadIndustryConsultant = () => {
             <Search size={16} style={{ marginRight: 8, color: '#374151' }} />
             <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by consultant name" style={{ border: 0, outline: 'none', background: 'transparent', width: '100%', fontSize: 14 }} />
           </div>
+          <ShowingCount count={visibleConsultants.length} noun="consultants" singular="consultant" />
         </div>
       )}
 

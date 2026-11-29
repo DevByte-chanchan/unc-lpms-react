@@ -6,6 +6,7 @@ import { sortRows, statusRank, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
 import SortableTh from './SortableTh.jsx'
 import AccessChip, { AccessLegend, inviteRowAction } from './AccessChip.jsx'
+import dt, { EmptyTable } from '../../../shared/table/DataTable.jsx';
 
 /**
  * Programs table.
@@ -40,14 +41,14 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, fa
   const rows = sortRows(programs, columns, sort.sortKey, sort.sortDir);
 
   return (
-    <div className={styles['table-container']} style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
-      <table>
+    <div className={`${styles['table-container']} ${dt.card}`} style={{ flex: '0 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
+      <table className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
             {columns.map((col) => (
               <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} />
             ))}
-            <th className={styles.fill} style={{ flex: '0 0 150px', minWidth: 150, marginLeft: 56 }}></th>
+            <th className={styles.fill} style={{ flex: '1 0 360px', minWidth: 360, overflow: 'visible', marginLeft: 24 }}></th>
           </tr>
         </thead>
         <tbody>
@@ -79,12 +80,12 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, fa
                   {head ? <AccessChip access={p.access} /> : <span style={{ color: '#9CA3AF', fontSize: 12, fontStyle: 'italic' }}>No Program Head</span>}
                 </td>
               )}
-              <td className={styles.fill} style={{ flex: '0 0 150px', minWidth: 150, marginLeft: 56, paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
+              <td className={styles.fill} style={{ flex: '1 0 360px', minWidth: 360, overflow: 'visible', marginLeft: 24, paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
                 <RowActionsMenu
                   row={p}
                   inline={[
                     onView && { key: 'view', label: 'View', icon: <Eye size={16} />, onClick: onView },
-                    onEdit && { key: 'edit', label: 'Edit', icon: <Edit3 size={16} />, onClick: onEdit },
+                    onEdit && { key: 'edit', label: 'Edit', icon: <Edit3 size={14} />, onClick: onEdit, primary: true },
                     // The Program Head's account is made when they're set, so only a new temporary password is offered here.
                     showAccess && head && inviteRowAction(p.access, onInvite, invitingId === p.id, { canCreate: false }),
                   ].filter(Boolean)}
@@ -96,6 +97,7 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, fa
             </tr>
             );
           })}
+          {rows.length === 0 && <EmptyTable colSpan={8}>No programs match the search.</EmptyTable>}
         </tbody>
       </table>
     </div>

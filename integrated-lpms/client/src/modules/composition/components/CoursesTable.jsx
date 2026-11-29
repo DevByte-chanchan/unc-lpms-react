@@ -3,18 +3,15 @@ import PeriodSelector from '../../../shared/PeriodSelector.jsx';
 import { useTermFilter } from '../../../shared/period.jsx';
 import { Link } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
-import { ChevronRight, Edit, XCircle, HelpCircle, List, Grid, ChevronDown, ChevronUp, Search, Download } from 'react-feather';
+import { ChevronRight, Edit, XCircle, HelpCircle, List, Grid, ChevronDown, ChevronUp, Search, Download, Eye } from 'react-feather';
+import dt, { TwoLine, SearchBox, ShowingCount, shortDate } from '../../../shared/table/DataTable.jsx';
 import { fetchJson } from "../utils/api.js";
 import { useCurrentUser } from "../services/currentUser.jsx";
 import Select from "./Select.jsx";
 
 // --- Custom Date Formatters to Ensure Global Consistency ---
-const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    const d = new Date(dateString);
-    if (isNaN(d.getTime())) return '-';
-    return d.toISOString().split('T')[0]; // Outputs: YYYY-MM-DD
-};
+// Short dates, e.g. "Jun 17, 2026" (shared table design).
+const formatDate = (dateString) => (dateString ? shortDate(dateString) : '-');
 
 const formatDateTime = (dateString) => {
     if (!dateString) return '-';
@@ -525,15 +522,8 @@ const CoursesTable = () => {
 
             {/* EXTRACTED SEARCH AND VIEW CHANGERS BLOCK */}
             <div className={styles.tableControlsOuter}>
-                <div className={styles.searchContainer}>
-                    <Search color="#A4A9AF" size={18} />
-                    <input
-                        type="text"
-                        placeholder="Search course code or name..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                </div>
+                <SearchBox value={searchTerm} onChange={setSearchTerm} placeholder="Search course code or name…" label="Search course code or name" />
+                {!loading && <ShowingCount count={filteredRows.length} noun="learning plans" />}
                 
                 <div className={styles.layoutToggles}>
                     <button
@@ -556,15 +546,14 @@ const CoursesTable = () => {
             {loading && <div style={{ padding: '0 10px', color: '#666' }}>Loading...</div>}
 
             {!loading && layoutMode === 'list' && (
-                <div className={styles['table-container']}>
+                <div className={`${styles['table-container']} ${dt.card}`}>
                     {/* DRAFT and APPROVED TABLE */}
                     {(selectedStatus === 'DRAFT' || selectedStatus === 'APPROVED') &&
-                        <table>
+                        <table className={dt.table}>
                             <thead>
                             <tr>
                                 <th width={200}>DATE ASSIGNED</th>
-                                <th width={150}>CODE</th>
-                                <th width={350}>COURSE NAME</th>
+                                <th width={500}>COURSE</th>
                                 {selectedStatus === 'APPROVED' && <th width={200}>DATE APPROVED</th>}
                                 <th className={styles.fill}></th>
                             </tr>
@@ -573,45 +562,34 @@ const CoursesTable = () => {
                             {filteredRows.map((row, index) => (
                                 <tr key={index}>
                                     <td width={200}>{formatDate(row.date_assigned)}</td>
-                                    <td width={150}>{getCode(row)}</td>
-                                    <td width={350}>{getName(row)}</td>
+                                    <td width={500} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
                                     {selectedStatus === 'APPROVED' && <td width={200}>{formatDate(row.date_approved)}</td>}
                                     <td className={styles.fill}>
                                         {selectedStatus === 'APPROVED' ? (
-                                            <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', gap: '4px 8px', alignItems: 'center' }}>
-                                                <Link
-                                                    className="actionLink"
-                                                    style={{ margin: 0, justifyContent: 'flex-start' }}
+                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
+                                                <Link className={`${dt.btn} ${dt.btnOutline}`} style={{ textDecoration: 'none' }}
                                                     to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
                                                 >
-                                                    View
-                                                    <ChevronRight size={18} />
+                                                    <Eye size={14} aria-hidden="true" /> View
                                                 </Link>
-
-                                                <button onClick={() => openPopup(row)} className={styles.info} title="View workflow status">
-                                                    <HelpCircle size={18} />
-                                                </button>
-
                                                 <button
                                                     type="button"
-                                                    className="actionLink"
-                                                    style={{ border: 'none', background: 'transparent', margin: 0, padding: '4px 8px', fontSize: '15px', fontFamily: 'inherit', justifyContent: 'flex-start' }}
+                                                    className={`${dt.btn} ${dt.btnSolid}`}
                                                     title="Export Learning Plan"
                                                     onClick={(e) => { e.preventDefault(); }}
                                                 >
-                                                    Export
-                                                    <Download size={18} />
+                                                    <Download size={14} aria-hidden="true" /> Export
                                                 </button>
-                                                <div></div>
+                                                <button onClick={() => openPopup(row)} className={styles.info} title="View workflow status">
+                                                    <HelpCircle size={18} />
+                                                </button>
                                             </div>
                                         ) : (
-                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                                <Link
-                                                    className={'actionLink'}
+                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
+                                                <Link className={`${dt.btn} ${dt.btnSolid}`} style={{ textDecoration: 'none' }}
                                                     to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
                                                 >
-                                                    Compose
-                                                    <ChevronRight size={18} />
+                                                    <Edit size={14} aria-hidden="true" /> Compose
                                                 </Link>
                                             </div>
                                         )}
@@ -621,7 +599,7 @@ const CoursesTable = () => {
                             ))}
                             {filteredRows.length === 0 && (
                                 <tr>
-                                    <td colSpan={5} style={{ padding: '20px', color: '#666', textAlign: 'center' }}>
+                                    <td colSpan={4} className={dt.empty}>
                                         No offerings found matching your search.
                                     </td>
                                 </tr>
@@ -632,12 +610,11 @@ const CoursesTable = () => {
 
                     {/* PENDING and RETURNED TABLE (Status column completely removed) */}
                     {(selectedStatus === 'PENDING' || selectedStatus === 'RETURNED') &&
-                        <table>
+                        <table className={dt.table}>
                             <thead>
                             <tr>
                                 <th width={200}>DATE ASSIGNED</th>
-                                <th width={150}>CODE</th>
-                                <th width={350}>COURSE NAME</th>
+                                <th width={500}>COURSE</th>
                                 <th className={styles.fill}></th>
                             </tr>
                             </thead>
@@ -647,22 +624,21 @@ const CoursesTable = () => {
                                 return (
                                     <tr key={index}>
                                         <td width={200}>{formatDate(row.date_assigned)}</td>
-                                        <td width={150}>{getCode(row)}</td>
-                                        <td width={350}>{getName(row)}</td>
+                                        <td width={500} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
 
                                         <td className={styles.fill}>
-                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
                                                 {overallStatus === 'Returned' ? (
-                                                    <Link className={'actionLink'}
+                                                    <Link className={`${dt.btn} ${dt.btnSolid}`} style={{ textDecoration: 'none' }}
                                                           to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
                                                     >
-                                                        Update<Edit size={16} />
+                                                        <Edit size={14} aria-hidden="true" /> Update
                                                     </Link>
                                                 ) : (
-                                                    <Link className={'actionLink'}
+                                                    <Link className={`${dt.btn} ${dt.btnOutline}`} style={{ textDecoration: 'none' }}
                                                           to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
                                                     >
-                                                        View <ChevronRight size={16} />
+                                                        <Eye size={14} aria-hidden="true" /> View
                                                     </Link>
                                                 )}
                                                 <button onClick={() => openPopup(row)} className={styles.info}>
@@ -675,7 +651,7 @@ const CoursesTable = () => {
                             })}
                             {filteredRows.length === 0 && (
                                 <tr>
-                                    <td colSpan={4} style={{ padding: '20px', color: '#666', textAlign: 'center' }}>
+                                    <td colSpan={3} className={dt.empty}>
                                         No offerings found matching your search.
                                     </td>
                                 </tr>

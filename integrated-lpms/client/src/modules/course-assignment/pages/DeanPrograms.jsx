@@ -1,4 +1,5 @@
 import React from "react";
+import { ShowingCount } from '../../../shared/table/DataTable.jsx';
 import ProgramsTable from "../components/ProgramsTable.jsx";
 import PeriodSelector from "../components/PeriodSelector.jsx";
 import AddRecordModal from "../components/AddRecordModal.jsx";
@@ -264,6 +265,7 @@ const DeanPrograms = () => {
             <Search size={16} style={{ marginRight: 8, color: '#374151' }} />
             <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by code, name, or faculty" style={{ border: 0, outline: 'none', background: 'transparent', width: '100%', fontSize: 14 }} />
           </div>
+          <ShowingCount count={visiblePrograms.length} noun="programs" singular="program" />
         </div>
       )}
 

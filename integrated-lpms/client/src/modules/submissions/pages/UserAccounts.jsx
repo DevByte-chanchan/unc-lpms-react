@@ -2,6 +2,7 @@ import React from 'react'
 import { UserPlus, X } from 'lucide-react'
 import Select from '../components/Select.jsx'
 import TableScrollRegion from '../components/TableScrollRegion.jsx'
+import dt from '../../../shared/table/DataTable.jsx';
 import SortableTh from '../components/SortableTh.jsx'
 import { sortRows, nextSort } from '../utils/tableSort.js'
 import { usePageSearch } from '../utils/pageSearch.js'
@@ -215,8 +216,8 @@ export const UserAccountsPanel = () => {
       </div>
 
       {loading ? <p>Loading accounts…</p> : visible.length > 0 ? (
-        <TableScrollRegion label="User accounts" minWidth={880} className={styles['table-container']}>
-          <table>
+        <TableScrollRegion label="User accounts" minWidth={880} className={`${styles['table-container']} ${dt.card}`}>
+          <table className={dt.table}>
             <thead>
               <tr>
                 {COLUMNS.map(col => (
@@ -247,20 +248,20 @@ export const UserAccountsPanel = () => {
                     <td style={cell('status')}>{statusOf(account)}</td>
                     <td style={cell('invitation')}>{invitationLabel(account.invitation)}</td>
                     <td style={{ ...cell('actions'), flexWrap: 'wrap' }}>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
+                      <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={busy}
                         onClick={() => openForm({ id: account.id, name: account.name, email: account.email, roles: account.roles, programs: (account.heads?.programs || []).map(p => p.id), departments: (account.heads?.departments || []).map(d => d.id) })}>
                         Edit
                       </button>{' '}
                       {invitable ? (
-                        <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !active} title="E-mail a link to set their password (works 7 days)" onClick={() => sendLink(account, 'invitation')}>
+                        <button type="button" className={`${dt.btn} ${dt.btnOutline}`} disabled={busy || !active} title="E-mail a link to set their password (works 7 days)" onClick={() => sendLink(account, 'invitation')}>
                           {account.invitation ? 'Resend invite' : 'Invite'}
                         </button>
                       ) : (
-                        <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !active || isMe} title="E-mail a link to choose a new password (works 1 hour)" onClick={() => sendLink(account, 'reset')}>
+                        <button type="button" className={`${dt.btn} ${dt.btnOutline}`} disabled={busy || !active || isMe} title="E-mail a link to choose a new password (works 1 hour)" onClick={() => sendLink(account, 'reset')}>
                           Reset link
                         </button>
                       )}{' '}
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !active || isMe}
+                      <button type="button" className={`${dt.btn} ${dt.btnOutline}`} disabled={busy || !active || isMe}
                         title={isMe ? 'Use Change password for your own account.' : 'Issue a temporary password; their current one stops working'}
                         onClick={() => resetToTemporary(account)}>
                         Temp password

@@ -7,7 +7,7 @@ import Select from './Select.jsx';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
 import Reveal from './Reveal.jsx';
-import { ChevronRight, Pencil as Edit, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, FileText, Clock, RotateCcw, CircleCheck as CheckCircle, List, LayoutGrid as Grid, ChevronDown, Search } from 'lucide-react';
+import { ChevronRight, Pencil as Edit, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, FileText, Clock, RotateCcw, CircleCheck as CheckCircle, List, LayoutGrid as Grid, ChevronDown, Search, Eye } from 'lucide-react';
 import EmptyState from './EmptyState.jsx';
 import { fetchJson, apiErrorMessage } from "../utils/api.js";
 import { revisionLabel } from '../utils/offeringLabels.js';
@@ -15,6 +15,7 @@ import { buildSyllabusExportFile } from "../utils/exportSyllabus.js";
 import PDFViewerModal from "./PDFViewerModal.jsx";
 import unclogo from '../assets/unclogo.png';
 import TableScrollRegion from './TableScrollRegion.jsx';
+import dt, { TwoLine, SearchBox, ShowingCount, shortDate } from '../../../shared/table/DataTable.jsx';
 import SortableTh from './SortableTh.jsx';
 import ApprovalDetailsPopup from './ApprovalDetailsPopup.jsx';
 import { instructorCourseColumns, nextSort, sortRows } from '../utils/tableSort.js';
@@ -25,12 +26,8 @@ const SEM_OPTIONS = ['1st Sem', '2nd Sem'];
 const STATUS_OPTIONS = ["DRAFT", "PENDING", "RETURNED", "APPROVED"];
 
 // --- Custom Date Formatters to Ensure Global Consistency ---
-const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    const d = new Date(dateString);
-    if (isNaN(d.getTime())) return '-';
-    return d.toISOString().split('T')[0]; // Outputs: YYYY-MM-DD
-};
+// Short dates, e.g. "Jun 17, 2026" (shared table design).
+const formatDate = (dateString) => (dateString ? shortDate(dateString) : '-');
 
 const CoursesTable = () => {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -194,9 +191,14 @@ const CoursesTable = () => {
         approved: selectedStatus === 'APPROVED',
         getCode,
         getName
-    }).map(column => column.key === 'actions'
+    })
+        // Code and name share one two-line cell (bold code, grey name); it sorts by code.
+        .filter((column) => column.key !== 'name')
+        .map(column => column.key === 'actions'
         ? { ...column, className: styles.fill }
-        : column);
+        : column.key === 'code'
+            ? { ...column, label: 'COURSE', width: 500, sortValue: (r) => `${getCode(r)} ${getName(r)}` }
+            : column);
     const sortedRows = sortRows(filteredRows, columns, sort.sortKey, sort.sortDir);
     const handleSort = (key) => setSort(current => nextSort(current, key));
 
@@ -363,16 +365,8 @@ const CoursesTable = () => {
             </div>
 
             <div className={styles.tableControlsOuter}>
-                <div className={styles.searchContainer}>
-                    <Search color="#A4A9AF" size={16} />
-                    <input
-                        type="text"
-                        placeholder="Search course code or name..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        aria-label="Search course code or name"
-                    />
-                </div>
+                <SearchBox value={searchTerm} onChange={setSearchTerm} placeholder="Search course code or name…" label="Search course code or name" />
+                {!loading && <ShowingCount count={sortedRows.length} noun="learning plans" />}
 
                 <div className={styles.layoutToggles}>
                     <button
@@ -412,7 +406,7 @@ const CoursesTable = () => {
             <TableScrollRegion
                 label="Assigned course offerings"
                 minWidth={900}
-                className={styles['table-container']}
+                className={`${styles['table-container']} ${dt.card}`}
             >
                 {loading && <Spinner label="Loading course offerings…" />}
 
@@ -421,7 +415,7 @@ const CoursesTable = () => {
                     table are on screen together, which says two different
                     things at once. */}
                 {!loading && (selectedStatus === 'DRAFT' || selectedStatus === 'APPROVED') &&
-                    <table>
+                    <table className={dt.table}>
                         <thead>
                         <tr>
                             {columns.map(column => (
@@ -439,28 +433,26 @@ const CoursesTable = () => {
                         {sortedRows.map((row, index) => (
                             <tr key={index}>
                                 <td width={200}>{formatDate(row.date_assigned)}</td>
-                                <td width={150}>{getCode(row)}</td>
-                                <td width={350}>{getName(row)}</td>
+                                <td width={500} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
                                 {selectedStatus === 'APPROVED' && <td width={200}>{formatDate(row.date_approved)}</td>}
                                 <td className={styles.fill}>
-                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%' }}>
+                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
                                         <Link
-                                            className={'actionLink'}
+                                            className={`${dt.btn} ${selectedStatus === 'DRAFT' ? dt.btnSolid : dt.btnOutline}`}
+                                            style={{ textDecoration: 'none' }}
                                             to={offeringPath(getOfferingID(row), getRevNum(row), selectedStatus.toLowerCase())}
                                             state={{ fromStatus: selectedStatus.toLowerCase() }}
                                         >
+                                            {selectedStatus === 'DRAFT' ? <Edit size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
                                             {selectedStatus === 'DRAFT' ? 'Compose' : 'View'}
-                                            <ChevronRight size={16} />
                                         </Link>
 
                                         {(selectedStatus === 'APPROVED' || canExportRow(row)) &&
-                                            <span
-                                                className="actionLink"
-                                                style={{ minWidth: 90, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: exporting ? 'wait' : 'pointer', color: '#6b7280' }}
+                                            <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={exporting}
                                                 onClick={() => !exporting && handleExport(row)}
                                             >
-                                                {exporting ? '...' : 'Export'} <Download size={16} />
-                                            </span>
+                                                <Download size={14} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export'}
+                                            </button>
                                         }
 
                                         {selectedStatus === 'APPROVED' &&
@@ -468,13 +460,11 @@ const CoursesTable = () => {
                                         }
 
                                         {selectedStatus === 'APPROVED' &&
-                                            <span
-                                                className="actionLink"
-                                                style={{ minWidth: 110, display: 'inline-flex', alignItems: 'center', cursor: startingId ? 'wait' : 'pointer' }}
+                                            <button type="button" className={`${dt.btn} ${dt.btnOutline}`} disabled={Boolean(startingId)}
                                                 onClick={() => !startingId && startRevision(row)}
                                             >
-                                                {startingId === getOfferingID(row) ? '...' : 'Start revision'}
-                                            </span>
+                                                {startingId === getOfferingID(row) ? 'Starting…' : 'Start revision'}
+                                            </button>
                                         }
 
                                         {selectedStatus === 'APPROVED' &&
@@ -486,14 +476,14 @@ const CoursesTable = () => {
                                 </td>
                             </tr>
                         ))}
-                        {sortedRows.length === 0 && emptyRow(selectedStatus === 'APPROVED' ? 5 : 4)}
+                        {sortedRows.length === 0 && emptyRow(selectedStatus === 'APPROVED' ? 4 : 3)}
                         </tbody>
                     </table>
                 }
 
                 {/* PENDING and RETURNED TABLE (Status column completely removed) */}
                 {!loading && (selectedStatus === 'PENDING' || selectedStatus === 'RETURNED') &&
-                    <table>
+                    <table className={dt.table}>
                         <thead>
                         <tr>
                             {columns.map(column => (
@@ -513,24 +503,23 @@ const CoursesTable = () => {
                             return (
                                 <tr key={index}>
                                     <td width={200}>{formatDate(row.date_assigned)}</td>
-                                    <td width={150}>{getCode(row)}</td>
-                                    <td width={350}>{getName(row)}</td>
+                                    <td width={500} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
 
                                     <td className={styles.fill}>
-                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%' }}>
+                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
                                             {overallStatus === 'Returned' ? (
-                                                <Link className={'actionLink'}
+                                                <Link className={`${dt.btn} ${dt.btnSolid}`} style={{ textDecoration: 'none' }}
                                                       to={offeringPath(getOfferingID(row), getRevNum(row), selectedStatus.toLowerCase())}
                                                       state={{ fromStatus: selectedStatus.toLowerCase() }}
                                                 >
-                                                    Update<Edit size={16} />
+                                                    <Edit size={14} aria-hidden="true" /> Update
                                                 </Link>
                                             ) : (
-                                                <Link className={'actionLink'}
+                                                <Link className={`${dt.btn} ${dt.btnOutline}`} style={{ textDecoration: 'none' }}
                                                       to={offeringPath(getOfferingID(row), getRevNum(row), selectedStatus.toLowerCase())}
                                                       state={{ fromStatus: selectedStatus.toLowerCase() }}
                                                 >
-                                                    View <ChevronRight size={16} />
+                                                    <Eye size={14} aria-hidden="true" /> View
                                                 </Link>
                                             )}
                                             <button onClick={() => openPopup(row)} className={styles.info}>
@@ -541,7 +530,7 @@ const CoursesTable = () => {
                                 </tr>
                             );
                         })}
-                        {sortedRows.length === 0 && emptyRow(4)}
+                        {sortedRows.length === 0 && emptyRow(3)}
                         </tbody>
                     </table>
                 }

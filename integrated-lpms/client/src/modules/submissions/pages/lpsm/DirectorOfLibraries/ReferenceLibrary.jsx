@@ -25,6 +25,7 @@ import TitleRequestsPanel from '../../../components/TitleRequestsPanel.jsx';
 import CatalogRulesDialog from '../../../components/CatalogRulesDialog.jsx';
 import EmptyState from '../../../components/EmptyState.jsx';
 import TableScrollRegion from '../../../components/TableScrollRegion.jsx';
+import dt from '../../../../../shared/table/DataTable.jsx';
 import SortableTh from '../../../components/SortableTh.jsx';
 import styles from '../../../styles/ReferenceLibrary.module.scss';
 import cards from '../../../styles/CoursesTable.module.sass';
@@ -640,8 +641,8 @@ const ReferenceLibrary = () => {
             </div>
           )}
 
-          <TableScrollRegion label="Reference Library" minWidth={520} className={`${styles.tableWrapper} app-table`}>
-            <table>
+          <TableScrollRegion label="Reference Library" minWidth={520} className={`${styles.tableWrapper} app-table ${dt.card}`}>
+            <table className={dt.table}>
               <thead><tr>{REFERENCE_LIBRARY_COLUMNS.map(column => <SortableTh key={column.key} col={column} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={handleSort} fill />)}</tr></thead>
               <tbody ref={setTbodyEl}>
                 {pageResult.items.length > 0 ? pageResult.items.map(ref => (

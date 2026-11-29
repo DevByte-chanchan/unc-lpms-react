@@ -1,11 +1,12 @@
 import Select from './Select.jsx'
 import PeriodSelector from '../../../shared/PeriodSelector.jsx';
+import dt, { TwoLine, SearchBox, PillFilter, ShowingCount, shortDate } from '../../../shared/table/DataTable.jsx';
 import { useTermFilter, termName } from '../../../shared/period.jsx';
 import { alertDialog } from "../utils/appDialog.jsx";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
-import { ChevronRight, ChevronDown, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, Clock, RotateCcw, CircleCheck as CheckCircle, Search, List, LayoutGrid as Grid } from 'lucide-react';
+import { ChevronRight, ChevronDown, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, Clock, RotateCcw, CircleCheck as CheckCircle, Search, List, LayoutGrid as Grid, Eye, Layers } from 'lucide-react';
 import SortableTh from './SortableTh.jsx';
 import { sortRows, nextSort } from '../utils/tableSort.js';
 import { fetchJson, apiErrorMessage } from "../utils/api.js";
@@ -29,12 +30,8 @@ import { filterAssignmentsByCourse, readAssignedCourseFilters } from '../utils/r
 // come out empty apart from them (the plan page hides its Export button the same way).
 const EXPORT_ROLES = ['dean', 'vpaa', 'instructor', 'program-head'];
 
-const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    const d = new Date(dateString);
-    if (isNaN(d.getTime())) return '-';
-    return d.toISOString().split('T')[0];
-};
+// Short dates, e.g. "Jun 17, 2026" (shared table design).
+const formatDate = (dateString) => (dateString ? shortDate(dateString) : '-');
 
 const ApprovalCard = ({ code, date, title, link, exportButton }) => {
     const [expanded, setExpanded] = useState(false);
@@ -347,8 +344,8 @@ const ApprovalCoursesTable = ({
     // to undefined and appear to do nothing.
     const COLUMNS = [
         { key: 'date_assigned', label: 'DATE ASSIGNED', width: 165, type: 'date' },
-        { key: 'code', label: 'CODE', width: 130, type: 'text', sortValue: (r) => getCode(r) },
-        { key: 'name', label: 'COURSE NAME', width: 200, className: styles.growCol, type: 'text', sortValue: (r) => getName(r) },
+        // Code and name share one two-line cell (bold code, grey name); it sorts by code.
+        { key: 'code', label: 'COURSE', width: 330, className: styles.growCol, type: 'text', sortValue: (r) => `${getCode(r)} ${getName(r)}` },
         ...(selectedStatus === 'APPROVED'
             ? [{ key: 'date_approved', label: 'DATE APPROVED', width: 165, type: 'date' }]
             : []),
@@ -369,18 +366,16 @@ const ApprovalCoursesTable = ({
     // is the normal way to use this screen, and a button that calls navigate()
     // cannot be middle-clicked or copied.
     const rowActions = (row) => (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%' }}>
-            <Link className={`actionLink ${styles.rowAction}`} to={getCourseLink(row)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                View <ChevronRight size={16} />
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}>
+            <Link className={`${dt.btn} ${dt.btnOutline}`} to={getCourseLink(row)} style={{ textDecoration: 'none' }}>
+                <Eye size={14} aria-hidden="true" /> View
             </Link>
 
             {(selectedStatus === 'APPROVED' || canExportRow(row)) && EXPORT_ROLES.includes(role) &&
-                <span className={`actionLink ${styles.rowAction}`}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: exporting ? 'wait' : 'pointer', color: '#6b7280' }}
+                <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={exporting}
                       onClick={() => !exporting && handleExport(row)}>
-                    {exporting ? 'Exporting…' : 'Export'} <Download size={16} />
-                </span>
+                    <Download size={14} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export'}
+                </button>
             }
 
             <button type="button" className={styles.info} aria-label="View approval details" title="View details"
@@ -505,22 +500,12 @@ const ApprovalCoursesTable = ({
             )}
 
             <div className={styles.tableControlsOuter}>
-                <div className={styles.searchContainer}>
-                    <Search color="#A4A9AF" size={16} />
-                    <input
-                        type="text"
-                        placeholder="Search course code or name..."
-                        value={query}
-                        onChange={(e) => setPageSearch(e.target.value)}
-                        aria-label="Search course code or name"
-                    />
-                </div>
+                <SearchBox value={query} onChange={setPageSearch} placeholder="Search course code or name…" label="Search course code or name" />
                 {embedded && termPrograms.length > 0 && (
-                    <Select variant="pill" value={programFilter} onChange={(e) => setSelectedProgram(e.target.value)} aria-label="Program">
-                        <option value="">All programs</option>
-                        {termPrograms.map(name => <option key={name} value={name}>{name}</option>)}
-                    </Select>
+                    <PillFilter icon={<Layers size={16} aria-hidden="true" />} label="Program" value={programFilter} onChange={setSelectedProgram}
+                        options={[{ value: '', label: 'All programs' }, ...termPrograms.map((name) => ({ value: name, label: name }))]} />
                 )}
+                {!notSubmitted && !effectiveLoading && !effectiveLoadError && <ShowingCount count={sortedRows.length} noun="plans" />}
                 {selectedStatus === 'APPROVED' && EXPORT_ROLES.includes(role) && role !== 'instructor' && sortedRows.length >= 2 && (
                     <button type="button" className={`btn btn-secondary btn-sm ${styles.termExport}`} onClick={exportTerm} disabled={termProgress !== null}
                         title="Every approved plan in this list as a ZIP: one PDF per plan, each with its program's front pages">
@@ -578,7 +563,7 @@ const ApprovalCoursesTable = ({
             {!notSubmitted && layoutMode === 'list' && <TableScrollRegion
                 label="Assigned Course Offerings"
                 minWidth={760}
-                className={`${styles['table-container']} ${styles.approvalRegion}`}
+                className={`${styles['table-container']} ${styles.approvalRegion} ${dt.card}`}
             >
                 {/* While loading, show ONLY the spinner. Rendering it above the
                     table meant the empty state ("No learning plans waiting for
@@ -596,7 +581,7 @@ const ApprovalCoursesTable = ({
                 )}
 
                 {!effectiveLoading && !effectiveLoadError && selectedStatus === 'APPROVED' &&
-                    <table className={`${styles.truncate} ${styles.approvalTable} ${styles.approvedTable}`}>
+                    <table className={`${styles.truncate} ${styles.approvalTable} ${styles.approvedTable} ${dt.table}`}>
                         <thead>
                         <tr>
                             {COLUMNS.map(col => (
@@ -608,23 +593,19 @@ const ApprovalCoursesTable = ({
                         {sortedRows.map((row, index) => (
                             <tr key={index}>
                                 <td width={165}>{formatDate(row.date_assigned)}</td>
-                                <td width={130} title={getCode(row)}><span>{getCode(row)}</span></td>
-                                {/* The <span> is what makes the ellipsis appear
-                                    (see .truncate), and `title` is not
-                                    decoration: the cell clips now, so this is
-                                    the only way to read a long name in full. */}
-                                <td width={200} className={styles.growCol} title={getName(row)}><span>{getName(row)}</span></td>
+                                {/* `title` is not decoration: the cell clips, so it is the only way to read a long name in full. */}
+                                <td width={330} className={styles.growCol} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
                                 <td width={165}>{formatDate(row.date_approved)}</td>
                                 <td className={styles.actionsCol}>{rowActions(row)}</td>
                             </tr>
                         ))}
-                        {!effectiveLoading && sortedRows.length === 0 && emptyRow(5)}
+                        {!effectiveLoading && sortedRows.length === 0 && emptyRow(4)}
                         </tbody>
                     </table>
                 }
 
                 {!effectiveLoading && !effectiveLoadError && (selectedStatus === 'PENDING' || selectedStatus === 'RETURNED') &&
-                    <table className={`${styles.truncate} ${styles.approvalTable}`}>
+                    <table className={`${styles.truncate} ${styles.approvalTable} ${dt.table}`}>
                         <thead>
                         <tr>
                             {COLUMNS.map(col => (
@@ -636,12 +617,11 @@ const ApprovalCoursesTable = ({
                         {sortedRows.map((row, index) => (
                             <tr key={index}>
                                 <td width={165}>{formatDate(row.date_assigned)}</td>
-                                <td width={130} title={getCode(row)}><span>{getCode(row)}</span></td>
-                                <td width={200} className={styles.growCol} title={getName(row)}><span>{getName(row)}</span></td>
+                                <td width={330} className={styles.growCol} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
                                 <td className={styles.actionsCol}>{rowActions(row)}</td>
                             </tr>
                         ))}
-                        {!effectiveLoading && sortedRows.length === 0 && emptyRow(4)}
+                        {!effectiveLoading && sortedRows.length === 0 && emptyRow(3)}
                         </tbody>
                     </table>
                 }

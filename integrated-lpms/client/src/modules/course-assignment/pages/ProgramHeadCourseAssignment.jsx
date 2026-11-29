@@ -74,6 +74,7 @@ import { sortRows, statusRank, nextSort } from '../services/tableSort.js';
 import SortableTh from "../components/SortableTh.jsx";
 import { courseMatchesPeriod } from '../services/courseTerm.js';
 import TermOpenNote from "../components/TermOpenNote.jsx";
+import dt, { ShowingCount } from '../../../shared/table/DataTable.jsx';
 
 const ActionBtn = ({ onClick, icon, label, disabled, variant }) => (
   <button onClick={onClick} disabled={disabled} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '8px 16px', gap: 6, height: 40, background: variant === 'white' ? '#FFFFFF' : (disabled ? '#9CA3AF' : '#18191A'), borderRadius: 6, color: variant === 'white' ? '#374151' : '#fff', border: variant === 'white' ? '1px solid #D1D5DB' : 'none', cursor: disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', opacity: disabled ? (variant === 'white' ? 0.6 : 0.7) : 1 }}>
@@ -684,11 +685,12 @@ const ProgramHeadCourseAssignment = () => {
             <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by course no., offering, or faculty" style={{ border: 0, outline: 'none', background: 'transparent', width: '100%', fontSize: 14 }} />
           </div>
           <YearFilter value={yearFilter} onChange={setYearFilter} counts={yearCounts.counts} total={yearCounts.total} />
+          <ShowingCount count={visibleAssignments.length} noun="assignments" singular="assignment" />
         </div>
       )}
 
       {showTable && (
-        <div className={styles['table-container']} style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
+        <div className={`${styles['table-container']} ${dt.card}`} style={{ flex: '0 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
           {sortedAssignments.length === 0 ? (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '48px 20px', textAlign: 'center' }}>
               <div style={{ width: 72, height: 72, borderRadius: 12, background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -704,13 +706,13 @@ const ProgramHeadCourseAssignment = () => {
               </div>
             </div>
           ) : (
-          <table className={styles.alignFixed} style={{ width: '100%' }}>
+          <table className={`${styles.alignFixed} ${dt.table}`} style={{ width: '100%' }}>
             <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
               <tr>
                 {ASSIGN_COLUMNS.map((col) => (
                   <SortableTh key={col.key} col={col} sortKey={assignSort.sortKey} sortDir={assignSort.sortDir} onSort={onAssignSort} />
                 ))}
-                <th className={styles.fill}></th>
+                <th className={styles.fill} style={{ flex: '1 0 190px', minWidth: 190, overflow: 'visible' }}></th>
               </tr>
             </thead>
             <tbody>
@@ -804,12 +806,12 @@ const ProgramHeadCourseAssignment = () => {
                       )}
                     </span>
                   </td>
-                  <td className={styles.fill} style={{ whiteSpace: 'nowrap' }}>
+                  <td className={styles.fill} style={{ flex: '1 0 190px', minWidth: 190, overflow: 'visible', whiteSpace: 'nowrap' }}>
                     <RowActionsMenu
                       row={row}
                       inline={[
                         isCurrentTermActive && isPendingCarry(row) && { key: 'confirm', label: carryBusy === row.id ? 'Confirming…' : 'Confirm', icon: <CheckCircle size={16} />, onClick: (r) => { if (!carryBusy) confirmOneCarried(r); } },
-                        isCurrentTermActive && { key: 'edit', label: 'Edit', icon: <Edit3 size={16} />, onClick: (r) => setEditingAssignment(r) },
+                        isCurrentTermActive && { key: 'edit', label: 'Edit', icon: <Edit3 size={14} />, onClick: (r) => setEditingAssignment(r), primary: true },
                       ].filter(Boolean)}
                     />
                   </td>

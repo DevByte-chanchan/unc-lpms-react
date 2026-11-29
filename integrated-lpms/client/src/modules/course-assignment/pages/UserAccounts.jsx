@@ -19,6 +19,8 @@ import tableStyles from '../styles/CoursesTable.module.sass';
 import syllabusStyles from '../styles/SyllabusSections.module.sass';
 import { UserAccountsAPI } from '../services/api.js';
 import AccessChip, { AccessLegend, accessAction, accessLabel } from '../components/AccessChip.jsx';
+import dt, { TwoLine, RowButton, EmptyTable, ShowingCount } from '../../../shared/table/DataTable.jsx';
+import { Send } from 'react-feather';
 
 // Highest role first; each role its own colour so a mixed set reads at a glance.
 const ROLE_ORDER = ['VPAA', 'Dean', 'Program Head', 'Instructor', 'Industry Consultant'];
@@ -166,6 +168,7 @@ const UserAccounts = () => {
             ))}
           </div>
         )}
+        <ShowingCount count={visible.length} noun="accounts" singular="account" />
       </div>
 
       {loadError && <div style={{ color: '#B91C1C', fontSize: 14, marginBottom: 12 }}>{loadError}</div>}
@@ -173,16 +176,15 @@ const UserAccounts = () => {
       {loading ? (
         <div style={{ color: '#6B7280', fontSize: 14 }}>Loading accounts…</div>
       ) : (
-        <div className={tableStyles['table-container']} style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'auto' }}>
-          <table>
-            <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
+        <div className={`${tableStyles['table-container']} ${dt.card}`} style={{ flex: '0 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'auto' }}>
+          <table className={dt.table}>
+            <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
               <tr>
-                <th width={220}>NAME</th>
-                <th width={260}>EMAIL</th>
+                <th width={320}>NAME</th>
                 <th width={230}>ROLES</th>
                 <th width={100}>STATUS</th>
                 <th width={300} style={{ overflow: 'visible' }}>ACCESS<AccessLegend /></th>
-                <th className={tableStyles.fill}></th>
+                <th className={tableStyles.fill} style={{ flex: '1 0 240px', minWidth: 240 }}></th>
               </tr>
             </thead>
             <tbody>
@@ -190,23 +192,22 @@ const UserAccounts = () => {
                 const action = accessAction(a.access, { canCreate: false });
                 return (
                   <tr key={a.id}>
-                    <td width={220}>{a.display_name}</td>
-                    <td width={260} style={{ wordBreak: 'break-all' }}>{a.email}</td>
+                    <td width={320}><TwoLine primary={a.display_name} secondary={a.email} title={a.email} /></td>
                     <td width={230}><RoleChips roles={a.roles} /></td>
                     <td width={100}>{a.status}</td>
                     <td width={300}><AccessChip access={a.access} /></td>
-                    <td className={tableStyles.fill} style={{ paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <td className={tableStyles.fill} style={{ flex: '1 0 240px', minWidth: 240, overflow: 'visible', paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
                       {action && (
-                        <button type="button" style={linkBtn} onClick={() => setConfirm({ account: a })}>
+                        <RowButton icon={<Send size={14} />} onClick={() => setConfirm({ account: a })}>
                           {action.label}
-                        </button>
+                        </RowButton>
                       )}
                     </td>
                   </tr>
                 );
               })}
               {visible.length === 0 && (
-                <tr><td colSpan={6} style={{ color: '#6B7280', padding: 16 }}>{query || roleFilter !== 'all' ? 'No accounts match.' : 'No accounts yet. One is made when a person is first added.'}</td></tr>
+                <EmptyTable colSpan={5}>{query || roleFilter !== 'all' ? 'No accounts match.' : 'No accounts yet. One is made when a person is first added.'}</EmptyTable>
               )}
             </tbody>
           </table>

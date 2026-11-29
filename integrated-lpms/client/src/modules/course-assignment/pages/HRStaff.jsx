@@ -6,6 +6,7 @@
  * the Academic Term page under one SkeletonA wrapper.
  */
 import React from "react";
+import { ShowingCount } from '../../../shared/table/DataTable.jsx';
 import DepartmentsTable from "../components/DepartmentsTable.jsx";
 import PeriodSelector from "../components/PeriodSelector.jsx";
 import AddRecordModal from "../components/AddRecordModal.jsx";
@@ -232,6 +233,7 @@ const HRStaff = () => {
                 <Search size={16} style={{ marginRight: 8, color: '#374151' }} />
                 <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by name, code, or dean" style={{ border: 0, outline: 'none', background: 'transparent', width: '100%', fontSize: 14 }} />
               </div>
+              <ShowingCount count={visibleRows.length} noun="departments" singular="department" />
             </div>
           )}
 

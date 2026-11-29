@@ -1,4 +1,5 @@
 import React from "react";
+import { ShowingCount } from '../../../shared/table/DataTable.jsx';
 import FacultyTable from "../components/FacultyTable.jsx";
 import FacultyDetailModal from "../components/FacultyDetailModal.jsx";
 import PeriodSelector from "../components/PeriodSelector.jsx";
@@ -299,6 +300,7 @@ const DeanFaculty = () => {
               </>
             )}
           </div>
+          <ShowingCount count={visibleFaculty.length} noun="faculty" singular="faculty" />
         </div>
       )}
 

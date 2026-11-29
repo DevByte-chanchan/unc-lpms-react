@@ -6,6 +6,7 @@ import { sortRows, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
 import SortableTh from './SortableTh.jsx'
 import AccessChip, { AccessLegend, ACCESS_RANK, inviteRowAction } from './AccessChip.jsx'
+import dt, { TwoLine, EmptyTable } from '../../../shared/table/DataTable.jsx';
 
 // An assigned course is either a plain code string (legacy) or { code, title }.
 const courseCodeOf = (x) => (x && typeof x === 'object') ? (x.code || '') : (x || '');
@@ -27,14 +28,14 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
   const rows = sortRows(consultants, columns, sort.sortKey, sort.sortDir);
 
   return (
-    <div className={styles['table-container']} style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
-      <table>
+    <div className={`${styles['table-container']} ${dt.card}`} style={{ flex: '0 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', overflowX: 'auto', overflowY: 'hidden' }}>
+      <table className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
             {columns.map((col) => (
               <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} />
             ))}
-            <th className={styles.fill} style={{ flex: '0 0 190px', minWidth: 190, marginLeft: 24 }}></th>
+            <th className={styles.fill} style={{ flex: '1 0 330px', minWidth: 330, overflow: 'visible', marginLeft: 24 }}></th>
           </tr>
         </thead>
         <tbody>
@@ -48,17 +49,11 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
                 {!hideDepartment && <td width={400}>{c.department}</td>}
                 <td width={400} style={{ flex: '1 1 auto', minWidth: 260 }}>
                   {Array.isArray(c.assignedCourse) ? (
-                    <ul style={{ margin: 0, paddingLeft: 16 }}>
-                      {c.assignedCourse.map((course, i) => {
-                        const code = courseCodeOf(course);
-                        const title = courseTitleOf(course);
-                        return (
-                          <li key={i} style={{ fontSize: 14, lineHeight: '1.35', marginBottom: 4 }}>
-                            <span style={{ fontWeight: 600 }}>{code}</span>{title ? ' — ' + title : ''}
-                          </li>
-                        );
-                      })}
-                    </ul>
+                    <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                      {c.assignedCourse.map((course, i) => (
+                        <TwoLine key={i} primary={courseCodeOf(course)} secondary={courseTitleOf(course)} />
+                      ))}
+                    </span>
                   ) : (
                     (c.assignedCourse || '')
                   )}
@@ -75,7 +70,7 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
                 {showAccess && (
                   <td width={230}><AccessChip access={c.access} /></td>
                 )}
-                <td className={styles.fill} style={{ flex: '0 0 190px', minWidth: 190, marginLeft: 24, paddingRight: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <td className={styles.fill} style={{ flex: '1 0 330px', minWidth: 330, overflow: 'visible', marginLeft: 24, paddingRight: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {/* Manage opens the popup for both status and course
                       assignment in one place; "Send new temporary password"
                       is there until the person signs in. */}
@@ -83,7 +78,7 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
                     <RowActionsMenu
                       row={c}
                       inline={[
-                        onAssign && { key: 'manage', label: 'Manage', icon: <User size={16} />, onClick: (r) => onAssign(r) },
+                        onAssign && { key: 'manage', label: 'Manage', icon: <User size={14} />, onClick: (r) => onAssign(r), primary: true },
                         // Consultants get their account when added, so the only action is a new temporary password.
                         showAccess && inviteRowAction(c.access, onInvite, invitingId === c.id, { canCreate: false }),
                       ].filter(Boolean)}
@@ -93,6 +88,7 @@ const ConsultantsTable = ({ consultants = [], onAssign, onInvite, invitingId = n
               </tr>
             );
           })}
+          {rows.length === 0 && <EmptyTable colSpan={8}>No consultants match the search.</EmptyTable>}
         </tbody>
       </table>
     </div>

@@ -2,6 +2,7 @@ import React from 'react'
 import styles from '../styles/CoursesTable.module.sass'
 import { BellRing } from 'lucide-react'
 import TableScrollRegion from './TableScrollRegion.jsx'
+import dt, { TwoLine } from '../../../shared/table/DataTable.jsx'
 import SortableTh from './SortableTh.jsx'
 import { nextSort, sortRows } from '../utils/tableSort.js'
 import { shortDay, statusLabel, lastReminderShort, remindedToday, courseSubline, programCode, niceName } from '../utils/missingSubmissions.js'
@@ -51,9 +52,9 @@ const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, b
   const [sort, setSort] = React.useState({ sortKey: null, sortDir: 'asc' })
   const rows = sort.sortKey ? sortRows(given, columns, sort.sortKey, sort.sortDir) : given
   return (
-    <TableScrollRegion label="Learning plans not yet submitted" minWidth={1000} className={styles['table-container']}>
-      <table>
-        <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1, whiteSpace: 'nowrap' }}>
+    <TableScrollRegion label="Learning plans not yet submitted" minWidth={1000} className={`${styles['table-container']} ${dt.card}`}>
+      <table className={dt.table}>
+        <thead style={{ position: 'sticky', top: 0, zIndex: 1, whiteSpace: 'nowrap' }}>
           <tr>
             {columns.map(col => (
               <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={(key) => setSort(current => nextSort(current, key))} />
@@ -65,7 +66,7 @@ const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, b
             <tr key={row.offeringId}>
               <td width={330} style={{ minWidth: 0 }}>
                 <div style={{ minWidth: 0, width: '100%' }}>
-                  <div style={clip} title={`${row.courseCode} — ${row.courseTitle}`}><strong>{row.courseCode}</strong> {row.courseTitle}</div>
+                  <TwoLine primary={row.courseCode} secondary={row.courseTitle} title={`${row.courseCode} — ${row.courseTitle}`} />
                   <div style={{ ...clip, fontSize: 'var(--fs-2xs)', color: 'var(--ink-muted)' }} title={courseSubline(row, today)}>{courseSubline(row, today)}</div>
                 </div>
               </td>
@@ -82,7 +83,7 @@ const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, b
               <td className={styles.fill}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14 }}>
                   {onRemind && (
-                    <button type="button" className="btn btn-secondary btn-sm" style={{ height: 30, padding: '0 10px' }}
+                    <button type="button" className={`${dt.btn} ${dt.btnOutline}`}
                       disabled={busyId === row.offeringId || !row.instructorActive || remindedToday(row, today)}
                       title={!row.instructorActive ? 'No active instructor to remind' : remindedToday(row, today) ? 'Already reminded today' : `Remind the instructor of ${row.courseCode} now`}
                       onClick={() => onRemind(row)}>
