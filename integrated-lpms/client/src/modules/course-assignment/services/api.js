@@ -91,13 +91,6 @@ function uploadPreview(path, file, periodId, extra) {
   return request(path, { method: 'POST', body: fd, query: { preview: 1 } });
 }
 
-// Removed once every upload is ported (temporary, part by part).
-const unportedError = (featureName) => {
-  const err = new Error(`${featureName} requires a server-side file parser endpoint not yet ported to integrated-lpms/server. Use manual Add/Edit for now.`);
-  err.status = 501;
-  return Promise.reject(err);
-};
-
 // ---------------- Normalizers (DB PK → id + canonical field aliases) ----------------
 
 const normPeriod = (p) => {
@@ -389,19 +382,16 @@ export const CurriculumDocumentsAPI = {
 };
 
 export const SchoolCalendarsAPI = {
-  upload: () => unportedError('School Calendar PDF extraction'),
-  latest: async (schoolYear) => {
-    try {
-      const rows = await request('/school-calendars');
-      const list = Array.isArray(rows) ? rows : [];
-      const match = schoolYear
-        ? list.find((c) => String(c.school_year || '').includes(String(schoolYear)))
-        : list[0];
-      return { calendar: match || null };
-    } catch {
-      return { calendar: null };
-    }
+  // → the kept calendar with { fields, sources, alternatives, events, warnings, missing, notInCalendar,
+  //   block, blocksFound, ai } for `semester`; `message` when it has no such block. Nothing is saved.
+  upload: (file, opts = {}) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    ['semester', 'school_year', 'purpose'].forEach((k) => { if (opts[k]) fd.append(k, String(opts[k])); });
+    return request('/school-calendars', { method: 'POST', body: fd });
   },
+  // → { calendar: <same shape> | null }: the latest calendar kept for a school year.
+  latest: (schoolYear, opts = {}) => request('/school-calendars', { query: { semester: opts.semester, purpose: opts.purpose, school_year: schoolYear } }),
   fileUrl: (cal) =>
     cal ? new URL(`${BASE_URL}/school-calendars/${cal.id ?? cal.school_calendar_id}/file`, window.location.origin).toString() : '',
 };
@@ -645,7 +635,12 @@ export const UniversityStatementsAPI = {
     const hist = await UniversityStatementsAPI.history();
     return hist.find((s) => Number(s.id) === Number(id)) || null;
   },
-  extract: () => unportedError('University VMGO PDF extraction'),
+  // Reads the PDF and returns { fields, warnings, ai } to review beside the current version; nothing is saved.
+  extract: (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request('/university-statements/extract', { method: 'POST', body: fd });
+  },
   save: async (fields) => normUniStmt(await request('/university-statements', { method: 'POST', body: fields })),
   restore: async (id) => {
     const target = await UniversityStatementsAPI.get(id);
@@ -683,7 +678,12 @@ export const DepartmentStatementsAPI = {
     const hist = (Array.isArray(res?.history) ? res.history : []).map(normDeptStmt);
     return hist.find((s) => Number(s.id) === Number(id)) || null;
   },
-  extract: () => unportedError('Department Vision & Mission PDF extraction'),
+  extract: (file, departmentCode) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (departmentCode) fd.append('department_code', departmentCode);
+    return request('/department-statements/extract', { method: 'POST', body: fd });
+  },
   save: async (departmentCode, fields) =>
     normDeptStmt(
       await request('/department-statements', {

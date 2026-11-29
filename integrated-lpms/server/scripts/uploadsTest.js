@@ -541,7 +541,68 @@ async function part8(t, ctx) {
   pass('Undo takes the whole compare back');
 }
 
-const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5, 6: part6, 7: part7, 8: part8 };
+async function part9(t, ctx) {
+  console.log('\n--- 9. Reading documents (calendar, VMGO, vision and mission) ---');
+  const { makeCalendarPdf } = require('../tests/m1/fixtures/makeCalendarPdf');
+  const { makeScannedPdf, makeUnrelatedPdf } = require('../tests/m1/fixtures/makeVmgoPdf');
+  const semester = ctx.period.semester;
+
+  const deanCal = await upload('/api/school-calendars', t.dean, sample('school_calendar_2026-2027.png'), { fields: { semester } });
+  assert.strictEqual(deanCal.status, 403);
+  pass('Only the VPAA reads the school calendar (Dean gets 403)');
+
+  const pdf = await upload('/api/school-calendars', t.vpaa, { name: 'calendar.pdf', buffer: Buffer.from(await makeCalendarPdf()) }, { fields: { semester, school_year: '2026-2027' } });
+  assert.ok([200, 201].includes(pdf.status), JSON.stringify(pdf.body));
+  assert.strictEqual(pdf.body.source, 'pdf');
+  const filled = Object.entries(pdf.body.fields || {}).filter(([, v]) => v).map(([k]) => k);
+  assert.ok(filled.includes('start_date') || filled.includes('classes_start'), JSON.stringify(pdf.body.fields));
+  pass('Calendar PDF: the semester dates are read for the term form (nothing saved)', `${filled.length} fields: ${filled.join(', ')}`);
+  const kept = await fetch(`${baseUrl}${pdf.body.url}`, { headers: { Authorization: `Bearer ${t.vpaa}` } });
+  assert.strictEqual(kept.status, 200);
+  const latest = await api('GET', `/api/school-calendars?school_year=2026-2027&semester=${encodeURIComponent(semester)}`, { token: t.vpaa });
+  assert.ok(latest.body.calendar && latest.body.calendar.fields);
+  pass('The calendar file is kept and offered again for the school year');
+
+  const png = await upload('/api/school-calendars', t.vpaa, sample('school_calendar_2026-2027.png'), { fields: { semester, school_year: '2026-2027' } });
+  assert.ok([200, 201, 422].includes(png.status), JSON.stringify(png.body));
+  if (png.status === 422) {
+    assert.match(png.body.error, /Couldn't read|type the dates/);
+    pass('Calendar picture: unreadable without AI, said plainly', png.body.error);
+  } else {
+    assert.strictEqual(png.body.source, 'ocr');
+    assert.ok(png.body.ai && png.body.ai.available === false);
+    assert.ok(png.body.warnings.some((w) => /AI reader is not set up/.test(typeof w === 'string' ? w : w.message || '')));
+    const got = Object.entries(png.body.fields || {}).filter(([, v]) => v).length;
+    pass('Calendar picture: read with offline OCR, and it says the AI reader is not set up', `${got} dates read; "${png.body.ai.message.slice(0, 70)}…"`);
+  }
+
+  const vmgo = await upload('/api/university-statements/extract', t.vpaa, sample('sample_university_vmgo.pdf'));
+  assert.strictEqual(vmgo.status, 200, JSON.stringify(vmgo.body));
+  assert.ok(vmgo.body.fields.vision && vmgo.body.fields.mission, JSON.stringify(vmgo.body.fields).slice(0, 200));
+  assert.ok(vmgo.body.fields.core_values.length && vmgo.body.fields.graduate_attributes.length);
+  pass('University VMGO PDF: vision, mission, educational policy, core values, graduate attributes read for review', `${vmgo.body.fields.core_values.length} core values, ${vmgo.body.fields.graduate_attributes.length} graduate attributes`);
+
+  const unrelated = await upload('/api/university-statements/extract', t.vpaa, { name: 'other.pdf', buffer: Buffer.from(await makeUnrelatedPdf()) });
+  assert.strictEqual(unrelated.status, 422);
+  assert.match(unrelated.body.error, /No AI reader is set up/);
+  pass('A PDF without the labels: refused plainly, and it says no AI reader is set up (nothing made up)', unrelated.body.error.slice(0, 110));
+  const scanned = await upload('/api/university-statements/extract', t.vpaa, { name: 'scan.pdf', buffer: Buffer.from(await makeScannedPdf()) });
+  assert.strictEqual(scanned.status, 422);
+  pass('A scanned PDF (no text) is refused plainly', scanned.body.error);
+  const word = await upload('/api/university-statements/extract', t.vpaa, { name: 'vmgo.docx', buffer: Buffer.from('PK') });
+  assert.strictEqual(word.status, 400);
+  pass('A Word file is refused', word.body.error);
+
+  const dvm = await upload('/api/department-statements/extract', t.dean, sample('sample_scis_vm.pdf'), { fields: { department_code: 'SCIS' } });
+  assert.strictEqual(dvm.status, 200, JSON.stringify(dvm.body));
+  assert.ok(dvm.body.fields.vision && dvm.body.fields.mission);
+  pass('Department vision and mission PDF (Dean): read for review', `${dvm.body.department_name}: vision ${dvm.body.fields.vision.length} chars, mission ${dvm.body.fields.mission.length} chars`);
+  const otherDept = await upload('/api/department-statements/extract', t.dean, sample('sample_scis_vm.pdf'), { fields: { department_code: 'SBA' } });
+  assert.strictEqual(otherDept.status, 403);
+  pass('A Dean cannot read for another department (403)');
+}
+
+const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5, 6: part6, 7: part7, 8: part8, 9: part9 };
 
 (async () => {
   const server = http.createServer(app);

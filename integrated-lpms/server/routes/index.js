@@ -20,6 +20,7 @@ const consultantUpload = require('../controllers/courseAssignment/uploads/consul
 const assignmentUpload = require('../controllers/courseAssignment/uploads/assignmentUpload');
 const officialCompare = require('../controllers/courseAssignment/uploads/officialCompare');
 const curriculumDocsCtrl = require('../controllers/courseAssignment/curriculumDocumentController');
+const documentReading = require('../controllers/courseAssignment/documentReadingController');
 
 // Auth & Account Controllers
 const authCtrl = require('../controllers/auth/authController');
@@ -191,6 +192,9 @@ router.delete('/industry-consultants/:id', requireAuth, requireRole('VPAA', 'Dea
 
 // University VMGO, Department Vision/Mission, Archive, Supporting Records
 router.get('/university-statements', requireAuth, supportingCtrl.getUniversityStatements);
+// Read a VMGO / vision-and-mission PDF for review (nothing is saved).
+router.post('/university-statements/extract', requireAuth, requireRole('VPAA'), uploadPdf, documentReading.extractUniversityStatements);
+router.post('/department-statements/extract', requireAuth, requireRole('VPAA', 'Dean'), uploadPdf, documentReading.extractDepartmentStatements);
 router.post('/university-statements', requireAuth, requireRole('VPAA'), supportingCtrl.saveUniversityStatement);
 router.put('/university-statements', requireAuth, requireRole('VPAA'), supportingCtrl.saveUniversityStatement);
 
@@ -205,7 +209,10 @@ router.get('/imports/latest', requireAuth, importCtrl.getLatestBatch);
 router.post('/imports/:id/undo', requireAuth, importCtrl.undoBatch);
 router.get('/curriculum-documents', requireAuth, curriculumDocsCtrl.listDocuments);
 router.get('/curriculum-documents/:id/file', requireAuth, curriculumDocsCtrl.sendFile);
-router.get('/school-calendars', requireAuth, supportingCtrl.listSchoolCalendars);
+// The school calendar (VPAA): read a picture or PDF to fill the term form; the latest kept one; its file.
+router.post('/school-calendars', requireAuth, requireRole('VPAA'), uploadCalendar, documentReading.uploadCalendar);
+router.get('/school-calendars', requireAuth, documentReading.latestCalendar);
+router.get('/school-calendars/:id/file', requireAuth, documentReading.calendarFile);
 
 // VPAA dashboard charts: real submitted-learning-plan counts per department for one term
 router.get('/term-submission-counts', requireAuth, requireRole('VPAA', 'Dean'), termDashboardCtrl.getTermSubmissionCounts);

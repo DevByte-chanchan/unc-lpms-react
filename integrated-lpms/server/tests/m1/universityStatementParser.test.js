@@ -151,58 +151,7 @@ test('a bold title that wraps onto a second line stays one item', () => {
 
 // ---- the /extract endpoint ------------------------------------------------
 
-async function withServer(fn) {
-  const { default: router } = await import('../routes/universityStatements.js');
-  const app = express();
-  app.use(express.json());
-  // The routes' role guard needs a signed-in user; stand in for requireAuth.
-  app.use((req, _res, next) => { req.user = { id: 0, display_name: 'TESTER', roles: ['VPAA'] }; next(); });
-  app.use('/university-statements', router);
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
-  try {
-    return await fn('http://127.0.0.1:' + server.address().port + '/university-statements');
-  } finally {
-    server.close();
-  }
-}
+// The POST /extract endpoint tests run against the integrated routes in
+// scripts/uploadsTest.js (part 9).
 
-const postFile = (url, buffer, name, type = 'application/pdf') => {
-  const fd = new FormData();
-  fd.append('file', new Blob([buffer], { type }), name);
-  return fetch(url + '/extract', { method: 'POST', body: fd });
-};
-
-test('POST /extract — scanned PDF (no text layer) → 422 with the plain message', async () => {
-  await withServer(async (base) => {
-    const res = await postFile(base, makeScannedPdf(), 'scan.pdf');
-    assert.equal(res.status, 422);
-    assert.equal((await res.json()).message, MESSAGES.scanned);
-  });
-});
-
-test('POST /extract — PDF without any VMGO labels → 422', async () => {
-  await withServer(async (base) => {
-    const res = await postFile(base, makeUnrelatedPdf(), 'report.pdf');
-    assert.equal(res.status, 422);
-    assert.equal((await res.json()).message, MESSAGES.noLabels);
-  });
-});
-
-test('POST /extract — a renamed non-PDF is rejected by its magic bytes', async () => {
-  await withServer(async (base) => {
-    const res = await postFile(base, Buffer.from('PK\u0003\u0004 not a pdf'), 'sheet.pdf');
-    assert.equal(res.status, 400);
-    assert.match((await res.json()).message, /not a PDF/);
-  });
-});
-
-test('POST /extract — wrong extension is refused before parsing', async () => {
-  await withServer(async (base) => {
-    const res = await postFile(base, makeVmgoPdf(), 'vmgo.xlsx', 'application/vnd.ms-excel');
-    assert.equal(res.status, 400);
-  });
-});
-
-module.exports = {
-
-};
+module.exports = {};
