@@ -10,15 +10,14 @@ import { pageHeader, docHead, docFoot } from './docPageHtml.js';
 
 const COLUMNS = [
   // [label, share of the width, cell class]
-  ['Course Code', 9, ''],
-  ['Course Name', 19, ''],
+  ['Course Code', 8, ''],
+  ['Course Name', 18, ''],
   ['Year Level', 7, 'c'],
-  ['Lead Faculty', 13, ''],
+  ['Lead Faculty', 15, ''],
   ['Contributors', 15, ''],
-  ['Sections', 6, 'c'],
-  ['Status', 7, 'c'],
+  ['Sections', 10, 'c'],
   ['Date Assigned', 9, 'c'],
-  ['Notified', 15, ''],
+  ['Notified', 18, ''],
 ];
 
 const CSS = `

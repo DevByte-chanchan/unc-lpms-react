@@ -74,6 +74,8 @@ import SortableTh from "../components/SortableTh.jsx";
 import { courseMatchesPeriod } from '../services/courseTerm.js';
 import TermOpenNote from "../components/TermOpenNote.jsx";
 import dt, { ShowingCount, useTableFit } from '../../../shared/table/DataTable.jsx';
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
 const ActionBtn = ({ onClick, icon, label, disabled, variant }) => (
   <button onClick={onClick} disabled={disabled} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '8px 16px', gap: 6, height: 40, background: variant === 'white' ? '#FFFFFF' : (disabled ? '#9CA3AF' : '#18191A'), borderRadius: 6, color: variant === 'white' ? '#374151' : '#fff', border: variant === 'white' ? '1px solid #D1D5DB' : 'none', cursor: disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', opacity: disabled ? (variant === 'white' ? 0.6 : 0.7) : 1 }}>
@@ -219,8 +221,10 @@ const ProgramHeadCourseAssignment = () => {
     if (downloading || !periodId || !selectedProgramId) return;
     setDownloading(format);
     try {
-      if (format === 'xlsx') await downloadAssignmentsXlsx(periodId, selectedProgramId);
-      else await downloadAssignmentsPdf(periodId, selectedProgramId);
+      const prog = myPrograms.find((p) => p.id === selectedProgramId) || {};
+      const meta = { programCode: prog.code, programName: prog.name, termLabel: currentPeriod ? currentPeriod.label : '' };
+      if (format === 'xlsx') await downloadAssignmentsXlsx(periodId, selectedProgramId, meta);
+      else await downloadAssignmentsPdf(periodId, selectedProgramId, meta);
     } catch (err) {
       showToast(err.message || 'The download failed.');
     } finally {
@@ -534,32 +538,26 @@ const ProgramHeadCourseAssignment = () => {
           <div style={{ minWidth: 0, display: 'flex', gap: 12 }}>
             <div style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: '#18191A', flexShrink: 0 }} />
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 24, color: '#0F172A', letterSpacing: '-0.01em', lineHeight: 1.25 }}>
-                {programCode
-                  ? (<><span style={{ fontWeight: 800 }}>{programCode}</span><span style={{ fontWeight: 600 }}>: Course Assignment</span></>)
-                  : (<span style={{ fontWeight: 700 }}>Course Assignment</span>)}
-              </div>
-              {programName && <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>{programName}</div>}
+              <h1 className={titleClass}>{programCode ? `${programCode}: Course Assignment` : 'Course Assignment'}</h1>
+              {programName && <div className={subtitleClass}>{programName}</div>}
             </div>
           </div>
           {hasMultiplePrograms && programSwitcher}
         </div>
         {!noProgramAssigned && (
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <HeaderActions>
+            {isCurrentTermActive && <HeaderButton variant="primary" onClick={() => setShowAddModal(true)} disabled={!periodId || !selectedProgramId} icon={<Plus />} title="Add a course assignment" aria-label="Add a course assignment">Add</HeaderButton>}
+            <HeaderButton variant={isCurrentTermActive ? 'secondary' : 'primary'} onClick={() => { if (assignments.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload />} title="Bulk upload the Teaching Assignment file" aria-label="Bulk upload the Teaching Assignment file">Bulk Upload</HeaderButton>
             {showTable && (
-              <ActionBtn variant="white" onClick={() => setShowCompare(true)} disabled={!periodId || !isCurrentTermActive || !selectedProgramId}
-                icon={<GitPullRequest size={18} color="#374151" />} label="Compare with official" />
+              <HeaderButton onClick={() => setShowCompare(true)} disabled={!periodId || !isCurrentTermActive || !selectedProgramId}
+                icon={<GitPullRequest />}>Compare with official</HeaderButton>
             )}
             <UndoUploadButton entity="course_offering_assignments" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} hideWhenEmpty />
-            <ActionBtn variant="white" onClick={() => { if (assignments.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload size={18} color="#374151" />} label="Upload" />
-            {isCurrentTermActive && <ActionBtn onClick={() => setShowAddModal(true)} disabled={!periodId || !selectedProgramId} icon={<Plus size={18} color="#FFFFFF" />} label="Add Assignment" />}
             {showTable && (
               <div style={{ position: 'relative' }}>
-                <button type="button" onClick={() => setMoreOpen((v) => !v)} aria-haspopup="menu" aria-expanded={moreOpen}
-                  aria-label="More actions" title="More actions"
-                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, padding: 0, background: moreOpen ? '#F3F4F6' : '#FFFFFF', border: '1px solid #D1D5DB', borderRadius: 6, color: '#374151', cursor: 'pointer' }}>
-                  <MoreHorizontal size={18} />
-                </button>
+                <HeaderButton variant="icon" onClick={() => setMoreOpen((v) => !v)} aria-haspopup="menu" aria-expanded={moreOpen}
+                  aria-label="More actions" title="More actions" icon={<MoreHorizontal />}
+                  style={moreOpen ? { background: '#F3F4F6' } : undefined} />
                 {moreOpen && (
                   <>
                     <div onClick={() => setMoreOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 4 }} />
@@ -584,7 +582,7 @@ const ProgramHeadCourseAssignment = () => {
                 )}
               </div>
             )}
-          </div>
+          </HeaderActions>
         )}
       </div>
 

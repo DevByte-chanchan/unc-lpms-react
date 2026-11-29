@@ -507,29 +507,57 @@ export const CourseOfferingAssignmentsAPI = {
     }));
     return { max_units: 24, faculty, course_units: {} };
   },
+  // The rows of the Download (PDF and Excel): the program's current, non-archived
+  // assignments for the term, as on the page, sorted by course code.
   exportRows: async (periodId, programId) => {
-    const rows = await CourseOfferingAssignmentsAPI.list(periodId);
-    const filtered = programId ? rows.filter((r) => !r.program_id || Number(r.program_id) === Number(programId)) : rows;
-    return { rows: filtered };
+    const all = await CourseOfferingAssignmentsAPI.list(periodId);
+    const rows = all
+      .filter((r) => !programId || !r.program_id || Number(r.program_id) === Number(programId))
+      .filter((r) => !isArchived('courseassign', r.status))
+      .sort((a, b) => String(a.course_code).localeCompare(String(b.course_code), undefined, { numeric: true }));
+    const names = (list) => (list || []).map((c) => (typeof c === 'string' ? c : c.faculty_name || c.name)).filter(Boolean);
+    const day = (v) => {
+      if (!v) return '';
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' });
+    };
+    const year = (v) => {
+      const m = String(v || '').match(/[1-4]/);
+      const s = String(v || '').toLowerCase();
+      const n = /first|1st/.test(s) ? 1 : /second|2nd/.test(s) ? 2 : /third|3rd/.test(s) ? 3 : /fourth|4th/.test(s) ? 4 : (m ? Number(m[0]) : 0);
+      return n ? ['', '1st', '2nd', '3rd', '4th'][n] + ' Year' : String(v || '');
+    };
+    const allSections = (r) => [...new Set((r.sections || []).flatMap((s) => (typeof s === 'string' ? [s] : (s && s.sections) || [])))];
+    const lead = (r) => (!r.faculty_name ? 'No lead yet' : r.faculty_id ? r.faculty_name : `${r.faculty_name} (not in faculty list)`);
+    const notified = (r) => {
+      const d = r.delivery && r.delivery.lead;
+      if (!r.faculty_name) return '';
+      if (!d) return '';
+      return d.label + (d.at && (d.state === 'sent' || d.state === 'told') ? ` · ${day(d.at)}` : '');
+    };
+    return {
+      rows: rows.map((r) => ({
+        'Course Code': r.course_code || '',
+        'Course Name': r.course_name || '',
+        'Year Level': year(r.year_level),
+        'Lead Faculty': lead(r),
+        Contributors: names(r.contributors).join(', '),
+        Sections: allSections(r).join(', '),
+        'Date Assigned': r.faculty_name ? day(r.date_assigned || r.created_at) : '',
+        Notified: notified(r),
+      })),
+    };
   },
   exportXlsx: async (periodId, programId) => {
     const { rows } = await CourseOfferingAssignmentsAPI.exportRows(periodId, programId);
-    const sheetRows = rows.map((r) => ({
-      'Course Code': r.course_code || '',
-      'Course Title': r.course_name || '',
-      'Year Level': r.year_level || '',
-      'Lead Faculty': r.faculty_name || 'Unassigned',
-      Contributors: (r.contributors || []).map((c) => (typeof c === 'string' ? c : c.faculty_name || c.name)).filter(Boolean).join(', '),
-      Status: r.status || 'Active',
-      'Workflow Stage': r.workflowStage || r.overallStatus || 'Draft',
-    }));
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(sheetRows);
+    const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 'Course Code': 'No course assignments.' }]);
+    ws['!cols'] = [12, 40, 10, 30, 36, 18, 14, 24].map((wch) => ({ wch }));
     XLSX.utils.book_append_sheet(wb, ws, 'Course Assignments');
     const arrayBuf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     return {
       blob: new Blob([arrayBuf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-      fileName: 'course-assignments.xlsx',
+      fileName: 'Course-Assignments.xlsx',
     };
   },
   offered: async (periodId) => {
