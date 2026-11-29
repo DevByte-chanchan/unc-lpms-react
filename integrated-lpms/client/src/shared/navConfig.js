@@ -50,7 +50,7 @@ export function getDefaultRouteForRole(role) {
     case 'Industry Consultant':
       return '/consultant/learning-plans';
     case 'Superuser':
-      return '/vpaa/user-accounts';
+      return '/admin/user-accounts';
     default:
       return '/instructor/dashboard';
   }
@@ -66,7 +66,6 @@ export const SIDEBAR_ITEMS = {
     { label: 'Department List', path: '/vpaa/departments', icon: 'building' },
     { label: 'University VMGO', path: '/vpaa/university-vmgo', icon: 'award' },
     { label: 'Approved Plans', path: '/vpaa/approved-plans', icon: 'fileText', matchPaths: ['/vpaa/approved-plans', '/role/vpaa', '/submissions/review'] },
-    { label: 'User Accounts', path: '/vpaa/user-accounts', icon: 'users' },
   ],
   Dean: [
     { label: 'Faculty', path: '/dean/faculty', icon: 'users' },
@@ -95,7 +94,7 @@ export const SIDEBAR_ITEMS = {
     { label: 'Learning Plans', path: '/consultant/learning-plans', icon: 'fileText', matchPaths: ['/consultant/learning-plans', '/submissions/review'] },
   ],
   Superuser: [
-    { label: 'User Accounts', path: '/vpaa/user-accounts', icon: 'users' },
+    { label: 'User Accounts', path: '/admin/user-accounts', icon: 'users' },
   ],
 };
 

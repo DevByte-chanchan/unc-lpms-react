@@ -1,12 +1,16 @@
 /**
- * User Accounts — VPAA (/vpaa/user-accounts).
+ * User Accounts.
+ *   - Superuser (/admin/user-accounts): every LPMS account.
+ *   - Dean (/dean/user-accounts): only the people in the Dean's own faculty list.
  *
- * Every LPMS account with its plain Access state (the same labels as the
- * Faculty, Departments, Programs and Industry Consultants lists) and one row
- * action, while the person hasn't signed in yet:
- *   - Send new temporary password — emails a fresh one (the old one stops
- *     working), at most 5 per person per hour.
+ * Each account with its plain Access state (the same labels as the Faculty,
+ * Departments, Programs and Industry Consultants lists) and one row action:
+ *   - Send new temporary password — while they haven't signed in yet; emails a
+ *     fresh one (the old one stops working), at most 5 per person per hour.
+ *   - Send password reset (Dean) — once they have set their own password;
+ *     emails a link to choose a new one, at most 5 per person per hour.
  *
+ * No create or edit form here: accounts come from the faculty and program lists.
  * Accounts are created when a person is first added (faculty, Dean, Program
  * Head, industry consultant), with a temporary password emailed once. Someone with several roles
  * (Program Head + Instructor) shows one chip per role and switches between
@@ -20,7 +24,8 @@ import syllabusStyles from '../styles/SyllabusSections.module.sass';
 import { UserAccountsAPI } from '../services/api.js';
 import AccessChip, { AccessLegend, accessAction, accessLabel } from '../components/AccessChip.jsx';
 import dt, { TwoLine, RowButton, EmptyTable, ShowingCount } from '../../../shared/table/DataTable.jsx';
-import { Send } from 'react-feather';
+import { Send, Key } from 'react-feather';
+import { useAuth } from '../../../shared/AuthContext.jsx';
 
 // Highest role first; each role its own colour so a mixed set reads at a glance.
 const ROLE_ORDER = ['VPAA', 'Dean', 'Program Head', 'Instructor', 'Industry Consultant'];
@@ -59,27 +64,37 @@ const linkBtn = {
   fontSize: 13, fontWeight: 500, color: '#18191A', cursor: 'pointer', textDecoration: 'underline',
 };
 
+// The row action: a new temporary password before they sign in; for a Dean, a reset link after.
+const rowAction = (access, deanMode) => {
+  const action = accessAction(access, { canCreate: false });
+  if (action) return action;
+  if (deanMode && access && access.status === 'active') return { kind: 'reset', label: 'Send password reset' };
+  return null;
+};
+
 const UserAccounts = () => {
+  const { activeRole, user } = useAuth();
+  const deanMode = activeRole === 'Dean';
   const [accounts, setAccounts] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState(null);
   const [query, setQuery] = React.useState('');
   const [roleFilter, setRoleFilter] = React.useState('all');
-  const [confirm, setConfirm] = React.useState(null); // { account } for Send new temporary password
+  const [confirm, setConfirm] = React.useState(null); // { account, kind: 'resend'|'reset' }
   const [busy, setBusy] = React.useState(false);
   const [banner, setBanner] = React.useState(null);   // { tone: 'ok'|'bad', text }
 
   const refresh = React.useCallback(async () => {
     setLoadError(null);
     try {
-      const list = await UserAccountsAPI.list();
+      const list = deanMode ? await UserAccountsAPI.listMine() : await UserAccountsAPI.list();
       setAccounts(Array.isArray(list) ? list : []);
     } catch (err) {
       setLoadError(err.message || 'Could not load the accounts.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [deanMode]);
 
   React.useEffect(() => { refresh(); }, [refresh]);
 
@@ -106,7 +121,9 @@ const UserAccounts = () => {
     if (!confirm) return;
     setBusy(true);
     try {
-      const r = await UserAccountsAPI.sendTempPassword(confirm.account.id);
+      const id = confirm.account.id;
+      const r = !deanMode ? await UserAccountsAPI.sendTempPassword(id)
+        : confirm.kind === 'reset' ? await UserAccountsAPI.reset(id) : await UserAccountsAPI.resend(id);
       const sent = r.mail && ['sent', 'captured'].includes(r.mail.status);
       setBanner({ tone: sent ? 'ok' : 'bad', text: r.message });
     } catch (err) {
@@ -118,11 +135,15 @@ const UserAccounts = () => {
     }
   };
 
-  const confirmCopy = confirm && {
+  const confirmCopy = confirm && (confirm.kind === 'reset' ? {
+    title: 'Send a password reset?',
+    message: 'Email ' + confirm.account.display_name + ' (' + confirm.account.email + ') a link to choose a new password. Their current password keeps working until they use it; the link expires in 60 minutes.',
+    label: 'Send password reset',
+  } : {
     title: 'Send a new temporary password?',
     message: 'Email ' + confirm.account.display_name + ' (' + confirm.account.email + ') a new temporary password. The one sent earlier stops working. They will be asked to change it when they sign in; it expires in 7 days.',
     label: 'Send new temporary password',
-  };
+  });
 
   return (
     <div style={{ padding: 20, background: '#FFFFFF', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
@@ -130,7 +151,9 @@ const UserAccounts = () => {
         <div>
           <h2 style={{ margin: 0 }}>User Accounts</h2>
           <div style={{ fontSize: 13, color: '#6B7280', marginTop: 4 }}>
-            Every LPMS account and whether the person has signed in yet.
+            {deanMode
+              ? 'The accounts of the people in your faculty list, and whether each has signed in yet.'
+              : 'Every LPMS account and whether the person has signed in yet.'}
           </div>
         </div>
         <button type="button" onClick={() => { setLoading(true); refresh(); }}
@@ -189,7 +212,9 @@ const UserAccounts = () => {
             </thead>
             <tbody>
               {visible.map((a) => {
-                const action = accessAction(a.access, { canCreate: false });
+                // Not on your own row: your own password is changed from Settings.
+                const self = user && Number(a.id) === Number(user.id);
+                const action = self ? null : rowAction(a.access, deanMode);
                 return (
                   <tr key={a.id}>
                     <td width={320}><TwoLine primary={a.display_name} secondary={a.email} title={a.email} /></td>
@@ -198,7 +223,7 @@ const UserAccounts = () => {
                     <td width={300}><AccessChip access={a.access} /></td>
                     <td className={tableStyles.fill} style={{ flex: '1 0 240px', minWidth: 240, overflow: 'visible', paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
                       {action && (
-                        <RowButton icon={<Send size={14} />} onClick={() => setConfirm({ account: a })}>
+                        <RowButton icon={action.kind === 'reset' ? <Key size={14} /> : <Send size={14} />} onClick={() => setConfirm({ account: a, kind: action.kind })}>
                           {action.label}
                         </RowButton>
                       )}
@@ -207,7 +232,7 @@ const UserAccounts = () => {
                 );
               })}
               {visible.length === 0 && (
-                <EmptyTable colSpan={5}>{query || roleFilter !== 'all' ? 'No accounts match.' : 'No accounts yet. One is made when a person is first added.'}</EmptyTable>
+                <EmptyTable colSpan={5}>{query || roleFilter !== 'all' ? 'No accounts match.' : (deanMode ? 'No accounts yet. One is made when a person is added to your faculty list.' : 'No accounts yet. One is made when a person is first added.')}</EmptyTable>
               )}
             </tbody>
           </table>

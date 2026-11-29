@@ -24,7 +24,7 @@ export const ROLES = [
   { key: 'industry-consultant', label: 'Industry Consultant', home: '/consultant/learning-plans' },
   { key: 'dean', label: 'Dean', home: '/dean/learning-plans' },
   { key: 'vpaa', label: 'VPAA', home: '/vpaa/approved-plans' },
-  { key: 'superuser', label: 'Superuser', home: '/vpaa/user-accounts' },
+  { key: 'superuser', label: 'Superuser', home: '/admin/user-accounts' },
 ];
 
 export const registrationRoles = (demoMode = DEMO_MODE) =>

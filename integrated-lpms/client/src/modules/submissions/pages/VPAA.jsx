@@ -5,7 +5,6 @@ import SkeletonA from '../layouts/SkeletonA.jsx'
 import HeaderA from '../components/HeaderA.jsx'
 import ApprovalCoursesTable from '../components/ApprovalCoursesTable.jsx'
 import vpaaStyles from '../styles/VPAA.module.scss'
-import { UserAccountsPanel } from './UserAccounts.jsx'
 import { fetchJson } from '../utils/api.js'
 import { loadReviewAssignments } from '../utils/reviewAssignments.js'
 import { computeOverallStatus } from '../utils/assignmentStatus.js'
@@ -320,22 +319,19 @@ const VPAAApprovedPlansRepository = () => {
   )
 }
 
-const VPAA = () => {
-  const [params] = useSearchParams()
-  // ?page=User Accounts: the account administration (feature/course-assignment); otherwise the approved plans repository.
-  const accounts = params.get('page') === 'User Accounts'
-  return (
-    <SkeletonA
-      header={<HeaderA role="VPAA" />}
-      content={accounts ? <UserAccountsPanel /> : (
-        <ScopedPeriodProvider>
-          <div className={vpaaStyles.container}>
-            <VPAAApprovedPlansRepository />
-          </div>
-        </ScopedPeriodProvider>
-      )}
-    />
-  )
-}
+// The approved plans repository. (User accounts are not a VPAA page: the Superuser manages them,
+// and each Dean sees their own faculty's accounts.)
+const VPAA = () => (
+  <SkeletonA
+    header={<HeaderA role="VPAA" />}
+    content={(
+      <ScopedPeriodProvider>
+        <div className={vpaaStyles.container}>
+          <VPAAApprovedPlansRepository />
+        </div>
+      </ScopedPeriodProvider>
+    )}
+  />
+)
 
 export default VPAA

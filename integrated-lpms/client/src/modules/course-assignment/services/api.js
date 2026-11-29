@@ -730,6 +730,17 @@ export const UserAccountsAPI = {
   },
   // A fresh temporary password, emailed; only until they set their own (5 per hour).
   sendTempPassword: (id) => request(`/user-accounts/${id}/send-temp-password`, { method: 'POST' }),
+
+  // The Dean's own faculty only. Anything outside that list answers 403.
+  listMine: async () => {
+    const res = await request('/user-accounts/mine');
+    const list = Array.isArray(res) ? res : res?.accounts || [];
+    return list.map(normAccount);
+  },
+  // A new temporary password (only before they set their own; 5 per hour).
+  resend: (id) => request(`/user-accounts/${id}/resend`, { method: 'POST' }),
+  // A password-reset link by email (once they have set their own; 5 per hour).
+  reset: (id) => request(`/user-accounts/${id}/reset`, { method: 'POST' }),
 };
 
 export const ApiBaseURL = BASE_URL;

@@ -17,6 +17,7 @@ const authCtrl = require('../controllers/auth/authController');
 const userAccountCtrl = require('../controllers/auth/userAccountController');
 const profileCtrl = require('../controllers/auth/profileController');
 const notificationCtrl = require('../controllers/auth/notificationController');
+const deanAccountsCtrl = require('../controllers/courseAssignment/deanAccountsController');
 
 // M1 Course Assignment Controllers
 const academicPeriodCtrl = require('../controllers/courseAssignment/academicPeriodController');
@@ -77,13 +78,19 @@ router.get('/profile/signature', requireAuth, profileCtrl.getSignature);
 router.get('/profile/signature/:userId', requireAuth, profileCtrl.getSignature);
 router.delete('/profile/signature', requireAuth, profileCtrl.deleteSignature);
 
-// User Accounts & Audit Logs (VPAA / Superuser)
-router.get('/user-accounts', requireAuth, requireRole('VPAA', 'Superuser'), userAccountCtrl.listAccounts);
-router.post('/user-accounts', requireAuth, requireRole('VPAA', 'Superuser'), userAccountCtrl.createAccount);
-router.put('/user-accounts/:id', requireAuth, requireRole('VPAA', 'Superuser'), userAccountCtrl.updateAccount);
-router.patch('/user-accounts/:id/status', requireAuth, requireRole('VPAA', 'Superuser'), userAccountCtrl.toggleStatus);
-router.post('/user-accounts/:id/send-temp-password', requireAuth, requireRole('VPAA', 'Superuser'), userAccountCtrl.sendTempPassword);
-router.get('/audit-logs', requireAuth, requireRole('VPAA', 'Superuser', 'Dean'), userAccountCtrl.listAuditLogs);
+// User Accounts: the Dean's own faculty only (list, new temporary password, password reset).
+router.get('/user-accounts/mine', requireAuth, requireRole('Dean'), deanAccountsCtrl.listMine);
+router.post('/user-accounts/:id/resend', requireAuth, requireRole('Dean'), deanAccountsCtrl.resend);
+router.post('/user-accounts/:id/reset', requireAuth, requireRole('Dean'), deanAccountsCtrl.reset);
+
+// User Accounts, full (system admin): Superuser only.
+router.get('/user-accounts', requireAuth, requireRole('Superuser'), userAccountCtrl.listAccounts);
+router.post('/user-accounts', requireAuth, requireRole('Superuser'), userAccountCtrl.createAccount);
+router.put('/user-accounts/:id', requireAuth, requireRole('Superuser'), userAccountCtrl.updateAccount);
+router.patch('/user-accounts/:id/status', requireAuth, requireRole('Superuser'), userAccountCtrl.toggleStatus);
+router.post('/user-accounts/:id/send-temp-password', requireAuth, requireRole('Superuser'), userAccountCtrl.sendTempPassword);
+// No VPAA page reads the audit log, so the VPAA is not on it.
+router.get('/audit-logs', requireAuth, requireRole('Superuser', 'Dean'), userAccountCtrl.listAuditLogs);
 
 // Notifications (Unified M1/M2/M3)
 router.get('/notifications', requireAuth, notificationCtrl.listNotifications);

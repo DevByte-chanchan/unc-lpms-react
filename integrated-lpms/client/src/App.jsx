@@ -133,11 +133,21 @@ export default function App() {
               </RequireRole>
             }
           />
+          {/* ======================== SYSTEM ADMIN (Superuser) ======================== */}
+          <Route
+            path="/admin/user-accounts"
+            element={
+              <RequireRole allowedRoles={['Superuser']}>
+                <UserAccountsPage />
+              </RequireRole>
+            }
+          />
+          {/* Old address: the Superuser is moved to the new one; anyone else goes to their home page. */}
           <Route
             path="/vpaa/user-accounts"
             element={
-              <RequireRole allowedRoles={['VPAA', 'Superuser']}>
-                <UserAccountsPage />
+              <RequireRole allowedRoles={['Superuser']}>
+                <Navigate to="/admin/user-accounts" replace />
               </RequireRole>
             }
           />
@@ -178,7 +188,7 @@ export default function App() {
           <Route
             path="/dean/user-accounts"
             element={
-              <RequireRole allowedRoles={['Dean', 'VPAA', 'Superuser']}>
+              <RequireRole allowedRoles={['Dean', 'Superuser']}>
                 <UserAccountsPage />
               </RequireRole>
             }
