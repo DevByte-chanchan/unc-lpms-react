@@ -3,7 +3,7 @@ import { Edit3 } from 'react-feather';
 import { statusPillStyle } from '../services/statusPolicy.js';
 import { displayName } from '../utils/nameCase.js';
 import RowActionsMenu from './RowActionsMenu.jsx';
-import AccessChip, { inviteRowAction } from './AccessChip.jsx';
+import AccessChip, { AccessLegend, inviteRowAction } from './AccessChip.jsx';
 
 const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = null }) => {
   return (
@@ -15,7 +15,7 @@ const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = nul
             <th width={140} style={{ paddingLeft: 28 }}>CODE</th>
             <th width={260}>DEAN</th>
             <th width={120} style={{ paddingLeft: 24 }}>STATUS</th>
-            <th width={170}>ACCESS</th>
+            <th width={230} style={{ overflow: 'visible' }}>ACCESS<AccessLegend /></th>
             <th className={styles.fill}></th>
           </tr>
         </thead>
@@ -38,7 +38,7 @@ const DepartmentsTable = ({ departments = [], onEdit, onInvite, invitingId = nul
                     {status}
                   </span>
                 </td>
-                <td width={170}>
+                <td width={230}>
                   {/* Just the chip; the reason shows when you point at it. */}
                   {d.dean ? <AccessChip access={d.access} /> : <span style={{ color: '#9CA3AF', fontSize: 12, fontStyle: 'italic' }}>No Dean</span>}
                 </td>

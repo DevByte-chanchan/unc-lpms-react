@@ -81,6 +81,7 @@ router.get('/user-accounts', requireAuth, requireRole('VPAA', 'Superuser'), user
 router.post('/user-accounts', requireAuth, requireRole('VPAA', 'Superuser'), userAccountCtrl.createAccount);
 router.put('/user-accounts/:id', requireAuth, requireRole('VPAA', 'Superuser'), userAccountCtrl.updateAccount);
 router.patch('/user-accounts/:id/status', requireAuth, requireRole('VPAA', 'Superuser'), userAccountCtrl.toggleStatus);
+router.post('/user-accounts/:id/send-temp-password', requireAuth, requireRole('VPAA', 'Superuser'), userAccountCtrl.sendTempPassword);
 router.get('/audit-logs', requireAuth, requireRole('VPAA', 'Superuser', 'Dean'), userAccountCtrl.listAuditLogs);
 
 // Notifications (Unified M1/M2/M3)

@@ -57,7 +57,7 @@ const HRStaff = () => {
   const [searchQuery, setSearchQuery]         = React.useState('');
   const [departments, setDepartments]         = React.useState([]);
   const fileInputRef = React.useRef(null);
-  // What Invite now / Resend answered: { text, tone: 'ok' | 'warn' | 'error' }.
+  // What Create account / Send new temporary password answered: { text, tone: 'ok' | 'warn' | 'error' }.
   const [notice, setNotice]                   = React.useState(null);
   const [invitingId, setInvitingId]           = React.useState(null);
   React.useEffect(() => {

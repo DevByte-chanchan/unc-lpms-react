@@ -5,7 +5,7 @@ import { statusPillStyle } from '../services/statusPolicy.js'
 import { sortRows, statusRank, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
 import SortableTh from './SortableTh.jsx'
-import AccessChip, { inviteRowAction } from './AccessChip.jsx'
+import AccessChip, { AccessLegend, inviteRowAction } from './AccessChip.jsx'
 
 /**
  * Programs table.
@@ -26,7 +26,7 @@ const COLUMNS = [
   { key: 'faculty_name', label: 'PROGRAM HEAD', width: 240, type: 'text', sortValue: headOf, thStyle: { flex: '1 1 auto', minWidth: 180 } },
   { key: 'status',       label: 'STATUS',       width: 120, type: 'number', sortable: false, sortValue: (r) => statusRank('program', r.status || 'Active') },
 ];
-const ACCESS_COLUMN = { key: 'access', label: 'ACCESS', width: 170, type: 'text', sortable: false };
+const ACCESS_COLUMN = { key: 'access', label: 'ACCESS', width: 230, type: 'text', sortable: false, extra: <AccessLegend /> };
 
 const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null }) => {
   const columns = showAccess ? [...COLUMNS, ACCESS_COLUMN] : COLUMNS;
@@ -75,7 +75,7 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, fa
                 </span>
               </td>
               {showAccess && (
-                <td width={170}>
+                <td width={230}>
                   {head ? <AccessChip access={p.access} /> : <span style={{ color: '#9CA3AF', fontSize: 12, fontStyle: 'italic' }}>No Program Head</span>}
                 </td>
               )}

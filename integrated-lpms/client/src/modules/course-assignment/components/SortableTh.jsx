@@ -8,7 +8,9 @@
  * Enter/Space). The <th> carries aria-sort="ascending" | "descending" |
  * "none", and a visually-hidden span announces the current sort state.
  *
- *   col = { key, label, width, type, sortValue?, thStyle? }
+ *   col = { key, label, width, type, sortValue?, thStyle?, extra? }
+ *
+ * `extra` is rendered after the label (e.g. the Access column's "What do these mean?").
  *
  * Clicking calls onSort(col.key); the parent decides toggle/select.
  */
@@ -26,6 +28,7 @@ const SortableTh = ({ col, sortKey, sortDir, onSort }) => {
     return (
       <th width={col.width} style={{ overflow: 'visible', ...(col.thStyle || {}) }}>
         <span className={styles.label}>{col.label}</span>
+        {col.extra}
       </th>
     );
   }
@@ -43,6 +46,7 @@ const SortableTh = ({ col, sortKey, sortDir, onSort }) => {
           {active ? (dir === 'desc' ? '(sorted descending)' : '(sorted ascending)') : '(click to sort)'}
         </span>
       </button>
+      {col.extra}
     </th>
   );
 };

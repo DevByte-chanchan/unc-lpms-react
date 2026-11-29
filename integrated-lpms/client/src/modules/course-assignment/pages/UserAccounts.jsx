@@ -1,16 +1,14 @@
 /**
- * User Accounts — Dean (/role/dean?page=User%20Accounts).
+ * User Accounts — VPAA (/vpaa/user-accounts).
  *
- * The accounts of the faculty this Dean brought in (their Faculty uploads,
- * or their department's faculty — the server decides), with each one's
- * invitation status, and two row actions:
- *   - Send invitation / Resend — emails a set-password link now, signed by
- *     you; any earlier link for that account stops working.
- *   - Send password reset — emails a 1-hour reset link.
- * Below the table: invitations held because no account could be made (an
- * email that isn't UNC's, or one already used by someone else).
+ * Every LPMS account with its plain Access state (the same labels as the
+ * Faculty, Departments, Programs and Industry Consultants lists) and one row
+ * action, while the person hasn't signed in yet:
+ *   - Send new temporary password — emails a fresh one (the old one stops
+ *     working), at most 5 per person per hour.
  *
- * Accounts are created by the Faculty upload. Someone with several roles
+ * Accounts are created when a person is first added (faculty, Dean, Program
+ * Head, industry consultant), with a temporary password emailed once. Someone with several roles
  * (Program Head + Instructor) shows one chip per role and switches between
  * them from the account menu at the top right.
  */
@@ -20,36 +18,7 @@ import ConfirmModal from '../components/ConfirmModal.jsx';
 import tableStyles from '../styles/CoursesTable.module.sass';
 import syllabusStyles from '../styles/SyllabusSections.module.sass';
 import { UserAccountsAPI } from '../services/api.js';
-
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
-
-/** { text, tone } for the Invitation column. */
-function invitationLabel(inv) {
-  if (!inv) return { text: 'Not sent', tone: 'muted' };
-  switch (inv.status) {
-    // Created by a faculty upload; sent once they have a course, or on Send invitation.
-    case 'waiting':   return { text: 'Not invited yet', tone: 'muted' };
-    case 'scheduled': return { text: inv.reason ? 'Scheduled — retrying (' + inv.reason + ')' : 'Scheduled', tone: 'info' };
-    case 'sending':   return { text: 'Sending…', tone: 'info' };
-    case 'sent':      return { text: 'Sent ' + fmtDate(inv.sent_at), tone: 'info' };
-    case 'expired':   return { text: 'Expired (sent ' + fmtDate(inv.sent_at) + ')', tone: 'warn' };
-    case 'accepted':  return { text: 'Accepted ' + fmtDate(inv.accepted_at), tone: 'ok' };
-    case 'failed':    return { text: 'Failed — ' + (inv.reason || 'unknown error'), tone: 'bad' };
-    case 'held':      return { text: 'Held — ' + (inv.reason || 'needs attention'), tone: 'warn' };
-    case 'cancelled': return { text: 'Cancelled' + (inv.reason ? ' — ' + inv.reason : ''), tone: 'muted' };
-    default:          return { text: inv.status, tone: 'muted' };
-  }
-}
-
-const TONES = {
-  muted: { color: '#6B7280' },
-  info:  { color: '#1D4ED8' },
-  ok:    { color: '#15803D' },
-  warn:  { color: '#B45309' },
-  bad:   { color: '#B91C1C' },
-};
-
-const canResend = (inv) => !!inv && ['waiting', 'sent', 'expired', 'scheduled', 'sending', 'failed'].includes(inv.status);
+import AccessChip, { AccessLegend, accessAction, accessLabel } from '../components/AccessChip.jsx';
 
 // Highest role first; each role its own colour so a mixed set reads at a glance.
 const ROLE_ORDER = ['VPAA', 'Dean', 'Program Head', 'Instructor', 'Industry Consultant'];
@@ -90,21 +59,19 @@ const linkBtn = {
 
 const UserAccounts = () => {
   const [accounts, setAccounts] = React.useState([]);
-  const [held, setHeld] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState(null);
   const [query, setQuery] = React.useState('');
   const [roleFilter, setRoleFilter] = React.useState('all');
-  const [confirm, setConfirm] = React.useState(null); // { kind: 'invite'|'reset', account }
+  const [confirm, setConfirm] = React.useState(null); // { account } for Send new temporary password
   const [busy, setBusy] = React.useState(false);
   const [banner, setBanner] = React.useState(null);   // { tone: 'ok'|'bad', text }
 
   const refresh = React.useCallback(async () => {
     setLoadError(null);
     try {
-      const [list, heldRows] = await Promise.all([UserAccountsAPI.list(), UserAccountsAPI.heldInvitations()]);
+      const list = await UserAccountsAPI.list();
       setAccounts(Array.isArray(list) ? list : []);
-      setHeld(Array.isArray(heldRows) ? heldRows : []);
     } catch (err) {
       setLoadError(err.message || 'Could not load the accounts.');
     } finally {
@@ -128,7 +95,7 @@ const UserAccounts = () => {
       const roles = a.roles || [];
       if (roleFilter === 'multi' ? roles.length < 2 : (roleFilter !== 'all' && !roles.includes(roleFilter))) return false;
       if (!q) return true;
-      return [a.display_name, a.email, roles.join(' '), invitationLabel(a.invitation).text]
+      return [a.display_name, a.email, roles.join(' '), accessLabel(a.access)]
         .some((v) => String(v || '').toLowerCase().includes(q));
     });
   }, [accounts, query, roleFilter]);
@@ -137,10 +104,9 @@ const UserAccounts = () => {
     if (!confirm) return;
     setBusy(true);
     try {
-      const { message } = confirm.kind === 'invite'
-        ? await UserAccountsAPI.sendInvitation(confirm.account.id)
-        : await UserAccountsAPI.sendPasswordReset(confirm.account.id);
-      setBanner({ tone: 'ok', text: message });
+      const r = await UserAccountsAPI.sendTempPassword(confirm.account.id);
+      const sent = r.mail && ['sent', 'captured'].includes(r.mail.status);
+      setBanner({ tone: sent ? 'ok' : 'bad', text: r.message });
     } catch (err) {
       setBanner({ tone: 'bad', text: err.message || 'Could not send the email.' });
     } finally {
@@ -150,18 +116,11 @@ const UserAccounts = () => {
     }
   };
 
-  const confirmCopy = confirm && (confirm.kind === 'invite'
-    ? {
-      title: (canResend(confirm.account.invitation) ? 'Resend' : 'Send') + ' invitation?',
-      message: 'Email ' + confirm.account.display_name + ' (' + confirm.account.email + ') a link to set their password. It\'s signed by you and works for 7 days.'
-        + (canResend(confirm.account.invitation) ? ' The link sent earlier will stop working.' : ''),
-      label: canResend(confirm.account.invitation) ? 'Resend' : 'Send invitation',
-    }
-    : {
-      title: 'Send password reset?',
-      message: 'Email ' + confirm.account.display_name + ' (' + confirm.account.email + ') a link to choose a new password. It works for 1 hour; their current password keeps working until they use it.',
-      label: 'Send reset link',
-    });
+  const confirmCopy = confirm && {
+    title: 'Send a new temporary password?',
+    message: 'Email ' + confirm.account.display_name + ' (' + confirm.account.email + ') a new temporary password. The one sent earlier stops working. They will be asked to change it when they sign in; it expires in 7 days.',
+    label: 'Send new temporary password',
+  };
 
   return (
     <div style={{ padding: 20, background: '#FFFFFF', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
@@ -169,7 +128,7 @@ const UserAccounts = () => {
         <div>
           <h2 style={{ margin: 0 }}>User Accounts</h2>
           <div style={{ fontSize: 13, color: '#6B7280', marginTop: 4 }}>
-            Accounts of the faculty you uploaded. Send an invitation or a password reset from here.
+            Every LPMS account and whether the person has signed in yet.
           </div>
         </div>
         <button type="button" onClick={() => { setLoading(true); refresh(); }}
@@ -191,7 +150,7 @@ const UserAccounts = () => {
       <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div className={syllabusStyles['section-select']} style={{ display: 'flex', alignItems: 'center', padding: '6px 12px', height: 40, borderRadius: 9999, background: 'transparent', border: '1px solid #D1D5DB', flex: '0 1 360px', minWidth: 220, maxWidth: 420 }}>
           <Search size={16} style={{ marginRight: 8, color: '#374151' }} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name, email, role or invitation" style={{ border: 0, outline: 'none', background: 'transparent', width: '100%', fontSize: 14 }} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name, email, role or access" style={{ border: 0, outline: 'none', background: 'transparent', width: '100%', fontSize: 14 }} />
         </div>
         {accounts.length > 0 && (
           <div role="group" aria-label="Filter by role" style={{ display: 'inline-flex', gap: 2, padding: 3, background: '#F3F4F6', borderRadius: 9999, flexWrap: 'wrap' }}>
@@ -222,31 +181,24 @@ const UserAccounts = () => {
                 <th width={260}>EMAIL</th>
                 <th width={230}>ROLES</th>
                 <th width={100}>STATUS</th>
-                <th width={300}>INVITATION</th>
+                <th width={300} style={{ overflow: 'visible' }}>ACCESS<AccessLegend /></th>
                 <th className={tableStyles.fill}></th>
               </tr>
             </thead>
             <tbody>
               {visible.map((a) => {
-                const label = invitationLabel(a.invitation);
-                const accepted = a.invitation && a.invitation.status === 'accepted';
-                const active = a.status === 'Active';
+                const action = accessAction(a.access, { canCreate: false });
                 return (
                   <tr key={a.id}>
                     <td width={220}>{a.display_name}</td>
                     <td width={260} style={{ wordBreak: 'break-all' }}>{a.email}</td>
                     <td width={230}><RoleChips roles={a.roles} /></td>
                     <td width={100}>{a.status}</td>
-                    <td width={300} style={{ fontSize: 13, ...TONES[label.tone] }} title={label.text}>{label.text}</td>
+                    <td width={300}><AccessChip access={a.access} /></td>
                     <td className={tableStyles.fill} style={{ paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      {active && !accepted && (
-                        <button type="button" style={linkBtn} onClick={() => setConfirm({ kind: 'invite', account: a })}>
-                          {canResend(a.invitation) ? 'Resend' : 'Send invitation'}
-                        </button>
-                      )}
-                      {active && (
-                        <button type="button" style={linkBtn} onClick={() => setConfirm({ kind: 'reset', account: a })}>
-                          Send password reset
+                      {action && (
+                        <button type="button" style={linkBtn} onClick={() => setConfirm({ account: a })}>
+                          {action.label}
                         </button>
                       )}
                     </td>
@@ -254,30 +206,11 @@ const UserAccounts = () => {
                 );
               })}
               {visible.length === 0 && (
-                <tr><td colSpan={6} style={{ color: '#6B7280', padding: 16 }}>{query || roleFilter !== 'all' ? 'No accounts match.' : 'No accounts yet. They\'re made when you upload the Faculty list.'}</td></tr>
+                <tr><td colSpan={6} style={{ color: '#6B7280', padding: 16 }}>{query || roleFilter !== 'all' ? 'No accounts match.' : 'No accounts yet. One is made when a person is first added.'}</td></tr>
               )}
             </tbody>
           </table>
 
-          {held.length > 0 && (
-            <div style={{ marginTop: 20 }}>
-              <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Held — no account yet</h3>
-              <p style={{ margin: '0 0 8px', color: '#6B7280', fontSize: 13 }}>
-                These people were in your Faculty upload, but no account could be made. Fix the email in the Faculty file and upload it again.
-              </p>
-              <table>
-                <tbody>
-                  {held.map((h) => (
-                    <tr key={h.id}>
-                      <td width={220}>{h.display_name}</td>
-                      <td width={260} style={{ wordBreak: 'break-all' }}>{h.email}</td>
-                      <td style={{ fontSize: 13, color: '#B45309' }}>{h.hold_reason}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </div>
       )}
 

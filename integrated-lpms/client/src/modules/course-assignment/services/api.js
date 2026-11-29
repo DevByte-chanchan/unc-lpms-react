@@ -198,7 +198,7 @@ const normAccount = (u) => {
     name: u.name || u.display_name || '',
     roles,
     is_active: u.is_active !== false && u.status !== 'Disabled',
-    access: u.access || { state: u.is_active === false || u.status === 'Disabled' ? 'disabled' : 'active' },
+    access: u.access || null,
   };
 };
 
@@ -702,9 +702,8 @@ export const UserAccountsAPI = {
     }
     return { created, skipped };
   },
-  sendInvitation: async () => ({ message: 'Invitation recorded.' }),
-  sendPasswordReset: async () => ({ message: 'Password reset recorded.' }),
-  heldInvitations: async () => [],
+  // A fresh temporary password, emailed; only until they set their own (5 per hour).
+  sendTempPassword: (id) => request(`/user-accounts/${id}/send-temp-password`, { method: 'POST' }),
 };
 
 export const ApiBaseURL = BASE_URL;

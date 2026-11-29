@@ -54,8 +54,8 @@ const DeanFaculty = () => {
   const [faculty, setFaculty]                 = React.useState([]);
   // Bumped on every successful upload so the Undo button re-reads its batch.
   const [uploadCount, setUploadCount]         = React.useState(0);
-  // Invite now / Resend: the row being sent, the confirm for "Invite all", and
-  // the result line ("Invitation sent to …" / "Not sent: …").
+  // Create account / Send new temporary password: the row being sent, the confirm for "Create accounts for all", and
+  // the result line ("Account created. Temporary password emailed to …" / "The email was not sent: …").
   const [invitingId, setInvitingId]           = React.useState(null);
   const [confirmInviteAll, setConfirmInviteAll] = React.useState(false);
   const [notice, setNotice]                   = React.useState(null);   // { text, tone: 'ok' | 'warn' | 'error' }

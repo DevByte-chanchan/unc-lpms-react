@@ -5,10 +5,7 @@ import { statusPillStyle } from '../services/statusPolicy.js';
 import { sortRows, statusRank, nextSort } from '../services/tableSort.js';
 import RowActionsMenu from './RowActionsMenu.jsx';
 import SortableTh from './SortableTh.jsx';
-import AccessChip, { inviteRowAction } from './AccessChip.jsx';
-
-// Access column sort: who still needs attention first.
-const ACCESS_RANK = { waiting: 0, failed: 1, expired: 2, held: 3, scheduled: 4, sending: 4, sent: 5, none: 6, disabled: 7, active: 8 };
+import AccessChip, { AccessLegend, ACCESS_RANK, inviteRowAction } from './AccessChip.jsx';
 
 const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = null, hideDepartment = false, showAccess = false }) => {
   const columns = React.useMemo(() => [
@@ -17,7 +14,7 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = nul
     ...(!hideDepartment ? [{ key: 'department', label: 'DEPARTMENT', width: 180, type: 'text' }] : []),
     { key: 'role', label: 'ROLE', width: 220, type: 'text' },
     { key: 'status', label: 'STATUS', width: 120, type: 'number', sortValue: (r) => statusRank('faculty', r.status || 'Active') },
-    ...(showAccess ? [{ key: 'access', label: 'ACCESS', width: 150, type: 'number', sortValue: (r) => ACCESS_RANK[r.access ? r.access.status : 'none'] ?? 9 }] : []),
+    ...(showAccess ? [{ key: 'access', label: 'ACCESS', width: 230, type: 'number', sortValue: (r) => ACCESS_RANK[r.access ? r.access.status : 'none'] ?? 9, extra: <AccessLegend /> }] : []),
   ], [hideDepartment, showAccess]);
 
   const [sort, setSort] = React.useState({ sortKey: 'name', sortDir: 'asc' });
@@ -50,7 +47,7 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = nul
                   </span>
                 </td>
                 {showAccess && (
-                  <td width={150}><AccessChip access={f.access} /></td>
+                  <td width={230}><AccessChip access={f.access} /></td>
                 )}
                 <td className={styles.fill} style={{ paddingRight: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
                   <RowActionsMenu

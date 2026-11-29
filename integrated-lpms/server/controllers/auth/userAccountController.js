@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const db = require('../../models');
 const { normalizeEmail, normalizeRoleList, pickDefaultActiveRole, toKebabRole } = require('../../utils/roles');
-const { grantRole, mailNotice } = require('../../services/accountService');
+const { grantRole, mailNotice, accessByUserId, sendNewTempPassword, handleAccountError } = require('../../services/accountService');
 
 exports.listAccounts = async (req, res, next) => {
   try {
@@ -23,9 +23,11 @@ exports.listAccounts = async (req, res, next) => {
       order: [['user_id', 'ASC']],
     });
 
+    const access = await accessByUserId(users.map((u) => u.user_id));
     let rows = users.map((u) => {
       const json = u.toJSON();
       json.kebabRoles = normalizeRoleList(u.roles || u.role).map(toKebabRole);
+      json.access = access.get(u.user_id) || null;
       return json;
     });
 
@@ -91,6 +93,16 @@ exports.createAccount = async (req, res, next) => {
     return res.status(201).json({ account: created.toJSON(), user: created.toJSON() });
   } catch (err) {
     return next(err);
+  }
+};
+
+exports.sendTempPassword = async (req, res, next) => {
+  try {
+    const result = await sendNewTempPassword({ userId: Number(req.params.id), actor: req.user, source: 'user_accounts' });
+    const access = (await accessByUserId([result.user.user_id])).get(result.user.user_id);
+    return res.json({ ok: true, access, mail: result.mail, message: mailNotice(result, result.user.name) });
+  } catch (err) {
+    return handleAccountError(err, res, next);
   }
 };
 

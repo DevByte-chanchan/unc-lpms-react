@@ -312,7 +312,7 @@ const ProgramHeadIndustryConsultant = () => {
   const [showModal, setShowModal]       = React.useState(false);
   const [showAddModal, setShowAddModal] = React.useState(false);
   // What the last manual add did about access ("Invitation…", "… was given the role"),
-  // and what Invite now / Resend answered.
+  // and what Send new temporary password answered.
   const [accessNotice, setAccessNotice] = React.useState(null);
   const [invitingId, setInvitingId] = React.useState(null);
   // ALLOW_EXTERNAL_CONSULTANT_EMAILS on the server: consultants may then use a

@@ -345,6 +345,37 @@ async function part3ActiveFaculty(t) {
   pass('Picking a new Lead makes the row Active; Set Active returns the faculty; no Lead means Unassigned');
 }
 
+async function part4AccessLabels(t) {
+  console.log('\n--- 4. Clear access labels ---');
+  const noMail = await api('POST', '/api/faculty', { token: t.dean, body: { name: `No Mail ${RUN}`, faculty_no: `T${RUN}-NM`, role: 'Instructor' } });
+  assert.strictEqual(noMail.status, 201);
+  const rows = (await api('GET', '/api/faculty', { token: t.dean })).body;
+  const states = new Set(rows.map((f) => f.access && f.access.status));
+  assert.strictEqual(rows.find((f) => f.faculty_id === noMail.body.faculty_id).access.status, 'none');
+  assert.strictEqual(rows.find((f) => f.faculty_no === 'FAC-0001').access.status, 'active', 'seeded demo account is active');
+  for (const s of states) assert.ok(['none', 'sent', 'failed', 'expired', 'active', 'disabled'].includes(s), `only the six plain states (got ${s})`);
+  pass('Faculty Access uses only the six plain states; no email → "No account yet"', [...states].join(', '));
+
+  const email = `dis.${RUN.toLowerCase()}@unc.edu.ph`;
+  const f = await api('POST', '/api/faculty', { token: t.dean, body: { name: `Dee Disabled ${RUN}`, faculty_no: `T${RUN}-DS`, role: 'Instructor', email } });
+  const u = await db.User.findOne({ where: { email } });
+  await db.User.update({ status: 'Disabled', is_active: false }, { where: { user_id: u.user_id } });
+  const dis = (await api('GET', '/api/faculty', { token: t.dean })).body.find((r) => r.faculty_id === f.body.faculty_id);
+  assert.strictEqual(dis.access.status, 'disabled');
+  pass('A disabled account shows "Disabled"');
+
+  const accounts = await api('GET', '/api/user-accounts', { token: t.vpaa });
+  assert.strictEqual(accounts.status, 200);
+  assert.ok(accounts.body.accounts.every((a) => a.access && a.access.status), 'every account has an Access state');
+  const pending = accounts.body.accounts.find((a) => a.access.status === 'sent');
+  assert.ok(pending, 'some account is waiting for first sign-in');
+  const viaAccounts = await api('POST', `/api/user-accounts/${pending.user_id}/send-temp-password`, { token: t.vpaa });
+  assert.strictEqual(viaAccounts.status, 200, JSON.stringify(viaAccounts.body));
+  const byDean = await api('POST', `/api/user-accounts/${pending.user_id}/send-temp-password`, { token: t.dean });
+  assert.strictEqual(byDean.status, 403);
+  pass('User Accounts lists the same Access states; the VPAA can send a new temporary password there');
+}
+
 async function loginAsRole(email, password) {
   return login(email, password);
 }
@@ -368,6 +399,7 @@ async function run() {
     await part1FacultyId(t);
     await part2Accounts(t);
     await part3ActiveFaculty(t);
+    await part4AccessLabels(t);
 
     console.log(`\nALL ${passed} DEFENSE REVISION TESTS PASSED\n`);
   } finally {
