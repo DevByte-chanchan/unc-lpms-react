@@ -12,6 +12,7 @@ const {
 } = require('../middleware/editLock');
 const { uploadSingle, uploadSheet, uploadSheetOrPdf, uploadPdf, uploadCourseFiles, uploadCalendar } = require('../middleware/upload');
 const importCtrl = require('../controllers/courseAssignment/importController');
+const departmentUpload = require('../controllers/courseAssignment/uploads/departmentUpload');
 
 // Auth & Account Controllers
 const authCtrl = require('../controllers/auth/authController');
@@ -120,6 +121,8 @@ router.delete('/academic-periods/:id', requireAuth, requireRole('VPAA'), academi
 // Departments & Dean Accounts
 router.get('/departments', requireAuth, departmentCtrl.listDepartments);
 router.post('/departments', requireAuth, requireRole('VPAA'), departmentCtrl.createDepartment);
+// Upload the department list: ?preview=1 checks every row and saves nothing; without it, saves (undoable for 30 s).
+router.post('/departments/upload', requireAuth, requireRole('VPAA'), uploadSheet, departmentUpload.uploadDepartments);
 router.put('/departments/:id', requireAuth, requireRole('VPAA'), departmentCtrl.updateDepartment);
 router.post('/departments/:id/unlist', requireAuth, requireRole('VPAA'), departmentCtrl.unlistDepartment);
 router.post('/departments/:id/invite-dean', requireAuth, requireRole('VPAA'), departmentCtrl.inviteDean);

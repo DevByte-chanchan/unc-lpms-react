@@ -1,0 +1,194 @@
+'use strict';
+
+/**
+ * Tests for the Course Assignment uploads (ported from the stand-alone module).
+ *
+ *   npm run db:reset && node scripts/uploadsTest.js [part ...]
+ *
+ * In-process server on a random port, like smokeTest.js. Uses the files in
+ * sample-uploads/ and the seeded demo accounts. Mail goes to an in-memory test
+ * sink, so nothing is sent. Each part leaves the data as the next part expects
+ * (departments → faculty → programs → courses → consultants → assignments).
+ */
+
+require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const assert = require('assert');
+const XLSX = require('xlsx');
+const app = require('../server');
+const db = require('../models');
+const mailer = require('../services/mailer');
+const { sendDueAccountEmails } = require('../services/accountEmailWorker');
+
+const SAMPLES = path.resolve(__dirname, '..', '..', '..', 'sample-uploads');
+let baseUrl = '';
+let passed = 0;
+const outbox = [];
+mailer.setTestSink((msg) => { outbox.push(msg); return { status: 'captured' }; });
+
+function pass(name, detail = '') {
+  passed += 1;
+  console.log(`  [PASS] ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+async function api(method, p, { token, body } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${baseUrl}${p}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text }; }
+  return { status: res.status, body: json };
+}
+
+/** POST a multipart upload. `files` is a path, a { name, buffer }, or an array of those. */
+async function upload(p, token, files, { fields = {}, preview = false } = {}) {
+  const fd = new FormData();
+  for (const f of [].concat(files)) {
+    const name = typeof f === 'string' ? path.basename(f) : f.name;
+    const buffer = typeof f === 'string' ? fs.readFileSync(f) : f.buffer;
+    fd.append('file', new Blob([buffer]), name);
+  }
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null) fd.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+  const res = await fetch(`${baseUrl}${p}${preview ? (p.includes('?') ? '&' : '?') + 'preview=1' : ''}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd,
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text }; }
+  return { status: res.status, body: json };
+}
+
+async function login(email, password) {
+  const r = await api('POST', '/api/auth/login', { body: { email, password } });
+  assert.strictEqual(r.status, 200, `Login failed for ${email}: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body.token;
+}
+
+const sheet = (rows, name = 'test.xlsx') => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Sheet1');
+  return { name, buffer: XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' }) };
+};
+const sample = (name) => path.join(SAMPLES, name);
+
+/** Make a batch look older than the undo window (to test expiry and the held emails). */
+async function ageBatch(batchId, seconds = 31) {
+  await db.sequelize.query('UPDATE import_batches SET created_at = DATE_SUB(created_at, INTERVAL :s SECOND) WHERE import_batch_id = :id', { replacements: { s: seconds, id: batchId } });
+}
+const flushHeldEmails = () => sendDueAccountEmails(new Date(Date.now() + 60 * 1000));
+
+/* ------------------------------------------------------------------------ */
+
+async function part1(t, ctx) {
+  console.log('\n--- 1. The upload pattern (refusals, preview, confirm, undo, held emails) ---');
+  const word = await upload('/api/departments/upload', t.vpaa, { name: 'list.docx', buffer: Buffer.from('PK fake word') }, { preview: true });
+  assert.strictEqual(word.status, 400);
+  assert.match(word.body.error, /spreadsheet/i);
+  pass('A Word file is refused', word.body.error);
+
+  const empty = await upload('/api/departments/upload', t.vpaa, sheet([['Name', 'Code', 'Dean']]), { preview: true });
+  assert.strictEqual(empty.status, 400);
+  assert.match(empty.body.error, /empty/i);
+  pass('An empty file is refused', empty.body.error);
+
+  const wrong = await upload('/api/departments/upload', t.vpaa, sheet([['Title', 'Author'], ['A', 'B']]), { preview: true });
+  assert.strictEqual(wrong.status, 400);
+  assert.match(wrong.body.error, /template/i);
+  pass('Wrong headers are refused', wrong.body.error);
+
+  const past = await db.AcademicPeriod.findOne({ where: { is_active: false } });
+  const pastUp = await upload('/api/departments/upload', t.vpaa, sample('sample_departments.xlsx'), { fields: { period_id: past.academic_period_id } });
+  assert.strictEqual(pastUp.status, 403);
+  assert.strictEqual(pastUp.body.code, 'PAST_TERM_READ_ONLY');
+  pass('Nothing can be uploaded into a past term', pastUp.body.error);
+
+  const dean = await upload('/api/departments/upload', t.dean, sample('sample_departments.xlsx'), { preview: true });
+  assert.strictEqual(dean.status, 403);
+  pass('Only the VPAA uploads departments (Dean gets 403)');
+
+  ctx.period = await db.AcademicPeriod.findOne({ where: { is_active: true } });
+}
+
+async function part2(t, ctx) {
+  console.log('\n--- 2. Department list (VPAA) ---');
+  const before = await db.Department.count();
+  const batchesBefore = await db.ImportBatch.count();
+  const pv = await upload('/api/departments/upload', t.vpaa, sample('sample_departments.xlsx'), { preview: true });
+  assert.strictEqual(pv.status, 200, JSON.stringify(pv.body));
+  assert.strictEqual(pv.body.preview, true);
+  assert.strictEqual(pv.body.total, 7);
+  assert.strictEqual(pv.body.errorCount, 0);
+  assert.strictEqual(await db.Department.count(), before);
+  assert.strictEqual(await db.ImportBatch.count(), batchesBefore);
+  pass('Preview reads every row and saves nothing', `${pv.body.total} rows, columns ${pv.body.detectedColumns.join(', ')}`);
+
+  outbox.length = 0;
+  const up = await upload('/api/departments/upload', t.vpaa, sample('sample_departments.xlsx'));
+  assert.strictEqual(up.status, 201, JSON.stringify(up.body));
+  assert.strictEqual(up.body.inserted + up.body.updated, 7);
+  assert.ok(up.body.invitations.scheduled > 0, JSON.stringify(up.body.invitations));
+  assert.strictEqual(outbox.length, 0, 'no email before the undo window ends');
+  pass('Confirm saves the rows and holds the Dean emails', `inserted ${up.body.inserted}, updated ${up.body.updated}, ${up.body.invitations.scheduled} emails held`);
+
+  const ssns = await db.Department.findOne({ where: { code: 'SSNS' } });
+  const deanUser = await db.User.findOne({ where: { email: ssns.dean_email } });
+  assert.ok(deanUser && deanUser.roles.includes('Dean'), 'the Dean has the Dean role');
+  const list = await api('GET', '/api/departments', { token: t.vpaa });
+  const row = list.body.find((d) => d.code === 'SSNS');
+  assert.strictEqual(row.access.status, 'sent');
+  pass('Each Dean gets the Dean role, and the Access column updates', `${ssns.dean} → ${row.access.label}`);
+
+  const latest = await api('GET', `/api/imports/latest?entity=departments&period_id=${ctx.period.academic_period_id}`, { token: t.vpaa });
+  assert.ok(latest.body.batch && latest.body.batch.undoable);
+  const other = await api('POST', `/api/imports/${latest.body.batch.id}/undo`, { token: t.dean });
+  assert.strictEqual(other.status, 403);
+  pass('Only the uploader (or the VPAA) may undo', `latest batch ${latest.body.batch.id}, ${Math.round(latest.body.batch.ms_remaining / 1000)} s left; Dean gets 403`);
+
+  const undo = await api('POST', `/api/imports/${latest.body.batch.id}/undo`, { token: t.vpaa });
+  assert.strictEqual(undo.status, 200, JSON.stringify(undo.body));
+  assert.strictEqual(await db.Department.count(), before);
+  assert.ok(!(await db.User.findOne({ where: { email: ssns.dean_email } })), 'the account the upload made is removed');
+  await flushHeldEmails();
+  assert.strictEqual(outbox.length, 0, 'an undone upload sends nothing');
+  pass('Undo restores the list, removes the new accounts, and sends nothing', `${undo.body.invitations.cancelled} held emails cancelled, ${undo.body.invitations.accountsRemoved} accounts removed`);
+
+  const again = await upload('/api/departments/upload', t.vpaa, sample('sample_departments.xlsx'));
+  assert.strictEqual(again.status, 201);
+  await ageBatch(again.body.batch_id);
+  const late = await api('POST', `/api/imports/${again.body.batch_id}/undo`, { token: t.vpaa });
+  assert.strictEqual(late.status, 410);
+  await flushHeldEmails();
+  assert.strictEqual(outbox.length, again.body.invitations.scheduled, `${outbox.length} emails for ${again.body.invitations.scheduled} held`);
+  pass('After 30 seconds: no undo, and the held emails go out', `${outbox.length} emails sent (to the mailer)`);
+}
+
+const PARTS = { 1: part1, 2: part2 };
+
+(async () => {
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, r));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const t = {
+    vpaa: await login('carlos.garcia@unc.edu.ph', 'Vpaa@2026'),
+    dean: await login('sophia.sterling@unc.edu.ph', 'Dean@2026'),
+    ph: await login('olivia.vance@unc.edu.ph', 'ProgramHead@2026'),
+  };
+  const ctx = {};
+  const only = process.argv.slice(2).map(Number).filter(Boolean);
+  try {
+    for (const [n, fn] of Object.entries(PARTS)) {
+      if (only.length && !only.includes(Number(n)) && Number(n) !== 1) continue;
+      await fn(t, ctx);
+    }
+    console.log(`\nALL ${passed} UPLOAD TESTS PASSED`);
+  } catch (err) {
+    console.error('\n[FAIL]', err.message);
+    process.exitCode = 1;
+  } finally {
+    server.close();
+    await db.sequelize.close();
+  }
+})();

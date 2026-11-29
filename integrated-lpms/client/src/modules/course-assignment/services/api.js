@@ -272,8 +272,8 @@ export const DepartmentsAPI = {
   // Creates the Dean's account (temporary password emailed) or adds the Dean role to an existing one.
   inviteDean: (id) => request(`/departments/${id}/invite-dean`, { method: 'POST' }),
   sendTempPassword: (id) => request(`/departments/${id}/send-temp-password`, { method: 'POST' }),
-  upload: () => unportedError('Department spreadsheet bulk upload'),
-  uploadPreview: () => unportedError('Department spreadsheet preview'),
+  upload: (file, periodId) => uploadFile('/departments/upload', file, periodId),
+  uploadPreview: (file, periodId) => uploadPreview('/departments/upload', file, periodId),
 };
 
 export const FacultyAPI = {
