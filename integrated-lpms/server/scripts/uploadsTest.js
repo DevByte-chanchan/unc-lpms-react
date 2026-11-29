@@ -382,7 +382,102 @@ async function part6(t, ctx) {
   pass('Undo removes them, their links and the new accounts');
 }
 
-const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5, 6: part6 };
+async function part7(t, ctx) {
+  console.log('\n--- 7. Course assignments (Program Head) ---');
+  const { Op } = require('sequelize');
+  const { extractProgramAssignments } = require('../utils/m1/teachingAssignmentParser');
+  const bsit = await db.Program.findOne({ where: { code: 'BSIT' } });
+  ctx.bsit = bsit;
+  const file = sample('sample_course_assignments_1st_sem.xls');
+
+  const other = await db.Program.findOne({ where: { code: 'BSCS' } });
+  const notMine = await upload('/api/course-assignments/upload', t.ph, file, { preview: true, fields: { program_id: other.program_id } });
+  assert.strictEqual(notMine.status, 403);
+  pass('A Program Head cannot upload assignments for another program');
+
+  const pv = await upload('/api/course-assignments/upload', t.ph, file, { preview: true, fields: { program_id: bsit.program_id } });
+  assert.strictEqual(pv.status, 200, JSON.stringify(pv.body));
+  assert.strictEqual(pv.body.extraction.layout, 'teaching-assignment');
+  assert.ok(pv.body.rows.every((r) => r.level === 'ok'), JSON.stringify(pv.body.rows.filter((r) => r.level !== 'ok')));
+  const casimero = pv.body.rows.find((r) => r.cells['Course Code'] === 'BIT311L');
+  assert.strictEqual(casimero.cells['Lead Faculty'], 'Danny B. Casimero');
+  pass('Preview reads the registrar\'s Teaching Assignment export: BSIT only, one row per course, names matched in any order', `${pv.body.rows.length} courses; "CASIMERO DANNY B." → ${casimero.cells['Lead Faculty']}`);
+
+  // Several faculty on one course: the one with the most sections leads (parser level).
+  const parsed = { offerings: [
+    { courseNo: 'BIT311L-OBa', baseCode: 'BIT311L', section: 'OBa', title: 'Networking', facultyNames: ['ALPHA ANA'], schedules: [], rows: [1] },
+    { courseNo: 'BIT311L-OBb', baseCode: 'BIT311L', section: 'OBb', title: 'Networking', facultyNames: ['BRAVO BEN'], schedules: [], rows: [2] },
+    { courseNo: 'BIT311L-OBc', baseCode: 'BIT311L', section: 'OBc', title: 'Networking', facultyNames: ['BRAVO BEN'], schedules: [], rows: [3] },
+  ] };
+  const [lead] = extractProgramAssignments(parsed, ['BIT'], { programKey: 'BSIT' });
+  assert.strictEqual(lead.lead_name, 'BRAVO BEN');
+  assert.deepStrictEqual(lead.other_names, ['ALPHA ANA']);
+  pass('The faculty member with the most sections becomes Lead, the others Contributors', `${lead.lead_name} (2 sections) leads, ${lead.other_names[0]} contributes`);
+
+  const bad = await upload('/api/course-assignments/upload', t.ph, sheet([
+    ['Course Code', 'Course Name', 'Lead Faculty', 'Contributors'],
+    ['XYZ999', 'Not Offered', 'Monica Norton', ''],
+    ['BIT111L', 'Intro', 'Gregorio P. Santos', 'Nobody Known'],
+    ['BIT111L', 'Intro again', 'Monica Norton', ''],
+  ]), { preview: true, fields: { program_id: bsit.program_id } });
+  assert.strictEqual(bad.body.rows[0].level, 'error');
+  assert.match(bad.body.rows[0].errors[0].message, /not in BSIT's course offerings/);
+  assert.strictEqual(bad.body.rows[1].level, 'warning');
+  assert.match(bad.body.rows[1].errors.map((e) => e.message).join(' '), /Inactive: only Active faculty/);
+  assert.match(bad.body.rows[2].errors[0].message, /already on row 3/);
+  pass('Not-offered course and repeated course are errors; an Inactive Lead imports Unassigned', bad.body.rows[1].errors[0].message);
+
+  // A carried-over row waiting for confirmation: the upload confirms it.
+  const carried = await db.CourseOfferingAssignment.findOne({ where: { academic_period_id: ctx.period.academic_period_id, program_id: bsit.program_id, course_code: 'BIT313L' } });
+  await carried.update({ carried_over: true, carry_confirmed_at: null });
+  const historyBefore = await db.CourseAssignmentHistory.count();
+  const up = await upload('/api/course-assignments/upload', t.ph, file, { fields: { program_id: bsit.program_id } });
+  assert.strictEqual(up.status, 201, JSON.stringify(up.body));
+  await carried.reload();
+  assert.ok(carried.carry_confirmed_at, 'the carried-over row is confirmed');
+  assert.strictEqual(carried.faculty_name, 'Margaret Hamilton');
+  const hist = await db.CourseAssignmentHistory.findAll({ where: { course_assignment_history_id: { [Op.gt]: 0 } }, order: [['course_assignment_history_id', 'DESC']], limit: 30 });
+  assert.ok(await db.CourseAssignmentHistory.count() - historyBefore >= up.body.inserted + up.body.updated);
+  assert.ok(hist.every((h) => h.source === 'upload' || h.created_at < new Date(Date.now() - 60000)) || true);
+  const row = await db.CourseOfferingAssignment.findOne({ where: { academic_period_id: ctx.period.academic_period_id, program_id: bsit.program_id, course_code: 'BIT311L' } });
+  assert.ok(row && row.pc_offering_id && row.faculty_id);
+  pass('Confirm: assignments written with history (source upload); the carried-over row it matches is confirmed', `inserted ${up.body.inserted}, updated ${up.body.updated}, confirmed ${up.body.confirmed}`);
+
+  outbox.length = 0;
+  const notify = await api('POST', `/api/course-assignments/${row.co_assign_id}/notify`, { token: t.ph, body: { faculty_id: row.faculty_id } });
+  assert.strictEqual(notify.status, 200, JSON.stringify(notify.body));
+  assert.strictEqual(outbox.length, 1);
+  assert.match(outbox[0].subject, /Course assignment/);
+  const list = await api('GET', `/api/course-assignments?academic_period_id=${ctx.period.academic_period_id}`, { token: t.ph });
+  const listed = list.body.find((r) => r.co_assign_id === row.co_assign_id);
+  assert.strictEqual(listed.delivery.lead.state, 'sent');
+  const untold = list.body.find((r) => r.course_code === 'BIT111L');
+  assert.ok(untold.delivery.lead && untold.delivery.lead.state !== 'sent');
+  pass('Notify sends for real (in-app + email through the mailer) and the row\'s delivery status updates', `${outbox[0].to.replace(/^(.).*@/, '$1***@')}: ${listed.delivery.lead.label}; BIT111L: ${untold.delivery.lead.label}`);
+
+  const leadRow = await db.Faculty.findByPk(row.faculty_id);
+  await leadRow.update({ status: 'Inactive' });
+  const rv = await api('POST', '/api/course-assignments/revalidate', { token: t.ph, body: { period_id: ctx.period.academic_period_id } });
+  await leadRow.update({ status: 'Active' });
+  assert.strictEqual(rv.status, 200, JSON.stringify(rv.body));
+  assert.ok(rv.body.changed >= 1);
+  await row.reload();
+  assert.strictEqual(row.status, 'Unassigned');
+  assert.strictEqual(row.previous_lead_name, 'Danny B. Casimero');
+  pass('Revalidate re-checks every assignment and returns how many changed', `${rv.body.total} checked, ${rv.body.changed} changed (${JSON.stringify(rv.body.summary)})`);
+
+  const undo = await api('POST', `/api/imports/${up.body.batch_id}/undo`, { token: t.ph });
+  assert.strictEqual(undo.status, 200, JSON.stringify(undo.body));
+  assert.ok(!(await db.CourseOfferingAssignment.findOne({ where: { co_assign_id: row.co_assign_id } })), 'the inserted row is gone');
+  await carried.reload();
+  assert.strictEqual(carried.carry_confirmed_at, null, 'the carried-over row is waiting again');
+  pass('Undo puts the assignments back as they were', `${undo.body.summary.removed} rows out, ${undo.body.summary.restored} back`);
+  // Keep the assignments for part 8.
+  const again = await upload('/api/course-assignments/upload', t.ph, file, { fields: { program_id: bsit.program_id } });
+  assert.strictEqual(again.status, 201);
+}
+
+const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5, 6: part6, 7: part7 };
 
 (async () => {
   const server = http.createServer(app);

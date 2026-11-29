@@ -10,6 +10,7 @@ const {
 const { assignmentStatusProblem } = require('../../services/facultyStatusService');
 const { pastTermProblem } = require('../../services/termGuard');
 const carryOver = require('../../services/carryOverService');
+const { deliveryFor } = require('../../services/assignmentDelivery');
 
 /** True when `user` is the Program Head of `programId` (by account or by faculty row). */
 async function headsProgram(user, programId) {
@@ -92,6 +93,10 @@ exports.listAssignments = async (req, res, next) => {
       json.faculty_name = json.faculty_name || row.leadFaculty?.name || '';
       return json;
     });
+
+    // Was each Lead / Contributor told? (the notified strip and the Notifications tab)
+    const delivery = await deliveryFor(rows);
+    for (const json of formatted) json.delivery = delivery.get(json.co_assign_id) || { lead: null, contributors: {} };
 
     return res.json(formatted);
   } catch (err) {

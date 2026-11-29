@@ -546,10 +546,13 @@ export const CourseOfferingAssignmentsAPI = {
     const codes = courses.map((c) => c.course_no).filter(Boolean);
     return { offered: courses, codes };
   },
-  notify: async () => ({ message: 'Assignment notification sent.' }),
-  upload: () => unportedError('Course Assignment spreadsheet bulk upload'),
-  uploadPreview: () => unportedError('Course Assignment spreadsheet preview'),
-  revalidate: async () => ({ updated: 0 }),
+  // Tell one person on the course (in the app and by email); the row's delivery status updates.
+  notify: (id, facultyId) => request(`/course-assignments/${id}/notify`, { method: 'POST', body: { faculty_id: facultyId } }),
+  // The registrar's Teaching Assignment / Subject Offerings export, or a flat sheet; only this program is kept.
+  upload: (file, periodId, programId) => uploadFile('/course-assignments/upload', file, periodId, { program_id: programId }),
+  uploadPreview: (file, periodId, programId) => uploadPreview('/course-assignments/upload', file, periodId, { program_id: programId }),
+  // Re-check every assignment against the offerings and faculty list: { total, changed, summary }.
+  revalidate: (periodId) => request('/course-assignments/revalidate', { method: 'POST', body: { period_id: periodId } }),
   history: async (id, periodId) => {
     const rows = await request('/course-assignments/history', { query: { academic_period_id: periodId } });
     return { course_code: '', entries: Array.isArray(rows) ? rows : [] };

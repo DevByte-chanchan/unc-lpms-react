@@ -37,7 +37,8 @@ const GROUPS = {
   programs: [whole('Programs')],
   industry_consultants: [whole('industry_consultants'), whole('consultant_courses'), whole('CourseConsultants')],
   courses: [whole('Courses'), whole('Prerequisites'), termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments')],
-  course_offering_assignments: [termScoped('CourseOfferingAssignments')],
+  // An assignment upload can create the term's offering for a course (synced to Composition).
+  course_offering_assignments: [termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments')],
 };
 
 const LABELS = {
@@ -51,7 +52,9 @@ const LABELS = {
 
 const ENTITIES = Object.keys(GROUPS);
 const isKnownEntity = (entity) => Object.prototype.hasOwnProperty.call(GROUPS, entity);
-const primaryTable = (entity) => (GROUPS[entity] ? GROUPS[entity][0].table : null);
+// The table the user looks at (what an undo's 'N rows out, N back' counts).
+const PRIMARY = { course_offering_assignments: 'CourseOfferingAssignments' };
+const primaryTable = (entity) => PRIMARY[entity] || (GROUPS[entity] ? GROUPS[entity][0].table : null);
 
 const createdAtOf = (batch) => batch.createdAt || batch.created_at || batch.get?.('created_at');
 const msRemaining = (batch) => Math.max(0, UNDO_WINDOW_MS - (Date.now() - new Date(createdAtOf(batch)).getTime()));

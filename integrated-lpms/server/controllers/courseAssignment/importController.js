@@ -182,19 +182,24 @@ exports.undoBatch = async (req, res, next) => {
     const touchesAssignments = ASSIGNMENT_ENTITIES.includes(batch.entity);
     const where = { academic_period_id: batch.academic_period_id };
     const assignmentsBefore = touchesAssignments ? await db.CourseOfferingAssignment.findAll({ where, raw: true }) : null;
-    const offeringsBefore = batch.entity === 'courses' ? (await db.ProgramCourseOffering.findAll({ where, attributes: ['pc_offering_id'], raw: true })).map((o) => o.pc_offering_id) : [];
+    const offeringsBefore = touchesAssignments ? (await db.ProgramCourseOffering.findAll({ where, attributes: ['pc_offering_id'], raw: true })).map((o) => o.pc_offering_id) : [];
 
     const { restored, removed } = await restoreSnapshot(batch.entity, batch.academic_period_id, snapshot);
     await batch.update({ status: 'undone', undone_at: new Date() });
 
     let documents = null;
-    if (batch.entity === 'courses') {
+    if (touchesAssignments) {
       try {
         const after = new Set((await db.ProgramCourseOffering.findAll({ where, attributes: ['pc_offering_id'], raw: true })).map((o) => o.pc_offering_id));
         await removeOfferingScaffolds(offeringsBefore.filter((id) => !after.has(id)));
+        const keptRows = new Set((await db.CourseOfferingAssignment.findAll({ where, attributes: ['co_assign_id'], raw: true })).map((r) => r.co_assign_id));
+        const goneRows = assignmentsBefore.map((r) => r.co_assign_id).filter((id) => !keptRows.has(id));
+        if (goneRows.length) await db.AssignmentWorkflowLog.destroy({ where: { co_assign_id: goneRows } });
       } catch (err) {
         console.error(`[import] undo could not clear the Composition scaffold of batch ${batch.import_batch_id}:`, err.message);
       }
+    }
+    if (batch.entity === 'courses') {
       try { documents = await undoBatchDocuments(batch.import_batch_id); } catch (err) {
         console.error(`[import] undo could not take back the PDFs of batch ${batch.import_batch_id}:`, err.message);
       }
