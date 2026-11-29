@@ -144,7 +144,10 @@ const normAssignment = (a) => {
     course_code: a.course_code || a.offering?.course?.course_no || '',
     course_name: a.course_name || a.offering?.course?.course_title || '',
     faculty_name: a.faculty_name || a.leadFaculty?.name || '',
-    contributors: Array.isArray(a.contributors) ? a.contributors : [],
+    // Older rows store contributors as plain names; the page expects { faculty_id, faculty_name }.
+    contributors: Array.isArray(a.contributors)
+      ? a.contributors.filter(Boolean).map((c) => (typeof c === 'string' ? { faculty_id: null, faculty_name: c } : c))
+      : [],
     sections: Array.isArray(a.sections) ? a.sections : [],
     created_at: a.created_at || a.date_assigned || a.createdAt || null,
     updated_at: a.updated_at || a.date_updated || a.updatedAt || null,

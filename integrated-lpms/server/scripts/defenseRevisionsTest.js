@@ -533,7 +533,8 @@ async function part7CarryOver(t) {
   assert.strictEqual(carried205.faculty_id, null);
   assert.strictEqual(carried205.previous_lead_name, `Zed Leaving ${RUN}`);
   assert.deepStrictEqual(carried205.dropped_contributors, [`Wes Leaving ${RUN}`]);
-  assert.deepStrictEqual(carried205.contributors, ['Juan Dela Cruz'], 'active contributors stay');
+  assert.deepStrictEqual(carried205.contributors.map((c) => c.faculty_name), ['Juan Dela Cruz'], 'active contributors stay');
+  assert.ok(carried205.contributors.every((c) => c.faculty_id), 'carried contributors are linked to their faculty row');
   assert.deepStrictEqual(carried205.sections, ['BSIT 2A'], 'sections are copied');
   pass('An inactive Lead becomes Unassigned ("Previously: <name>"); inactive Contributors are dropped and listed');
 

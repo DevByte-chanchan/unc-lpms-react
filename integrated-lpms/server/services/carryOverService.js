@@ -197,7 +197,7 @@ async function copyProgram({ period, source, programId, actor, transaction }) {
       const name = contributorName(c);
       if (!name) continue;
       const f = activeOf(contributorId(c), name);
-      if (f) contributors.push(typeof c === 'string' ? c : { ...c, faculty_id: f.faculty_id, faculty_name: f.name });
+      if (f) contributors.push({ ...(typeof c === 'object' ? c : {}), faculty_id: f.faculty_id, faculty_name: f.name });
       else dropped.push(name);
     }
     let stakeholderId = null;
