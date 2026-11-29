@@ -87,7 +87,7 @@ async function notifyPerson(row, facultyId, actor = null) {
         { label: 'Your role', value: person.role },
       ],
       buttonLabel: 'Open LPMS',
-      link: `${appUrl()}/login`,
+      link: `${appUrl()}/login?email=${encodeURIComponent(user.email)}`,
       smallPrint: user.must_change_password ? [`Sign in with the temporary password sent to you earlier (${user.email}).`] : [],
       signature: signatureFor(actor, 'the Program Head'),
     }),
@@ -98,7 +98,7 @@ async function notifyPerson(row, facultyId, actor = null) {
       `You are the ${person.role} for ${row.course_code} — ${row.course_name || ''}${period ? ` in ${period.label}` : ''}.`,
       user.must_change_password
         ? `Sign in with the temporary password sent to you earlier (${user.email}) at ${appUrl()}/login.`
-        : `Sign in to the UNC Learning Plan Management System to see it: ${appUrl()}/login`,
+        : `Sign in to the UNC Learning Plan Management System to see it: ${appUrl()}/login?email=${encodeURIComponent(user.email)}`,
       '',
       `Sent by: ${actor ? actor.name : 'the Program Head'}`,
     ].join('\n'),

@@ -60,6 +60,8 @@ function generateTempPassword(length = TEMP_PASSWORD_LENGTH) {
 
 const { renderEmail, esc, signatureFor, withLogo } = require('../templates/emailLayout');
 
+// The sign-in page for this person's account (signs out anyone else on that browser first).
+const loginLink = (email) => `${appUrl()}/login?email=${encodeURIComponent(String(email || ''))}`;
 const appUrl = () => String(process.env.APP_BASE_URL || 'http://localhost:5173').replace(/\/+$/, '');
 
 function actorLine(actor) {
@@ -79,7 +81,7 @@ function tempPasswordEmail({ name, email, password, role, actor, isNew }) {
     '',
     `Account (your UNC email): ${email}`,
     `Temporary password: ${password}`,
-    `Sign in at: ${appUrl()}/login`,
+    `Sign in at: ${loginLink(email)}`,
     '',
     `You will be asked to change it when you sign in. It expires in ${TEMP_PASSWORD_DAYS} days.`,
     '',
@@ -97,7 +99,7 @@ function tempPasswordEmail({ name, email, password, role, actor, isNew }) {
       { label: 'Temporary password', value: password, mono: true },
     ],
     buttonLabel: 'Sign in',
-    link: `${appUrl()}/login`,
+    link: loginLink(email),
     smallPrint: [`You will be asked to change it when you sign in. It expires in ${TEMP_PASSWORD_DAYS} days.`],
     signature: signatureFor(actor),
   });
@@ -114,7 +116,7 @@ function roleAddedEmail({ name, email, role, actor }) {
       introHtml: `You now have the <strong style="color:#18191A;">${esc(role)}</strong> role in the UNC Learning Plan Management System. Sign in with your existing account and password; your password has not changed.`,
       details: [{ label: 'Account', value: email }],
       buttonLabel: 'Sign in',
-      link: `${appUrl()}/login`,
+      link: loginLink(email),
       signature: signatureFor(actor),
     }),
     attachments: withLogo(),
@@ -122,7 +124,7 @@ function roleAddedEmail({ name, email, role, actor }) {
       `Hello ${name},`,
       '',
       `You now have the ${role} role in the UNC Learning Plan Management System.`,
-      `Sign in with your existing account (${email}) and password at ${appUrl()}/login.`,
+      `Sign in with your existing account (${email}) and password at ${loginLink(email)}.`,
       'Your password has not changed.',
       '',
       `Added by: ${actorLine(actor)}`,

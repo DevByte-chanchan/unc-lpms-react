@@ -64,9 +64,20 @@ const Login = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const next = searchParams.get('next');
-  const { user, loading, activeRole, login, switchRole } = useAuth();
+  // From an email's "Sign in" button: whose account the link is for.
+  const linkEmail = String(searchParams.get('email') || '').trim().toLowerCase();
+  const { user, loading, activeRole, login, switchRole, logout } = useAuth();
 
-  const [email, setEmail] = React.useState('');
+  const [email, setEmail] = React.useState(linkEmail);
+  // Someone else is signed in on this browser: sign them out, then show the form for the link's account.
+  const otherUser = Boolean(user && linkEmail && String(user.email || '').toLowerCase() !== linkEmail);
+  const [switchedFrom, setSwitchedFrom] = React.useState(null);
+  React.useEffect(() => {
+    if (!otherUser) return;
+    setSwitchedFrom(user.name || user.email);
+    setEmail(linkEmail);
+    logout({ redirectTo: `/login?email=${encodeURIComponent(linkEmail)}` });
+  }, [otherUser]); // eslint-disable-line react-hooks/exhaustive-deps
   const [password, setPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [emailError, setEmailError] = React.useState(null);
@@ -94,6 +105,8 @@ const Login = () => {
   };
 
   if (loading) return <FullPageSpinner />;
+
+  if (otherUser) return <FullPageSpinner />;
 
   if (user && !chooseFrom && !busy) {
     if (user.must_change_password) return <Navigate to="/change-password" replace />;
@@ -171,6 +184,11 @@ const Login = () => {
     <div className={cx('lpms-auth-scope', styles.screen)}>
       <div className={styles.card}>
         <Brand />
+        {switchedFrom && (
+          <div role="status" style={{ margin: '0 0 14px', padding: '10px 12px', background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, color: '#1E3A8A', fontSize: 13, lineHeight: 1.45 }}>
+            {switchedFrom} was signed out on this browser. Sign in as <strong>{linkEmail}</strong>.
+          </div>
+        )}
         <form className={styles.form} onSubmit={onSubmit} noValidate>
           <div className={styles.field}>
             <label className={styles.label} htmlFor="login-email">Email</label>
