@@ -16,6 +16,7 @@
 const db = require('../../models');
 const { pastTermProblem } = require('../../services/termGuard');
 const { cancelScheduledForBatch } = require('../../services/accountService');
+const { undoBatchDocuments } = require('../../services/curriculumDocuments');
 const {
   captureSnapshot, restoreSnapshot, isKnownEntity, isExpired, msRemaining,
   LABELS, UNDO_WINDOW_MS, primaryTable,
@@ -88,15 +89,28 @@ async function completeImportBatch(batch, summary) {
 /** When an upload's held emails may go out: the end of its undo window. */
 const sendAfterFor = (batch) => new Date((batch && batch.createdAt ? new Date(batch.createdAt).getTime() : Date.now()) + UNDO_WINDOW_MS);
 
-/** Take back the Program of Study PDFs a course upload kept (the revision it replaced becomes current again). */
-async function undoBatchDocuments(batchId) {
-  const kept = await db.CurriculumDocument.findAll({ where: { import_batch_id: batchId } });
-  for (const doc of kept) await doc.update({ status: 'undone' });
-  const [restored] = await db.CurriculumDocument.update(
-    { superseded_by_batch_id: null, status: 'active' },
-    { where: { superseded_by_batch_id: batchId } },
-  );
-  return { removed: kept.length, restored };
+/**
+ * The Composition scaffold (course outcomes, weeks, and what hangs off them) of
+ * offerings an undo took away, so nothing is left pointing at a missing offering.
+ */
+async function removeOfferingScaffolds(offeringIds) {
+  if (!offeringIds.length) return 0;
+  const cos = await db.CourseOutcome.findAll({ where: { pc_offering_id: offeringIds }, attributes: ['co_id'], raw: true });
+  const coIds = cos.map((c) => c.co_id);
+  if (coIds.length) {
+    const weeks = await db.Week.findAll({ where: { co_id: coIds }, attributes: ['week_id'], raw: true });
+    const weekIds = weeks.map((w) => w.week_id);
+    if (weekIds.length) {
+      await db.Subtopic.destroy({ where: { week_id: weekIds } });
+      await db.TeachingAndLearningActivity.destroy({ where: { week_id: weekIds } });
+      await db.WeeklyReference.destroy({ where: { week_id: weekIds } });
+      await db.Week.destroy({ where: { week_id: weekIds } });
+    }
+    await db.ProgramOutcomeAlignment.destroy({ where: { co_id: coIds } });
+    await db.IntendedLearningOutcome.destroy({ where: { co_id: coIds } });
+    await db.CourseOutcome.destroy({ where: { co_id: coIds } });
+  }
+  return offeringIds.length;
 }
 
 /** Record in the assignment history every course an undo changed. */
@@ -168,12 +182,19 @@ exports.undoBatch = async (req, res, next) => {
     const touchesAssignments = ASSIGNMENT_ENTITIES.includes(batch.entity);
     const where = { academic_period_id: batch.academic_period_id };
     const assignmentsBefore = touchesAssignments ? await db.CourseOfferingAssignment.findAll({ where, raw: true }) : null;
+    const offeringsBefore = batch.entity === 'courses' ? (await db.ProgramCourseOffering.findAll({ where, attributes: ['pc_offering_id'], raw: true })).map((o) => o.pc_offering_id) : [];
 
     const { restored, removed } = await restoreSnapshot(batch.entity, batch.academic_period_id, snapshot);
     await batch.update({ status: 'undone', undone_at: new Date() });
 
     let documents = null;
     if (batch.entity === 'courses') {
+      try {
+        const after = new Set((await db.ProgramCourseOffering.findAll({ where, attributes: ['pc_offering_id'], raw: true })).map((o) => o.pc_offering_id));
+        await removeOfferingScaffolds(offeringsBefore.filter((id) => !after.has(id)));
+      } catch (err) {
+        console.error(`[import] undo could not clear the Composition scaffold of batch ${batch.import_batch_id}:`, err.message);
+      }
       try { documents = await undoBatchDocuments(batch.import_batch_id); } catch (err) {
         console.error(`[import] undo could not take back the PDFs of batch ${batch.import_batch_id}:`, err.message);
       }

@@ -265,7 +265,78 @@ async function part4(t, ctx) {
   pass('Undo puts the old Program Heads back and takes the added role back', `${undo.body.invitations.rolesRemoved} roles taken back`);
 }
 
-const PARTS = {1: part1, 2: part2, 3: part3, 4: part4 };
+async function part5(t, ctx) {
+  console.log('\n--- 5. Course offerings and Program of Study (Program Head) ---');
+  const bsit = await db.Program.findOne({ where: { code: 'BSIT' } });
+  ctx.bsit = bsit;
+  const dean = await upload('/api/courses/upload', t.dean, sample('sample_courses_bsit_1st_sem.xlsx'), { preview: true, fields: { programId: bsit.program_id } });
+  assert.strictEqual(dean.status, 403);
+  pass('Only a Program Head uploads course offerings (Dean gets 403)');
+
+  const otherProgram = await db.Program.findOne({ where: { code: 'BSCS' } });
+  const notMine = await upload('/api/courses/upload', t.ph, sample('sample_courses_bsit_1st_sem.xlsx'), { preview: true, fields: { programId: otherProgram.program_id } });
+  assert.strictEqual(notMine.status, 403);
+  assert.strictEqual(notMine.body.code, 'NOT_YOUR_PROGRAM');
+  pass('A Program Head cannot upload for another program', notMine.body.error);
+
+  const pv = await upload('/api/courses/upload', t.ph, sample('sample_courses_bsit_1st_sem.xlsx'), { preview: true, fields: { programId: bsit.program_id } });
+  assert.strictEqual(pv.status, 200, JSON.stringify(pv.body));
+  assert.ok(pv.body.total >= 10, `total ${pv.body.total}`);
+  pass('Spreadsheet preview reads the courses (Code and Course Name)', `${pv.body.total} courses, ${pv.body.recognizedCount} with a year level`);
+
+  const coursesBefore = await db.Course.count();
+  const up = await upload('/api/courses/upload', t.ph, sample('sample_courses_bsit_1st_sem.xlsx'), { fields: { programId: bsit.program_id } });
+  assert.strictEqual(up.status, 201, JSON.stringify(up.body));
+  const offerings = await db.ProgramCourseOffering.count({ where: { program_id: bsit.program_id, academic_period_id: ctx.period.academic_period_id } });
+  assert.ok(up.body.inserted + up.body.updated === pv.body.total);
+  assert.ok(offerings >= pv.body.total, `${offerings} offerings`);
+  const anOffering = await db.ProgramCourseOffering.findOne({ where: { program_id: bsit.program_id, academic_period_id: ctx.period.academic_period_id }, order: [['pc_offering_id', 'DESC']] });
+  assert.ok(await db.CourseOutcome.count({ where: { pc_offering_id: anOffering.pc_offering_id } }) > 0, 'synced to Composition (scaffold)');
+  pass('Spreadsheet confirm: courses saved, offerings made and synced to Composition', `inserted ${up.body.inserted}, updated ${up.body.updated}, ${up.body.offeringsCreated} new offerings`);
+  const undo = await api('POST', `/api/imports/${up.body.batch_id}/undo`, { token: t.ph });
+  assert.strictEqual(undo.status, 200, JSON.stringify(undo.body));
+  assert.strictEqual(await db.Course.count(), coursesBefore);
+  assert.strictEqual(await db.CourseOutcome.count({ where: { pc_offering_id: anOffering.pc_offering_id } }), 0, 'the scaffold of a removed offering goes too');
+  pass('Undo removes the courses, offerings and their Composition scaffold');
+
+  const pdfs = [sample('Rev-2-_BSIT-_-PROGRAM-OF-STUDY-1 (1).pdf'), sample('Rev-2-_BSIT-_-PROGRAM-OF-STUDY-2 (1).pdf')];
+  const ppv = await upload('/api/courses/upload', t.ph, pdfs, { preview: true, fields: { programId: bsit.program_id } });
+  assert.strictEqual(ppv.status, 200, JSON.stringify(ppv.body));
+  const pos = ppv.body.programOfStudy;
+  assert.strictEqual(ppv.body.sheetLayout, 'program-of-study');
+  assert.strictEqual(pos.semester, 1);
+  assert.ok(pos.header.revision && pos.header.cmo, JSON.stringify(pos.header));
+  assert.ok(ppv.body.total > 10);
+  pass('Program of Study preview: header, only this semester\'s courses, unit checks, reconcile list', `${pos.header.program_name}, Rev ${pos.header.revision}, ${pos.header.cmo}; ${ppv.body.total} 1st-semester courses; ${pos.reconcile.length} not in the PDF; ${pos.notes.length} notes`);
+
+  const pup = await upload('/api/courses/upload', t.ph, pdfs, { fields: { programId: bsit.program_id, reconcile: JSON.stringify({ archive: [] }) } });
+  assert.strictEqual(pup.status, 201, JSON.stringify(pup.body));
+  assert.strictEqual(pup.body.programOfStudy.documents.stored, 2);
+  const docs = await api('GET', `/api/curriculum-documents?program_id=${bsit.program_id}`, { token: t.dean });
+  assert.strictEqual(docs.body.active.length, 2);
+  const file = await fetch(`${baseUrl}/api/curriculum-documents/${docs.body.active[0].id}/file`, { headers: { Authorization: `Bearer ${t.dean}` } });
+  const bytes = Buffer.from(await file.arrayBuffer());
+  assert.strictEqual(file.status, 200);
+  assert.strictEqual(bytes.slice(0, 5).toString('latin1'), '%PDF-');
+  const withDocs = await api('GET', '/api/curriculum-documents', { token: t.dean });
+  assert.ok(withDocs.body.some((d) => Number(d.program_id) === Number(bsit.program_id)));
+  pass('Program of Study confirm: courses saved, both PDFs kept, the Dean can open them', `inserted ${pup.body.inserted}, updated ${pup.body.updated}; ${docs.body.active.map((d) => d.part_label).join(' + ')}; PDF ${bytes.length} bytes`);
+
+  const pundo = await api('POST', `/api/imports/${pup.body.batch_id}/undo`, { token: t.ph });
+  assert.strictEqual(pundo.status, 200);
+  const after = await api('GET', `/api/curriculum-documents?program_id=${bsit.program_id}`, { token: t.dean });
+  assert.strictEqual(after.body.active.length, 0);
+  pass('Undo takes the kept PDFs back too', `${pundo.body.documents.removed} documents removed`);
+
+  // Leave the Program of Study imported for the next parts.
+  const keep = await upload('/api/courses/upload', t.ph, pdfs, { fields: { programId: bsit.program_id, reconcile: JSON.stringify({ archive: [] }) } });
+  assert.strictEqual(keep.status, 201);
+  const mixed = await upload('/api/courses/upload', t.ph, [pdfs[0], sample('sample_courses_bsit_1st_sem.xlsx')], { preview: true, fields: { programId: bsit.program_id } });
+  assert.strictEqual(mixed.status, 400);
+  pass('PDFs and a spreadsheet together are refused', mixed.body.error);
+}
+
+const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5 };
 
 (async () => {
   const server = http.createServer(app);

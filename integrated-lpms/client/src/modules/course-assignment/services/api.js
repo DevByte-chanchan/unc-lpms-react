@@ -341,21 +341,37 @@ export const CoursesAPI = {
   update: async (id, patch) =>
     normCourse(await request(`/courses/${id}`, { method: 'PUT', body: patch })),
   remove: (id) => request(`/courses/${id}`, { method: 'DELETE' }),
-  upload: () => unportedError('Course / Program of Study bulk upload'),
-  uploadPreview: () => unportedError('Course / Program of Study preview'),
-  uploadCommit: () => unportedError('Course / Program of Study upload commit'),
+  upload: (file, periodId) => uploadFile('/courses/upload', file, periodId),
+  // Preview WITHOUT saving: { detectedColumns, total, recognizedCount, inferredYearCount, unassigned[], … };
+  // the Program of Study PDFs add `programOfStudy` (documents, checks, summary, "Not in the Program of Study").
+  // `file` is one spreadsheet, or { name, files: [File, …] } for the PDFs.
+  uploadPreview: (file, periodId, programId) => {
+    const fd = new FormData();
+    filesOf(file).forEach((f) => fd.append('file', f));
+    if (periodId) fd.append('period_id', String(periodId));
+    if (programId) fd.append('programId', String(programId));
+    return request('/courses/upload', { method: 'POST', body: fd, query: { preview: 1 } });
+  },
+  // Save, with the year levels set in the popup, the rows not to import, and (PDFs) the courses ticked Archive.
+  uploadCommit: (file, periodId, { yearLevelOverrides, skipCodes, programId, archive } = {}) => {
+    const fd = new FormData();
+    filesOf(file).forEach((f) => fd.append('file', f));
+    if (periodId) fd.append('period_id', String(periodId));
+    if (programId) fd.append('programId', String(programId));
+    if (yearLevelOverrides && Object.keys(yearLevelOverrides).length) fd.append('yearLevelOverrides', JSON.stringify(yearLevelOverrides));
+    if (skipCodes && skipCodes.length) fd.append('skipCodes', JSON.stringify(skipCodes));
+    if (Array.isArray(archive)) fd.append('reconcile', JSON.stringify({ archive }));
+    return request('/courses/upload', { method: 'POST', body: fd });
+  },
 };
 
+// One upload "file" is a File, or { name, files } for several picked at once.
+const filesOf = (file) => (file && Array.isArray(file.files) ? file.files : [file]);
+
 export const CurriculumDocumentsAPI = {
-  list: async (programId) => {
-    const rows = await request('/curriculum-documents', { query: { program_id: programId } });
-    const list = (Array.isArray(rows) ? rows : []).map((d) => ({
-      ...d,
-      id: d.id ?? d.curriculum_document_id,
-    }));
-    return { active: list, previous: [] };
-  },
-  forCourse: async () => ({ active: [], previous: [] }),
+  // { active: [...], previous: [...] }: by program, or by a course code in a term.
+  list: (programId) => request('/curriculum-documents', { query: { program_id: programId } }),
+  forCourse: (courseCode, periodId) => request('/curriculum-documents', { query: { course_code: courseCode, period_id: periodId } }),
   // The programs that have an uploaded Program of Study (an active curriculum document), as a Set of program ids.
   programsWithDocuments: async () => {
     const rows = await request('/curriculum-documents');

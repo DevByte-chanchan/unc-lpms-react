@@ -15,6 +15,8 @@ const importCtrl = require('../controllers/courseAssignment/importController');
 const departmentUpload = require('../controllers/courseAssignment/uploads/departmentUpload');
 const facultyUpload = require('../controllers/courseAssignment/uploads/facultyUpload');
 const programUpload = require('../controllers/courseAssignment/uploads/programUpload');
+const courseUpload = require('../controllers/courseAssignment/uploads/courseUpload');
+const curriculumDocsCtrl = require('../controllers/courseAssignment/curriculumDocumentController');
 
 // Auth & Account Controllers
 const authCtrl = require('../controllers/auth/authController');
@@ -153,6 +155,8 @@ router.delete('/programs/:id', requireAuth, requireRole('VPAA', 'Dean'), program
 router.get('/courses/prereq-options', requireAuth, courseCtrl.getPrereqOptions);
 router.get('/courses', requireAuth, courseCtrl.listCourses);
 router.post('/courses', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseCtrl.createCourse);
+// Course offerings: one spreadsheet, or the Program of Study PDFs (up to 4).
+router.post('/courses/upload', requireAuth, requireRole('Program Head'), uploadCourseFiles, courseUpload.uploadCourses);
 router.put('/courses/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseCtrl.updateCourse);
 router.delete('/courses/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseCtrl.deleteCourse);
 
@@ -191,7 +195,8 @@ router.get('/imports', requireAuth, supportingCtrl.listImports);
 // Undo for the uploads: the batch you can still undo (30 s), and undoing it.
 router.get('/imports/latest', requireAuth, importCtrl.getLatestBatch);
 router.post('/imports/:id/undo', requireAuth, importCtrl.undoBatch);
-router.get('/curriculum-documents', requireAuth, supportingCtrl.listCurriculumDocuments);
+router.get('/curriculum-documents', requireAuth, curriculumDocsCtrl.listDocuments);
+router.get('/curriculum-documents/:id/file', requireAuth, curriculumDocsCtrl.sendFile);
 router.get('/school-calendars', requireAuth, supportingCtrl.listSchoolCalendars);
 
 // VPAA dashboard charts: real submitted-learning-plan counts per department for one term
