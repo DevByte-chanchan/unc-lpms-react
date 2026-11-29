@@ -25,6 +25,7 @@ import Reveal from './Reveal.jsx';
 import { Loading, TableSkeleton } from './LoadingSkeleton.jsx';
 import { buildApproverStatus, canExportRow, computeOverallStatus, latestSubmissionAt } from '../utils/assignmentStatus.js';
 import { filterAssignmentsByCourse, readAssignedCourseFilters } from '../utils/referenceCourseNavigation.js';
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 
 // Roles that read the whole plan. The Director of Libraries sees References only, so a syllabus export would
 // come out empty apart from them (the plan page hides its Export button the same way).
@@ -457,7 +458,7 @@ const ApprovalCoursesTable = ({
         >
             {!embedded && (
                 <div className={`${styles.header} ${styleHooks.header || ''}`.trim()} style={{ marginBottom: 0 }}>
-                    <h2>{role === 'vpaa' ? 'APPROVED LEARNING PLANS' : 'LEARNING PLAN APPROVAL'}</h2>
+                    <h1 className={titleClass}>{role === 'vpaa' ? 'Approved Learning Plans' : 'Learning Plan Approval'}</h1>
 
                     <div className={styles.fill}></div>
 

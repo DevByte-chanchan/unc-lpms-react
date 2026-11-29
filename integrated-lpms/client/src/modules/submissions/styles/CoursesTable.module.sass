@@ -36,12 +36,10 @@ $cell-inset: 18px
   gap: 15px
   flex-wrap: wrap
 
-  h2
+  // The page title's type comes from shared/pageTitle.module.sass.
+  h1, h2
     white-space: normal
     margin: 0
-    font-size: 20px
-    font-weight: 700
-    color: #333
 
 .headerRight
   display: flex
@@ -190,7 +188,8 @@ $cell-inset: 18px
   display: flex
   justify-content: space-between
   align-items: center
-  gap: 14px
+  // Space between the search, the "Showing N …" count and the view toggle (16px on every page).
+  gap: 16px
   width: 100%
   // + the 10px column gap = 12px between the toolbar and the table, as on every list page
   margin-bottom: 2px
@@ -426,9 +425,8 @@ $cell-inset: 18px
   .header
     gap: 10px
     margin-bottom: 10px
-  .header h2
+  .header h1, .header h2
     width: 100%
-    font-size: 20px
     white-space: normal
   .filterA, .filter-container
     width: 100%

@@ -15,13 +15,9 @@ import syllabusStyles from '../styles/SyllabusSections.module.sass';
 import { FacultyAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
 import { STATUS_OPTIONS, partitionByArchive } from '../services/statusPolicy.js';
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
-const ActionBtn = ({ onClick, icon, label, disabled, variant, width = 240 }) => (
-  <button onClick={onClick} disabled={disabled} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '8px 18px', gap: 8, width, height: 40, background: variant === 'white' ? '#FFFFFF' : (disabled ? '#9CA3AF' : '#18191A'), borderRadius: 6, color: variant === 'white' ? '#374151' : '#fff', border: variant === 'white' ? '1px solid #D1D5DB' : 'none', cursor: disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', opacity: disabled ? (variant === 'white' ? 0.6 : 0.7) : 1 }}>
-    <span style={{ width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{icon}</span>
-    {label}
-  </button>
-);
 
 // The upload's own line under the success toast: how many accounts are
 // parked until they have a course (nothing is emailed yet).
@@ -227,15 +223,15 @@ const DeanFaculty = () => {
   return (
     <div style={{ padding: 20, background: '#FFFFFF', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h2 style={{ margin: 0 }}>Faculty</h2>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <UndoUploadButton entity="faculty" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} />
+        <h1 className={titleClass}>Faculty</h1>
+        <HeaderActions>
+          {showTable && isCurrentTermActive && <HeaderButton variant="primary" onClick={() => setShowAddModal(true)} icon={<Plus />} title="Add a faculty member" aria-label="Add a faculty member">Add</HeaderButton>}
+          <HeaderButton variant={showTable && isCurrentTermActive ? 'secondary' : 'primary'} onClick={() => { if (faculty.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload />} title="Bulk upload the faculty list" aria-label="Bulk upload the faculty list">Bulk Upload</HeaderButton>
           {showTable && isCurrentTermActive && notInvited.length > 0 && (
-            <ActionBtn variant="white" onClick={() => setConfirmInviteAll(true)} icon={<Send size={18} color="#374151" />} label={'Create accounts for all (' + notInvited.length + ')'} width={280} />
+            <HeaderButton onClick={() => setConfirmInviteAll(true)} icon={<Send />}>{'Create accounts for all (' + notInvited.length + ')'}</HeaderButton>
           )}
-          <ActionBtn variant="white" onClick={() => { if (faculty.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload size={18} color="#374151" />} label="Upload Faculty List" />
-          {showTable && isCurrentTermActive && <ActionBtn onClick={() => setShowAddModal(true)} icon={<Plus size={18} color="#FFFFFF" />} label="Add Faculty" />}
-        </div>
+          <UndoUploadButton entity="faculty" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} />
+        </HeaderActions>
       </div>
 
       {!isCurrentTermActive && currentPeriod && (

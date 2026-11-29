@@ -19,6 +19,8 @@ import unclogo from '../../../assets/unclogo.png';
 import cc from '../../../styles/SyllabusPreview.module.sass';
 import pageStyles from '../../../styles/ProgramHeadWorkspace.module.sass';
 import styles from '../../../styles/PoPeoAlignment.module.sass';
+import { titleClass } from '../../../../../shared/PageTitle.jsx';
+import HeaderButton from '../../../../../shared/HeaderButton.jsx';
 
 
 // `tabs`: shown as the page header when this page is a tab of Program Documents.
@@ -118,17 +120,13 @@ const COAEPView = ({ tabs = null }) => {
       content={(
         <div className={`${pageStyles.page} ${pageStyles.flowPage}`}>
           <div className={pageStyles.pageHeader}>
-            {tabs || <h2 className="app-page-title">Course Assessment &amp; Evaluation Plan (COAEP)</h2>}
+            {tabs || <h2 className={titleClass}>Course Assessment &amp; Evaluation Plan (COAEP)</h2>}
             {(generatedRecord || uploaded) && (
               <div className={pageStyles.pageHeaderActions}>
                 {generatedRecord && (
-                  <button type="button" className="btn btn-secondary" onClick={exportExcel}>
-                    <Download size={16} /> Export Excel
-                  </button>
+                  <HeaderButton onClick={exportExcel} icon={<Download />}>Export Excel</HeaderButton>
                 )}
-                <button type="button" className="btn btn-primary" onClick={viewGeneratedCoaep}>
-                  <Download size={16} /> Export
-                </button>
+                <HeaderButton variant="primary" onClick={viewGeneratedCoaep} icon={<Download />}>Export</HeaderButton>
               </div>
             )}
           </div>

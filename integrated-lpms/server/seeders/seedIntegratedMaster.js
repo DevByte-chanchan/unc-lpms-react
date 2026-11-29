@@ -81,10 +81,10 @@ async function seedIntegratedMaster() {
       deanHash,
       vpaaHash,
     ] = await Promise.all([
-      bcrypt.hash('ProgramHead@2026', saltRounds),
+      bcrypt.hash('12345678', saltRounds),
       bcrypt.hash('Library@2026', saltRounds),
       bcrypt.hash('Consultant@2026', saltRounds),
-      bcrypt.hash('Dean@2026', saltRounds),
+      bcrypt.hash('12345678', saltRounds),
       bcrypt.hash('Vpaa@2026', saltRounds),
     ]);
 
@@ -128,7 +128,7 @@ async function seedIntegratedMaster() {
         email: 'edrian.lait@unc.edu.ph',
         password_hash: deanHash,
         role: 'Dean',
-        roles: ['Dean'],
+        roles: ['Dean', 'Instructor'],
         active_role: 'Dean',
         status: 'Active',
         is_active: true,

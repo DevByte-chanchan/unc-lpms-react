@@ -26,6 +26,8 @@ import AccessChip, { AccessLegend, accessAction, accessLabel } from '../componen
 import dt, { TwoLine, RowButton, EmptyTable, ShowingCount, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { Send, Key } from 'react-feather';
 import { useAuth } from '../../../shared/AuthContext.jsx';
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
 // Highest role first; each role its own colour so a mixed set reads at a glance.
 const ROLE_ORDER = ['VPAA', 'Dean', 'Program Head', 'Instructor', 'Industry Consultant'];
@@ -150,17 +152,16 @@ const UserAccounts = () => {
     <div style={{ padding: 20, background: '#FFFFFF', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div>
-          <h2 style={{ margin: 0 }}>User Accounts</h2>
-          <div style={{ fontSize: 13, color: '#6B7280', marginTop: 4 }}>
+          <h1 className={titleClass}>User Accounts</h1>
+          <div className={subtitleClass}>
             {deanMode
               ? 'The accounts of the people in your faculty list, and whether each has signed in yet.'
               : 'Every LPMS account and whether the person has signed in yet.'}
           </div>
         </div>
-        <button type="button" onClick={() => { setLoading(true); refresh(); }}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 40, padding: '0 16px', background: '#FFFFFF', border: '1px solid #D1D5DB', borderRadius: 20, color: '#374151', fontFamily: 'inherit', fontSize: 14, cursor: 'pointer' }}>
-          <RefreshCw size={16} /> Refresh
-        </button>
+        <HeaderActions>
+          <HeaderButton onClick={() => { setLoading(true); refresh(); }} icon={<RefreshCw />}>Refresh</HeaderButton>
+        </HeaderActions>
       </div>
 
       {banner && (

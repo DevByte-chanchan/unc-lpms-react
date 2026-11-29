@@ -41,6 +41,7 @@ import ConfirmModal from './ConfirmModal.jsx';
 import { ImportsAPI } from '../services/api.js';
 import { useUndoToastVisible } from '../services/undoToast.js';
 import UndoToast from '../../../shared/toast/UndoToast.jsx';
+import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
 // The whole window is 30 seconds, so seconds are the only unit there is.
 // Round UP: with 400ms to go, "0s left" reads as already gone.
@@ -160,29 +161,19 @@ const UndoUploadButton = ({ entity, periodId, disabled, refreshKey, onUndone, hi
 
   return (
     <>
-      <button
+      <HeaderButton
         onClick={() => { setError(null); setAsking(true); }}
         disabled={isDisabled}
         title={title}
-        style={{
-          display: 'flex', justifyContent: 'center', alignItems: 'center',
-          padding: '8px 18px', gap: 8, height: 40,
-          background: '#FFFFFF', borderRadius: 6, color: '#374151',
-          border: '1px solid #D1D5DB',
-          cursor: isDisabled ? 'not-allowed' : 'pointer',
-          whiteSpace: 'nowrap', opacity: isDisabled ? 0.6 : 1,
-        }}
+        icon={<CornerUpLeft />}
       >
-        <span style={{ width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-          <CornerUpLeft size={18} color="#374151" />
-        </span>
         Undo
         {showCountdown && (
           <span style={{ color: '#B91C1C', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
             {secondsLeft}s
           </span>
         )}
-      </button>
+      </HeaderButton>
 
       <ConfirmModal
         open={asking}

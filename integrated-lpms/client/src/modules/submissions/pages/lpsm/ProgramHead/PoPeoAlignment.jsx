@@ -18,6 +18,8 @@ import tbl from '../../../styles/AlignmentTables.module.sass';
 import TableScrollRegion from '../../../components/TableScrollRegion.jsx';
 import pageStyles from '../../../styles/ProgramHeadWorkspace.module.sass';
 import styles from '../../../styles/PoPeoAlignment.module.sass';
+import { titleClass } from '../../../../../shared/PageTitle.jsx';
+import HeaderButton from '../../../../../shared/HeaderButton.jsx';
 
 const MAX_PEO = 500;
 const MAX_PO = 200;
@@ -265,18 +267,14 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
   const content = (
     <div className={`${pageStyles.page} ${pageStyles.flowPage}`}>
       <div className={pageStyles.pageHeader}>
-        {tabs || <h2 className="app-page-title">Program Outcomes &amp; PEO Alignment</h2>}
+        {tabs || <h2 className={titleClass}>Program Outcomes &amp; PEO Alignment</h2>}
         {!frontView && <div className={pageStyles.pageHeaderActions}>
           {!editing ? (
             <>
               {data?.canEdit && (
-                <button type="button" className="btn btn-secondary" onClick={startEdit}>
-                  <Edit3 size={16} /> Edit
-                </button>
+                <HeaderButton onClick={startEdit} icon={<Edit3 />}>Edit</HeaderButton>
               )}
-              <button type="button" className="btn btn-primary" onClick={handleView} disabled={!data}>
-                <Download size={16} /> Export
-              </button>
+              <HeaderButton variant="primary" onClick={handleView} disabled={!data} icon={<Download />}>Export</HeaderButton>
             </>
           ) : (
             <>

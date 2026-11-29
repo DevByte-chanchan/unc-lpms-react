@@ -33,6 +33,8 @@ import { usePeriod } from '../services/period.jsx';
 import { useCurrentUser } from '../services/currentUser.jsx';
 import { courseSemesterOf, periodSemesterOf } from '../services/courseTerm.js';
 import TermOpenNote from "../components/TermOpenNote.jsx";
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
 const ACCENT = '#B91C1C';
 const SLATE9 = '#0F172A';
@@ -733,13 +735,9 @@ const ProgramHeadCourses = () => {
         <div style={{ minWidth: 0, display: 'flex', gap: 12 }}>
           <div style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: '#18191A', flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 24, color: SLATE9, letterSpacing: '-0.01em', lineHeight: 1.25 }}>
-              {programCode
-                ? (<><span style={{ fontWeight: 800 }}>{programCode}</span><span style={{ fontWeight: 600 }}>: Course Offerings</span></>)
-                : (<span style={{ fontWeight: 700 }}>Course Offerings</span>)}
-            </div>
+            <h1 className={titleClass}>{programCode ? `${programCode}: Course Offerings` : 'Course Offerings'}</h1>
             {programName && (
-              <div style={{ fontSize: 13, color: SLATE5, marginTop: 4 }}>{programName}</div>
+              <div className={subtitleClass}>{programName}</div>
             )}
             {selectedProgramId && (
               <div style={{ marginTop: 8 }}>
@@ -760,16 +758,11 @@ const ProgramHeadCourses = () => {
               It's the only way courses enter the catalog — the list is owned by
               the school's system, so the Program Head doesn't add/edit here. */}
           {isCurrentTermActive && (
-            <div style={{ display: 'flex', gap: 10 }}>
+            <HeaderActions>
+              <HeaderButton variant="primary" onClick={() => setShowUpload(true)} disabled={!periodId} icon={<Upload />}
+                title="Bulk upload the course offerings file" aria-label="Bulk upload the course offerings file">Bulk Upload</HeaderButton>
               <UndoUploadButton entity="courses" periodId={periodId} disabled={!periodId} refreshKey={uploadCount} onUndone={refresh} />
-              <button
-                onClick={() => setShowUpload(true)}
-                disabled={!periodId}
-                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '8px 18px', height: 40, background: '#FFFFFF', border: '1px solid #D1D5DB', borderRadius: 6, color: '#374151', cursor: periodId ? 'pointer' : 'not-allowed', fontWeight: 600, whiteSpace: 'nowrap', opacity: periodId ? 1 : 0.6 }}
-              >
-                <Upload size={18} /> Upload Course Offerings
-              </button>
-            </div>
+            </HeaderActions>
           )}
         </div>
       </div>

@@ -7,10 +7,10 @@ import uncLogo from '../assets/unclogo.png';
 import styles from '../styles/Login.module.sass';
 
 const DEMO_ACCOUNTS = [
-    { role: 'Program Head + Instructor (Kristine San Lorenzo)', email: 'kristine.sanlorenzo@unc.edu.ph', password: 'ProgramHead@2026' },
+    { role: 'Program Head + Instructor (Kristine San Lorenzo)', email: 'kristine.sanlorenzo@unc.edu.ph', password: '12345678' },
     { role: 'Director of Libraries', email: 'maria.santos@unc.edu.ph', password: 'Library@2026' },
     { role: 'Industry Consultant', email: 'roberto.cruz@unc.edu.ph', password: 'Consultant@2026' },
-    { role: 'Dean (Edrian Lait)', email: 'edrian.lait@unc.edu.ph', password: 'Dean@2026' },
+    { role: 'Dean + Instructor (Edrian Lait)', email: 'edrian.lait@unc.edu.ph', password: '12345678' },
     { role: 'VPAA', email: 'carlos.garcia@unc.edu.ph', password: 'Vpaa@2026' },
 ];
 

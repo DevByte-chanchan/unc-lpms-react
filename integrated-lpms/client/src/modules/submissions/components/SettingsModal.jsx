@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { CircleAlert as AlertCircle, CircleCheck as CheckCircle, Lock, LogOut, Maximize, Minimize2, PenLine, User, X } from 'lucide-react'
+import { CircleAlert as AlertCircle, CircleCheck as CheckCircle, Lock, PenLine, User, X } from 'lucide-react'
 import { changePassword, getSession, roleMeta } from '../utils/session.js'
-import SignOutDialog from '../../../shared/shell/SignOutDialog.jsx'
 import styles from '../styles/SettingsModal.module.sass'
 import SignatureTab from './SignatureTab.jsx'
 import { initialsOf } from '../../../shared/initials.js'
@@ -99,26 +98,21 @@ const SecurityTab = () => {
 const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
   const session = getSession()
   const [tab, setTab] = useState(initialTab)
-  const [expanded, setExpanded] = useState(false)
-  // Sign out from here too, through the one sign-out confirmation (shared/shell/SignOutDialog.jsx).
-  const [signingOut, setSigningOut] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => { if (open) setTab(initialTab) }, [open, initialTab])
 
-  const close = useCallback(() => { setExpanded(false); onClose() }, [onClose])
+  const close = useCallback(() => { onClose() }, [onClose])
 
   useEffect(() => {
     if (!open) return undefined
     const onKey = (event) => {
-      // the sign-out question answers its own Escape; Settings stays open behind it
-      if (event.key !== 'Escape' || signingOut) return
-      if (expanded) setExpanded(false)
-      else close()
+      if (event.key !== 'Escape') return
+      close()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, expanded, close, signingOut])
+  }, [open, close])
 
   if (!open) return null
   const visibleTabs = TABS.filter(item => !item.roles || (session?.roles || [session?.role]).some(role => item.roles.includes(role)))
@@ -127,17 +121,13 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
   return createPortal(
     <>
       <div className={styles.backdrop} onClick={close} />
-      <div role="dialog" aria-modal="true" aria-label="Settings" className={`${styles.window} ${expanded ? styles.expanded : ''}`}>
+      <div role="dialog" aria-modal="true" aria-label="Settings" className={styles.window}>
         <div className="app-window-header">
           <div>
             <h2 className="app-window-title">Settings</h2>
             <div className={styles.sub}>Your account details, password and signature.</div>
           </div>
           <div className="app-window-actions">
-            <button type="button" className="app-icon-btn" onClick={() => setExpanded(value => !value)}
-              title={expanded ? 'Exit full screen' : 'Full screen'} aria-label={expanded ? 'Exit full screen' : 'Full screen'}>
-              {expanded ? <Minimize2 size={16} /> : <Maximize size={16} />}
-            </button>
             <button type="button" className="app-icon-close" onClick={close} aria-label="Close settings">
               <X size={16} strokeWidth={2} color="currentColor" />
             </button>
@@ -153,9 +143,6 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
                 <item.Icon size={16} aria-hidden="true" /> {item.label}
               </button>
             ))}
-            <button type="button" className={`${styles.tab} ${styles.signOut}`} onClick={() => setSigningOut(true)}>
-              <LogOut size={16} aria-hidden="true" /> Sign out
-            </button>
           </nav>
           <div className={styles.content}>
             <div className={styles.pageHead}>
@@ -186,7 +173,6 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
           </div>
         </div>
       </div>
-      <SignOutDialog open={signingOut} onCancel={() => setSigningOut(false)} onBeforeSignOut={onClose} />
     </>,
     document.body
   )

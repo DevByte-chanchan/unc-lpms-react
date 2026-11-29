@@ -16,6 +16,8 @@ import tbl from '../../../styles/AlignmentTables.module.sass';
 import TableScrollRegion from '../../../components/TableScrollRegion.jsx';
 import pageStyles from '../../../styles/ProgramHeadWorkspace.module.sass';
 import styles from '../../../styles/PoPeoAlignment.module.sass';
+import { titleClass } from '../../../../../shared/PageTitle.jsx';
+import HeaderButton from '../../../../../shared/HeaderButton.jsx';
 
 // Instructors often type "CO1:" at the start of the outcome; the table numbers them itself.
 const withoutNumber = (text) => String(text || '').replace(/^\s*CO\s*\d+\s*[:.-]\s*/i, '');
@@ -77,11 +79,9 @@ const CoPoAlignment = ({ tabs = null }) => {
   const content = (
     <div className={`${pageStyles.page} ${pageStyles.flowPage}`}>
       <div className={pageStyles.pageHeader}>
-        {tabs || <h2 className="app-page-title">Course Outcomes &amp; PO Alignment</h2>}
+        {tabs || <h2 className={titleClass}>Course Outcomes &amp; PO Alignment</h2>}
         <div className={pageStyles.pageHeaderActions}>
-          <button type="button" className="btn btn-primary" onClick={handleView} disabled={!outcomes.length && !uploaded}>
-            <Download size={16} /> Export
-          </button>
+          <HeaderButton variant="primary" onClick={handleView} disabled={!outcomes.length && !uploaded} icon={<Download />}>Export</HeaderButton>
         </div>
       </div>
 

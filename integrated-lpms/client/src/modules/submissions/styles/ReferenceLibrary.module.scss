@@ -66,12 +66,6 @@
   min-height: 36px;
 }
 
-.pageTitle {
-  margin: 0;
-  color: #172b31;
-  font-size: 24px;
-  font-weight: 600;
-}
 
 .visuallyHidden {
   position: absolute;
@@ -1855,3 +1849,513 @@ button.previewClose.previewClose {
   font-size: 12px;
   color: var(--ink-muted);
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   Layout and spacing (the Reference Library page). Later in the file than
+   the rules above, so it wins over them; its breakpoints are restated here
+   for the same reason:
+     > 1600px      filters | table | preview (three columns)
+     1101–1600px   filters | table; the preview is a right-side drawer
+     ≤ 1100px      table; filters and preview are drawers
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* ── Header and toolbar ─────────────────────────────────────────────── */
+.discoveryTop.discoveryTop {
+  display: block;
+  padding: 0;
+}
+
+.pageHeader.pageHeader {
+  align-items: center;
+  min-height: 40px;
+}
+
+.headerActions.headerActions {
+  gap: 8px;
+  flex-wrap: nowrap;
+
+  > button { height: 40px; min-height: 40px; }
+}
+
+button.headerIconBtn.headerIconBtn {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+}
+
+.toolbarRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.searchForm.searchForm {
+  display: block;
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 480px;
+  margin: 0;
+}
+
+// Oval, like the shared search box on the other list pages (shared/table SearchBox).
+.searchInput.searchInput {
+  height: 40px;
+  padding: 0 40px 0 38px;
+  border: 1px solid #D1D5DB;
+  border-radius: 9999px;
+  font-size: 13.5px;
+}
+.searchIcon.searchIcon { left: 14px; }
+button.clearSearch.clearSearch { right: 8px; border-radius: 9999px; }
+
+.toolbarRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+
+  // the list / grid switch: 40px tall like the rest of the row
+  > div:last-child { height: 40px; box-sizing: border-box; align-items: center; }
+}
+
+button.filterToggle.filterToggle {
+  display: none;
+  height: 40px;
+  min-height: 40px;
+}
+
+.narrowOnly.narrowOnly { display: none; }
+
+/* ── The notice strip (needs attention, active filters) ─────────────── */
+// Row 1 of the column grid, in the table's column only: 12px between the notice and the chips, 12px down to the table.
+.noticeStrip {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 0 12px;
+}
+
+.healthNotice.healthNotice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid #FDE68A;
+  border-radius: 8px;
+  background: #FFFBEB;
+  color: #92400E;
+  font-size: 13.5px;
+  line-height: 1.4;
+
+  strong { font-weight: 600; color: #78350F; }
+}
+
+.healthNotice.healthNoticeGood {
+  border-color: var(--line);
+  background: #fff;
+  color: var(--good);
+}
+
+.healthIcon { flex-shrink: 0; color: #D97706; }
+
+.healthParts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.healthPart,
+.healthChip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid #FDE68A;
+  border-radius: 999px;
+  background: #fff;
+  color: #92400E;
+  font: 500 12.5px 'Poppins', sans-serif;
+  white-space: nowrap;
+}
+
+.healthChip {
+  cursor: pointer;
+
+  &:hover { border-color: #F59E0B; }
+  &:focus-visible { outline: 2px solid #D97706; outline-offset: 2px; }
+}
+
+.healthChipOn,
+.healthChipOn:hover {
+  border-color: #D97706;
+  background: #FEF3C7;
+  font-weight: 600;
+}
+
+// the active filter chips: 8px apart, "Reset all" 12px after the last one
+.activeFilters.activeFilters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  height: auto;
+  min-height: 28px;
+  margin: 0;
+  overflow: visible;
+
+  > button:last-child { margin-left: 4px; }
+}
+
+/* ── The columns: row 1 the notice (table column only), row 2 filters | table | preview ── */
+.discoveryLayout.discoveryLayout {
+  grid-template-columns: 240px minmax(0, 1fr) 340px;
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 24px;
+  row-gap: 0; // the notice keeps its own 12px under it, so no gap is left when it is not there
+  margin-top: 16px;
+  align-items: stretch;
+}
+
+.facetRail.facetRail,
+.resultsPane.resultsPane,
+.previewPane.previewPane { grid-row: 2; }
+
+/* the filter panel: its own scroll, top on the same line as the table */
+.facetRail.facetRail {
+  display: block;
+  align-self: stretch;
+  padding: 0 4px 14px 0;
+  overflow-y: auto;
+}
+
+.facetHeader:empty { display: none; }
+
+.facetGroup.facetGroup {
+  gap: 2px;
+  padding: 20px 0;
+  border-top: 1px solid #E5E7EB;
+}
+
+.facetHeader + .facetGroup.facetGroup,
+.facetRail > .facetGroup:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.facetGroupTitle.facetGroupTitle {
+  margin: 0 0 8px;
+  color: #6B7280;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.facetEmpty {
+  margin: 0;
+  padding: 0 8px;
+  color: #9CA3AF;
+  font-size: 13px;
+}
+
+.facetOption.facetOption {
+  align-items: flex-start; // a wrapped label keeps its count on the first line
+  min-height: 34px;
+  padding: 8px;
+  color: #374151;
+  font-size: 13.5px;
+  line-height: 18px;
+  border-radius: 6px;
+
+  > span:first-child { line-height: 18px; overflow-wrap: normal; word-break: normal; }
+
+  &:hover { background: #F3F4F6; }
+}
+
+.facetOptionActive.facetOptionActive,
+.facetOptionActive.facetOptionActive:hover {
+  background: #E5E7EB;
+  color: #111827;
+  font-weight: 600;
+}
+
+.facetCount.facetCount {
+  flex: 0 0 32px;
+  text-align: right;
+  color: #6B7280;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the results column: the table card fills it and scrolls only if it must; the pager sits 12px under it */
+.resultsPane.resultsPane {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tableWrapper.tableWrapper {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0;
+  overflow-y: auto;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+}
+
+// The table is as tall as its rows: stretched to fill the card, short pages had tall rows and the
+// page-size count (rows that fit) then shrank to match them.
+.tableWrapper.tableWrapper > div,
+.tableWrapper.tableWrapper table { min-height: 0; height: auto; }
+.tableWrapper.tableWrapper > div { flex: 0 0 auto; }
+
+.tableWrapper.tableWrapper thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 48px;
+}
+
+.tableWrapper.tableWrapper.tableWrapper.tableWrapper td {
+  height: 56px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+// column widths: title grows (at least 320px), author 220, type 200, year 80 right-aligned
+.tableWrapper.tableWrapper .colTitle.colTitle.colTitle { --dt-min: 320px; }
+.tableWrapper.tableWrapper .colAuthors.colAuthors.colAuthors { width: 220px; --dt-min: 220px; }
+.tableWrapper.tableWrapper .colType.colType.colType { width: 200px; --dt-min: 200px; text-align: center; }
+.tableWrapper.tableWrapper .colYear.colYear.colYear { width: 80px; --dt-min: 80px; text-align: right; }
+
+// one chip width in the Type column, text centred and cut with …, full name in the tooltip
+.tableWrapper.tableWrapper .typeBadge.typeBadge.typeBadge {
+  display: inline-block;
+  width: 176px;
+  max-width: 100%;
+  padding: 4px 10px;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  font-size: 12.5px;
+}
+
+// the outdated dot goes before the year, so the years stay right-aligned
+.yearInner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.pagination.pagination {
+  flex: 0 0 auto;
+  margin-top: 12px;
+  padding: 0;
+  font-size: 13.5px;
+}
+
+/* the preview: 340px, its own scroll, top on the table's line */
+.previewPane.previewPane {
+  max-height: 100%;
+  padding: 16px;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+}
+
+.previewHeader.previewHeader { align-items: flex-start; }
+
+.previewHeading { min-width: 0; }
+
+.previewTitle.previewTitle {
+  color: #111827;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.previewId.previewId { margin-top: 8px; }
+
+.statusChip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #F3F4F6;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.previewPane .warningBanner.warningBanner { margin: 12px 0; }
+
+.previewMetadata.previewMetadata {
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 10px 12px;
+  margin-top: 16px;
+  align-items: start;
+
+  dt { color: #6B7280; font-size: 13px; line-height: 20px; }
+  dd { color: #111827; font-size: 13.5px; line-height: 20px; }
+}
+
+.previewLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent, #2563eb);
+  font-size: 13.5px;
+  text-decoration: none;
+
+  &:hover { text-decoration: underline; }
+}
+
+.missingLink.missingLink {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.previewCourses.previewCourses {
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #E5E7EB;
+}
+
+.previewSectionTitle.previewSectionTitle {
+  color: #6B7280;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.previewMuted.previewMuted { color: #6B7280; font-size: 13px; }
+
+.fileRow.fileRow {
+  gap: 8px;
+
+  button { height: 36px; min-height: 36px; }
+}
+
+.previewActions.previewActions {
+  gap: 8px;
+  margin-top: 16px;
+
+  > button { height: 40px; min-height: 40px; }
+}
+
+/* ── Grid view (one card per course) ────────────────────────────────── */
+.courseGrid.courseGrid { gap: 16px; }
+.courseCardTitle.courseCardTitle { font-size: 14px; }
+.courseCardCount.courseCardCount { font-size: 13px; }
+.courseCardSplit.courseCardSplit { font-size: 12.5px; }
+.discoveryLayout.discoveryLayout.coursesMode { grid-template-columns: minmax(0, 1fr); }
+.coursesMode > .facetRail.facetRail,
+.coursesMode > .previewPane.previewPane { display: none; }
+
+/* ── 1101–1600px: filters | table; the preview opens as a right-side drawer (close button, Esc).
+   1600, not 1400: below it the 240px filters, the table's columns and the 340px preview do not fit side by side. ── */
+@media (max-width: 1600px) {
+  .discoveryLayout.discoveryLayout { grid-template-columns: 240px minmax(0, 1fr); }
+  .previewPane.previewPane { display: none; }
+  .previewPane.previewSheet.previewSheet {
+    position: fixed;
+    top: 72px;
+    right: 0;
+    z-index: 3201;
+    display: block;
+    width: min(380px, 100vw);
+    max-height: calc(100dvh - 88px);
+    padding: 20px;
+    overflow-y: auto;
+    border-radius: 8px 0 0 8px;
+    background: #fff;
+    box-shadow: -12px -8px 32px rgba(15, 35, 42, .18);
+  }
+  .previewSheet button.previewClose.previewClose { display: inline-flex; }
+  .previewBackdrop.previewBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 3200;
+    display: block;
+    border: 0;
+    background: rgba(14, 30, 36, .32);
+  }
+}
+
+/* ── ≤ 1100px: the filter panel is a left drawer behind the Filters button ── */
+@media (max-width: 1100px) {
+  .discoveryLayout.discoveryLayout { grid-template-columns: minmax(0, 1fr); }
+  .noticeStrip { grid-column: 1; }
+  .facetRail.facetRail { display: none; }
+  .facetRail.filterDrawer.filterDrawer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 3201;
+    display: block;
+    width: min(300px, calc(100vw - 42px));
+    height: 100dvh;
+    padding: 16px;
+    box-sizing: border-box;
+    background: #fff;
+    border-right: 1px solid var(--line);
+    box-shadow: 12px 0 30px rgba(15, 35, 42, .18);
+  }
+  .filterDrawer .facetHeader { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+  button.filterToggle.filterToggle { display: inline-flex; }
+  .narrowOnly.narrowOnly { display: inline-flex; align-items: center; gap: 4px; }
+}
+
+@media (min-width: 1101px) {
+  // the drawer backdrop belongs to the narrow layout only
+  .filterBackdrop.filterBackdrop { display: none; }
+}
+
+/* ── Empty table: centred in the body, below the sticky header, at least ~240px tall ── */
+.tableWrapper.tableWrapper.tableWrapper.tableWrapper tr.emptyRow td {
+  height: 240px;
+  padding: 48px 16px;
+  text-align: center;
+  white-space: normal;
+  vertical-align: middle;
+}
+.tableWrapper tr.emptyRow:hover { background: transparent; }
+
+.emptyBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.emptyIcon { color: #9CA3AF; flex-shrink: 0; }
+.emptyTitle {
+  margin-top: 12px;
+  color: #111827;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.emptyHint {
+  margin-top: 4px;
+  color: #6B7280;
+  font-size: 13px;
+  line-height: 1.45;
+}
+button.emptyAction.emptyAction { margin-top: 12px; }

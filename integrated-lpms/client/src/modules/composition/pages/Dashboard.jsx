@@ -8,6 +8,7 @@ import MiniAssignedTOS from '../components/MiniAssignedTOS.jsx';
 import styles from '../styles/Dashboard.module.sass';
 import { fetchJson } from '../utils/api.js';
 import { useCurrentUser } from '../services/currentUser.jsx';
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 
 const DashboardContent = () => {
     // The same current term as the Current Term selector on every other page.
@@ -50,8 +51,8 @@ const DashboardContent = () => {
     return (
         <div className={styles.dashboardPage}>
             <div className={styles.dashboardHeader}>
-                <h2>Dashboard</h2>
-                <div className={styles.subtitle}>
+                <h1 className={titleClass}>Dashboard</h1>
+                <div className={subtitleClass}>
                     Overview of the current academic term and your assigned course offerings.
                 </div>
             </div>

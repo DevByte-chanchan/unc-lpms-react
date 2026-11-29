@@ -611,8 +611,8 @@ const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5, 6: part6, 7: pa
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   const t = {
     vpaa: await login('carlos.garcia@unc.edu.ph', 'Vpaa@2026'),
-    dean: await login('edrian.lait@unc.edu.ph', 'Dean@2026'),
-    ph: await login('kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026'),
+    dean: await login('edrian.lait@unc.edu.ph', '12345678'),
+    ph: await login('kristine.sanlorenzo@unc.edu.ph', '12345678'),
   };
   const ctx = {};
   const only = process.argv.slice(2).map(Number).filter(Boolean);

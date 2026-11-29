@@ -26,7 +26,7 @@
  * ends naturally moves the row into the Past list.
  */
 import React from 'react';
-import { Plus, Lock, AlertTriangle, ChevronRight, ChevronDown, ChevronUp, Edit2, RefreshCw, X, Save, Calendar, Check } from 'react-feather';
+import { Plus, Lock, AlertTriangle, ChevronRight, ChevronDown, ChevronUp, Edit2, RefreshCw, X, Save, Calendar, Check, CheckCircle, Clock } from 'react-feather';
 import { PeriodsAPI, TermDashboardAPI } from '../services/api.js';
 import { prettifyLabel } from '../services/periodLabel.js';
 import { usePeriod } from '../services/period.jsx';
@@ -39,6 +39,9 @@ import {
 } from '../services/termCalendar.js';
 import SchoolCalendarFill, { SchoolCalendarLink } from '../components/SchoolCalendarFill.jsx';
 import { deptColor, tint } from '../../../shared/deptColors.js';
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+// The Current Term card wears the Instructor Dashboard card's styles (the reference look, one source).
+import tc from '../../composition/styles/Dashboard.module.sass';
 
 const thisYear = new Date().getFullYear();
 const YEARS = Array.from({ length: 16 }, (_, i) => thisYear - 5 + i);
@@ -128,6 +131,29 @@ const displayCard = {
   boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 1px 3px rgba(15,23,42,0.04)',
   position: 'relative',
 };
+// While it shows the term card: room for the binder rings on top and the stacked-paper edge below.
+const termCardShell = { display: 'flex', flexDirection: 'column', position: 'relative', padding: '6px 0 10px' };
+
+// The chevron that swaps the Current Term front and the School Calendar view:
+// a plain arrow (no hover or animation), focusable, Enter/Space via <button>.
+const TermChevron = ({ open, onToggle, buttonRef }) => (
+  <button
+    type="button"
+    ref={buttonRef}
+    onClick={onToggle}
+    aria-expanded={open}
+    aria-label={open ? 'Hide term dates' : 'Show term dates'}
+    title={open ? 'Hide term dates' : 'Show term dates'}
+    style={{
+      alignSelf: 'center', background: 'transparent', border: 'none', color: SLATE_900,
+      cursor: 'pointer', padding: 2, borderRadius: 9999, lineHeight: 0,
+      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+    }}
+  >
+    {open ? <ChevronUp size={22} color={SLATE_900} strokeWidth={2.5} /> : <ChevronDown size={22} color={SLATE_900} strokeWidth={2.5} />}
+  </button>
+);
+
 const formCard = {
   background: '#FFFFFF', color: SLATE_700, borderRadius: 16,
   padding: 24, display: 'flex', flexDirection: 'column',
@@ -697,6 +723,12 @@ const AcademicTerms = () => {
     }, 180);
   }, []);
   React.useEffect(() => () => { if (termToggleTimer.current) clearTimeout(termToggleTimer.current); }, []);
+  // Keep keyboard focus on the chevron after the two views swap.
+  const termChevronRef = React.useRef(null);
+  const refocusChevron = React.useRef(false);
+  React.useEffect(() => {
+    if (refocusChevron.current && termChevronRef.current) { termChevronRef.current.focus(); refocusChevron.current = false; }
+  }, [isExpanded]);
   // Past terms whose calendar is shown (the Show calendar toggle).
   const [pastCalendars, setPastCalendars] = React.useState(() => new Set());
   const togglePastCalendar = (id) => setPastCalendars((s) => {
@@ -956,8 +988,8 @@ const AcademicTerms = () => {
     <div style={{ padding: 20, boxSizing: 'border-box', background: '#FFFFFF', height: '100%', overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
         <div>
-          <h2 style={{ margin: 0 }}>Dashboard</h2>
-          <div style={{ marginTop: 4, fontSize: 13, color: SLATE_600 }}>
+          <h1 className={titleClass}>Dashboard</h1>
+          <div className={subtitleClass}>
             Manage the current academic term and review past terms. Terms auto-close when their end date passes.
           </div>
         </div>
@@ -1000,7 +1032,7 @@ const AcademicTerms = () => {
             New Term focus also spans both grid rows so nothing has to
             scroll, and the past-terms cell hides for balance. */}
         <div style={{
-          ...(isFocused('current-edit') || isFocused('current-update') ? formCard : displayCard),
+          ...(isFocused('current-edit') || isFocused('current-update') ? formCard : (currentTerm ? termCardShell : displayCard)),
           // Update New Term still spans both rows (lots of fields).
           // Edit form stays in row 1 — the row ratio above expands it.
           // Hide the Current Term card while the user is editing a past
@@ -1025,210 +1057,240 @@ const AcademicTerms = () => {
             </div>
           )}
 
-          {currentTerm && !isFocused('current-edit') && !isFocused('current-update') && (
-            <>
-              {/* ── COLLAPSED state ── Only eyebrow + big year + semester + down arrow */}
-              {!isExpanded && (
-                <div key="collapsed" className={'termCardPane' + (termClosing ? ' termCardPaneOut' : '')} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-                  <div style={{ ...eyebrow(SLATE_500), textAlign: 'left' }}>
-                    Current Term
-                  </div>
-                  <div style={{
-                    flex: 1,
-                    display: 'flex', flexDirection: 'column',
-                    alignItems: 'center', justifyContent: 'center',
-                    textAlign: 'center', gap: 10,
-                  }}>
-                    <div style={{
-                      fontSize: 64, fontWeight: 800, color: SLATE_900,
-                      letterSpacing: '-0.02em', lineHeight: 1,
-                    }}>
-                      {String(currentTerm.school_year || '').replace('-', '–')}
-                    </div>
-                    <div style={{
-                      fontSize: 22, fontWeight: 600, color: SLATE_700,
-                      lineHeight: 1.2,
-                    }}>
-                      {formatSemester(currentTerm.semester)}
-                    </div>
-                    {termDatesPending(currentTerm) && (
-                      <button type="button" onClick={startEdit}
-                        title="This term opened when the last semester ended. Set its Start and End of Semester."
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', borderRadius: 9999, border: '1px solid #FCD34D', background: '#FFFBEB', color: '#92400E', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-                        <AlertTriangle size={13} /> Dates not set yet · Set dates
-                      </button>
-                    )}
-                    {(() => {
-                      const next = nextCalendarDate(currentTerm, today);
-                      if (!next) return null;
-                      return (
-                        <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: SLATE_500 }}>
-                            <Calendar size={13} color="#3B82F6" /> Upcoming milestone
-                          </div>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: 8, fontSize: 14, lineHeight: 1.4 }}>
-                            <strong style={{ color: SLATE_900, fontWeight: 600 }}>{next.label}</strong>
-                            <span style={{ color: SLATE_300 }} aria-hidden="true">·</span>
-                            <span style={{ color: SLATE_700 }}>{fmtDate(next.day)}</span>
-                            {next.hint && (
-                              <span style={{ padding: '2px 9px', borderRadius: 9999, background: '#EFF6FF', color: '#1D4ED8', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                                {next.hint}
-                              </span>
-                            )}
-                          </div>
+          {currentTerm && !isFocused('current-edit') && !isFocused('current-update') && (() => {
+            // The Instructor Dashboard's desk-calendar card look (its styles, imported as
+            // tc); the chevron at the bottom swaps the front and the School Calendar view.
+            const year = String(currentTerm.school_year || '').replace('-', '–');
+            const progress = termProgress(currentTerm, today);
+            const pText = progressText(progress);
+            const pct = progress ? Math.round(progress.ratio * 100) : 0;
+            const badge = progress?.daysLeft != null
+              ? (progress.daysLeft === 0 ? 'Last day' : progress.daysLeft + ' days left')
+              : (pText?.rest || null);
+            const next = nextCalendarDate(currentTerm, today);
+            // Milestones without a date are left out.
+            const rows = calendarRows(currentTerm, today).filter((r) => r.state !== 'unset');
+            const checks = calendarChecks(currentTerm);
+            const weeks = termWeeks(currentTerm);
+            const chevron = (
+              <TermChevron open={isExpanded} onToggle={() => { refocusChevron.current = true; toggleTermDetails(!isExpanded); }} buttonRef={termChevronRef} />
+            );
+            return (
+              <div key={isExpanded ? 'expanded' : 'collapsed'} data-term-card
+                className={`${tc.cardFace} termCardPane${isExpanded ? ' termCardPaneExpand' : ''}${termClosing ? ' termCardPaneOut' : ''}`}
+                style={{ position: 'relative', height: 'auto', flex: 1, minHeight: 0 }}>
+                <div className={tc.binderRingLeft} />
+                <div className={tc.binderHoleLeft} />
+                <div className={tc.binderRingRight} />
+                <div className={tc.binderHoleRight} />
+
+                {!isExpanded ? (
+                  <>
+                    <div className={tc.calendarHeaderStrip}>
+                      <div className={tc.headerTitleGroup}>
+                        <Calendar size={14} className={tc.headerCalendarIcon} />
+                        <span className={tc.headerTitle}>Current Term</span>
+                      </div>
+                      {currentTerm.status === 'Active' && (
+                        <div className={tc.activePill}>
+                          <span className={tc.activeDot} />
+                          <span>Active</span>
                         </div>
-                      );
-                    })()}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleTermDetails(true)}
-                    title="Show details"
-                    aria-label="Expand term details"
-                    style={{
-                      alignSelf: 'center', marginTop: 12,
-                      background: 'transparent', border: 'none',
-                      color: SLATE_900, cursor: 'pointer',
-                      padding: 2, borderRadius: 9999,
-                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                      animation: 'dashArrowBob 1.6s ease-in-out infinite',
-                      transition: 'transform 0.2s ease, background 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(15,23,42,0.06)'; e.currentTarget.style.transform = 'scale(1.1)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.transform = 'scale(1)'; }}
-                  >
-                    <ChevronDown size={22} color={SLATE_900} strokeWidth={2.5} />
-                  </button>
-                </div>
-              )}
-
-              {/* ── EXPANDED state ── Up arrow + details + action buttons */}
-              {isExpanded && (
-                <div key="expanded" className={'termCardPane termCardPaneExpand' + (termClosing ? ' termCardPaneOut' : '')} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-                  {/* Up arrow at the top — collapses back to year/semester view */}
-                  <button
-                    type="button"
-                    onClick={() => toggleTermDetails(false)}
-                    title="Hide details"
-                    aria-label="Collapse term details"
-                    style={{
-                      alignSelf: 'center', marginBottom: 12,
-                      background: 'transparent', border: 'none',
-                      color: SLATE_900, cursor: 'pointer',
-                      padding: 2, borderRadius: 9999,
-                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                      transition: 'transform 0.2s ease, background 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(15,23,42,0.06)'; e.currentTarget.style.transform = 'scale(1.1)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.transform = 'scale(1)'; }}
-                  >
-                    <ChevronUp size={22} color={SLATE_900} strokeWidth={2.5} />
-                  </button>
-
-                  {/* Subtle divider — clear breathing room under the up-arrow */}
-                  <div style={{ borderTop: '1px solid ' + SLATE_200, margin: '0 0 12px' }} />
-
-                  {/* Details scroll inside the card when they outgrow it, so the
-                      action row below always stays in view. */}
-                  <div style={{ maxHeight: isNarrow ? 'none' : 'min(56vh, 460px)', overflowY: 'auto', minHeight: 0, paddingRight: 2 }}>
-                    <ProgressStrip term={currentTerm} today={today} />
-
-                    {/* Semester Duration */}
-                    <div style={{ marginBottom: 10 }}>
-                      <DetailLabel>Semester Duration</DetailLabel>
-                      <div style={{ marginTop: 4, fontSize: 14, fontWeight: 500, color: SLATE_900 }}>
-                        {termDatesPending(currentTerm)
-                          ? <span style={{ color: '#92400E' }}>Not set yet. This term opened when the last semester ended.</span>
-                          : <>{fmtDate(currentTerm.start_date)} &nbsp;—&nbsp; {fmtDate(currentTerm.end_date)}</>}
-                        {termWeeks(currentTerm) != null && (
-                          <span style={{ color: SLATE_500, fontWeight: 400 }}> · {termWeeks(currentTerm)} weeks</span>
+                      )}
+                    </div>
+                    <div className={tc.frontBody}>
+                      <div className={tc.centerpiece}>
+                        <div className={tc.termYear}>{year}</div>
+                        <div className={tc.semesterPill}>{formatSemester(currentTerm.semester)}</div>
+                          {termDatesPending(currentTerm) && (
+                            <button type="button" onClick={startEdit}
+                              title="This term opened when the last semester ended. Set its Start and End of Semester."
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', borderRadius: 9999, border: '1px solid #FCD34D', background: '#FFFBEB', color: '#92400E', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+                              <AlertTriangle size={13} /> Dates not set yet · Set dates
+                            </button>
+                          )}
+                      </div>
+                      <div className={tc.frontBottom} style={{ alignItems: 'center' }}>
+                        {next && (
+                          <div className={tc.nextMilestoneBox} style={{ alignSelf: 'stretch' }}>
+                            <div className={tc.nextMilestoneEyebrow}>
+                              <Clock size={12} />
+                              <span>Upcoming Milestone</span>
+                            </div>
+                            <div className={tc.nextMilestoneText}>
+                              Next: <strong>{next.label}</strong> · {fmtDate(next.day)}{' '}
+                              {next.hint && <span className={tc.nextHint}>({next.hint})</span>}
+                            </div>
+                          </div>
                         )}
+                        {chevron}
                       </div>
                     </div>
+                  </>
+                ) : (
+                  <>
+                    <div className={tc.calendarHeaderStrip}>
+                      <div className={tc.headerTitleGroup}>
+                        <Calendar size={14} className={tc.headerCalendarIcon} />
+                        <span className={tc.headerTitle}>School Calendar</span>
+                      </div>
+                      <span className={tc.backTermBadge}>{year}</span>
+                    </div>
+                    <div className={tc.calendarScrollArea} style={{ maxHeight: isNarrow ? 'none' : 'min(56vh, 460px)' }}>
+                      <div className={tc.progressSummaryCard}>
+                        <div className={tc.progressHeaderRow}>
+                          <span className={tc.progressWeekText}>
+                            {pText?.strong || (progress?.week ? `Week ${progress.week} of ${progress.weeks}` : 'Term Progress')}
+                          </span>
+                          {badge && <span className={tc.daysLeftBadge}>{badge}</span>}
+                        </div>
+                        <div className={tc.progressBarOuter} role="progressbar" aria-label="Semester progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                          <div className={tc.progressBarInner} style={{ width: pct + '%' }} />
+                        </div>
+                        <div className={tc.summaryHairline} />
+                        <div className={tc.durationRow}>
+                          <div className={tc.durationLabel}>
+                            <Calendar size={12} />
+                            <span>Semester Duration</span>
+                          </div>
+                          <div className={tc.durationValue}>
+                            {termDatesPending(currentTerm)
+                              ? <span style={{ color: '#92400E', fontWeight: 500 }}>Not set yet. This term opened when the last semester ended.</span>
+                              : <>{fmtDate(currentTerm.start_date)} &nbsp;—&nbsp; {fmtDate(currentTerm.end_date)}</>}
+                            {weeks != null && <span className={tc.durationWeeks}> · {weeks} weeks</span>}
+                          </div>
+                        </div>
+                      </div>
 
-                    {/* School calendar */}
-                    <div style={{ marginBottom: 4 }}>
-                      <DetailLabel>School Calendar</DetailLabel>
-                      <CalendarTimeline term={currentTerm} today={today} onAdd={startEdit} />
+                      {rows.length > 0 && (
+                        <div className={tc.timelineSection}>
+                          <ol aria-label="School calendar milestones" className={tc.milestoneList}>
+                            {rows.map((r, i) => {
+                              const isLast = i === rows.length - 1;
+                              if (r.state === 'next') {
+                                return (
+                                  <li key={r.key} className={tc.milestoneItemStandout}>
+                                    {!isLast && <span aria-hidden="true" className={tc.milestoneConnector} />}
+                                    <div className={tc.milestoneMarkerCol}><span className={tc.nextDotPulse} /></div>
+                                    <div className={tc.standoutCard}>
+                                      <div className={tc.standoutHeader}>
+                                        <span className={tc.standoutLabel}>{r.label}</span>
+                                        <span className={tc.standoutNextBadge}>Next</span>
+                                      </div>
+                                      <div className={tc.standoutDateRow}>
+                                        <strong>{fmtDate(r.day)}</strong>
+                                        {r.hint && <span className={tc.standoutHint}> · {r.hint}</span>}
+                                      </div>
+                                    </div>
+                                  </li>
+                                );
+                              }
+                              const isDone = r.state === 'done';
+                              return (
+                                <li key={r.key} className={`${tc.milestoneItem} ${isDone ? tc.milestoneDone : ''}`}>
+                                  {!isLast && <span aria-hidden="true" className={tc.milestoneConnector} />}
+                                  <div className={tc.milestoneMarkerCol}>
+                                    {isDone ? <CheckCircle size={15} className={tc.doneCheckIcon} /> : <span className={tc.milestoneDot} />}
+                                  </div>
+                                  <div className={tc.milestoneBody}>
+                                    <div className={tc.milestoneTextCol}>
+                                      <span className={tc.milestoneLabel}>{r.label}</span>
+                                      <span className={tc.milestoneDateText}>
+                                        {fmtDate(r.day)}
+                                        {!isDone && r.hint && <span className={tc.timelineHint}> ({r.hint})</span>}
+                                      </span>
+                                    </div>
+                                    {isDone && <span className={tc.doneTag}>Done</span>}
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        </div>
+                      )}
+
+                      {checks.length > 0 && (
+                        <div role="note" className={tc.calendarChecksNote}>
+                          <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 2 }} />
+                          <div>{checks.map((l) => <div key={l}>{l}</div>)}</div>
+                        </div>
+                      )}
                       <SchoolCalendarLink schoolYear={currentTerm.school_year} />
                     </div>
 
-                    <CalendarChecks term={currentTerm} />
-                  </div>
-
-                  {/* Push buttons to the bottom */}
-                  <div style={{ flex: 1, minHeight: 8 }} />
-
-                  {/* Action row — two distinct forms:
-                      - Edit (outlined) → edits the current sem's dates only.
-                      - Update Sem / Update Term (primary) → opens the
-                        new-term creation form. Label dynamically swaps:
-                        "Update Sem" while the current term is still active
-                        (you're adding the next sem), "Update Term" once
-                        the current term has ended (you're moving to the
-                        next school year). Both go to startUpdate. */}
-                  <div style={{
-                    display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
-                    gap: 10, marginTop: 10, paddingTop: 10,
-                    borderTop: '1px solid ' + SLATE_100,
-                  }}>
-                    {termDatesPending(currentTerm) ? <span /> : (
-                    <button
-                      onClick={startEdit}
-                      style={{
-                        background: 'transparent', color: SLATE_900,
-                        border: '1px solid ' + SLATE_300,
-                        cursor: 'pointer', padding: '0 14px', height: 34, borderRadius: 10,
-                        fontSize: 13, fontWeight: 500,
-                        display: 'inline-flex', alignItems: 'center', gap: 6,
-                        transition: 'background 0.15s ease, border-color 0.15s ease',
-                      }}
-                      onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(15,23,42,0.06)'; e.currentTarget.style.borderColor = SLATE_500; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = SLATE_300; }}
-                    >
-                      <Edit2 size={13} /> Edit
-                    </button>
-                    )}
-                    {termDatesPending(currentTerm) ? (
-                    <button
-                      onClick={startEdit}
-                      style={{
-                        background: ACCENT, color: '#FFFFFF', border: 'none', cursor: 'pointer',
-                        padding: '0 16px', height: 34, borderRadius: 10,
-                        fontSize: 13, fontWeight: 600,
-                        display: 'inline-flex', alignItems: 'center', gap: 6,
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-                      }}
-                    >
-                      <Calendar size={13} /> Set dates
-                    </button>
-                    ) : (
-                    <button
-                      onClick={() => startUpdate(nextAction)}
-                      style={{
-                        background: ACCENT, color: '#FFFFFF', border: 'none', cursor: 'pointer',
-                        padding: '0 16px', height: 34, borderRadius: 10,
-                        fontSize: 13, fontWeight: 600,
-                        display: 'inline-flex', alignItems: 'center', gap: 6,
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-                        transition: 'background 0.15s ease, color 0.15s ease',
-                      }}
-                      // Inverts on hover: light background, BLACK text. The handlers
-                      // used to only touch the background — a leftover from when this
-                      // was a white pill on a red card — so hovering a black button
-                      // with white text turned it white-on-white and the label vanished.
-                      // Whatever the background does, the text has to follow it.
-                      onMouseEnter={(e) => { e.currentTarget.style.background = '#F3F4F6'; e.currentTarget.style.color = SLATE_900; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = ACCENT; e.currentTarget.style.color = '#FFFFFF'; }}
-                    >
-                      <RefreshCw size={13} /> {nextAction === 'sem' ? 'Update Sem' : 'Update Term'}
-                    </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
+                    <div className={tc.backBottom} style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                      {/* Action row — two distinct forms:
+                          - Edit (outlined) → edits the current sem's dates only.
+                          - Update Sem / Update Term (primary) → opens the
+                            new-term creation form. Label dynamically swaps:
+                            "Update Sem" while the current term is still active
+                            (you're adding the next sem), "Update Term" once
+                            the current term has ended (you're moving to the
+                            next school year). Both go to startUpdate. */}
+                      <div style={{
+                        display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
+                        gap: 10,
+                      }}>
+                        {termDatesPending(currentTerm) ? <span /> : (
+                        <button
+                          onClick={startEdit}
+                          style={{
+                            background: 'transparent', color: SLATE_900,
+                            border: '1px solid ' + SLATE_300,
+                            cursor: 'pointer', padding: '0 14px', height: 34, borderRadius: 10,
+                            fontSize: 13, fontWeight: 500,
+                            display: 'inline-flex', alignItems: 'center', gap: 6,
+                            transition: 'background 0.15s ease, border-color 0.15s ease',
+                          }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(15,23,42,0.06)'; e.currentTarget.style.borderColor = SLATE_500; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = SLATE_300; }}
+                        >
+                          <Edit2 size={13} /> Edit
+                        </button>
+                        )}
+                        {termDatesPending(currentTerm) ? (
+                        <button
+                          onClick={startEdit}
+                          style={{
+                            background: ACCENT, color: '#FFFFFF', border: 'none', cursor: 'pointer',
+                            padding: '0 16px', height: 34, borderRadius: 10,
+                            fontSize: 13, fontWeight: 600,
+                            display: 'inline-flex', alignItems: 'center', gap: 6,
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+                          }}
+                        >
+                          <Calendar size={13} /> Set dates
+                        </button>
+                        ) : (
+                        <button
+                          onClick={() => startUpdate(nextAction)}
+                          style={{
+                            background: ACCENT, color: '#FFFFFF', border: 'none', cursor: 'pointer',
+                            padding: '0 16px', height: 34, borderRadius: 10,
+                            fontSize: 13, fontWeight: 600,
+                            display: 'inline-flex', alignItems: 'center', gap: 6,
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+                            transition: 'background 0.15s ease, color 0.15s ease',
+                          }}
+                          // Inverts on hover: light background, BLACK text. The handlers
+                          // used to only touch the background — a leftover from when this
+                          // was a white pill on a red card — so hovering a black button
+                          // with white text turned it white-on-white and the label vanished.
+                          // Whatever the background does, the text has to follow it.
+                          onMouseEnter={(e) => { e.currentTarget.style.background = '#F3F4F6'; e.currentTarget.style.color = SLATE_900; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = ACCENT; e.currentTarget.style.color = '#FFFFFF'; }}
+                        >
+                          <RefreshCw size={13} /> {nextAction === 'sem' ? 'Update Sem' : 'Update Term'}
+                        </button>
+                        )}
+                      </div>
+                      {chevron}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
           {currentTerm && isFocused('current-edit') && (
             <div className="termCardPane" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>

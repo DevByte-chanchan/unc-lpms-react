@@ -10,6 +10,7 @@ import navStyles from '../../../styles/FormNavigation.module.sass';
 import { loadReference } from '../../../utils/referenceStore.js';
 import { apiErrorMessage } from '../../../utils/api.js';
 import { toast } from '../../../utils/toast.jsx';
+import { titleClass } from '../../../../../shared/PageTitle.jsx';
 
 // Add (no id in the route) or edit (/edit-reference/:id) a reference. The fields shown come from the
 // server's type definitions; saving goes to the server, which validates the same rules again.
@@ -56,7 +57,7 @@ const AddReference = () => {
       </div>
 
       <div className={styles['form-container']}>
-        <h2 className="app-page-title">Reference Details</h2>
+        <h2 className={titleClass}>Reference Details</h2>
         {(loadError || form.typesError) && <div role="alert" style={{ color: 'var(--danger)', marginBottom: 12 }}>{loadError || form.typesError}</div>}
         {saveError && <div role="alert" style={{ color: 'var(--danger)', marginBottom: 12 }}>{saveError}</div>}
         {loaded && form.typesReady && !loadError && (

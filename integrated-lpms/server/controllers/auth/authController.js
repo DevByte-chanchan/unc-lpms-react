@@ -23,10 +23,11 @@ const { tempPasswordExpired } = require('../../services/accountService');
 
 const DEMO_CREDENTIAL_HINTS = {
   // Kristine San Lorenzo is Program Head and Instructor (one account; she picks the role after signing in).
-  'kristine.sanlorenzo@unc.edu.ph': 'ProgramHead@2026',
+  'kristine.sanlorenzo@unc.edu.ph': '12345678',
   'maria.santos@unc.edu.ph': 'Library@2026',
   'roberto.cruz@unc.edu.ph': 'Consultant@2026',
-  'edrian.lait@unc.edu.ph': 'Dean@2026',
+  // Edrian Lait is Dean and Instructor (one account).
+  'edrian.lait@unc.edu.ph': '12345678',
   'carlos.garcia@unc.edu.ph': 'Vpaa@2026',
 };
 
@@ -85,15 +86,18 @@ async function buildClientUserPayload(userRow, activeRoleOverride = null) {
     must_change_password: Boolean(userRow.must_change_password),
     status: userRow.status,
     is_active: Boolean(userRow.is_active),
+    canResetDatabase: canResetDatabase(activeCanonical),
   };
 }
 
 exports.getDemoAccounts = async (_req, res, next) => {
   try {
-    const users = await db.User.findAll({
-      where: { is_active: true },
-      order: [['user_id', 'ASC']],
-    });
+    // Only the demo accounts: Kristine (Program Head + Instructor), Edrian (Dean +
+    // Instructor), and one account for each other role. Accounts made by uploads
+    // are real people's and are not listed on the login page.
+    const order = Object.keys(DEMO_CREDENTIAL_HINTS);
+    const users = (await db.User.findAll({ where: { is_active: true, email: order } }))
+      .sort((a, b) => order.indexOf(a.email) - order.indexOf(b.email));
     const accounts = users.map((u) => ({
       user_id: u.user_id,
       name: u.name,
@@ -400,8 +404,24 @@ exports.acceptInvitation = async (req, res, next) => {
   }
 };
 
+/**
+ * Wipe & reseed is a development tool: only the Superuser (as the active role),
+ * and only while the server runs with NODE_ENV=development. The Settings box
+ * shows from the same rule (canResetDatabase in the user payload).
+ */
+function canResetDatabase(activeRole) {
+  return process.env.NODE_ENV === 'development' && activeRole === 'Superuser';
+}
+exports.canResetDatabase = canResetDatabase;
+
 exports.resetDatabase = async (req, res, next) => {
   try {
+    if (process.env.NODE_ENV !== 'development') {
+      return res.status(403).json({ error: 'Resetting the database is only available on a development server.' });
+    }
+    if (!req.user || req.user.activeRole !== 'Superuser') {
+      return res.status(403).json({ error: 'Only the Superuser can reset the database.' });
+    }
     const { wipeAndReseedLiveDatabase } = require('../../services/resetDatabaseService');
     const actor = req.user ? {
       user_id: req.user.user_id,

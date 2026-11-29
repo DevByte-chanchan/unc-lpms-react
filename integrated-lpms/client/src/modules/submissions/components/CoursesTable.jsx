@@ -22,6 +22,7 @@ import ApprovalDetailsPopup from './ApprovalDetailsPopup.jsx';
 import { instructorCourseColumns, nextSort, sortRows } from '../utils/tableSort.js';
 import { buildApproverStatus, canExportRow, computeOverallStatus, latestSubmissionAt } from '../utils/assignmentStatus.js';
 import { alertDialog } from '../utils/appDialog.jsx';
+import { titleClass } from '../../../shared/PageTitle.jsx';
 
 const SEM_OPTIONS = ['1st Sem', '2nd Sem'];
 const STATUS_OPTIONS = ["DRAFT", "PENDING", "RETURNED", "APPROVED"];
@@ -343,7 +344,7 @@ const CoursesTable = () => {
     return (
         <div className={styles['courses-table']}>
             <div className={styles.header} style={{ marginBottom: 0 }}>
-                <h2>ASSIGNED COURSE OFFERINGS</h2>
+                <h1 className={titleClass}>Assigned Course Offerings</h1>
 
                 <div className={styles.fill}></div>
 

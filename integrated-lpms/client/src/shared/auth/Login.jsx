@@ -89,6 +89,17 @@ const Login = () => {
   const [demoAccounts, setDemoAccounts] = React.useState([]);
   const [demosLoaded, setDemosLoaded] = React.useState(false);
   const passwordRef = React.useRef(null);
+  // The browser's saved login (e.g. an old ovpaa@… entry) must not fill the
+  // form by itself after signing out. The fields stay read-only until the user
+  // focuses one, which browsers don't autofill into; the email field is focused
+  // a moment after the page loads, once the browser's autofill pass is over.
+  const emailRef = React.useRef(null);
+  const [locked, setLocked] = React.useState(true);
+  const unlock = () => setLocked(false);
+  React.useEffect(() => {
+    const t = setTimeout(() => { const el = linkEmail ? passwordRef.current : emailRef.current; if (el) el.focus(); }, 300);
+    return () => clearTimeout(t);
+  }, []);
 
   const toggleDemos = async () => {
     const nextOpen = !showDemos;
@@ -189,15 +200,18 @@ const Login = () => {
             {switchedFrom} was signed out on this browser. Sign in as <strong>{linkEmail}</strong>.
           </div>
         )}
-        <form className={styles.form} onSubmit={onSubmit} noValidate>
+        <form className={styles.form} onSubmit={onSubmit} noValidate autoComplete="off">
           <div className={styles.field}>
             <label className={styles.label} htmlFor="login-email">Email</label>
             <input
               id="login-email"
               className={cx(styles.input, emailError && styles.inputInvalid)}
+              ref={emailRef}
               type="email"
-              autoComplete="username"
-              autoFocus
+              name="lpms-login-email"
+              autoComplete="off"
+              readOnly={locked}
+              onFocus={unlock}
               placeholder={`name@${ALLOWED_EMAIL_DOMAIN}`}
               value={email}
               onChange={(e) => {
@@ -225,7 +239,10 @@ const Login = () => {
                 ref={passwordRef}
                 className={cx(styles.input, styles.inputWithToggle)}
                 type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
+                name="lpms-login-password"
+                autoComplete="new-password"
+                readOnly={locked}
+                onFocus={unlock}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />

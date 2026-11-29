@@ -88,11 +88,11 @@ async function run() {
   const tokens = {};
   const accounts = [
     ['vpaa', 'carlos.garcia@unc.edu.ph', 'Vpaa@2026', 'VPAA'],
-    ['dean', 'edrian.lait@unc.edu.ph', 'Dean@2026', 'Dean'],
-    ['ph', 'kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Program Head'],
+    ['dean', 'edrian.lait@unc.edu.ph', '12345678', 'Dean'],
+    ['ph', 'kristine.sanlorenzo@unc.edu.ph', '12345678', 'Program Head'],
     ['library', 'maria.santos@unc.edu.ph', 'Library@2026', 'Director of Libraries'],
     // The same person as the Program Head, signed in as Instructor.
-    ['instructor', 'kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Instructor'],
+    ['instructor', 'kristine.sanlorenzo@unc.edu.ph', '12345678', 'Instructor'],
     ['consultant', 'roberto.cruz@unc.edu.ph', 'Consultant@2026', 'Industry Consultant'],
   ];
 

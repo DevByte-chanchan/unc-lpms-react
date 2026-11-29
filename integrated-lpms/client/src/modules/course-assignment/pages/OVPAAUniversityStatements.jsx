@@ -23,11 +23,10 @@ import { Upload, AlertTriangle } from 'react-feather';
 import { UniversityStatementsAPI } from '../services/api.js';
 import useVmgoVersions from '../components/vmgo/useVmgoVersions.js';
 import { cx, same, listChanged, versionMeta, withKeys, stripItems } from '../components/vmgo/vmgoUtils.js';
-import {
-  ActionBtn, Warn, Notice, ListEditor, CurrentText, CurrentList, ColumnHeads,
-  EmptyState, HistoryPanel, PickerDialog, ReviewDialog, VersionDialog, RestoreConfirm,
-} from '../components/vmgo/VmgoShared.jsx';
+import { Warn, Notice, ListEditor, CurrentText, CurrentList, ColumnHeads, EmptyState, HistoryPanel, PickerDialog, ReviewDialog, VersionDialog, RestoreConfirm } from '../components/vmgo/VmgoShared.jsx';
 import styles from '../styles/VmgoStatements.module.sass';
+import { titleClass } from '../../../shared/PageTitle.jsx';
+import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
 const TEXT_SECTIONS = [
   { key: 'vision',             label: 'Vision Statement',   required: true },
@@ -120,16 +119,13 @@ const OVPAAUniversityStatements = ({ userName }) => {
     <div className={styles.page}>
       <div className={styles.pageHeader}>
         <div>
-          <h2 className={styles.pageTitle}>University VMGO</h2>
+          <h1 className={titleClass}>University VMGO</h1>
           {active && <div className={styles.meta}>{versionMeta(active)}</div>}
         </div>
         {active && (
-          <ActionBtn
-            variant="white"
-            onClick={vm.openPicker}
-            icon={<Upload size={18} color="#374151" />}
-            label="Upload New Version (PDF)"
-          />
+          <HeaderActions>
+            <HeaderButton variant="primary" onClick={vm.openPicker} icon={<Upload />}>Upload New Version (PDF)</HeaderButton>
+          </HeaderActions>
         )}
       </div>
 

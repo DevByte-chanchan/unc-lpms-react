@@ -16,6 +16,7 @@ import { resolveDeptLogo } from '../../course-assignment/services/deptLogos.js'
 import TermBar from '../../../shared/TermBar.jsx'
 import DepartmentRepositoryGrid from '../../course-assignment/components/DepartmentRepositoryGrid.jsx'
 import LogoUploadModal from '../../course-assignment/components/LogoUploadModal.jsx'
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 
 const ACCENT = '#B91C1C'
 const SLATE_900 = '#0F172A'
@@ -217,13 +218,13 @@ const VPAAApprovedPlansRepository = () => {
                 />
               </div>
             )}
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: SLATE_900 }}>
+            <h1 className={titleClass}>
               {selectedDept
                 ? `Approved Learning Plans · ${selectedDept.code || selectedDept.name}`
                 : 'Approved Learning Plans'}
-            </h2>
+            </h1>
           </div>
-          <div style={{ marginTop: 4, fontSize: 13, color: SLATE_600 }}>
+          <div className={subtitleClass}>
             {selectedDept
               ? `${selectedDept.name || ''} · Showing learning plans approved for ${periodLabel || `SY ${selectedYear}-${Number(selectedYear) + 1}`}.`
               : 'Approved learning plan submissions, organized by department. Click a card to view its learning plans.'}

@@ -4,6 +4,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   Archive,
   BookOpen,
+  ExternalLink,
+  TriangleAlert as AlertTriangle,
   ChevronLeft,
   Pen as Edit2,
   ChevronRight,
@@ -22,7 +24,6 @@ import HeaderA from '../../../components/HeaderA.jsx';
 import AddReferenceModal from '../../../components/AddReferenceModal.jsx';
 import TitleRequestsPanel from '../../../components/TitleRequestsPanel.jsx';
 import CatalogRulesDialog from '../../../components/CatalogRulesDialog.jsx';
-import EmptyState from '../../../components/EmptyState.jsx';
 import TableScrollRegion from '../../../components/TableScrollRegion.jsx';
 import dt, { useTableFit } from '../../../../../shared/table/DataTable.jsx';
 import SortableTh from '../../../components/SortableTh.jsx';
@@ -46,11 +47,12 @@ import {
   buildReferenceFacets,
   filterReferenceRecords,
   getReferencePreview,
-  getReferenceViewValue,
   isReferenceDeprecated,
   paginateReferenceRecords,
   referencePageSizeForWidth,
 } from '../../../utils/referenceDiscovery.js';
+import { titleClass } from '../../../../../shared/PageTitle.jsx';
+import HeaderButton from '../../../../../shared/HeaderButton.jsx';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -58,9 +60,11 @@ const CURRENT_YEAR = new Date().getFullYear();
 // Title grows; author, type and year keep the shared column-type widths.
 // Type is a chip column (its badges, up to "Online Subscription", get the chip width).
 const COLUMN_TYPE = { title: 'cMain', authors: 'cHead', type: 'cAccess', year: 'cNum' };
+const COLUMN_WIDTH = { title: 'colTitle', authors: 'colAuthors', type: 'colType', year: 'colYear' };
+const columnClass = key => `${dt[COLUMN_TYPE[key]]} ${styles[COLUMN_WIDTH[key]]}`;
 const REFERENCE_LIBRARY_COLUMNS = referenceLibraryColumns()
   .filter(column => column.key !== 'actions' && column.key !== 'id')
-  .map(column => ({ ...column, className: dt[COLUMN_TYPE[column.key]] }));
+  .map(column => ({ ...column, className: columnClass(column.key) }));
 
 const YEAR_LABELS = {
   recent: 'Last 3 years',
@@ -246,12 +250,6 @@ const ReferenceLibrary = () => {
     recentOnly,
     currentYear: CURRENT_YEAR,
   }), [query, searchField, filterDepartment, filterType, filterYear, tab, recentOnly]);
-  // The view is what is shown, not its order: sorting a column (the page sorts by title) is not a "Custom view".
-  // A course chosen in the rail narrows the list, so it is one.
-  const activeViewValue = useMemo(
-    () => (filterCourse ? 'custom' : getReferenceViewValue({ ...criteria, sortKey: 'id', sortDir: 'asc' })),
-    [criteria, filterCourse],
-  );
   const recordIds = (record) => (record.sourceIds?.length ? record.sourceIds : [serverId(record.id)]).map(Number);
   const filtered = useMemo(() => {
     const rows = filterReferenceRecords(references, criteria);
@@ -266,9 +264,10 @@ const ReferenceLibrary = () => {
     () => paginateReferenceRecords(sortedReferences, page, pageSize),
     [sortedReferences, page, pageSize]
   );
-  // Wider than 1400px the preview pane is always on screen (styles/ReferenceLibrary.module.scss), showing the first row
+  // Wider than 1600px the preview pane is always on screen (styles/ReferenceLibrary.module.scss), showing the first row
   // until one is picked. Narrower, it opens only for a clicked row, so no row should look picked before that.
-  const PANE_QUERY = '(min-width: 1401px)';
+  // (1600, not 1400: below it the filter panel, table and preview do not fit side by side.)
+  const PANE_QUERY = '(min-width: 1601px)';
   const [paneShown, setPaneShown] = useState(() => (typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia(PANE_QUERY).matches));
   useEffect(() => {
     const media = window.matchMedia?.(PANE_QUERY);
@@ -302,13 +301,12 @@ const ReferenceLibrary = () => {
     const fit = () => {
       const body = tbodyEl;
       const row = body?.rows?.[0];
-      const scrolls = body && /auto|scroll/.test(getComputedStyle(body).overflowY);
-      if (!scrolls || !row || !row.offsetHeight) return setPageSize(referencePageSizeForWidth(window.innerWidth));
-      // Rows sit rowGap apart and the body keeps its bottom padding, so both come off the space before dividing.
-      const style = getComputedStyle(body);
-      const gap = parseFloat(style.rowGap) || 0;
-      const room = body.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
-      setPageSize(Math.max(5, Math.floor((room + gap) / (row.offsetHeight + gap))));
+      // The table card's height comes from the layout (it fills the column), not from its rows.
+      const card = body?.closest(`.${styles.tableWrapper}`);
+      const head = card?.querySelector('thead');
+      if (!card || !row || !row.offsetHeight) return setPageSize(referencePageSizeForWidth(window.innerWidth));
+      const room = card.clientHeight - (head ? head.offsetHeight : 0);
+      setPageSize(Math.max(5, Math.floor(room / row.offsetHeight)));
     };
     fit();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
@@ -367,21 +365,10 @@ const ReferenceLibrary = () => {
     setFiltersOpen(false);
   };
 
-  const selectBuiltInView = (view) => {
-    setQuery('');
-    setSearchField('all');
-    setFilterDepartment('');
-    setFilterType('');
-    setFilterYear('');
-    setRecentOnly(view === 'recent');
-    setTab(view === 'archived' ? 'archived' : 'active');
-    setSort({ sortKey: 'title', sortDir: 'asc' });
-    setViewRef(null);
-  };
-
-  const changeView = (event) => {
-    const value = event.target.value;
-    if (value === 'active' || value === 'recent' || value === 'archived') selectBuiltInView(value);
+  // Record status (left panel): Active, Recent additions or Archived. The one place to choose it.
+  const chooseStatus = (status) => {
+    setTab(status === 'archived' ? 'archived' : 'active');
+    setRecentOnly(status === 'recent');
   };
 
   // A finished step is a toast; a failure is a window the person has to read (utils/toast.jsx says which is which).
@@ -462,24 +449,20 @@ const ReferenceLibrary = () => {
         <div className={styles.discoveryTop}>
           <div className={styles.pageHeader}>
             <div>
-              <h1 className={`${styles.pageTitle} app-page-title`}>Reference Library</h1>
+              <h1 className={titleClass}>Reference Library</h1>
             </div>
             <div className={styles.headerActions} data-collapsible-buttons>
-              <button className="btn btn-primary" type="button" onClick={() => { setEditRef(null); setAddRefOpen(true); }}>
-                <Plus size={16} /><span className="btn-label">Add</span>
-              </button>
-              <button className="btn btn-secondary" type="button" onClick={() => fileInputRef.current?.click()}>
-                <Upload size={16} /> Bulk Upload
-              </button>
-              <button className="btn btn-secondary" type="button" onClick={() => setRequestsOpen(true)} title="Titles instructors asked the library for">
-                <BookOpen size={16} /> Requests{pendingRequests ? ` (${pendingRequests})` : ''}
-              </button>
+              <HeaderButton variant="primary" onClick={() => { setEditRef(null); setAddRefOpen(true); }} icon={<Plus />}
+                title="Add a reference" aria-label="Add a reference"><span className="btn-label">Add</span></HeaderButton>
+              <HeaderButton onClick={() => fileInputRef.current?.click()} icon={<Upload />}
+                title="Bulk upload references from a CSV file" aria-label="Bulk upload references from a CSV file">Bulk Upload</HeaderButton>
+              <HeaderButton onClick={() => setRequestsOpen(true)} title="Titles instructors asked the library for" icon={<BookOpen />}>
+                Requests{pendingRequests ? ` (${pendingRequests})` : ''}
+              </HeaderButton>
               {/* A once-in-a-while setting: an icon button, so the row reads as Add and Bulk Upload. A menu holding only
                   this would cost an extra click for nothing. */}
-              <button className="app-icon-btn" type="button" onClick={() => setRulesOpen(true)}
-                aria-label="Reference rules" title={`Reference rules: recent = last ${rules.recencyYears} years. Change them for everyone`}>
-                <Sliders size={16} />
-              </button>
+              <HeaderButton variant="icon" onClick={() => setRulesOpen(true)} icon={<Sliders />}
+                aria-label="Reference rules" title={`Reference rules: recent = last ${rules.recencyYears} years. Change them for everyone`} />
             </div>
             <CatalogRulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)}
               onSaved={(saved) => { setRules(saved); showPageToast(`Reference rules saved for everyone: recent = last ${saved.recencyYears} years.`); }} />
@@ -495,72 +478,99 @@ const ReferenceLibrary = () => {
             onChange={handleBulkUpload}
           />
 
-      <form className={styles.searchForm} role="search" onSubmit={(event) => event.preventDefault()}>
-        <div className={styles.searchInputWrap}>
-          <label className={styles.visuallyHidden} htmlFor="reference-search">Search references</label>
-          <input
-            id="reference-search"
-            className={styles.searchInput}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search title, author, ISBN, publisher, ID, or keyword"
-          />
-          {query && (
-            <button className={styles.clearSearch} type="button" onClick={() => setQuery('')} aria-label="Clear search">
-              <X size={16} />
-            </button>
-          )}
-          <Search size={16} aria-hidden="true" className={styles.searchIcon} />
-        </div>
-      </form>
-
-          <div className={styles.savedViews} aria-label="Reference views" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        {/* Active / recent / archived narrows the reference list; the course cards do not use it. Hidden, not removed,
-            there, so the References / Courses switch beside it stays put when it is clicked. */}
-        <div style={layoutMode === 'courses' ? { visibility: 'hidden' } : undefined} aria-hidden={layoutMode === 'courses' || undefined}>
-        <Select id="reference-library-view" aria-label="View" value={activeViewValue} onChange={changeView} disabled={layoutMode === 'courses'}>
-          {activeViewValue === 'custom' && <option value="custom" disabled>Custom view</option>}
-          <option value="active">All active · {activeRefs.length}</option>
-          <option value="recent">Recent additions · {recentCount}</option>
-          <option value="archived">Archived · {archivedRefs.length}</option>
-        </Select>
-        </div>
-        {/* Two different screens, so each button says which: the reference table, or one card per course. */}
-        <div className={cards.layoutToggles}>
-          <button type="button" className={`${cards.toggleBtn} ${layoutMode === 'list' ? cards.active : ''}`} onClick={() => setLayoutMode('list')} aria-pressed={layoutMode === 'list'} aria-label="References (table)" title="References" style={SWITCH_BTN}><List size={16} aria-hidden="true" /></button>
-          <button type="button" className={`${cards.toggleBtn} ${layoutMode === 'courses' ? cards.active : ''}`} onClick={() => setLayoutMode('courses')} aria-pressed={layoutMode === 'courses'} aria-label="Courses (cards)" title="Courses" style={SWITCH_BTN}><Grid size={16} aria-hidden="true" /></button>
-        </div>
-          </div>
-          {/* Always there, one line high: adding or removing a filter never moves the table below it. */}
-          {layoutMode !== 'courses' && (
-            <div className={styles.activeFilters} aria-label="Active filters">
-              {/* empty: the row stays (blank), so a first filter does not move the table */}
-              {activeFilterChips.length > 0 && (
+          <div className={styles.toolbarRow}>
+          <form className={styles.searchForm} role="search" onSubmit={(event) => event.preventDefault()}>
+            <div className={styles.searchInputWrap}>
+              <label className={styles.visuallyHidden} htmlFor="reference-search">Search references</label>
+              <input
+                id="reference-search"
+                className={styles.searchInput}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search title, author, ISBN, publisher, ID, or keyword"
+              />
+              {query && (
+                <button className={styles.clearSearch} type="button" onClick={() => setQuery('')} aria-label="Clear search">
+                  <X size={16} />
+                </button>
+              )}
+              <Search size={16} aria-hidden="true" className={styles.searchIcon} />
+            </div>
+          </form>
+            <div className={styles.toolbarRight}>
+              {/* Under 1100px the filter panel is a drawer: this opens it. */}
+              {layoutMode !== 'courses' && (
                 <>
-                  <span className={styles.activeFiltersLabel}>Active filters</span>
-                  {activeFilterChips.map(filter => (
-                    <button key={filter.key} type="button" className={styles.activeFilterChip} onClick={filter.remove} aria-label={`Remove ${filter.label} filter`}>
-                      <span>{filter.label}</span><X size={12} />
-                    </button>
-                  ))}
-                  <button className={styles.resetButton} type="button" onClick={resetDiscovery}>Reset all</button>
+                  {hasDiscoveryCriteria && <button className={`${styles.resetButton} ${styles.narrowOnly}`} type="button" onClick={resetDiscovery}><RotateCcw size={12} /> Reset</button>}
+                  <button className={`btn btn-secondary ${styles.filterToggle}`} type="button" onClick={() => setFiltersOpen(open => !open)}
+                    aria-expanded={filtersOpen} aria-label="Show/hide filters" title="Show/hide filters">
+                    <Filter size={16} /> Filters{appliedFilterCount > 0 ? ` (${appliedFilterCount})` : ''}
+                  </button>
                 </>
               )}
+              {/* Two different screens, so each button says which: the reference table, or one card per course. */}
+              <div className={cards.layoutToggles}>
+                <button type="button" className={`${cards.toggleBtn} ${layoutMode === 'list' ? cards.active : ''}`} onClick={() => setLayoutMode('list')} aria-pressed={layoutMode === 'list'} aria-label="References (table)" title="References" style={SWITCH_BTN}><List size={16} aria-hidden="true" /></button>
+                <button type="button" className={`${cards.toggleBtn} ${layoutMode === 'courses' ? cards.active : ''}`} onClick={() => setLayoutMode('courses')} aria-pressed={layoutMode === 'courses'} aria-label="Courses (cards)" title="Courses" style={SWITCH_BTN}><Grid size={16} aria-hidden="true" /></button>
+              </div>
             </div>
-          )}
+          </div>
         </div>
 
       {filtersOpen && <button type="button" className={styles.filterBackdrop} onClick={() => setFiltersOpen(false)} aria-label="Close filters" />}
       {viewRef && <button type="button" className={styles.previewBackdrop} onClick={handleClose} aria-label="Close reference preview" />}
 
         <div className={`${styles.discoveryLayout} ${layoutMode === 'courses' ? styles.coursesMode : ''}`}>
+        {/* Row 1 of the grid, over the table column only (its edges line up with the table's); the filter panel and
+            the preview sit in row 2, so their tops line up with the table's. */}
+        {layoutMode !== 'courses' && (health.total > 0 || activeFilterChips.length > 0) && (
+          <div className={styles.noticeStrip}>
+            {health.total > 0 && (health.needAttention === 0 ? (
+              <div role="status" className={`${styles.healthNotice} ${styles.healthNoticeGood}`}>Every active reference is in good order.</div>
+            ) : (
+              <div role="status" className={styles.healthNotice}>
+                <AlertTriangle size={16} aria-hidden="true" className={styles.healthIcon} />
+                <strong>{health.needAttention} of {health.total} need attention</strong>
+                <span className={styles.healthParts}>
+                  {[
+                    health.unavailable && { key: 'unavailable', label: `${health.unavailable} not available` },
+                    health.outdated && { key: 'outdated', label: `${health.outdated} outdated` },
+                    // The one part with a filter of its own: Publication year → Unknown year.
+                    health.noYear && { key: 'noYear', label: `${health.noYear} no year`, on: tab === 'active' && filterYear === 'unknown',
+                      toggle: () => { chooseStatus('active'); setFilterYear(current => (current === 'unknown' ? '' : 'unknown')); } },
+                    health.noIsbn && { key: 'noIsbn', label: `${health.noIsbn} no ISBN` },
+                    health.badIsbn && { key: 'badIsbn', label: `${health.badIsbn} ISBN not valid` },
+                    health.noLink && { key: 'noLink', label: `${health.noLink} no link` },
+                  ].filter(Boolean).map(part => (part.toggle ? (
+                    <button key={part.key} type="button" className={`${styles.healthChip} ${part.on ? styles.healthChipOn : ''}`} aria-pressed={part.on}
+                      onClick={part.toggle} title={part.on ? 'Show all again' : 'Show only these'}>{part.label}</button>
+                  ) : (
+                    <span key={part.key} className={styles.healthPart}>{part.label}</span>
+                  )))}
+                </span>
+              </div>
+            ))}
+            {activeFilterChips.length > 0 && (
+              <div className={styles.activeFilters} aria-label="Active filters">
+                <span className={styles.activeFiltersLabel}>Active filters</span>
+                {activeFilterChips.map(filter => (
+                  <button key={filter.key} type="button" className={styles.activeFilterChip} onClick={filter.remove} aria-label={`Remove ${filter.label} filter`}>
+                    <span>{filter.label}</span><X size={12} />
+                  </button>
+                ))}
+                <button className={styles.resetButton} type="button" onClick={resetDiscovery}>Reset all</button>
+              </div>
+            )}
+          </div>
+        )}
         <aside className={`${styles.facetRail} ${filtersOpen ? styles.filterDrawer : ''}`} aria-label="Reference filters">
           <div className={styles.facetHeader}>
             {filtersOpen && <button className={`${styles.drawerClose} app-icon-close`} type="button" onClick={() => setFiltersOpen(false)} aria-label="Close filters"><X size={16} /></button>}
           </div>
 
           <div className={styles.facetGroup}>
-            <h3 className={styles.facetGroupTitle}>Department · Program · Course</h3>
+            <h3 className={styles.facetGroupTitle}>Department / Program / Course</h3>
+            {courseTree.length === 0 && <p className={styles.facetEmpty}>No courses yet</p>}
             {courseTree.map(dept => (
               <React.Fragment key={dept.id}>
                 <button className={`${styles.facetOption} ${openDept === String(dept.id) ? styles.facetOptionActive : ''}`} type="button" aria-expanded={openDept === String(dept.id)}
@@ -601,16 +611,13 @@ const ReferenceLibrary = () => {
 
           <div className={styles.facetGroup}>
             <h3 className={styles.facetGroupTitle}>Record status</h3>
-            <button className={`${styles.facetOption} ${tab === 'active' ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'active'} onClick={() => { setTab('active'); setRecentOnly(false); }}><span>Active</span><span className={styles.facetCount}>{activeRefs.length}</span></button>
-            {(archivedRefs.length > 0 || tab === 'archived') && <button className={`${styles.facetOption} ${tab === 'archived' ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'archived'} onClick={() => { setTab('archived'); setRecentOnly(false); }}><span>Archived</span><span className={styles.facetCount}>{archivedRefs.length}</span></button>}
+            <button className={`${styles.facetOption} ${tab === 'active' && !recentOnly ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'active' && !recentOnly} onClick={() => chooseStatus('active')}><span>Active</span><span className={styles.facetCount}>{activeRefs.length}</span></button>
+            <button className={`${styles.facetOption} ${tab === 'active' && recentOnly ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'active' && recentOnly} onClick={() => chooseStatus('recent')}><span>Recent additions</span><span className={styles.facetCount}>{recentCount}</span></button>
+            {(archivedRefs.length > 0 || tab === 'archived') && <button className={`${styles.facetOption} ${tab === 'archived' ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'archived'} onClick={() => chooseStatus('archived')}><span>Archived</span><span className={styles.facetCount}>{archivedRefs.length}</span></button>}
           </div>
         </aside>
 
         <section className={styles.resultsPane} aria-label="Reference results">
-          <div className={styles.mobileToolbar}>
-            <button className={styles.mobileFilterButton} type="button" onClick={() => setFiltersOpen(true)}><Filter size={14} /> Filters {appliedFilterCount > 0 && `(${appliedFilterCount})`}</button>
-            {hasDiscoveryCriteria && <button className={styles.resetButton} type="button" onClick={resetDiscovery}><RotateCcw size={12} /> Reset</button>}
-          </div>
           {layoutMode === 'courses' ? (
             gridPrograms.length === 0 ? <p style={{ color: 'var(--ink-muted)' }}>{query.trim() ? 'No course matches the search.' : 'No course has a learning plan yet.'}</p> : (
               <div className={styles.courseSections}>
@@ -637,15 +644,6 @@ const ReferenceLibrary = () => {
               </div>
             )
           ) : (<>
-          {health.total > 0 && (
-            <div role="status" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', margin: '0 0 8px', color: health.needAttention ? 'var(--warn)' : 'var(--good)' }}>
-              <strong>{health.needAttention === 0 ? 'Every active reference is in good order.' : `${health.needAttention} of ${health.total} active references need attention`}</strong>
-              {health.needAttention > 0 && (
-                <span>{[health.unavailable && `${health.unavailable} not available`, health.outdated && `${health.outdated} outdated`, health.noYear && `${health.noYear} no year`, health.noIsbn && `${health.noIsbn} no ISBN`, health.badIsbn && `${health.badIsbn} ISBN not valid`, health.noLink && `${health.noLink} no link`].filter(Boolean).join(' · ')}</span>
-              )}
-            </div>
-          )}
-
           <TableScrollRegion label="Reference Library" minWidth={0} className={`${styles.tableWrapper} app-table ${dt.card}`}>
             <table ref={fit} className={dt.table}>
               <thead><tr>{REFERENCE_LIBRARY_COLUMNS.map(column => <SortableTh key={column.key} col={column} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={handleSort} />)}</tr></thead>
@@ -659,10 +657,10 @@ const ReferenceLibrary = () => {
                     onClick={() => setViewRef(ref)}
                     onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setViewRef(ref); } }}
                   >
-                    <td className={dt.cMain}><div className={styles.titleCell}><div className={styles.titleLine}><span className={styles.refTitle} title={ref.title}>{ref.title}</span>{unavailableReason(ref) && <span className={styles.issueBadge} title="Cannot be attached to a new plan">{unavailableReason(ref) === 'no copies left' ? 'No copies' : unavailableReason(ref).charAt(0).toUpperCase() + unavailableReason(ref).slice(1)}</span>}</div>{ref.filename && <span className={styles.refFilename}>{ref.filename}</span>}</div></td>
-                    <td className={dt.cHead}><span className={styles.cellEllipsis} title={ref.authors || undefined}>{ref.authors || '—'}</span></td>
-                    <td className={`${styles.cellNowrap} ${dt.cAccess}`}><span className={styles.typeBadge} title={typeLabel(ref.type)}>{shortTypeLabel(ref.type)}</span></td>
-                    <td className={`${styles.cellNowrap} ${styles.yearCell} ${dt.cNum}`}><span className={styles.yearValue}>{ref.year || '—'}</span>{isReferenceDeprecated(ref, CURRENT_YEAR, rules.recencyYears) && <span className={styles.deprecatedMarker} role="img" title={`May need review — published ${rules.recencyYears} or more years ago`} aria-label={`May need review — published ${rules.recencyYears} or more years ago`} />}</td>
+                    <td className={columnClass('title')}><div className={styles.titleCell}><div className={styles.titleLine}><span className={styles.refTitle} title={ref.title}>{ref.title}</span>{unavailableReason(ref) && <span className={styles.issueBadge} title="Cannot be attached to a new plan">{unavailableReason(ref) === 'no copies left' ? 'No copies' : unavailableReason(ref).charAt(0).toUpperCase() + unavailableReason(ref).slice(1)}</span>}</div>{ref.filename && <span className={styles.refFilename}>{ref.filename}</span>}</div></td>
+                    <td className={columnClass('authors')}><span className={styles.cellEllipsis} title={ref.authors || undefined}>{ref.authors || '—'}</span></td>
+                    <td className={`${styles.cellNowrap} ${columnClass('type')}`}><span className={styles.typeBadge} title={typeLabel(ref.type)}>{shortTypeLabel(ref.type)}</span></td>
+                    <td className={`${styles.cellNowrap} ${styles.yearCell} ${columnClass('year')}`}><span className={styles.yearInner}>{isReferenceDeprecated(ref, CURRENT_YEAR, rules.recencyYears) && <span className={styles.deprecatedMarker} role="img" title={`${rules.recencyYears} or more years old: outdated`} aria-label={`${rules.recencyYears} or more years old: outdated`} />}<span className={styles.yearValue}>{ref.year || '—'}</span></span></td>
                   </tr>
                 )) : loadState.loading ? (
                   Array.from({ length: 8 }, (_, row) => (
@@ -671,7 +669,18 @@ const ReferenceLibrary = () => {
                     </tr>
                   ))
                 ) : (
-                  <EmptyState colSpan={4} icon={<BookOpen size={22} strokeWidth={1.6} />} title={hasDiscoveryCriteria ? 'No references match this search' : tab === 'archived' ? 'Nothing has been archived' : loadState.loading ? 'Loading the library…' : 'No references in the library yet'} hint={hasDiscoveryCriteria ? 'Try a different search term, remove a filter, or reset the view.' : tab === 'archived' ? 'References you archive are kept here and can be restored later.' : 'Add a reference or use Bulk Upload to start the catalog.'} />
+                  <tr className={styles.emptyRow}>
+                    <td colSpan={4}>
+                      <div className={styles.emptyBlock}>
+                        <BookOpen size={24} strokeWidth={1.6} aria-hidden="true" className={styles.emptyIcon} />
+                        <div className={styles.emptyTitle}>{hasDiscoveryCriteria ? 'No references match this search' : tab === 'archived' ? 'Nothing has been archived' : loadState.loading ? 'Loading the library…' : 'No references in the library yet'}</div>
+                        <div className={styles.emptyHint}>{hasDiscoveryCriteria ? 'Change the search or the filters.' : tab === 'archived' ? 'References you archive are kept here and can be restored later.' : 'Add a reference or use Bulk Upload to start the catalog.'}</div>
+                        {(appliedFilterCount > 0 || recentOnly) && (
+                          <button type="button" className={`btn btn-secondary ${styles.emptyAction}`} onClick={resetDiscovery}>Reset filters</button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>
@@ -707,7 +716,7 @@ const ReferenceLibrary = () => {
         <aside className={`${styles.previewPane} ${viewRef ? styles.previewSheet : ''}`} aria-label="Reference preview">
           {previewReference ? (
             <>
-              <div className={styles.previewHeader}><div><h2 className={styles.previewTitle}>{previewReference.title}</h2><div className={styles.previewId}><span>{previewReference.archived ? 'Archived' : 'Active'}</span></div></div><button className={`${styles.previewClose} app-icon-close`} type="button" onClick={handleClose} aria-label="Close reference preview"><X size={16} /></button></div>
+              <div className={styles.previewHeader}><div className={styles.previewHeading}><h2 className={styles.previewTitle} title={previewReference.title}>{previewReference.title}</h2><div className={styles.previewId}><span className={styles.statusChip}>{previewReference.archived ? 'Archived' : 'Active'}</span></div></div><button className={`${styles.previewClose} app-icon-close`} type="button" onClick={handleClose} aria-label="Close reference preview"><X size={16} /></button></div>
               {isReferenceDeprecated(previewReference, CURRENT_YEAR, rules.recencyYears) && <div className={styles.warningBanner}>{`This reference is ${rules.recencyYears} years old or older and may need review.`}</div>}
               {(() => {
                 // Only the fields that hold something. Half the rows used to read "Not provided" / "Not recorded",
@@ -716,7 +725,7 @@ const ReferenceLibrary = () => {
                 const status = r.status || 'available';
                 const fields = [
                   ['Author(s)', r.authors], ['Type', typeLabel(r.type)], ['ISBN', r.isbn], ['Year', r.year],
-                  ['Publisher', r.publisher], ['Status', status.charAt(0).toUpperCase() + status.slice(1)],
+                  ['Publisher', r.publisher], ['Availability', status.charAt(0).toUpperCase() + status.slice(1)],
                   ['Copies', r.copies], ['Category', r.category], ['Date received', r.received],
                 ];
                 const shown = fields.filter(([, v]) => v != null && String(v).trim() !== '');
@@ -724,7 +733,7 @@ const ReferenceLibrary = () => {
                 return (<>
                   <dl className={styles.previewMetadata}>
                     {shown.map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}
-                    {sanitizeUrl(r.link) && <><dt>Link</dt><dd><a href={sanitizeUrl(r.link)} target="_blank" rel="noopener noreferrer" className={styles.modalLink}>Open resource</a></dd></>}
+                    {sanitizeUrl(r.link) && <><dt>Link</dt><dd><a href={sanitizeUrl(r.link)} target="_blank" rel="noopener noreferrer" className={styles.previewLink}>Open resource <ExternalLink size={13} aria-hidden="true" /></a></dd></>}
                   </dl>
                   {missing.length > 0 && (
                     <button type="button" className={styles.missingLink} title={`Not recorded: ${missing.join(', ')}`}

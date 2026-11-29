@@ -23,13 +23,9 @@ import { usePeriod } from '../services/period.jsx';
 import { useHeadProgram } from '../services/useHeadProgram.js';
 import { STATUS_OPTIONS, partitionByArchive } from '../services/statusPolicy.js';
 import { isAllowedEmail, DOMAIN_MESSAGE, ALLOWED_EMAIL_DOMAIN } from '../services/roles.js';
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
-const ActionBtn = ({ onClick, icon, label, disabled, variant }) => (
-  <button onClick={onClick} disabled={disabled} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '8px 18px', gap: 8, width: 240, height: 40, background: variant === 'white' ? '#FFFFFF' : (disabled ? '#9CA3AF' : '#18191A'), borderRadius: 6, color: variant === 'white' ? '#374151' : '#fff', border: variant === 'white' ? '1px solid #D1D5DB' : 'none', cursor: disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', opacity: disabled ? (variant === 'white' ? 0.6 : 0.7) : 1 }}>
-    <span style={{ width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{icon}</span>
-    {label}
-  </button>
-);
 
 // A consultant's assigned course codes: prefer the many-to-many join
 // table, fall back to the legacy single assigned_course_code so older
@@ -633,24 +629,20 @@ const ProgramHeadIndustryConsultant = () => {
           <div style={{ minWidth: 0, display: 'flex', gap: 12 }}>
             <div style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: '#18191A', flexShrink: 0 }} />
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 24, color: '#0F172A', letterSpacing: '-0.01em', lineHeight: 1.25 }}>
-                {programCode
-                  ? (<><span style={{ fontWeight: 800 }}>{programCode}</span><span style={{ fontWeight: 600 }}>: Industry Consultants</span></>)
-                  : (<span style={{ fontWeight: 700 }}>Industry Consultants</span>)}
-              </div>
-              {programName && <div style={{ fontSize: 13, color: '#64748B', marginTop: 4 }}>{programName}</div>}
+              <h1 className={titleClass}>{programCode ? `${programCode}: Industry Consultants` : 'Industry Consultants'}</h1>
+              {programName && <div className={subtitleClass}>{programName}</div>}
             </div>
           </div>
           {hasMultiplePrograms && programSwitcher}
         </div>
         {!noProgramAssigned && (
-          <div style={{ display: 'flex', gap: 10 }}>
-            <UndoUploadButton entity="industry_consultants" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} />
-            <ActionBtn variant="white" onClick={() => { if (consultants.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload size={18} color="#374151" />} label="Upload Consultant List" />
+          <HeaderActions>
             {showTable && isCurrentTermActive && (
-              <ActionBtn onClick={() => setShowAddModal(true)} icon={<Plus size={18} color="#FFFFFF" />} label="Add Consultant" />
+              <HeaderButton variant="primary" onClick={() => setShowAddModal(true)} icon={<Plus />} title="Add an industry consultant" aria-label="Add an industry consultant">Add</HeaderButton>
             )}
-          </div>
+            <HeaderButton variant={showTable && isCurrentTermActive ? 'secondary' : 'primary'} onClick={() => { if (consultants.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload />} title="Bulk upload the consultant list" aria-label="Bulk upload the consultant list">Bulk Upload</HeaderButton>
+            <UndoUploadButton entity="industry_consultants" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} />
+          </HeaderActions>
         )}
       </div>
 

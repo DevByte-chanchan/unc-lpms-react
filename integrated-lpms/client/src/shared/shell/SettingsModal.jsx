@@ -5,9 +5,6 @@ import {
   CircleAlert as AlertCircle,
   CircleCheck as CheckCircle,
   Lock,
-  LogOut,
-  Maximize,
-  Minimize2,
   PenLine,
   RotateCcw,
   User,
@@ -16,7 +13,6 @@ import {
 import { useAuth } from '../AuthContext.jsx';
 import { AuthAPI } from '../api.js';
 import AppDialog from './AppDialog.jsx';
-import SignOutDialog from './SignOutDialog.jsx';
 import SignatureTab from './SignatureTab.jsx';
 import styles from './SettingsModal.module.sass';
 import { initialsOf } from '../initials.js';
@@ -174,8 +170,6 @@ const SecurityTab = () => {
 const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
   const { user, activeRole, roles = [], logout } = useAuth();
   const [tab, setTab] = useState(initialTab);
-  const [expanded, setExpanded] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState('');
@@ -190,7 +184,6 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
 
   const close = useCallback(() => {
     if (resetting) return;
-    setExpanded(false);
     onClose();
   }, [onClose, resetting]);
 
@@ -216,13 +209,12 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => {
-      if (event.key !== 'Escape' || signingOut || confirmingReset || resetting) return;
-      if (expanded) setExpanded(false);
-      else close();
+      if (event.key !== 'Escape' || confirmingReset || resetting) return;
+      close();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, expanded, close, signingOut, confirmingReset, resetting]);
+  }, [open, close, confirmingReset, resetting]);
 
   if (!open) return null;
 
@@ -238,7 +230,7 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        className={`${styles.window} ${expanded ? styles.expanded : ''}`}
+        className={styles.window}
       >
         <div className="app-window-header">
           <div>
@@ -246,16 +238,6 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
             <div className={styles.sub}>Your account details, password and signature.</div>
           </div>
           <div className="app-window-actions">
-            <button
-              type="button"
-              className="app-icon-btn"
-              onClick={() => setExpanded((value) => !value)}
-              title={expanded ? 'Exit full screen' : 'Full screen'}
-              aria-label={expanded ? 'Exit full screen' : 'Full screen'}
-              disabled={resetting}
-            >
-              {expanded ? <Minimize2 size={16} /> : <Maximize size={16} />}
-            </button>
             <button
               type="button"
               className="app-icon-close"
@@ -283,14 +265,6 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
                 <item.Icon size={16} aria-hidden="true" /> {item.label}
               </button>
             ))}
-            <button
-              type="button"
-              className={`${styles.tab} ${styles.signOut}`}
-              onClick={() => setSigningOut(true)}
-              disabled={resetting}
-            >
-              <LogOut size={16} aria-hidden="true" /> Sign out
-            </button>
           </nav>
 
           <div className={styles.content}>
@@ -325,6 +299,9 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
                   Your name, e-mail and roles are managed under User Accounts.
                 </div>
 
+                {/* Superuser only, on a development server only: the server decides (user.canResetDatabase)
+                    and enforces the same rule on POST /api/auth/reset-database. */}
+                {user?.canResetDatabase && (
                 <div className={styles.dangerZone}>
                   <div className={styles.dangerHead}>
                     <div>
@@ -350,6 +327,7 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
                     </div>
                   )}
                 </div>
+                )}
               </>
             )}
             {current.key === 'security' && <SecurityTab />}
@@ -357,12 +335,6 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
           </div>
         </div>
       </div>
-
-      <SignOutDialog
-        open={signingOut}
-        onCancel={() => setSigningOut(false)}
-        onBeforeSignOut={onClose}
-      />
 
       {confirmingReset && (
         <AppDialog

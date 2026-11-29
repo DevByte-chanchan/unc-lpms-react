@@ -22,11 +22,10 @@ import { DepartmentsAPI, DepartmentStatementsAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
 import useVmgoVersions from '../components/vmgo/useVmgoVersions.js';
 import { cx, same, versionMeta } from '../components/vmgo/vmgoUtils.js';
-import {
-  ActionBtn, Warn, Notice, CurrentText, ColumnHeads,
-  EmptyState, HistoryPanel, PickerDialog, ReviewDialog, VersionDialog, RestoreConfirm,
-} from '../components/vmgo/VmgoShared.jsx';
+import { Warn, Notice, CurrentText, ColumnHeads, EmptyState, HistoryPanel, PickerDialog, ReviewDialog, VersionDialog, RestoreConfirm } from '../components/vmgo/VmgoShared.jsx';
 import styles from '../styles/VmgoStatements.module.sass';
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
 const TEXT_SECTIONS = [
   { key: 'vision',  label: 'Vision' },
@@ -110,17 +109,14 @@ const DeanDepartmentStatements = ({ userName, departmentCode }) => {
     <div className={styles.page}>
       <div className={styles.pageHeader}>
         <div>
-          <h2 className={styles.pageTitle}>Department Vision & Mission</h2>
-          {dept && <div className={styles.deptName}>{dept.name} ({code})</div>}
+          <h1 className={titleClass}>Department Vision & Mission</h1>
+          {dept && <div className={subtitleClass}>{dept.name} ({code})</div>}
           {active && <div className={styles.meta}>{versionMeta(active)}</div>}
         </div>
         {active && (
-          <ActionBtn
-            variant="white"
-            onClick={vm.openPicker}
-            icon={<Upload size={18} color="#374151" />}
-            label="Upload New Version (PDF)"
-          />
+          <HeaderActions>
+            <HeaderButton variant="primary" onClick={vm.openPicker} icon={<Upload />}>Upload New Version (PDF)</HeaderButton>
+          </HeaderActions>
         )}
       </div>
 

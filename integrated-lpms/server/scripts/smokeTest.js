@@ -72,11 +72,11 @@ async function run() {
     const tokens = {};
     const creds = [
       // Kristine San Lorenzo is both: signed in once as Instructor, once as Program Head.
-      ['instructor', 'kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Instructor'],
-      ['ph', 'kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Program Head'],
+      ['instructor', 'kristine.sanlorenzo@unc.edu.ph', '12345678', 'Instructor'],
+      ['ph', 'kristine.sanlorenzo@unc.edu.ph', '12345678', 'Program Head'],
       ['library', 'maria.santos@unc.edu.ph', 'Library@2026', 'Director of Libraries'],
       ['consultant', 'roberto.cruz@unc.edu.ph', 'Consultant@2026', 'Industry Consultant'],
-      ['dean', 'edrian.lait@unc.edu.ph', 'Dean@2026', 'Dean'],
+      ['dean', 'edrian.lait@unc.edu.ph', '12345678', 'Dean'],
       ['vpaa', 'carlos.garcia@unc.edu.ph', 'Vpaa@2026', 'VPAA'],
     ];
     for (const [key, email, pw, expectedRole] of creds) {

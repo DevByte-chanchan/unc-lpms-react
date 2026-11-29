@@ -6,6 +6,7 @@ import HeaderA from '../../../components/HeaderA.jsx';
 import styles from '../../../styles/ViewReference.module.scss';
 import { loadReference, loadReferenceTypes } from '../../../utils/referenceStore.js';
 import { typeLabel } from '../../../utils/referenceCatalog.js';
+import { titleClass } from '../../../../../shared/PageTitle.jsx';
 
 
 const ViewReference = () => {
@@ -35,7 +36,7 @@ const ViewReference = () => {
   const content = (
     <div className={styles.container}>
       <div className={styles.header}>
-        <h1 className="app-page-title">Reference Details</h1>
+        <h1 className={titleClass}>Reference Details</h1>
       </div>
 
       <div className={styles.detailGrid}>

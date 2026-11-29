@@ -16,6 +16,8 @@ import { ProgramOfStudyViewer } from "../components/ProgramOfStudy.jsx";
 import { useProgramOfStudy } from '../services/programOfStudy.js';
 import { usePeriod } from '../services/period.jsx';
 import { STATUS_OPTIONS, partitionByArchive } from '../services/statusPolicy.js';
+import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
 // Strips honorifics so "Dr. Maria Santos" matches "Maria Santos".
 // Must mirror normalizeFacultyName in server/controllers/programController.js.
@@ -26,12 +28,6 @@ const normalizeFacultyName = (name) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-const ActionBtn = ({ onClick, icon, label, disabled, variant }) => (
-  <button onClick={onClick} disabled={disabled} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '8px 18px', gap: 8, width: 240, height: 40, background: variant === 'white' ? '#FFFFFF' : (disabled ? '#9CA3AF' : '#18191A'), borderRadius: 6, color: variant === 'white' ? '#374151' : '#fff', border: variant === 'white' ? '1px solid #D1D5DB' : 'none', cursor: disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap', opacity: disabled ? (variant === 'white' ? 0.6 : 0.7) : 1 }}>
-    <span style={{ width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{icon}</span>
-    {label}
-  </button>
-);
 
 const DeanPrograms = () => {
   const { currentPeriod, isCurrentTermActive } = usePeriod();
@@ -236,12 +232,12 @@ const DeanPrograms = () => {
   return (
     <div style={{ padding: 20, background: '#FFFFFF', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h2 style={{ margin: 0 }}>Programs</h2>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <h1 className={titleClass}>Programs</h1>
+        <HeaderActions>
+          {showTable && isCurrentTermActive && <HeaderButton variant="primary" onClick={() => setShowAddModal(true)} icon={<Plus />} title="Add a program" aria-label="Add a program">Add</HeaderButton>}
+          <HeaderButton variant={showTable && isCurrentTermActive ? 'secondary' : 'primary'} onClick={() => { if (programsList.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload />} title="Bulk upload the program list" aria-label="Bulk upload the program list">Bulk Upload</HeaderButton>
           <UndoUploadButton entity="programs" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} />
-          <ActionBtn variant="white" onClick={() => { if (programsList.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload size={18} color="#374151" />} label="Upload Program List" />
-          {showTable && isCurrentTermActive && <ActionBtn onClick={() => setShowAddModal(true)} icon={<Plus size={18} color="#FFFFFF" />} label="Add Program" />}
-        </div>
+        </HeaderActions>
       </div>
 
       {!isCurrentTermActive && currentPeriod && (

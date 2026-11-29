@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, ChevronDown, Key, Settings } from 'lucide-react';
+import { Check, ChevronDown, Settings } from 'lucide-react';
 import { useAuth } from '../AuthContext.jsx';
 import { ROLE_DESCRIPTIONS, getDefaultRouteForRole } from '../navConfig.js';
 import CoreNotificationBell from './CoreNotificationBell.jsx';
@@ -130,14 +130,6 @@ const CoreHeader = ({ department }) => {
                   onClick={() => openSettings('account')}
                 >
                   <Settings size={16} /> Settings
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={styles.menuItem}
-                  onClick={() => openSettings('security')}
-                >
-                  <Key size={16} /> Change password
                 </button>
               </div>
             </div>

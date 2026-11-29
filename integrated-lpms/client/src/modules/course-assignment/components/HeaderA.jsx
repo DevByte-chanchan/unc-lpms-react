@@ -15,7 +15,7 @@
  */
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, Key, Check, Bell } from 'react-feather'
+import { ChevronDown, Check, Bell } from 'react-feather'
 import { useCurrentUser } from '../services/currentUser.jsx'
 import { homeFor, ROLE_DESCRIPTIONS } from '../services/roles.js'
 import { NotificationsAPI } from '../services/api.js'
@@ -298,12 +298,6 @@ const HeaderA = () => {
                             </div>
                         )}
 
-                        <div className={styles.section}>
-                            <button type="button" role="menuitem" className={styles.menuItem}
-                                onClick={() => { setOpen(false); navigate('/change-password') }}>
-                                <Key size={16} /> Change password
-                            </button>
-                        </div>
                     </div>
                 )}
             </div>

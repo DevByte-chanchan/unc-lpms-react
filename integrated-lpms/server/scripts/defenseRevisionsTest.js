@@ -232,7 +232,7 @@ async function part2Accounts(t) {
   const deanEmail = `dean.${RUN.toLowerCase()}@unc.edu.ph`;
   const dept = await api('POST', '/api/departments', { token: t.vpaa, body: { name: `Test School ${RUN}`, code: `T${RUN}`, dean: `Dean ${RUN}`, dean_email: deanEmail } });
   assert.strictEqual(dept.status, 201, JSON.stringify(dept.body));
-  assert.strictEqual((await api('POST', '/api/auth/login', { body: { email: deanEmail, password: 'Dean@2026' } })).status, 401, "'Dean@2026' no longer works");
+  assert.strictEqual((await api('POST', '/api/auth/login', { body: { email: deanEmail, password: '12345678' } })).status, 401, "'12345678' no longer works");
   const deanTemp = passwordIn(mailsTo(deanEmail)[0]);
   const deanLogin = await api('POST', '/api/auth/login', { body: { email: deanEmail, password: deanTemp } });
   assert.strictEqual(deanLogin.status, 200);
@@ -243,7 +243,7 @@ async function part2Accounts(t) {
   assert.strictEqual(deanResend.status, 200);
   const deanByDean = await api('POST', `/api/departments/${dept.body.dept_id}/send-temp-password`, { token: t.dean });
   assert.strictEqual(deanByDean.status, 403, 'only the VPAA resends for a Dean');
-  pass('Setting a Dean creates their account with a temporary password (no fixed Dean@2026); VPAA can resend');
+  pass('Setting a Dean creates their account with a temporary password (no fixed 12345678); VPAA can resend');
 
   // Program Head set by the Dean (picked by name, as the Programs page does).
   const phEmail = `ph.${RUN.toLowerCase()}@unc.edu.ph`;
@@ -621,10 +621,10 @@ async function run() {
 
   try {
     const t = {
-      dean: await login('edrian.lait@unc.edu.ph', 'Dean@2026'),
+      dean: await login('edrian.lait@unc.edu.ph', '12345678'),
       vpaa: await login('carlos.garcia@unc.edu.ph', 'Vpaa@2026'),
-      ph: await login('kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Program Head'),
-      instructor: await login('kristine.sanlorenzo@unc.edu.ph', 'ProgramHead@2026', 'Instructor'),
+      ph: await login('kristine.sanlorenzo@unc.edu.ph', '12345678', 'Program Head'),
+      instructor: await login('kristine.sanlorenzo@unc.edu.ph', '12345678', 'Instructor'),
     };
     await part1FacultyId(t);
     await part2Accounts(t);

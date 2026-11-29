@@ -14,6 +14,7 @@ import { fetchJson, apiErrorMessage } from '../utils/api.js'
 import { getSession } from '../utils/session.js'
 import { alertDialog, confirmDialog, confirmDiscard } from '../utils/appDialog.jsx'
 import { toast } from '../utils/toast.jsx'
+import { titleClass } from '../../../shared/PageTitle.jsx';
 
 // User Accounts (feature/course-assignment), for the VPAA and the superuser: every account with its roles and
 // invitation, create an account, change name / email / roles, enable or disable, and send a set-password
@@ -195,7 +196,7 @@ export const UserAccountsPanel = () => {
   return (
     <div className={pageStyles.managementPage}>
       <div className={pageStyles.pageHeader}>
-        <h2 className="app-page-title">User Accounts</h2>
+        <h1 className={titleClass}>User Accounts</h1>
         <div className={pageStyles.pageHeaderActions}>
           <button type="button" className="btn btn-primary" onClick={() => openForm(emptyForm)}>
             <UserPlus size={16} color="currentColor" /> Create account

@@ -25,13 +25,6 @@
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2)
   font-family: var(--font-ui)
 
-.window.expanded
-  inset: 0
-  transform: none
-  width: 100%
-  height: 100dvh
-  border-radius: 0
-
 .sub
   margin-top: 2px
   font-size: 12px
@@ -78,15 +71,6 @@
   // a full-height column item: no press shrink
   &:active
     transform: none
-
-// Sign out: at the bottom of the tabs, in red like the side bar's Log Out
-.tab.signOut
-  margin-top: auto
-  color: var(--danger)
-
-  &:hover
-    background: var(--danger-soft)
-    color: var(--danger)
 
 .tab.tabOn
   background: #fff
@@ -271,11 +255,3 @@
 @keyframes backdropIn
   from
     opacity: 0
-
-// Full screen: the tabs and the page stay a readable block in the middle.
-.window.expanded
-  .layout
-    width: 100%
-    max-width: 1040px
-    margin: 0 auto
-    border-inline: 1px solid var(--line)

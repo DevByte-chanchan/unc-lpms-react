@@ -2,6 +2,7 @@ import React from 'react';
 import CoreSkeleton from './shell/CoreSkeleton.jsx';
 import CoreSideNavigation from './shell/CoreSideNavigation.jsx';
 import CoreHeader from './shell/CoreHeader.jsx';
+import { titleClass, subtitleClass } from './PageTitle.jsx';
 
 /**
  * ONE unified authentic light layout shell shared by all non-Instructor roles
@@ -41,9 +42,9 @@ export default function CoreShell({
           }}
         >
           <div>
-            {title && <h1 className="app-page-title">{title}</h1>}
+            {title && <h1 className={titleClass}>{title}</h1>}
             {subtitle && (
-              <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--ink-muted)' }}>{subtitle}</p>
+              <p className={subtitleClass}>{subtitle}</p>
             )}
           </div>
           {actions && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{actions}</div>}

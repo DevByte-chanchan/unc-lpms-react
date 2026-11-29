@@ -9,6 +9,7 @@ import dt, { TwoLine, SearchBox, ShowingCount, shortDate, useTableFit } from '..
 import { fetchJson } from "../utils/api.js";
 import { useCurrentUser } from "../services/currentUser.jsx";
 import Select from "./Select.jsx";
+import { titleClass } from '../../../shared/PageTitle.jsx';
 
 // --- Custom Date Formatters to Ensure Global Consistency ---
 // Short dates, e.g. "Jun 17, 2026" (shared table design).
@@ -494,7 +495,7 @@ const CoursesTable = () => {
         <div className={styles['courses-table']}>
             <div className={styles.header} style={{ marginBottom: 0 }}>
                 <div className={styles.headerLeft}>
-                    <h2>ASSIGNED COURSE OFFERINGS</h2>
+                    <h1 className={titleClass}>Assigned Course Offerings</h1>
                 </div>
 
                 <div className={styles.headerRight}>

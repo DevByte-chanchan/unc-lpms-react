@@ -9,6 +9,7 @@ import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
 import { loadLibrary, loadReferenceTypes } from '../../../utils/referenceStore.js';
 import { typeLabel, getCatalogSettings, refreshCatalogSettings } from '../../../utils/referenceCatalog.js';
 import { healthSummary } from '../../../utils/referenceHealth.js';
+import { titleClass } from '../../../../../shared/PageTitle.jsx';
 
 // The Director of Libraries' dashboard (approver plan 4.1): the plans waiting on them, every term, longest first
 // (server: GET /api/assignments/waiting-on-me, the same rule as the "waiting for your review" reminders), and the
@@ -53,7 +54,7 @@ const DirectorDashboard = () => {
 
   const content = (
     <div className={styles.page}>
-      <h1 className="app-page-title">Dashboard</h1>
+      <h1 className={titleClass}>Dashboard</h1>
 
       <section className={styles.card} aria-labelledby="waiting-title">
         <div className={styles.cardHead}>

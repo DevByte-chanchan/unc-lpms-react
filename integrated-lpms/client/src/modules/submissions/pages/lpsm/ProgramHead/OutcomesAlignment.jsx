@@ -1,4 +1,5 @@
 import React from 'react'
+import { titleClass } from '../../../../../shared/PageTitle.jsx';
 import { useSearchParams } from 'react-router-dom'
 import PoPeoAlignment from './PoPeoAlignment.jsx'
 import CoPoAlignment from './CoPoAlignment.jsx'
@@ -22,7 +23,7 @@ const ProgramDocuments = () => {
   const tab = TABS.some(t => t.key === params.get('tab')) ? params.get('tab') : 'front'
   const header = (
     <div className={styles.head}>
-      <h2 className="app-page-title">Program Documents</h2>
+      <h2 className={titleClass}>Program Documents</h2>
       {/* The same grey toggle as Draft / Pending / Returned / Approved on the course list. */}
       <div className={pill['filter-container']}>
       <div role="tablist" aria-label="Program documents" className={pill['segmented-control']}>
