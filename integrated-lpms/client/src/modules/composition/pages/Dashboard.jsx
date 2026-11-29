@@ -3,6 +3,7 @@ import Skeleton from '../layouts/Skeleton.jsx';
 import Header from '../components/Header.jsx';
 import SideNavigation from '../components/SideNavigation.jsx';
 import CurrentTermCard from '../components/CurrentTermCard.jsx';
+import { usePeriod } from '../../../shared/period.jsx';
 import MiniAssignedCourses from '../components/MiniAssignedCourses.jsx';
 import MiniAssignedTOS from '../components/MiniAssignedTOS.jsx';
 import styles from '../styles/Dashboard.module.sass';
@@ -10,6 +11,8 @@ import { fetchJson } from '../utils/api.js';
 import { useCurrentUser } from '../services/currentUser.jsx';
 
 const DashboardContent = () => {
+    // The same current term as the Current Term selector on every other page.
+    const { activeTerm } = usePeriod();
     const { user } = useCurrentUser();
     const [summary, setSummary] = useState({
         currentTerm: null,
@@ -57,7 +60,7 @@ const DashboardContent = () => {
             <div className={styles.twoColumns}>
                 {/* Column 1: Current Term Block */}
                 <div className={styles.leftColumn}>
-                    <CurrentTermCard term={summary.currentTerm} loading={loading} />
+                    <CurrentTermCard term={activeTerm || summary.currentTerm} loading={loading && !activeTerm} />
                 </div>
 
                 {/* Column 2: Assigned Learning Plans and Assigned TOS */}

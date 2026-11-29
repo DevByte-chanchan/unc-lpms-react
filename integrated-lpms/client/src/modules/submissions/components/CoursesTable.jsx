@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import PeriodSelector from '../../../shared/PeriodSelector.jsx';
+import { useTermFilter } from '../../../shared/period.jsx';
 import { offeringPath } from '../utils/offeringKey.js'
 import Spinner from './Spinner.jsx';
 import Select from './Select.jsx';
@@ -44,8 +46,10 @@ const CoursesTable = () => {
         );
     }
 
-    const [selectedYear, setSelectedYear] = useState(currentYear);
-    const [selectedSem, setSelectedSem] = useState(SEM_OPTIONS[0]);
+    // The term comes from the app-wide Current Term selector (shared/period.jsx).
+    const termFilter = useTermFilter();
+    const selectedYear = termFilter.year || String(currentYear);
+    const selectedSem = termFilter.sem || SEM_OPTIONS[0];
 
     const [statuses, setStatuses] = useState(STATUS_OPTIONS);
     const urlStatus = searchParams.get('status');
@@ -67,7 +71,7 @@ const CoursesTable = () => {
 
     // Handle Status Constraints based on Year Selection
     useEffect(() => {
-        if (String(selectedYear) !== String(currentYear)) {
+        if (termFilter.isPastTerm) {
             setStatuses(["APPROVED"]);
             setSelectedStatus("APPROVED");
         } else {
@@ -334,14 +338,8 @@ const CoursesTable = () => {
                 <h2>ASSIGNED COURSE OFFERINGS </h2>
                 {/* The same pickers as the approvers' list (ApprovalCoursesTable): it was two bare red selects. */}
                 <div className={styles.filterA} style={{ background: 'transparent', boxShadow: 'none', padding: 0, gap: 10, alignItems: 'center' }}>
-                    <Select variant="pill" value={String(selectedYear)} onChange={(e) => setSelectedYear(e.target.value)} aria-label="School year">
-                        {yearOptions}
-                    </Select>
-                    <Select variant="pill" value={selectedSem} onChange={(e) => setSelectedSem(e.target.value)} aria-label="Semester">
-                        {SEM_OPTIONS.map(sem => (
-                            <option key={sem} value={sem}>{sem}</option>
-                        ))}
-                    </Select>
+                    {/* The app-wide Current Term selector (same terms on every page). */}
+                    <PeriodSelector />
                 </div>
 
                 <div className={styles.fill}></div>

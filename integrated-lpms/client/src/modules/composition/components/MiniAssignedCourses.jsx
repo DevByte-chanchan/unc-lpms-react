@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import PeriodSelector from '../../../shared/PeriodSelector.jsx';
+import { useTermFilter } from '../../../shared/period.jsx';
 import { Link, useNavigate } from 'react-router-dom';
 import { ExternalLink, ChevronRight, Edit, ChevronDown, ChevronUp } from 'react-feather';
 import Select from './Select.jsx';
@@ -290,14 +292,16 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
         );
     }
 
-    const [selectedYear, setSelectedYear] = useState(String(currentYear));
-    const [selectedSem, setSelectedSem] = useState(semOptions[0]);
+    // The term comes from the app-wide Current Term selector (shared/period.jsx).
+    const termFilter = useTermFilter();
+    const selectedYear = termFilter.year || String(currentYear);
+    const selectedSem = termFilter.sem || semOptions[0];
     const [selectedStatus, setSelectedStatus] = useState('DRAFT');
     const [fetchedAssignments, setFetchedAssignments] = useState(null);
     const [fetching, setFetching] = useState(false);
 
-    const isDefaultCurrentTerm = String(selectedYear) === String(currentYear) && selectedSem === semOptions[0];
-    const isPastYear = String(selectedYear) !== String(currentYear);
+    const isDefaultCurrentTerm = !termFilter.isPastTerm;
+    const isPastYear = termFilter.isPastTerm;
 
     useEffect(() => {
         if (isPastYear) {
@@ -375,29 +379,8 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
                 <div className={styles.headerActions}>
                     {/* Year & Semester dropdowns — left of status filter */}
                     <div className={styles.miniTermFilters}>
-                        <Select
-                            variant="pill"
-                            size="sm"
-                            value={String(selectedYear)}
-                            onChange={(e) => setSelectedYear(e.target.value)}
-                            aria-label="School year"
-                        >
-                            {yearOptions}
-                        </Select>
-
-                        <Select
-                            variant="pill"
-                            size="sm"
-                            value={selectedSem}
-                            onChange={(e) => setSelectedSem(e.target.value)}
-                            aria-label="Semester"
-                        >
-                            {semOptions.map(sem => (
-                                <option key={sem} value={sem}>
-                                    {sem === '1st Sem' ? '1st Semester' : sem === '2nd Sem' ? '2nd Semester' : sem}
-                                </option>
-                            ))}
-                        </Select>
+                        {/* The app-wide Current Term selector (same terms on every page). */}
+                        <PeriodSelector prominent={false} />
                     </div>
 
                     {/* Status filter tabs / segmented control */}

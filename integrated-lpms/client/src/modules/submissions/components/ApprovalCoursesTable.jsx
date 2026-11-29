@@ -1,4 +1,6 @@
 import Select from './Select.jsx'
+import PeriodSelector from '../../../shared/PeriodSelector.jsx';
+import { useTermFilter, termName } from '../../../shared/period.jsx';
 import { alertDialog } from "../utils/appDialog.jsx";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -113,51 +115,21 @@ const ApprovalCoursesTable = ({
     // The school year starts in June, so from January to May the current one began last calendar year.
     const today = new Date();
     const currentYear = today.getMonth() >= 5 ? today.getFullYear() : today.getFullYear() - 1;
-    const startYear = currentYear - 8;
-    const semOptions = ['1st Sem', '2nd Sem', 'Summer'];
     const [searchParams, setSearchParams] = useSearchParams();
     const linkedCourseFilters = readAssignedCourseFilters(searchParams, currentYear);
     const targetCourse = linkedCourseFilters.course;
 
-    // School years, newest first (one ahead: a carried-over plan can already be in next year's list).
     const SEM_NAME = { '1st Sem': '1st Semester', '2nd Sem': '2nd Semester', Summer: 'Summer' };
-    const schoolYears = [];
-    for (let i = currentYear + 1; i >= startYear; i--) schoolYears.push(i);
     const query = usePageSearch('Search course code or title');
-    const [internalYear, setInternalYear] = useState(linkedCourseFilters.year);
-    const [internalSem, setInternalSem] = useState(linkedCourseFilters.semester);
-    const selectedYear = externalYear != null ? externalYear : internalYear;
-    const selectedSem = externalSem != null ? externalSem : internalSem;
-    const setSelectedYear = setInternalYear;
-    const setSelectedSem = setInternalSem;
+    // The term comes from the app-wide Current Term selector (shared/period.jsx). A link to one course
+    // (?course=…&year=…&semester=…) opens that course's own term; the VPAA page passes its term in.
+    const termFilter = useTermFilter();
+    const linkedTerm = targetCourse && searchParams.get('year');
+    const selectedYear = externalYear != null ? externalYear : (linkedTerm ? linkedCourseFilters.year : (termFilter.year || linkedCourseFilters.year));
+    const selectedSem = externalSem != null ? externalSem : (linkedTerm ? linkedCourseFilters.semester : (termFilter.sem || linkedCourseFilters.semester));
 
-    // Dean and VPAA: one Term picker listing the real terms (current and past) instead of free year/semester
-    // pickers. A past term is read-only: its plans can be opened and downloaded (the server refuses changes).
-    const termPicker = role === 'dean' || role === 'vpaa';
-    const [periods, setPeriods] = useState([]);
-    useEffect(() => {
-        if (!termPicker) return undefined;
-        let live = true;
-        fetchJson('/api/academic-periods')
-            .then((rows) => { if (live) setPeriods(Array.isArray(rows) ? rows : []); })
-            .catch(() => { if (live) setPeriods([]); });
-        return () => { live = false; };
-    }, [termPicker]);
-    const termOptions = periods.map((p) => {
-        const year = (String(p.school_year || p.label || '').match(/\d{4}/) || [''])[0];
-        const sem = /^2/.test(String(p.semester || '')) ? '2nd Sem' : /summer/i.test(String(p.semester || '')) ? 'Summer' : '1st Sem';
-        return { key: `${year}|${sem}`, year, sem, current: Boolean(p.is_active), label: `${SEM_NAME[sem]} SY ${year}-${Number(year) + 1}${p.is_active ? ' (current)' : ''}` };
-    });
-    const selectedTerm = termOptions.find((o) => o.key === `${selectedYear}|${selectedSem}`) || null;
-    const isPastTerm = Boolean(selectedTerm && !selectedTerm.current);
-    // Open on the current term the first time the list of terms arrives.
-    const termInit = React.useRef(false);
-    useEffect(() => {
-        if (!termPicker || termInit.current || !termOptions.length || linkedCourseFilters.course) return;
-        termInit.current = true;
-        const current = termOptions.find((o) => o.current);
-        if (current && !selectedTerm) { setInternalYear(current.year); setInternalSem(current.sem); }
-    }, [termPicker, termOptions, selectedTerm, linkedCourseFilters.course]);
+    // A past term is view only: its plans can be opened and downloaded (the server refuses changes).
+    const isPastTerm = externalYear == null && !linkedTerm && termFilter.isPastTerm;
 
     // The VPAA and the Industry Consultant see Dean-approved plans only (the server lists nothing else for them).
     const approvedOnly = role === 'vpaa' || role === 'industry-consultant';
@@ -421,7 +393,8 @@ const ApprovalCoursesTable = ({
     // What each tab says when it has no rows. A blank table cannot be told
     // apart from a broken one, so every tab states which list is empty and why
     // that is a normal thing to see.
-    const termText = `${SEM_NAME[selectedSem] || selectedSem} SY ${selectedYear}-${Number(selectedYear) + 1}`;
+    // "1st Semester 2027–2028", the same wording as the Current Term selector.
+    const termText = termName({ semester: SEM_NAME[selectedSem] || selectedSem, school_year: `${selectedYear}-${Number(selectedYear) + 1}` });
     const EMPTY_BY_STATUS = {
         PENDING: {
             icon: <Clock size={22} strokeWidth={1.6} />,
@@ -489,21 +462,8 @@ const ApprovalCoursesTable = ({
                 <div className={`${styles.header} ${styleHooks.header || ''}`.trim()}>
                     <h2>{approvedOnly ? 'APPROVED LEARNING PLANS' : 'ASSIGNED COURSE OFFERINGS'}</h2>
                     <div className={`${styles.filterA} ${styleHooks.filters || ''}`.trim()} style={{ background: 'transparent', boxShadow: 'none', padding: 0, gap: 10, alignItems: 'center' }}>
-                        {termPicker && termOptions.length > 0 ? (
-                            <Select variant="pill" value={selectedTerm ? selectedTerm.key : ''} aria-label="Term"
-                                onChange={(e) => { const o = termOptions.find((x) => x.key === e.target.value); if (o) { setSelectedYear(o.year); setSelectedSem(o.sem); } }}>
-                                {!selectedTerm && <option value="">{SEM_NAME[selectedSem] || selectedSem} SY {selectedYear}-{Number(selectedYear) + 1}</option>}
-                                {termOptions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-                            </Select>
-                        ) : (<>
-                        {/* School year and semester, as the Course Assignment module's pickers. */}
-                        <Select variant="pill" value={String(selectedYear)} onChange={(e) => setSelectedYear(e.target.value)} aria-label="School year">
-                            {schoolYears.map(y => <option key={y} value={String(y)}>{y} - {y + 1}</option>)}
-                        </Select>
-                        <Select variant="pill" value={selectedSem} onChange={(e) => setSelectedSem(e.target.value)} aria-label="Semester">
-                            {semOptions.map(sem => <option key={sem} value={sem}>{SEM_NAME[sem]}</option>)}
-                        </Select>
-                        </>)}
+                        {/* The app-wide Current Term selector (same terms on every page). */}
+                        <PeriodSelector />
                         {termPrograms.length > 0 && (
                             <Select variant="pill" value={programFilter} onChange={(e) => setSelectedProgram(e.target.value)} aria-label="Program">
                                 <option value="">All programs</option>
@@ -538,9 +498,9 @@ const ApprovalCoursesTable = ({
                 </div>
             )}
 
-            {termPicker && isPastTerm && (
+            {isPastTerm && (
                 <div role="status" style={{ margin: '0 0 12px', padding: '10px 14px', background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: 8, color: '#92400E', fontSize: 13, lineHeight: 1.4 }}>
-                    <strong>Read-only:</strong> {selectedTerm.label} is a past term. Its learning plans can be opened and downloaded, but not changed.
+                    <strong>Read-only:</strong> {termName(termFilter.period)} is a past term. Its learning plans can be opened and downloaded, but not changed.
                 </div>
             )}
 
