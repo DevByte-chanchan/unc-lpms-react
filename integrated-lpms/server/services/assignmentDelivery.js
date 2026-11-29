@@ -17,6 +17,7 @@
  * knows: sent | told | bell | queued | failed | not_sent | no_account | inactive.
  */
 
+const { renderEmail, esc, signatureFor, withLogo } = require('../templates/emailLayout');
 const { Op } = require('sequelize');
 const db = require('../models');
 const { sendMail } = require('./mailer');
@@ -72,9 +73,25 @@ async function notifyPerson(row, facultyId, actor = null) {
     targetId: row.co_assign_id,
     targetProgramId: row.program_id,
   });
+  const subject = `Course assignment for ${period ? period.label : 'this term'}: ${row.course_code}`;
   const mail = await sendMail({
     to: user.email,
-    subject: `Course assignment for ${period ? period.label : 'this term'}: ${row.course_code}`,
+    subject,
+    html: renderEmail({
+      title: subject,
+      greeting: `Hello ${user.name},`,
+      introHtml: `You are the <strong style="color:#18191A;">${esc(person.role)}</strong> for this course${period ? ` in ${esc(period.label)}` : ''}.`,
+      details: [
+        { label: 'Course', value: `${row.course_code} — ${row.course_name || ''}` },
+        ...(period ? [{ label: 'Term', value: period.label }] : []),
+        { label: 'Your role', value: person.role },
+      ],
+      buttonLabel: 'Open LPMS',
+      link: `${appUrl()}/login`,
+      smallPrint: user.must_change_password ? [`Sign in with the temporary password sent to you earlier (${user.email}).`] : [],
+      signature: signatureFor(actor, 'the Program Head'),
+    }),
+    attachments: withLogo(),
     text: [
       `Hello ${user.name},`,
       '',

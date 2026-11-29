@@ -25,6 +25,7 @@
  * past term of the same semester (runCarryOver with sourcePeriodId).
  */
 
+const { renderEmail, esc, signatureFor, withLogo } = require('../templates/emailLayout');
 const { Op } = require('sequelize');
 const db = require('../models');
 const { syncOfferingForAssignment, ensureAssignmentInitialLogAndNotify } = require('./offeringSyncService');
@@ -295,9 +296,24 @@ async function notifyConfirmedRow(row, actor) {
   for (const p of people) {
     const fac = p.facultyId ? await db.Faculty.findByPk(p.facultyId) : await db.Faculty.findOne({ where: { name: p.name, status: 'Active' } });
     if (!fac || !fac.email) continue;
+    const subject = `Course assignment for ${period ? period.label : 'the new term'}: ${row.course_code}`;
     const r = await sendMail({
       to: fac.email,
-      subject: `Course assignment for ${period ? period.label : 'the new term'}: ${row.course_code}`,
+      subject,
+      html: renderEmail({
+        title: subject,
+        greeting: `Hello ${fac.name},`,
+        introHtml: `You are the <strong style="color:#18191A;">${esc(p.role)}</strong> for this course in ${esc(period ? period.label : 'the new term')}.`,
+        details: [
+          { label: 'Course', value: `${row.course_code} — ${row.course_name || ''}` },
+          { label: 'Term', value: period ? period.label : 'the new term' },
+          { label: 'Your role', value: p.role },
+        ],
+        buttonLabel: 'Open LPMS',
+        link: `${String(process.env.APP_BASE_URL || 'http://localhost:5173').replace(/\/+$/, '')}/login`,
+        signature: signatureFor(actor, 'the Program Head'),
+      }),
+      attachments: withLogo(),
       text: [
         `Hello ${fac.name},`,
         '',

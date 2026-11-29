@@ -3,7 +3,7 @@
 /**
  * Mailer — the one place the server sends email.
  *
- *   sendMail({ to, subject, text, html? }) → Promise<{ status, reason }>
+ *   sendMail({ to, subject, text, html?, attachments? }) → Promise<{ status, reason }>
  *     status: 'sent' | 'captured' | 'skipped' | 'failed'
  *
  * MAIL_MODE (see .env.example):
@@ -98,7 +98,7 @@ function setTestSink(fn) {
   testSink = typeof fn === 'function' ? fn : null;
 }
 
-async function sendMail({ to, subject, text, html }) {
+async function sendMail({ to, subject, text, html, attachments }) {
   const mode = currentMode();
   const address = String(to || '').trim();
   try {
@@ -106,7 +106,7 @@ async function sendMail({ to, subject, text, html }) {
       return { status: 'skipped', reason: 'No email address.' };
     }
     if (testSink) {
-      const r = (await testSink({ to: address, subject, text, html, from: fromAddress() })) || {};
+      const r = (await testSink({ to: address, subject, text, html, attachments, from: fromAddress() })) || {};
       const result = { status: r.status || 'captured', reason: r.reason || null };
       log('test', address, subject, result.status);
       return result;
@@ -125,7 +125,7 @@ async function sendMail({ to, subject, text, html }) {
         return { status: 'skipped', reason: 'Not sent: outside production only MAIL_DEV_ALLOWLIST addresses receive email.' };
       }
     }
-    await transportFor(mode).sendMail({ from: fromAddress(), to: address, subject, text, html });
+    await transportFor(mode).sendMail({ from: fromAddress(), to: address, subject, text, html, attachments });
     const status = mode === 'capture' ? 'captured' : 'sent';
     log(mode, address, subject, status);
     return { status, reason: null };

@@ -14,6 +14,7 @@
  * are for the Superuser only.
  */
 
+const { renderEmail, esc, withLogo } = require('../../templates/emailLayout');
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const db = require('../../models');
@@ -112,6 +113,16 @@ exports.reset = async (req, res, next) => {
     const mail = await sendMail({
       to: user.email,
       subject: 'Reset your UNC LPMS password',
+      html: renderEmail({
+        title: 'Reset your UNC LPMS password',
+        greeting: `Hello ${user.name},`,
+        introHtml: `${esc(req.user.name)} (Dean) sent you a link to choose a new password for the UNC Learning Plan Management System (${esc(user.email)}).`,
+        buttonLabel: 'Choose a new password',
+        link,
+        smallPrint: [`This link expires in ${RESET_MINUTES} minutes and can be used once.`, 'Your current password keeps working until you use the link. If you did not expect this, ignore this email.'],
+        signature: ['— ' + req.user.name, 'Dean'],
+      }),
+      attachments: withLogo(),
       text: [
         `Hello ${user.name},`,
         '',

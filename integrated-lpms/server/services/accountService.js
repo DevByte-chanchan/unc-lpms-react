@@ -58,6 +58,8 @@ function generateTempPassword(length = TEMP_PASSWORD_LENGTH) {
   return chars.join('');
 }
 
+const { renderEmail, esc, signatureFor, withLogo } = require('../templates/emailLayout');
+
 const appUrl = () => String(process.env.APP_BASE_URL || 'http://localhost:5173').replace(/\/+$/, '');
 
 function actorLine(actor) {
@@ -83,12 +85,39 @@ function tempPasswordEmail({ name, email, password, role, actor, isNew }) {
     '',
     `${isNew ? 'Added' : 'Sent'} by: ${actorLine(actor)}`,
   ].join('\n');
-  return { subject, text };
+  const intro = isNew
+    ? `This is your UNC Learning Plan Management System account as <strong style="color:#18191A;">${esc(role)}</strong>. Sign in with the temporary password below.`
+    : 'A new temporary password was issued for your UNC Learning Plan Management System account. Sign in with it below.';
+  const html = renderEmail({
+    title: subject,
+    greeting: `Hello ${name},`,
+    introHtml: intro,
+    details: [
+      { label: 'Account (your UNC email)', value: email },
+      { label: 'Temporary password', value: password, mono: true },
+    ],
+    buttonLabel: 'Sign in',
+    link: `${appUrl()}/login`,
+    smallPrint: [`You will be asked to change it when you sign in. It expires in ${TEMP_PASSWORD_DAYS} days.`],
+    signature: signatureFor(actor),
+  });
+  return { subject, text, html, attachments: withLogo() };
 }
 
 function roleAddedEmail({ name, email, role, actor }) {
+  const subject = `You now have the ${role} role in UNC LPMS`;
   return {
-    subject: `You now have the ${role} role in UNC LPMS`,
+    subject,
+    html: renderEmail({
+      title: subject,
+      greeting: `Hello ${name},`,
+      introHtml: `You now have the <strong style="color:#18191A;">${esc(role)}</strong> role in the UNC Learning Plan Management System. Sign in with your existing account and password; your password has not changed.`,
+      details: [{ label: 'Account', value: email }],
+      buttonLabel: 'Sign in',
+      link: `${appUrl()}/login`,
+      signature: signatureFor(actor),
+    }),
+    attachments: withLogo(),
     text: [
       `Hello ${name},`,
       '',
