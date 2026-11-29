@@ -477,7 +477,71 @@ async function part7(t, ctx) {
   assert.strictEqual(again.status, 201);
 }
 
-const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5, 6: part6, 7: part7 };
+async function part8(t, ctx) {
+  console.log('\n--- 8. Compare with the official Subject Offerings (Program Head) ---');
+  const bsit = ctx.bsit || await db.Program.findOne({ where: { code: 'BSIT' } });
+  const fields = { program_id: bsit.program_id };
+
+  const word = await upload('/api/course-assignments/compare-official', t.ph, sample('sample_faculty.xlsx'), { preview: true, fields });
+  assert.strictEqual(word.status, 400);
+  assert.match(word.body.error, /SUBJECT OFFERINGS/);
+  pass('A file that isn\'t the Subject Offerings is refused', word.body.error);
+
+  const second = await upload('/api/course-assignments/compare-official', t.ph, sample('sample_subject_offerings_2nd_sem.pdf'), { preview: true, fields });
+  assert.strictEqual(second.status, 200, JSON.stringify(second.body));
+  assert.match(second.body.term_mismatch || '', /Second Sem/);
+  pass('The official PDF is read; a file for another semester is flagged', second.body.term_mismatch);
+
+  const real = await upload('/api/course-assignments/compare-official', t.ph, sample('CS_26271-Course-OFferings (1).xls'), { preview: true, fields });
+  assert.strictEqual(real.status, 200, JSON.stringify(real.body));
+  assert.strictEqual(real.body.term_mismatch, null);
+  pass('The registrar\'s real 1st-semester export compares against BSIT', `${JSON.stringify(real.body.counts)}, ${real.body.unmatched.length} registrar names not in the faculty list, ${real.body.schedule_conflicts.length} schedule conflicts`);
+
+  const official = sheet([
+    ['SCHOOL OF COMPUTER AND INFORMATION SCIENCES'],
+    ['SUBJECT OFFERINGS'],
+    ['First Sem S/Y 2026-2027'],
+    [],
+    ['CODE', 'COURSE NO', 'DESCRIPTION', 'UNIT(S)', 'TIME', 'DAYS', 'FACULTY', 'ROOM'],
+    ['3001', 'BIT311L-OBa', 'Networking', '3', '07:30AM-09:00AM', 'TH', 'CASIMERO DANNY B.', 'R1'],
+    ['3002', 'BIT313L-OBa', 'Human and Computer Interaction', '3', '08:00AM-09:30AM', 'TH', 'CASIMERO DANNY B.', 'R2'],
+    ['3003', 'BIT213L-OBa', 'Object-Oriented Programming', '3', '08:00AM-09:30AM', 'T', 'CASIMERO DANNY B.', 'R3'],
+  ], 'official.xlsx');
+  const pv = await upload('/api/course-assignments/compare-official', t.ph, official, { preview: true, fields });
+  assert.strictEqual(pv.status, 200, JSON.stringify(pv.body));
+  const byCode = (c) => pv.body.rows.find((r) => r.course_code === c);
+  assert.strictEqual(byCode('BIT311L').case, 'confirmed');
+  assert.strictEqual(byCode('BIT313L').case, 'differs');
+  assert.strictEqual(pv.body.schedule_conflicts.length, 1, JSON.stringify(pv.body.schedule_conflicts));
+  const conflict = JSON.stringify(pv.body.schedule_conflicts[0]);
+  assert.ok(/BIT311L/.test(conflict) && /BIT313L/.test(conflict) && !/BIT213L/.test(conflict), conflict);
+  pass('Confirmed, differs and not offered are told apart; one TH conflict found (the T class is another day)', `${JSON.stringify(pv.body.counts)}; conflict ${pv.body.schedule_conflicts[0].faculty || ''}`);
+
+  const noLead = await upload('/api/course-assignments/compare-official', t.ph, official, { fields: { ...fields, decisions: JSON.stringify([{ course_code: 'BIT313L', action: 'accept', lead_name: 'Margaret Hamilton' }]) } });
+  assert.strictEqual(noLead.status, 400);
+  pass('Accepting with a Lead who isn\'t official is refused', noLead.body.error);
+
+  const apply = await upload('/api/course-assignments/compare-official', t.ph, official, { fields: { ...fields, decisions: JSON.stringify([{ course_code: 'BIT313L', action: 'accept', lead_name: 'Danny B. Casimero' }]) } });
+  assert.strictEqual(apply.status, 201, JSON.stringify(apply.body));
+  const hci = await db.CourseOfferingAssignment.findOne({ where: { academic_period_id: ctx.period.academic_period_id, program_id: bsit.program_id, course_code: 'BIT313L' } });
+  const net = await db.CourseOfferingAssignment.findOne({ where: { academic_period_id: ctx.period.academic_period_id, program_id: bsit.program_id, course_code: 'BIT311L' } });
+  const oop = await db.CourseOfferingAssignment.findOne({ where: { academic_period_id: ctx.period.academic_period_id, program_id: bsit.program_id, course_code: 'BIT111L' } });
+  assert.strictEqual(hci.faculty_name, 'Danny B. Casimero');
+  assert.ok(hci.official_confirmed_at && net.official_confirmed_at, 'Confirmed (official)');
+  assert.strictEqual(oop.official_confirmed_at, null, 'not in the file: stays Pre-assigned');
+  const hist = await db.CourseAssignmentHistory.findOne({ where: { course_code: 'BIT313L', source: 'official' } });
+  assert.ok(hist);
+  pass('Apply: accepted changes in one step; rows marked Confirmed (official), the rest stay Pre-assigned', JSON.stringify(apply.body.applied));
+
+  const undo = await api('POST', `/api/imports/${apply.body.batch_id}/undo`, { token: t.ph });
+  assert.strictEqual(undo.status, 200, JSON.stringify(undo.body));
+  await hci.reload();
+  assert.strictEqual(hci.faculty_name, 'Margaret Hamilton');
+  assert.strictEqual(hci.official_confirmed_at, null);
+  pass('Undo takes the whole compare back');
+}
+
+const PARTS = {1: part1, 2: part2, 3: part3, 4: part4, 5: part5, 6: part6, 7: part7, 8: part8 };
 
 (async () => {
   const server = http.createServer(app);

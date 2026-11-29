@@ -557,7 +557,16 @@ export const CourseOfferingAssignmentsAPI = {
     const rows = await request('/course-assignments/history', { query: { academic_period_id: periodId } });
     return { course_code: '', entries: Array.isArray(rows) ? rows : [] };
   },
-  compareOfficial: () => unportedError('Official Subject Offerings comparison'),
+  // The registrar's official Subject Offerings vs. the pre-assignment. `decisions` absent → dry run
+  // (rows grouped by case); present → the commit: [{ course_code, action, lead_name? }] (one undoable batch).
+  compareOfficial: (file, periodId, programId, decisions) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (periodId) fd.append('period_id', String(periodId));
+    if (programId) fd.append('program_id', String(programId));
+    if (decisions) fd.append('decisions', JSON.stringify(decisions));
+    return request('/course-assignments/compare-official', { method: 'POST', body: fd, query: decisions ? undefined : { preview: 1 } });
+  },
 };
 
 // Carry-over: a new term starts with the same semester's assignments from the previous school year.

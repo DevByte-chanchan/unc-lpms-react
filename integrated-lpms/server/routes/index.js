@@ -18,6 +18,7 @@ const programUpload = require('../controllers/courseAssignment/uploads/programUp
 const courseUpload = require('../controllers/courseAssignment/uploads/courseUpload');
 const consultantUpload = require('../controllers/courseAssignment/uploads/consultantUpload');
 const assignmentUpload = require('../controllers/courseAssignment/uploads/assignmentUpload');
+const officialCompare = require('../controllers/courseAssignment/uploads/officialCompare');
 const curriculumDocsCtrl = require('../controllers/courseAssignment/curriculumDocumentController');
 
 // Auth & Account Controllers
@@ -170,6 +171,7 @@ router.post('/course-assignments/carry-over', requireAuth, requireRole('Program 
 router.post('/course-assignments/carry-over/confirm', requireAuth, requireRole('Program Head'), courseAssignCtrl.confirmCarryOver);
 router.post('/course-assignments/:id/confirm', requireAuth, requireRole('Program Head'), courseAssignCtrl.confirmOne);
 router.post('/course-assignments/upload', requireAuth, requireRole('Program Head'), uploadSheetOrPdf, assignmentUpload.uploadAssignments);
+router.post('/course-assignments/compare-official', requireAuth, requireRole('Program Head'), uploadSheetOrPdf, officialCompare.compareOfficial);
 router.post('/course-assignments/revalidate', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), assignmentUpload.revalidate);
 router.post('/course-assignments/:id/notify', requireAuth, requireRole('Program Head'), assignmentUpload.notify);
 router.get('/course-assignments', requireAuth, courseAssignCtrl.listAssignments);
