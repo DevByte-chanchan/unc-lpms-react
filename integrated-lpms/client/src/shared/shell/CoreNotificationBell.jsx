@@ -129,7 +129,7 @@ const CoreNotificationBell = () => {
 
   const refreshCount = useCallback(async () => {
     try {
-      const res = await fetchJson('/api/notifications/unread-count');
+      const res = await fetchJson('/api/notifications/unread-count?only=notifications');
       setCount(Number(res?.count ?? res?.unreadCount ?? 0));
       setFailed(false);
     } catch {
@@ -152,11 +152,8 @@ const CoreNotificationBell = () => {
         createdAt: n.created_at || n.createdAt || new Date().toISOString(),
       }));
       setItems(rows);
-      setCount(
-        typeof res?.unreadCount === 'number'
-          ? res.unreadCount
-          : rows.filter((r) => !r.isRead).length
-      );
+      // Count what this list shows (it doesn't list workflow logs).
+      setCount(rows.filter((r) => !r.isRead).length);
       setFailed(false);
     } catch {
       setFailed(true);

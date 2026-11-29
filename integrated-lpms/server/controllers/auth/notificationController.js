@@ -32,19 +32,28 @@ const pickBestCommentForAssign = (comments = [], preferredRole = null) => {
   return unresolved[0] || valid[0];
 };
 
+// Only the notifications for the role the person is acting in (NULL = any role).
+const mine = (req, extra = {}) => ({
+  recipient_user_id: req.user.user_id,
+  [Op.or]: [{ recipient_role: null }, { recipient_role: req.user.activeRole || '' }],
+  ...extra,
+});
+// Workflow logs are about courses the person teaches: Instructor only.
+const asInstructor = (req) => req.user.activeRole === 'Instructor';
+
 exports.listNotifications = async (req, res, next) => {
   try {
     const userId = req.user.user_id;
 
     // 1. Unified Notification rows (M1 + M3 + cross-module alerts)
     const notifRows = await db.Notification.findAll({
-      where: { recipient_user_id: userId },
+      where: mine(req),
       order: [['created_at', 'DESC'], ['id', 'DESC']],
       limit: 60,
     });
 
     // 2. Composition workflow log notifications (for Instructor's assigned courses)
-    const myAssignments = await db.CourseOfferingAssignment.findAll({
+    const myAssignments = !asInstructor(req) ? [] : await db.CourseOfferingAssignment.findAll({
       where: { stakeholder_id: userId },
       include: [
         {
@@ -192,10 +201,10 @@ exports.listNotifications = async (req, res, next) => {
 exports.getUnreadCount = async (req, res, next) => {
   try {
     const userId = req.user.user_id;
-    const notifUnread = await db.Notification.count({
-      where: { recipient_user_id: userId, is_read: false },
-    });
-    const myAssigns = await db.CourseOfferingAssignment.findAll({
+    const notifUnread = await db.Notification.count({ where: mine(req, { is_read: false }) });
+    // ?only=notifications: the bell that lists Notification rows only.
+    const skipLogs = !asInstructor(req) || req.query.only === 'notifications';
+    const myAssigns = skipLogs ? [] : await db.CourseOfferingAssignment.findAll({
       where: { stakeholder_id: userId },
       attributes: ['co_assign_id'],
     });
@@ -233,9 +242,9 @@ exports.markAllRead = async (req, res, next) => {
     const userId = req.user.user_id;
     await db.Notification.update(
       { is_read: true, read_at: new Date() },
-      { where: { recipient_user_id: userId, is_read: false } }
+      { where: mine(req, { is_read: false }) }
     );
-    const myAssigns = await db.CourseOfferingAssignment.findAll({
+    const myAssigns = !asInstructor(req) ? [] : await db.CourseOfferingAssignment.findAll({
       where: { stakeholder_id: userId },
       attributes: ['co_assign_id'],
     });

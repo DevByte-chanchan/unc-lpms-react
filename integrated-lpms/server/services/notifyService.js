@@ -2,8 +2,13 @@
 
 const db = require('../models');
 
+// Notices about a person's own course go to them as Instructor, so someone who
+// is also a Program Head or Dean doesn't see them in those roles.
+const INSTRUCTOR_TYPES = new Set(['assignment', 'returned', 'comment', 'approved', 'reminder']);
+
 async function createNotification({
   recipientUserId,
+  recipientRole,
   type = 'workflow',
   title = null,
   message,
@@ -21,6 +26,7 @@ async function createNotification({
   try {
     return await db.Notification.create({
       recipient_user_id: Number(recipientUserId),
+      recipient_role: recipientRole !== undefined ? recipientRole : (INSTRUCTOR_TYPES.has(String(type)) ? 'Instructor' : null),
       academic_period_id: academicPeriodId ? Number(academicPeriodId) : null,
       type: String(type).slice(0, 40),
       title: title ? String(title).slice(0, 200) : null,
@@ -53,7 +59,7 @@ async function notifyUsersByRole(canonicalRole, payload, transaction = null) {
   });
   const results = [];
   for (const u of matching) {
-    const r = await createNotification({ ...payload, recipientUserId: u.user_id }, transaction);
+    const r = await createNotification({ ...payload, recipientUserId: u.user_id, recipientRole: canonicalRole }, transaction);
     if (r) results.push(r);
   }
   return results;

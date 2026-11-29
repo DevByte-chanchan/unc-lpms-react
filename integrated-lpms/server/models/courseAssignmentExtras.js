@@ -5,6 +5,8 @@ module.exports = (sequelize, DataTypes) => {
   const Notification = sequelize.define('Notification', {
     id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
     recipient_user_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    // The role it's for; NULL = any role (migration 009).
+    recipient_role: { type: DataTypes.STRING(60), allowNull: true },
     academic_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     type: { type: DataTypes.STRING(40), allowNull: false },
     title: { type: DataTypes.STRING(200), allowNull: true },
