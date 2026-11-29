@@ -80,6 +80,11 @@ const FacultyDetailModal = ({ facultyId, onClose, fallback = null, onEdit, canEd
             <div className={styles.sectionLabel}>Personal Information</div>
             <div className={styles.grid} style={{ marginBottom: 14 }}>
               <div className={styles.field}>
+                <div className={styles.fieldLabel}>Faculty ID</div>
+                <div className={styles.fieldValue}>{data.faculty_no || 'Not set'}</div>
+              </div>
+              <div className={styles.field} />
+              <div className={styles.field}>
                 <div className={styles.fieldLabel}>Sex</div>
                 <div className={styles.fieldValue}>{data.sex || '—'}</div>
               </div>

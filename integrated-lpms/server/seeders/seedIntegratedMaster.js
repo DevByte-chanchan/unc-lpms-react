@@ -176,11 +176,11 @@ async function seedIntegratedMaster() {
     // 4. Faculty (M1 Course Assignment Roster)
     // ------------------------------------------------------------------
     await db.Faculty.bulkCreate([
-      { faculty_id: 1, name: 'Monica Norton', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'monica.norton@unc.edu.ph', contact_number: '0917-555-0101', academic_period_id: 2 },
-      { faculty_id: 2, name: 'Olivia Vance', role: 'Program Head', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'olivia.vance@unc.edu.ph', contact_number: '0917-555-0102', academic_period_id: 2 },
-      { faculty_id: 3, name: 'Sophia Sterling', role: 'Dean', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'sophia.sterling@unc.edu.ph', contact_number: '0917-555-0105', academic_period_id: 2 },
-      { faculty_id: 4, name: 'Juan Dela Cruz', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'juan.delacruz@unc.edu.ph', contact_number: '0917-555-0107', academic_period_id: 2 },
-      { faculty_id: 5, name: 'Elena Reyes', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Part-time', status: 'Active', email: 'elena.reyes@unc.edu.ph', contact_number: '0917-555-0108', academic_period_id: 2 },
+      { faculty_id: 1, faculty_no: 'FAC-0001', name: 'Monica Norton', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'monica.norton@unc.edu.ph', contact_number: '0917-555-0101', academic_period_id: 2 },
+      { faculty_id: 2, faculty_no: 'FAC-0002', name: 'Olivia Vance', role: 'Program Head', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'olivia.vance@unc.edu.ph', contact_number: '0917-555-0102', academic_period_id: 2 },
+      { faculty_id: 3, faculty_no: 'FAC-0003', name: 'Sophia Sterling', role: 'Dean', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'sophia.sterling@unc.edu.ph', contact_number: '0917-555-0105', academic_period_id: 2 },
+      { faculty_id: 4, faculty_no: 'FAC-0004', name: 'Juan Dela Cruz', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'juan.delacruz@unc.edu.ph', contact_number: '0917-555-0107', academic_period_id: 2 },
+      { faculty_id: 5, faculty_no: 'FAC-0005', name: 'Elena Reyes', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Part-time', status: 'Active', email: 'elena.reyes@unc.edu.ph', contact_number: '0917-555-0108', academic_period_id: 2 },
     ], { transaction: t, ignoreDuplicates: true });
 
     // Link faculty_id on Users

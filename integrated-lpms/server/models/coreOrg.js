@@ -113,6 +113,8 @@ module.exports = (sequelize, DataTypes) => {
   // 4. faculty
   const Faculty = sequelize.define('Faculty', {
     faculty_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    // Official Faculty ID (defense revision). Not the internal key above.
+    faculty_no: { type: DataTypes.STRING(30), allowNull: true, unique: 'uq_faculty_faculty_no' },
     name: { type: DataTypes.STRING(150), allowNull: false },
     role: { type: DataTypes.STRING(64), allowNull: false, defaultValue: 'Instructor' },
     department: { type: DataTypes.STRING(120), allowNull: true },

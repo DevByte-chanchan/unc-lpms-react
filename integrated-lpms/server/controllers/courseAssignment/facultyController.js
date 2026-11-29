@@ -5,6 +5,36 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 const { normalizeEmail, normalizeRoleList, toCanonicalRole } = require('../../utils/roles');
 
+/** Trimmed Faculty ID, or null when blank. */
+function cleanFacultyNo(value) {
+  const v = String(value ?? '').trim();
+  return v || null;
+}
+
+/**
+ * The 409 body when another faculty row already holds this Faculty ID, or null.
+ * `exceptId` is the row being edited (it may keep its own ID).
+ */
+async function facultyNoConflict(facultyNo, exceptId = null) {
+  if (!facultyNo) return null;
+  const where = { faculty_no: facultyNo };
+  if (exceptId) where.faculty_id = { [Op.ne]: exceptId };
+  const other = await db.Faculty.findOne({ where, attributes: ['faculty_id', 'name'] });
+  if (!other) return null;
+  return {
+    error: `This Faculty ID is already used by ${other.name}.`,
+    code: 'FACULTY_NO_TAKEN',
+    field: 'faculty_no',
+  };
+}
+
+/** 400 body for a bad Faculty ID, or null. `required` is false only for legacy blank rows. */
+function facultyNoProblem(facultyNo, { required = true } = {}) {
+  if (!facultyNo) return required ? { error: 'Faculty ID is required.', field: 'faculty_no' } : null;
+  if (facultyNo.length > 30) return { error: 'Faculty ID can be at most 30 characters.', field: 'faculty_no' };
+  return null;
+}
+
 exports.listFaculty = async (req, res, next) => {
   try {
     const where = {};
@@ -14,6 +44,7 @@ exports.listFaculty = async (req, res, next) => {
     if (req.query?.search) {
       where[Op.or] = [
         { name: { [Op.like]: `%${req.query.search}%` } },
+        { faculty_no: { [Op.like]: `%${req.query.search}%` } },
         { email: { [Op.like]: `%${req.query.search}%` } },
         { department: { [Op.like]: `%${req.query.search}%` } },
       ];
@@ -54,6 +85,12 @@ exports.createFaculty = async (req, res, next) => {
     const name = String(req.body?.name || '').trim();
     if (!name) return res.status(400).json({ error: 'Faculty name is required.' });
 
+    const faculty_no = cleanFacultyNo(req.body?.faculty_no);
+    const bad = facultyNoProblem(faculty_no);
+    if (bad) return res.status(400).json(bad);
+    const taken = await facultyNoConflict(faculty_no);
+    if (taken) return res.status(409).json(taken);
+
     const email = req.body?.email ? normalizeEmail(req.body.email) : null;
     const role = toCanonicalRole(req.body?.role || req.body?.position) || 'Instructor';
     let department_id = req.body?.department_id ? Number(req.body.department_id) : (req.user?.departmentId || 3);
@@ -67,6 +104,7 @@ exports.createFaculty = async (req, res, next) => {
     const activePeriod = await db.AcademicPeriod.findOne({ where: { is_active: true } });
 
     const created = await db.Faculty.create({
+      faculty_no,
       name,
       role,
       department,
@@ -113,12 +151,20 @@ exports.updateFaculty = async (req, res, next) => {
     const fac = await db.Faculty.findByPk(Number(req.params.id));
     if (!fac) return res.status(404).json({ error: 'Faculty member not found.' });
 
-    const fields = ['name', 'role', 'department', 'department_id', 'employment_type', 'status', 'about', 'sex', 'birthdate', 'email', 'contact_number'];
+    const fields = ['faculty_no', 'name', 'role', 'department', 'department_id', 'employment_type', 'status', 'about', 'sex', 'birthdate', 'email', 'contact_number'];
     const updates = {};
     for (const f of fields) {
       if (req.body?.[f] !== undefined) updates[f] = req.body[f];
     }
     if (updates.email) updates.email = normalizeEmail(updates.email);
+    if (updates.faculty_no !== undefined) {
+      updates.faculty_no = cleanFacultyNo(updates.faculty_no);
+      // Legacy rows may still be blank, but once a Faculty ID is set it can't be cleared.
+      const bad = facultyNoProblem(updates.faculty_no, { required: Boolean(fac.faculty_no) });
+      if (bad) return res.status(400).json(bad);
+      const taken = await facultyNoConflict(updates.faculty_no, fac.faculty_id);
+      if (taken) return res.status(409).json(taken);
+    }
     await fac.update(updates);
     return res.json(fac);
   } catch (err) {

@@ -13,6 +13,7 @@ const ACCESS_RANK = { waiting: 0, failed: 1, expired: 2, held: 3, scheduled: 4, 
 const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = null, hideDepartment = false, showAccess = false }) => {
   const columns = React.useMemo(() => [
     { key: 'name', label: 'NAME', width: hideDepartment ? 300 : 360, type: 'text' },
+    { key: 'faculty_no', label: 'FACULTY ID', width: 140, type: 'text' },
     ...(!hideDepartment ? [{ key: 'department', label: 'DEPARTMENT', width: 180, type: 'text' }] : []),
     { key: 'role', label: 'ROLE', width: 220, type: 'text' },
     { key: 'status', label: 'STATUS', width: 120, type: 'number', sortValue: (r) => statusRank('faculty', r.status || 'Active') },
@@ -40,6 +41,7 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onInvite, invitingId = nul
             return (
               <tr key={f.id || idx}>
                 <td width={hideDepartment ? 300 : 360}>{f.name}</td>
+                <td width={140}>{f.faculty_no || <span style={{ color: '#9CA3AF', fontStyle: 'italic' }}>Not set</span>}</td>
                 {!hideDepartment && <td width={180}>{f.department}</td>}
                 <td width={220}>{f.role}</td>
                 <td width={120}>

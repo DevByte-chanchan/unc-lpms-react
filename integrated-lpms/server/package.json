@@ -11,7 +11,8 @@
     "db:migrate": "node migrate.js",
     "db:seed": "node seeders/seedIntegratedMaster.js",
     "db:reset": "node scripts/resetDatabase.js",
-    "smoke-test": "node scripts/smokeTest.js"
+    "smoke-test": "node scripts/smokeTest.js",
+    "test:revisions": "node scripts/defenseRevisionsTest.js"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

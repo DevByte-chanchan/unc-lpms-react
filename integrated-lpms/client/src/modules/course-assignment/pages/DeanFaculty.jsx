@@ -202,6 +202,7 @@ const DeanFaculty = () => {
       (!roleFilter || f.role === roleFilter) &&
       (!searchQuery
         || (f.name || '').toLowerCase().includes(searchQuery.toLowerCase())
+        || (f.faculty_no || '').toLowerCase().includes(searchQuery.toLowerCase())
         || (f.department || '').toLowerCase().includes(searchQuery.toLowerCase()))
     );
     // Sorting is handled by the table's column headers; here we only filter
@@ -253,7 +254,7 @@ const DeanFaculty = () => {
         <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div className={syllabusStyles['section-select']} style={{ display: 'flex', alignItems: 'center', padding: '6px 12px', height: 40, borderRadius: 9999, background: 'transparent', border: '1px solid #D1D5DB', flex: '0 1 360px', minWidth: 220, maxWidth: 420 }}>
             <Search size={16} style={{ marginRight: 8, color: '#374151' }} />
-            <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by name or department" style={{ border: 0, outline: 'none', background: 'transparent', width: '100%', fontSize: 14 }} />
+            <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by name, Faculty ID or department" style={{ border: 0, outline: 'none', background: 'transparent', width: '100%', fontSize: 14 }} />
           </div>
           {/* Role filter — pill dropdown matching the year-filter look. */}
           <div style={{ position: 'relative' }}>
@@ -326,6 +327,7 @@ const DeanFaculty = () => {
           width="min(640px, 94vw)"
           fields={[
             { key: 'name', label: 'Name', required: true, placeholder: 'e.g. Maria Santos', colSpan: 1 },
+            { key: 'faculty_no', label: 'Faculty ID', required: true, placeholder: 'Official Faculty ID', colSpan: 1 },
             { key: 'role', label: 'Role', required: true, type: 'select', options: ['Dean', 'Program Head', 'Professor', 'Associate Professor', 'Assistant Professor', 'Instructor'], colSpan: 1 },
             { key: 'status', label: 'Status', type: 'select', options: STATUS_OPTIONS.faculty, colSpan: 1 },
             { key: 'sex', label: 'Sex', type: 'segmented', options: ['Female', 'Male'], colSpan: 1 },
@@ -380,6 +382,7 @@ const DeanFaculty = () => {
           width="min(640px, 94vw)"
           fields={[
             { key: 'name', label: 'Name', required: true, colSpan: 1 },
+            { key: 'faculty_no', label: 'Faculty ID', required: Boolean(editingFaculty.faculty_no), placeholder: 'Official Faculty ID', colSpan: 1 },
             { key: 'role', label: 'Role', required: true, type: 'select', options: ['Dean', 'Program Head', 'Professor', 'Associate Professor', 'Assistant Professor', 'Instructor'], colSpan: 1 },
             { key: 'status', label: 'Status', type: 'select', options: STATUS_OPTIONS.faculty, colSpan: 1 },
             { key: 'sex', label: 'Sex', type: 'segmented', options: ['Female', 'Male'], colSpan: 1 },
