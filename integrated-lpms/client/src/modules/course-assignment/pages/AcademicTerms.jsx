@@ -27,7 +27,8 @@
  */
 import React from 'react';
 import { Plus, Lock, AlertTriangle, ChevronRight, ChevronDown, ChevronUp, Edit2, RefreshCw, X, Save, Calendar, Check } from 'react-feather';
-import { PeriodsAPI } from '../services/api.js';
+import { PeriodsAPI, TermDashboardAPI } from '../services/api.js';
+import { prettifyLabel } from '../services/periodLabel.js';
 import { usePeriod } from '../services/period.jsx';
 import { formatSemester, formatPeriodLabel, termDatesPending } from '../services/periodLabel.js';
 import {
@@ -41,40 +42,9 @@ import SchoolCalendarFill, { SchoolCalendarLink } from '../components/SchoolCale
 const thisYear = new Date().getFullYear();
 const YEARS = Array.from({ length: 16 }, (_, i) => thisYear - 5 + i);
 
-// Per-department submission counts. Reset to a flat-line baseline of 0
-// after the data purge — counts will populate once syllabus/TOS tracking
-// hooks are wired up to real upload events.
-const DEPARTMENTS = ['COE', 'CEA', 'CJE', 'SBA', 'SAS', 'SNAHS', 'SSNS'];
-
-// PLACEHOLDER DATA — not real submissions.
-//
-// Both charts were plotting a count of 0 for every department, so they drew as
-// empty grids: axes, labels, no bars. Nothing was broken; there was simply
-// nothing to show. These are hand-picked numbers so the charts read as charts
-// while the real feeds are still being wired up — the two sets differ on purpose
-// so the panels don't look like a copy-paste of each other, and both stay under
-// the y-axis ceiling of 15.
-//
-// Swap these for the live counts (grouped by department, for the current term)
-// and MockChart needs no changes at all.
-const MOCK_LEARNING_PLAN = [
-  { dept: 'COE',   count: 12 },
-  { dept: 'CEA',   count: 9  },
-  { dept: 'CJE',   count: 6  },
-  { dept: 'SBA',   count: 14 },
-  { dept: 'SAS',   count: 8  },
-  { dept: 'SNAHS', count: 11 },
-  { dept: 'SSNS',  count: 5  },
-];
-const MOCK_TOS = [
-  { dept: 'COE',   count: 8  },
-  { dept: 'CEA',   count: 13 },
-  { dept: 'CJE',   count: 4  },
-  { dept: 'SBA',   count: 10 },
-  { dept: 'SAS',   count: 12 },
-  { dept: 'SNAHS', count: 7  },
-  { dept: 'SSNS',  count: 9  },
-];
+// The two charts plot REAL counts for the current term, per Active department
+// (GET /api/term-submission-counts). A term with no submissions shows zero bars
+// and "No submissions yet for <term>." — never sample numbers.
 
 // ────────────────────────────── helpers ──────────────────────────────
 
@@ -573,14 +543,18 @@ const CalendarChecks = ({ term }) => {
 
 // SVG bar chart — thick pill-shaped bars in a muted crimson, light
 // diagonal hatched fill, faint dashed gridlines, and a floating value
-// pill crowning the top-performing department.
-const MockChart = ({ title, data }) => {
-  const max = 15;
+// pill crowning the top-performing department. `data` is [{ dept, count }];
+// when every count is 0, `emptyText` is shown over the (empty) grid.
+const TermChart = ({ title, data, subtitle, emptyText, loading }) => {
+  // Three gridlines; the scale grows with the largest count.
+  const peak = data.reduce((m, d) => Math.max(m, d.count), 0);
+  const step = Math.max(1, Math.ceil(peak / 3));
+  const max = step * 3;
   const W = 560, H = 220;
   const padL = 32, padR = 10, padT = 22, padB = 28;
   const innerW = W - padL - padR;
   const innerH = H - padT - padB;
-  const slot = innerW / data.length;
+  const slot = innerW / Math.max(1, data.length);
   // Thick pillar bars — wider than before, clamped at 42 SVG units so 7
   // columns at viewBox width still leave breathing room between pills.
   const barW = Math.min(42, slot * 0.78);
@@ -592,13 +566,14 @@ const MockChart = ({ title, data }) => {
   const gradId = 'barGrad-' + uid;
 
   // Identify the top-performing bar — gets a floating value pill above.
-  const topIdx = data.reduce((best, d, i) => (d.count > data[best].count ? i : best), 0);
+  const topIdx = data.length ? data.reduce((best, d, i) => (d.count > data[best].count ? i : best), 0) : 0;
   const total  = data.reduce((s, d) => s + d.count, 0);
   const topPct = total > 0 ? Math.round((data[topIdx].count / total) * 100) : 0;
 
   return (
     <>
-      <h3 style={{ ...chartTitleStyle, marginBottom: 10 }}>{title}</h3>
+      <h3 style={{ ...chartTitleStyle, marginBottom: subtitle ? 2 : 10 }}>{title}</h3>
+      {subtitle && <div style={{ fontSize: 12, color: SLATE_600, marginBottom: 8 }}>{subtitle}</div>}
       {/* Absolutely placed so the SVG takes the room its grid row offers and never
           sets that row's height: the row follows the Current Term card beside it. */}
       <div style={{ flex: 1, minHeight: 160, position: 'relative' }}>
@@ -617,7 +592,7 @@ const MockChart = ({ title, data }) => {
           </defs>
 
           {/* Faint dashed gridlines */}
-          {[5, 10, 15].map((v) => (
+          {[step, step * 2, step * 3].map((v) => (
             <g key={v}>
               <line x1={padL} y1={yFor(v)} x2={W - padR} y2={yFor(v)}
                     stroke="#EEF2F7" strokeDasharray="3 3" />
@@ -670,6 +645,11 @@ const MockChart = ({ title, data }) => {
             );
           })()}
         </svg>
+        {(loading || total === 0) && (
+          <div role="status" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 24px', fontSize: 13, color: SLATE_600 }}>
+            <span style={{ background: 'rgba(255,255,255,0.92)', padding: '6px 12px', borderRadius: 8 }}>{loading ? 'Loading…' : emptyText}</span>
+          </div>
+        )}
       </div>
     </>
   );
@@ -781,6 +761,24 @@ const AcademicTerms = () => {
     if (actives.length === 0) return null;
     return actives.reduce((best, p) => (rank(p) > rank(best) ? p : best), actives[0]);
   }, [periods]);
+
+  // Real chart counts for the current term (re-read when the term changes).
+  const [termCounts, setTermCounts] = React.useState(null);
+  const [countsLoading, setCountsLoading] = React.useState(false);
+  const currentTermId = currentTerm ? currentTerm.id : null;
+  React.useEffect(() => {
+    if (!currentTermId) { setTermCounts(null); return undefined; }
+    let live = true;
+    setCountsLoading(true);
+    TermDashboardAPI.counts(currentTermId)
+      .then((r) => { if (live) setTermCounts(r); })
+      .catch(() => { if (live) setTermCounts(null); })
+      .finally(() => { if (live) setCountsLoading(false); });
+    return () => { live = false; };
+  }, [currentTermId]);
+  const chartTermLabel = currentTerm ? prettifyLabel(currentTerm.label) : 'this term';
+  const lpData = termCounts ? termCounts.learning_plans.by_department.map((d) => ({ dept: d.code, count: d.count })) : [];
+  const tosData = termCounts ? termCounts.tos.by_department.map((d) => ({ dept: d.code, count: d.count })) : [];
 
   // Every term that ISN'T the current one is a past term — regardless of what its
   // status column says.
@@ -1446,7 +1444,8 @@ const AcademicTerms = () => {
 
         {/* ───── Syllabus chart ───── */}
         <div style={whiteCard}>
-          <MockChart title="Submitted Learning Plan" data={MOCK_LEARNING_PLAN} />
+          <TermChart title="Submitted Learning Plan" subtitle={currentTerm ? chartTermLabel : null} data={lpData} loading={countsLoading && !termCounts}
+            emptyText={currentTerm ? 'No submissions yet for ' + chartTermLabel + '.' : 'No current term.'} />
           {dimCharts && <DimOverlay onClick={detailsOpen ? () => toggleTermDetails(false) : undefined} />}
         </div>
 
@@ -1696,7 +1695,8 @@ const AcademicTerms = () => {
 
         {/* ───── TOS chart ───── */}
         <div style={whiteCard}>
-          <MockChart title="Table of Specification" data={MOCK_TOS} />
+          <TermChart title="Table of Specification" subtitle={currentTerm ? chartTermLabel : null} data={tosData} loading={countsLoading && !termCounts}
+            emptyText={currentTerm ? 'No submissions yet for ' + chartTermLabel + '.' : 'No current term.'} />
           {dimCharts && <DimOverlay onClick={detailsOpen ? () => toggleTermDetails(false) : undefined} />}
         </div>
       </div>

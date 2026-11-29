@@ -262,6 +262,11 @@ const VPAAApprovedPlansRepository = () => {
           animation: 'ovpaaRepoFade 220ms ease',
         }}
       >
+        {!selectedDept && !assignmentsLoading && !assignmentsError && totalApproved === 0 && departments.length > 0 && (
+          <div role="status" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid ' + SLATE_200, color: SLATE_600, fontSize: 13 }}>
+            No submissions yet for {periodLabel || `SY ${selectedYear}-${Number(selectedYear) + 1}`}.
+          </div>
+        )}
         {!selectedDept ? (
           <DepartmentRepositoryGrid
             departments={departments}

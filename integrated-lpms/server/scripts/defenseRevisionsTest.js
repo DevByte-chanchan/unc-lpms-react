@@ -376,6 +376,53 @@ async function part4AccessLabels(t) {
   pass('User Accounts lists the same Access states; the VPAA can send a new temporary password there');
 }
 
+async function part5EmptyNewTerm(t) {
+  console.log('\n--- 5. An empty dashboard for a new term ---');
+  const demo = await db.AcademicPeriod.findOne({ where: { is_active: true } });
+
+  // The demo term has real seeded submissions; the counts come from them.
+  const demoCounts = await api('GET', `/api/term-submission-counts?academic_period_id=${demo.academic_period_id}`, { token: t.vpaa });
+  assert.strictEqual(demoCounts.status, 200, JSON.stringify(demoCounts.body));
+  const submittedInDemo = await db.AssignmentWorkflowLog.count({
+    where: { action_type: 'SUBMITTED' },
+    include: [{ model: db.CourseOfferingAssignment, as: 'assignment', where: { academic_period_id: demo.academic_period_id }, required: true }],
+    distinct: true,
+    col: 'co_assign_id',
+  });
+  assert.ok(demoCounts.body.learning_plans.total <= submittedInDemo, 'counts never exceed real submissions');
+  assert.strictEqual(demoCounts.body.tos.tracked, false);
+  pass('Dashboard counts come from real records of the selected term', `${demoCounts.body.learning_plans.total} submitted plan(s) in ${demo.label}`);
+
+  // A brand-new term starts empty everywhere.
+  const created = await api('POST', '/api/academic-periods', { token: t.vpaa, body: { school_year: '2030-2031', semester: '1st Semester' } });
+  assert.strictEqual(created.status, 201, JSON.stringify(created.body));
+  const pid = created.body.academic_period_id;
+  try {
+    const counts = await api('GET', `/api/term-submission-counts?academic_period_id=${pid}`, { token: t.vpaa });
+    assert.strictEqual(counts.body.learning_plans.total, 0);
+    assert.ok(counts.body.learning_plans.by_department.length > 0 && counts.body.learning_plans.by_department.every((d) => d.count === 0), 'every department at zero');
+    assert.ok(counts.body.tos.by_department.every((d) => d.count === 0));
+    const vpaaList = await api('GET', '/api/assignments?year=2030&semester=1st%20Sem', { token: t.vpaa });
+    assert.strictEqual((vpaaList.body.rows || []).length, 0, 'VPAA approved list is empty');
+    const deanList = await api('GET', '/api/assignments?year=2030&semester=1st%20Sem', { token: t.dean });
+    assert.strictEqual((deanList.body.rows || []).length, 0, 'Dean submitted list is empty');
+    const missing = await api('GET', `/api/missing-submissions?academic_period_id=${pid}&school_year=2030-2031&semester=1st%20Semester`, { token: t.dean });
+    assert.ok(missing.status === 200, `missing submissions: ${missing.status}`);
+    pass('A newly created term shows zero on the charts and empty submitted / approved lists');
+  } finally {
+    await api('PUT', `/api/academic-periods/${demo.academic_period_id}`, { token: t.vpaa, body: { is_active: true } });
+    await api('DELETE', `/api/academic-periods/${pid}`, { token: t.vpaa });
+  }
+  assert.strictEqual((await db.AcademicPeriod.findOne({ where: { is_active: true } })).academic_period_id, demo.academic_period_id);
+
+  const deanCounts = await api('GET', `/api/term-submission-counts?academic_period_id=${demo.academic_period_id}`, { token: t.dean });
+  assert.strictEqual(deanCounts.status, 200);
+  assert.ok(deanCounts.body.learning_plans.by_department.every((d) => d.code === 'SCIS'), 'a Dean sees only their department');
+  const byPh = await api('GET', `/api/term-submission-counts?academic_period_id=${demo.academic_period_id}`, { token: t.ph });
+  assert.strictEqual(byPh.status, 403);
+  pass('Counts are scoped: the Dean sees only their department; other roles are refused');
+}
+
 async function loginAsRole(email, password) {
   return login(email, password);
 }
@@ -400,6 +447,7 @@ async function run() {
     await part2Accounts(t);
     await part3ActiveFaculty(t);
     await part4AccessLabels(t);
+    await part5EmptyNewTerm(t);
 
     console.log(`\nALL ${passed} DEFENSE REVISION TESTS PASSED\n`);
   } finally {

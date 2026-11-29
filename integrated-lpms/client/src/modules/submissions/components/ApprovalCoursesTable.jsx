@@ -393,11 +393,12 @@ const ApprovalCoursesTable = ({
     // What each tab says when it has no rows. A blank table cannot be told
     // apart from a broken one, so every tab states which list is empty and why
     // that is a normal thing to see.
+    const termText = `${SEM_NAME[selectedSem] || selectedSem} SY ${selectedYear}-${Number(selectedYear) + 1}`;
     const EMPTY_BY_STATUS = {
         PENDING: {
             icon: <Clock size={22} strokeWidth={1.6} />,
             title: 'No learning plans waiting for you',
-            hint: 'Plans appear here once an instructor submits them for review.\nNothing is pending for this term and semester.'
+            hint: `No submissions yet for ${termText}.\nPlans appear here once an instructor submits them for review.`
         },
         RETURNED: {
             icon: <RotateCcw size={22} strokeWidth={1.6} />,
@@ -408,8 +409,8 @@ const ApprovalCoursesTable = ({
             icon: <CheckCircle size={22} strokeWidth={1.6} />,
             title: 'No approved learning plans yet',
             hint: department
-                ? `No learning plans for ${department.code || department.name} have received final Dean approval for this term yet.`
-                : 'A plan shows here once the Dean has given the final approval.'
+                ? `No submissions yet for ${termText} in ${department.code || department.name} with final Dean approval.`
+                : `No submissions yet for ${termText}. A plan shows here once the Dean has given the final approval.`
         }
     };
 

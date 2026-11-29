@@ -27,6 +27,7 @@ const courseCtrl = require('../controllers/courseAssignment/courseController');
 const courseAssignCtrl = require('../controllers/courseAssignment/courseOfferingAssignmentController');
 const consultantCtrl = require('../controllers/courseAssignment/industryConsultantController');
 const supportingCtrl = require('../controllers/courseAssignment/supportingController');
+const termDashboardCtrl = require('../controllers/courseAssignment/termDashboardController');
 
 // M2 Learning Plan Composition Controllers (PRIORITY MODULE)
 const dashboardCtrl = require('../controllers/composition/dashboardController');
@@ -170,6 +171,9 @@ router.get('/archive', requireAuth, supportingCtrl.getArchive);
 router.get('/imports', requireAuth, supportingCtrl.listImports);
 router.get('/curriculum-documents', requireAuth, supportingCtrl.listCurriculumDocuments);
 router.get('/school-calendars', requireAuth, supportingCtrl.listSchoolCalendars);
+
+// VPAA dashboard charts: real submitted-learning-plan counts per department for one term
+router.get('/term-submission-counts', requireAuth, requireRole('VPAA', 'Dean'), termDashboardCtrl.getTermSubmissionCounts);
 
 /* ============================================================================
  * 3. MODULE 2: LEARNING PLAN COMPOSITION (PRIORITY MODULE — 100% PRESERVED)

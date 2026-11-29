@@ -67,7 +67,7 @@ exports.createCourse = async (req, res, next) => {
         cmo: req.body?.cmo || null,
         year_lvl: req.body?.year_lvl || 'THIRD YEAR',
         prerequisites_text: req.body?.prerequisites_text || req.body?.prerequisites || null,
-        term: req.body?.term || activePeriod?.label || '1st Semester SY 2026-2027',
+        term: req.body?.term || activePeriod?.label || null,
         semester: Number(req.body?.semester || 1),
         archived: false,
         academic_period_id: req.body?.academic_period_id || activePeriod?.academic_period_id || null,

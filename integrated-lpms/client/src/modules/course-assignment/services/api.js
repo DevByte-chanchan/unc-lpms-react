@@ -502,6 +502,11 @@ export const CourseOfferingAssignmentsAPI = {
   compareOfficial: () => unportedError('Official Subject Offerings comparison'),
 };
 
+// VPAA dashboard charts: real submitted-learning-plan counts per department for one term.
+export const TermDashboardAPI = {
+  counts: (periodId) => request('/term-submission-counts', { query: { academic_period_id: periodId } }),
+};
+
 export const ImportsAPI = {
   latest: async () => null,
   undo: () => unportedError('Import batch undo'),

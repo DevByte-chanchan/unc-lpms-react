@@ -123,7 +123,7 @@ exports.listMissingSubmissions = async (_req, res, next) => {
       // "Not submitted" strictly tracks offerings still in unsubmitted draft state.
       if (wf.stage !== 'draft') continue;
 
-      const offYear = String(a.offering.school_year || '2026-2027').trim();
+      const offYear = String(a.offering.school_year || '').trim();
       const offSem = normalizeSemesterForDb(a.offering.semester || '1st Semester');
       const dl = deadlines.find(
         (d) =>
