@@ -2,7 +2,7 @@ import React from "react";
 import { ShowingCount } from '../../../shared/table/DataTable.jsx';
 import FacultyTable from "../components/FacultyTable.jsx";
 import FacultyDetailModal from "../components/FacultyDetailModal.jsx";
-import PeriodSelector from "../components/PeriodSelector.jsx";
+import TermBar from "../../../shared/TermBar.jsx";
 import EditEntityModal from "../components/EditEntityModal.jsx";
 import ConfirmModal from "../components/ConfirmModal.jsx";
 import ReconciliationModal from "../components/ReconciliationModal.jsx";
@@ -252,10 +252,9 @@ const DeanFaculty = () => {
       )}
 
       {/* Top toolbar — Current Term (left), View Archived (far right). */}
-      <div className={syllabusStyles.header} style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <PeriodSelector prominent />
+      <TermBar right={<>
         <ViewArchivedButton moduleType="faculty" onEditStatus={onEditStatus} />
-      </div>
+      </>} />
 
       {/* Filter bar — search beside the role filter, left-aligned. */}
       {showTable && (

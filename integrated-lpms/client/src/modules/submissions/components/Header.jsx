@@ -50,7 +50,7 @@ const Header = ({ department }) => {
 
   return (
     <div className={styles.header}>
-      <div className={styles.department}>{department}</div>
+      <div className={styles.department} aria-hidden="true" />
       {session && (
         <div className={styles.userMenu} ref={ref}>
           <button type="button" className={`${styles.info} ${open ? styles.infoOpen : ''}`}

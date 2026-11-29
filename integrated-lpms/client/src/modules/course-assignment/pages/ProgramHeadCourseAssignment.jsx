@@ -21,7 +21,7 @@
 import React from "react";
 import SkeletonA from "../layouts/SkeletonA.jsx";
 import HeaderA from "../components/HeaderA.jsx";
-import PeriodSelector from "../components/PeriodSelector.jsx";
+import TermBar from "../../../shared/TermBar.jsx";
 import YearFilter from "../components/YearFilter.jsx";
 import AddRecordModal from "../components/AddRecordModal.jsx";
 import EditEntityModal from "../components/EditEntityModal.jsx";
@@ -589,16 +589,13 @@ const ProgramHeadCourseAssignment = () => {
         )}
       </div>
 
-      {/* Full-width hairline below the program identity. */}
-      <div style={{ height: 1, background: '#E5E7EB', margin: '14px 0 18px' }} />
 
       {/* Top toolbar — the Current Term selector stays visible even when the
           user has no program this term, so they can always switch back to a
           term where they're assigned (View Archived hides while blocked). */}
-      <div className={syllabusStyles.header} style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <PeriodSelector prominent />
+      <TermBar right={<>
         {!noProgramAssigned && <ViewArchivedButton moduleType="course_offering_assignments" onEditStatus={onEditStatus} />}
-      </div>
+      </>} />
 
       {noProgramAssigned ? blockedState : (<>
 

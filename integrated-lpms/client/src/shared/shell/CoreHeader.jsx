@@ -52,12 +52,12 @@ const CoreHeader = ({ department }) => {
     setSettings(tab);
   };
 
-  const departmentLabel = department || user?.departmentName || '';
 
   return (
     <div className={styles.header}>
       <NavMenuButton />
-      <div className={styles.department}>{departmentLabel}</div>
+      {/* No department name in the top bar; the spacer keeps the account menu on the right. */}
+      <div className={styles.department} aria-hidden="true" />
       {user && (
         <div className={styles.userMenu} ref={ref}>
           <button

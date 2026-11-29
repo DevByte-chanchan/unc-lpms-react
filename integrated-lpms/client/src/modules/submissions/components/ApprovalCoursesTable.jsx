@@ -1,11 +1,11 @@
 import Select from './Select.jsx'
-import PeriodSelector from '../../../shared/PeriodSelector.jsx';
 import dt, { TwoLine, SearchBox, PillFilter, ShowingCount, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { useTermFilter, termName } from '../../../shared/period.jsx';
 import { alertDialog } from "../utils/appDialog.jsx";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
+import TermBar from '../../../shared/TermBar.jsx';
 import { ChevronRight, ChevronDown, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, Clock, RotateCcw, CircleCheck as CheckCircle, Search, List, LayoutGrid as Grid, Eye, Layers } from 'lucide-react';
 import SortableTh from './SortableTh.jsx';
 import { sortRows, nextSort } from '../utils/tableSort.js';
@@ -456,18 +456,8 @@ const ApprovalCoursesTable = ({
             style={embedded ? { padding: 0, background: 'transparent' } : undefined}
         >
             {!embedded && (
-                <div className={`${styles.header} ${styleHooks.header || ''}`.trim()}>
+                <div className={`${styles.header} ${styleHooks.header || ''}`.trim()} style={{ marginBottom: 0 }}>
                     <h2>{approvedOnly ? 'APPROVED LEARNING PLANS' : 'ASSIGNED COURSE OFFERINGS'}</h2>
-                    <div className={`${styles.filterA} ${styleHooks.filters || ''}`.trim()} style={{ background: 'transparent', boxShadow: 'none', padding: 0, gap: 10, alignItems: 'center' }}>
-                        {/* The app-wide Current Term selector (same terms on every page). */}
-                        <PeriodSelector />
-                        {termPrograms.length > 0 && (
-                            <Select variant="pill" value={programFilter} onChange={(e) => setSelectedProgram(e.target.value)} aria-label="Program">
-                                <option value="">All programs</option>
-                                {termPrograms.map(name => <option key={name} value={name}>{name}</option>)}
-                            </Select>
-                        )}
-                    </div>
 
                     <div className={styles.fill}></div>
 
@@ -493,6 +483,18 @@ const ApprovalCoursesTable = ({
                         </div>
                     )}
                 </div>
+            )}
+
+            {/* Current Term row under the title (shared/TermBar.jsx), as on every page. */}
+            {!embedded && (
+                <TermBar>
+                    {termPrograms.length > 0 && (
+                        <Select variant="pill" value={programFilter} onChange={(e) => setSelectedProgram(e.target.value)} aria-label="Program">
+                            <option value="">All programs</option>
+                            {termPrograms.map(name => <option key={name} value={name}>{name}</option>)}
+                        </Select>
+                    )}
+                </TermBar>
             )}
 
             {isPastTerm && (

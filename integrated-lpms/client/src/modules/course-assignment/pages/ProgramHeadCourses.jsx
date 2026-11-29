@@ -18,7 +18,7 @@
 import React from "react";
 import SkeletonA from "../layouts/SkeletonA.jsx";
 import HeaderA from "../components/HeaderA.jsx";
-import PeriodSelector from "../components/PeriodSelector.jsx";
+import TermBar from "../../../shared/TermBar.jsx";
 import EditEntityModal from "../components/EditEntityModal.jsx";
 import UndoUploadButton from "../components/UndoUploadButton.jsx";
 import UploadPreviewFlow from "../components/UploadPreviewFlow.jsx";
@@ -774,8 +774,6 @@ const ProgramHeadCourses = () => {
         </div>
       </div>
 
-      {/* Full-width hairline below the program identity. */}
-      <div style={{ height: 1, background: '#E5E7EB', margin: '14px 0' }} />
 
       {/* Drilled-in only: "← Back to Year Levels  |  <Year> (n courses)". */}
       {selectedYear != null && (
@@ -796,8 +794,7 @@ const ProgramHeadCourses = () => {
 
       {/* Current-term selector row — term on the left, "View Archived" on the
           right (shown only when this term has archived courses). */}
-      <div style={{ marginBottom: 18, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <PeriodSelector prominent />
+      <TermBar right={<>
         {periodId && archivedInTerm.length > 0 && (
           <button
             type="button"
@@ -807,7 +804,7 @@ const ProgramHeadCourses = () => {
             <Archive size={16} color={SLATE7} /> View Archived ({archivedInTerm.length})
           </button>
         )}
-      </div>
+      </>} />
 
       {!isCurrentTermActive && currentPeriod && (
         <div style={{ marginBottom: 12, padding: '10px 14px', background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: 8, color: '#92400E', fontSize: 13, lineHeight: '1.4' }}>

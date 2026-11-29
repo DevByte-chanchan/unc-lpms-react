@@ -52,13 +52,11 @@ const Header = ({ department }) => {
     setSettings(tab);
   };
 
-  // Intentionally do NOT add department name text on the left side when none is explicitly passed
-  const departmentLabel = department || '';
 
   return (
     <div className={styles.header}>
       <NavMenuButton />
-      <div className={styles.department}>{departmentLabel}</div>
+      <div className={styles.department} aria-hidden="true" />
       {user && (
         <div className={styles.userMenu} ref={ref}>
           <button

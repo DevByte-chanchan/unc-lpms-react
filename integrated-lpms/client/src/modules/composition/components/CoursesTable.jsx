@@ -3,6 +3,7 @@ import PeriodSelector from '../../../shared/PeriodSelector.jsx';
 import { useTermFilter } from '../../../shared/period.jsx';
 import { Link } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
+import TermBar from '../../../shared/TermBar.jsx';
 import { ChevronRight, Edit, XCircle, HelpCircle, List, Grid, ChevronDown, ChevronUp, Search, Download, Eye } from 'react-feather';
 import dt, { TwoLine, SearchBox, ShowingCount, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { fetchJson } from "../utils/api.js";
@@ -491,13 +492,9 @@ const CoursesTable = () => {
 
     return (
         <div className={styles['courses-table']}>
-            <div className={styles.header}>
+            <div className={styles.header} style={{ marginBottom: 0 }}>
                 <div className={styles.headerLeft}>
                     <h2>ASSIGNED COURSE OFFERINGS</h2>
-                    <div className={styles.filterA}>
-                        {/* The app-wide Current Term selector (same terms on every page). */}
-                        <PeriodSelector />
-                    </div>
                 </div>
 
                 <div className={styles.headerRight}>
@@ -521,6 +518,9 @@ const CoursesTable = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Current Term row under the title (shared/TermBar.jsx), as on every page. */}
+            <TermBar />
 
             {/* EXTRACTED SEARCH AND VIEW CHANGERS BLOCK */}
             <div className={styles.tableControlsOuter}>

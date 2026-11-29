@@ -6,6 +6,7 @@ import Spinner from './Spinner.jsx';
 import Select from './Select.jsx';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
+import TermBar from '../../../shared/TermBar.jsx';
 import Reveal from './Reveal.jsx';
 import { ChevronRight, Pencil as Edit, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, FileText, Clock, RotateCcw, CircleCheck as CheckCircle, List, LayoutGrid as Grid, ChevronDown, Search, Eye } from 'lucide-react';
 import EmptyState from './EmptyState.jsx';
@@ -341,13 +342,8 @@ const CoursesTable = () => {
 
     return (
         <div className={styles['courses-table']}>
-            <div className={styles.header}>
-                <h2>ASSIGNED COURSE OFFERINGS </h2>
-                {/* The same pickers as the approvers' list (ApprovalCoursesTable): it was two bare red selects. */}
-                <div className={styles.filterA} style={{ background: 'transparent', boxShadow: 'none', padding: 0, gap: 10, alignItems: 'center' }}>
-                    {/* The app-wide Current Term selector (same terms on every page). */}
-                    <PeriodSelector />
-                </div>
+            <div className={styles.header} style={{ marginBottom: 0 }}>
+                <h2>ASSIGNED COURSE OFFERINGS</h2>
 
                 <div className={styles.fill}></div>
 
@@ -368,6 +364,9 @@ const CoursesTable = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Current Term row under the title (shared/TermBar.jsx), as on every page. */}
+            <TermBar />
 
             <div className={styles.tableControlsOuter}>
                 <SearchBox value={searchTerm} onChange={setSearchTerm} placeholder="Search course code or name…" label="Search course code or name" />

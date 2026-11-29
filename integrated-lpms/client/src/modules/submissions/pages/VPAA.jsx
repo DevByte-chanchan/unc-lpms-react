@@ -13,7 +13,7 @@ import { DepartmentsAPI } from '../../course-assignment/services/api.js'
 import { prettifyLabel } from '../../course-assignment/services/periodLabel.js'
 import { partitionByArchive } from '../../course-assignment/services/statusPolicy.js'
 import { resolveDeptLogo } from '../../course-assignment/services/deptLogos.js'
-import PeriodSelector from '../../course-assignment/components/PeriodSelector.jsx'
+import TermBar from '../../../shared/TermBar.jsx'
 import DepartmentRepositoryGrid from '../../course-assignment/components/DepartmentRepositoryGrid.jsx'
 import LogoUploadModal from '../../course-assignment/components/LogoUploadModal.jsx'
 
@@ -244,10 +244,8 @@ const VPAAApprovedPlansRepository = () => {
         </div>
       </div>
 
-      {/* Term selector matching the VPAA Course Assignment pages */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <PeriodSelector prominent />
-      </div>
+      {/* Current Term row under the title (shared/TermBar.jsx), as on every page. */}
+      <TermBar style={{ marginBottom: 0 }} />
 
       {/* Body — cross-fades between Department Grid and Department's Approved Learning Plans */}
       <div
