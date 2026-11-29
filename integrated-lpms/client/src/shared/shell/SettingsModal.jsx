@@ -19,6 +19,7 @@ import AppDialog from './AppDialog.jsx';
 import SignOutDialog from './SignOutDialog.jsx';
 import SignatureTab from './SignatureTab.jsx';
 import styles from './SettingsModal.module.sass';
+import { initialsOf } from '../initials.js';
 
 const SIGNATURE_ROLES = new Set([
   'Instructor',
@@ -40,7 +41,8 @@ const TABS = [
   },
 ];
 
-export { initialsOf } from '../initials.js';
+// Re-exported for the headers that import it from here; also used below for the avatar.
+export { initialsOf };
 
 const Row = ({ label, hint, children }) => (
   <div className={styles.row}>
