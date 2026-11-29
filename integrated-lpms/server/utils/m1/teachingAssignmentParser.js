@@ -41,9 +41,9 @@
  *   { term, faculty[], offerings: [{ code, courseNo, baseCode, section,
  *                                    title, units, schedules[], facultyNames[] }] }
  *
- * Neither layers a "lead faculty" concept — the exports have none. The upload
- * turns block faculty into CONTRIBUTORS and leaves Lead Faculty empty for the
- * Program Head to set in the system.
+ * The faculty named in the export is the course's LEAD FACULTY. When several
+ * people teach sections of one course, the one with the most sections is the
+ * Lead and the others are Contributors (see extractProgramAssignments).
  *
  * The code-reading rules themselves (which prefix belongs to which program, what
  * the three digits mean, which program a section belongs to) live in
@@ -489,10 +489,10 @@ function groupByBaseCourse(offerings) {
 
 /**
  * Turn a parsed workbook into flat, program-filtered rows ready for the Course
- * Assignment upload — ONE row per base course (sections merged), faculty
- * gathered as contributor names, no lead.
+ * Assignment upload — ONE row per base course (sections merged). The named
+ * faculty is the Lead; anyone else teaching other sections is a Contributor.
  *
- *   { course_code, course_name, contributor_names[], year_level, sections[] }
+ *   { course_code, course_name, lead_name, other_names[], year_level, sections[] }
  *
  * Plus derived fields that have NO column and are never stored — `semester`,
  * `shared`, `schedules` — which the controller turns into preview warnings.

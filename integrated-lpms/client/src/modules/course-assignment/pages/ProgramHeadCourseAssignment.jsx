@@ -845,22 +845,24 @@ const ProgramHeadCourseAssignment = () => {
       )}
 
       {editingAssignment && (() => {
-        // Lead Faculty is designated ONLY from this row's contributors — the
-        // teaching-assignment upload brings faculty in as contributors with no
-        // lead, and the Program Head promotes one of them to Lead. The current
-        // lead (if already set) is kept as an option so it still displays and
-        // can be re-selected.
+        // The name in the Teaching Assignment export is the course's Lead Faculty,
+        // so the Lead is already set after an upload. The Program Head can change
+        // it to any Active faculty member; the current Lead and Contributors are
+        // tagged so they're easy to spot. A Lead no longer in the Active list is
+        // kept as an option so it still displays.
         const editContribNames = Array.isArray(editingAssignment.contributors)
           ? editingAssignment.contributors.map((c) => c.faculty_name).filter(Boolean)
           : [];
         const leadName = editingAssignment.faculty_name ? String(editingAssignment.faculty_name).trim() : '';
-        const optionNames = [...editContribNames];
-        if (leadName && !optionNames.some((n) => n.trim().toLowerCase() === leadName.toLowerCase())) {
-          optionNames.unshift(leadName);
-        }
-        const leadOptions = optionNames.map((n) => ({
-          value: n, label: n, sub: n.trim().toLowerCase() === leadName.toLowerCase() ? 'Lead' : 'Contributor',
+        const norm = (n) => String(n || '').trim().toLowerCase();
+        const leadOptions = facultyOptions.map((o) => ({
+          ...o,
+          sub: norm(o.value) === norm(leadName) ? 'Lead'
+            : editContribNames.some((n) => norm(n) === norm(o.value)) ? 'Contributor' : o.sub,
         }));
+        if (leadName && !leadOptions.some((o) => norm(o.value) === norm(leadName))) {
+          leadOptions.unshift({ value: leadName, label: leadName, sub: 'Lead' });
+        }
         return (
         <EditEntityModal
           key={'ca-edit-' + editingAssignment.id}
@@ -870,7 +872,7 @@ const ProgramHeadCourseAssignment = () => {
             courseOfferingField,
             {
               key: 'faculty_name', label: 'Lead Faculty', type: 'searchable-select',
-              options: leadOptions, placeholder: 'Choose lead from contributors…', searchable: true,
+              options: leadOptions, placeholder: 'Search faculty…', searchable: true,
               highlight: editingAssignment.status === 'Unassigned' && !editingAssignment.faculty_id,
             },
             contributorsField,

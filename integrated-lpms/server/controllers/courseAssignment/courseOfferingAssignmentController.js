@@ -219,6 +219,18 @@ exports.updateAssignment = async (req, res, next) => {
     const confirmsCarry = assignment.carried_over && !assignment.carry_confirmed_at;
     if (confirmsCarry) updates.carry_confirmed_at = new Date();
 
+    // A Lead picked by name only (the Edit dialog sends names): find that
+    // faculty member so the row points at the new Lead, not the old one.
+    if (updates.faculty_id === undefined && updates.faculty_name !== undefined) {
+      const wanted = String(updates.faculty_name || '').trim().toLowerCase();
+      if (!wanted) updates.faculty_id = null;
+      else if (wanted !== String(assignment.faculty_name || '').trim().toLowerCase()) {
+        const all = await db.Faculty.findAll({ attributes: ['faculty_id', 'name'] });
+        const hit = all.find((f) => String(f.name || '').trim().toLowerCase() === wanted);
+        if (hit) updates.faculty_id = hit.faculty_id;
+      }
+    }
+
     if (updates.faculty_id) {
       const fac = await db.Faculty.findByPk(updates.faculty_id);
       if (fac) {
@@ -242,6 +254,19 @@ exports.updateAssignment = async (req, res, next) => {
 
     updates.date_updated = new Date();
     await assignment.update(updates);
+
+    // A new Lead also becomes the course's instructor in Composition and Submissions.
+    if (assignment.faculty_id && Number(assignment.faculty_id) !== Number(beforeLead.faculty_id || 0)) {
+      await syncOfferingForAssignment({
+        courseId: assignment.course_id,
+        courseCode: assignment.course_code,
+        programId: assignment.program_id,
+        academicPeriodId: assignment.academic_period_id,
+        facultyId: assignment.faculty_id,
+        facultyName: assignment.faculty_name,
+        actorUser: req.user,
+      });
+    }
 
     await db.CourseAssignmentHistory.create({
       academic_period_id: assignment.academic_period_id || 2,
