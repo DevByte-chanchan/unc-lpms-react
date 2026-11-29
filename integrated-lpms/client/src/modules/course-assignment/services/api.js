@@ -328,6 +328,13 @@ export const CurriculumDocumentsAPI = {
     return { active: list, previous: [] };
   },
   forCourse: async () => ({ active: [], previous: [] }),
+  // The programs that have an uploaded Program of Study (an active curriculum document), as a Set of program ids.
+  programsWithDocuments: async () => {
+    const rows = await request('/curriculum-documents');
+    return new Set((Array.isArray(rows) ? rows : [])
+      .filter((d) => (d.status || 'active') === 'active' && !d.superseded_by_batch_id)
+      .map((d) => Number(d.program_id)));
+  },
   fileUrl: (doc, { download = false, page } = {}) => {
     if (!doc) return '';
     const base = doc.file_url || `${BASE_URL}/curriculum-documents/${doc.id}/file`;

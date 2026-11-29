@@ -11,7 +11,7 @@ import UploadPreviewFlow from "../components/UploadPreviewFlow.jsx";
 import DialogShell from "../components/DialogShell.jsx";
 import { Search, ArrowUp, ArrowDown, Upload, Plus, Clipboard } from "react-feather";
 import syllabusStyles from '../styles/SyllabusSections.module.sass';
-import { ProgramsAPI, FacultyAPI } from '../services/api.js';
+import { ProgramsAPI, FacultyAPI, CurriculumDocumentsAPI } from '../services/api.js';
 import { ProgramOfStudyViewer } from "../components/ProgramOfStudy.jsx";
 import { useProgramOfStudy } from '../services/programOfStudy.js';
 import { usePeriod } from '../services/period.jsx';
@@ -43,6 +43,8 @@ const DeanPrograms = () => {
   // The program whose kept Program of Study is open (row menu → View Program of Study).
   const [posProgram, setPosProgram] = React.useState(null);
   const posState = useProgramOfStudy({ programId: posProgram && posProgram.id });
+  // Programs with an uploaded Program of Study: only these get "View Program of Study" in their ⋮ menu.
+  const [posProgramIds, setPosProgramIds] = React.useState(() => new Set());
   const [confirmUpload, setConfirmUpload]     = React.useState(false);
   const [selectedFile, setSelectedFile] = React.useState(null);
   // The file under review in the Preview & Confirm overlay. Nothing is written
@@ -66,6 +68,9 @@ const DeanPrograms = () => {
     FacultyAPI.list(periodId)
       .then((rows) => setFaculty(Array.isArray(rows) ? rows : []))
       .catch(() => setFaculty([]));
+    CurriculumDocumentsAPI.programsWithDocuments()
+      .then(setPosProgramIds)
+      .catch(() => setPosProgramIds(new Set()));
   }, [periodId]);
 
   // Set of normalized faculty names available for matching the program_head
@@ -275,6 +280,7 @@ const DeanPrograms = () => {
           onEdit={isCurrentTermActive ? (p) => setEditingProgram(p) : undefined}
           onArchive={isCurrentTermActive ? onArchiveRow : undefined}
           onViewProgramOfStudy={(p) => setPosProgram(p)}
+          hasProgramOfStudy={(p) => posProgramIds.has(Number(p.id))}
           facultyNameSet={facultyNameSet}
           normalizeFacultyName={normalizeFacultyName}
           showAccess
@@ -399,18 +405,10 @@ const DeanPrograms = () => {
         onUndone={onUploadUndone}
       />
 
-      {/* The program's kept Program of Study — or, when none was imported yet, say so. */}
+      {/* The program's kept Program of Study (the menu item only exists when one was uploaded). */}
       {posProgram && posState.data && posState.data.active.length > 0 && (
         <ProgramOfStudyViewer data={posState.data} onClose={() => setPosProgram(null)} />
       )}
-      <ConfirmModal
-        open={!!posProgram && !posState.loading && !!(posState.error || (posState.data && posState.data.active.length === 0))}
-        title="No Program of Study yet"
-        message={posState.error || ((posProgram ? posProgram.code : 'This program') + "'s Program Head hasn't imported the Program of Study PDFs yet. They're kept once the Program Head uploads them under Course Offerings.")}
-        confirmLabel="OK"
-        onConfirm={() => setPosProgram(null)}
-        onCancel={() => setPosProgram(null)}
-      />
     </div>
   );
 };

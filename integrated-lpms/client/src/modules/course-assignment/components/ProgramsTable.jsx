@@ -29,7 +29,7 @@ const COLUMNS = [
 ];
 const ACCESS_COLUMN = { key: 'access', label: 'ACCESS', width: 230, type: 'text', sortable: false, extra: <AccessLegend /> };
 
-const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null }) => {
+const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, hasProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null }) => {
   const columns = showAccess ? [...COLUMNS, ACCESS_COLUMN] : COLUMNS;
   const isUnmatched = (head) => {
     if (!facultyNameSet || !normalizeFacultyName) return false;
@@ -90,7 +90,8 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onViewProgramOfStudy, fa
                     showAccess && head && inviteRowAction(p.access, onInvite, invitingId === p.id, { canCreate: false }),
                   ].filter(Boolean)}
                   actions={[
-                    onViewProgramOfStudy && { key: 'pos', label: 'View Program of Study', icon: <FileText size={16} />, onClick: onViewProgramOfStudy },
+                    // Only when this program has an uploaded Program of Study; otherwise the item isn't shown.
+                    onViewProgramOfStudy && (!hasProgramOfStudy || hasProgramOfStudy(p)) && { key: 'pos', label: 'View Program of Study', icon: <FileText size={16} />, onClick: onViewProgramOfStudy },
                   ].filter(Boolean)}
                 />
               </td>
