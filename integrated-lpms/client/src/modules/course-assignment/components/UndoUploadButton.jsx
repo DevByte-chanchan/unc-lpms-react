@@ -36,11 +36,11 @@
 import React from 'react';
 // CornerUpLeft, not RotateCcw — a circular arrow reads as "retry/refresh",
 // which is the opposite of what this does.
-import { CornerUpLeft, X } from 'react-feather';
+import { CornerUpLeft } from 'react-feather';
 import ConfirmModal from './ConfirmModal.jsx';
 import { ImportsAPI } from '../services/api.js';
 import { useUndoToastVisible } from '../services/undoToast.js';
-import toastStyles from '../styles/UploadPreviewFlow.module.sass';
+import UndoToast from '../../../shared/toast/UndoToast.jsx';
 
 // The whole window is 30 seconds, so seconds are the only unit there is.
 // Round UP: with 400ms to go, "0s left" reads as already gone.
@@ -218,40 +218,13 @@ const UndoUploadButton = ({ entity, periodId, disabled, refreshKey, onUndone, hi
         onCancel={() => { if (!busy) { setAsking(false); setError(null); } }}
       />
 
-      {/* Styled from UploadPreviewFlow's stylesheet on purpose: this is the same
-          toast, raised by the same action, and it must not read as a second
-          species of notification depending on which Undo you pressed. */}
+      {/* The same card as the upload's (shared/toast/UndoToast.jsx). */}
       {done && (
-        <div className={toastStyles.toast} role="status" aria-live="polite">
-          <div className={toastStyles.toastText}>
-            {/* Same phrasing as the upload toast, and for the same reason: the
-                entity labels mix singular and plural, so the sentence is built
-                around the file/change rather than agreeing with the label. */}
-            <span>
-              <strong>Undone.</strong>{' '}
-              {done.filename ? '“' + done.filename + '”' : 'That change'} has been rolled
-              back{done.label ? ' — ' + done.label + ' restored to the state before it' : ''}.
-            </span>
-            <span className={toastStyles.toastSub}>
-              {done.summary
-                ? done.summary.removed + ' ' + (done.summary.removed === 1 ? 'row' : 'rows')
-                  + ' removed · ' + done.summary.restored + ' put back'
-                : 'The period was restored.'}
-              {done.previous && (
-                <>
-                  {' — the change before it '}
-                  {done.previous.filename ? '(“' + done.previous.filename + '”) ' : ''}
-                  can still be undone.
-                </>
-              )}
-            </span>
-          </div>
-          <div className={toastStyles.toastActions}>
-            <button className={toastStyles.dismiss} onClick={() => setDone(null)} aria-label="Dismiss">
-              <X size={18} />
-            </button>
-          </div>
-        </div>
+        <UndoToast
+          message={done.filename ? 'Upload undone. Nothing was saved or sent.' : 'Change undone. Nothing was saved.'}
+          onClose={() => setDone(null)}
+          autoCloseMs={3000}
+        />
       )}
     </>
   );

@@ -5,8 +5,10 @@
  *            the rows the server parsed, and which of them would fail — BEFORE
  *            anything is written. This is the primary safeguard against a wrong
  *            file, because undo only lasts 30 seconds.
- *   STATE 2  Undo toast. After the commit lands, a 30-second escape hatch wired
- *            to the real, server-backed undo (ImportsAPI.undo).
+ *   STATE 2  The undo card (shared/toast/UndoToast.jsx). After the commit lands:
+ *            what happened ("7 departments added"), what happens next, and an
+ *            Undo wired to the real, server-backed undo (ImportsAPI.undo) for as
+ *            long as the server's window lasts.
  *
  * ONE component for all seven upload pages — the per-page differences are just
  * the two functions you hand it:
@@ -33,18 +35,45 @@
  * `ms_remaining`, so the toast and the server's 410 expire together. Move the
  * constant server-side and this UI follows without a change.
  *
- * There is no fallback window after the toast: when it goes, undo is genuinely
- * gone. Nothing here may imply otherwise.
+ * Closing the card (✕ or Esc) only hides it: the page's Undo button
+ * (UndoUploadButton) takes the countdown over until the window ends. When the
+ * window ends, undo is genuinely gone.
  */
 import React from 'react';
 import {
-  X, Check, AlertCircle, AlertTriangle, ChevronLeft, FileText, CornerUpLeft, Filter,
+  X, Check, AlertCircle, AlertTriangle, ChevronLeft, FileText, Filter,
 } from 'react-feather';
-import ConfirmModal from './ConfirmModal.jsx';
 import DialogShell from './DialogShell.jsx';
 import { ImportsAPI } from '../services/api.js';
 import { setUndoToastVisible } from '../services/undoToast.js';
 import styles from '../styles/UploadPreviewFlow.module.sass';
+import UndoToast from '../../../shared/toast/UndoToast.jsx';
+
+// The list's noun, for "7 departments added" / "12 faculty added, 2 updated".
+const NOUNS = {
+  departments: ['department', 'departments'],
+  faculty: ['faculty', 'faculty'],
+  programs: ['program', 'programs'],
+  courses: ['course', 'courses'],
+  industry_consultants: ['industry consultant', 'industry consultants'],
+  course_offering_assignments: ['course assignment', 'course assignments'],
+};
+
+/** What the upload did, in plain words, from its own response. */
+export function uploadMessage(entity, result) {
+  const [one, many] = NOUNS[entity] || ['row', 'rows'];
+  const noun = (n) => (n === 1 ? one : many);
+  const added = Number((result && result.inserted) || 0);
+  const updated = Number((result && result.updated) || 0);
+  if (added && updated) return `${added} ${noun(added)} added, ${updated} updated`;
+  if (added) return `${added} ${noun(added)} added`;
+  if (updated) return `${updated} ${noun(updated)} updated`;
+  const label = many.charAt(0).toUpperCase() + many.slice(1);
+  return `${label} updated`;
+}
+
+/** Account emails the upload is holding until its undo window ends. */
+const emailsWaiting = (result) => Number((result && result.invitations && result.invitations.scheduled) || 0);
 
 const cx = (...names) => names.filter(Boolean).join(' ');
 
@@ -117,15 +146,10 @@ const UploadPreviewFlow = ({
   // What finishHandoff needs once the exit animation has played out.
   const handoffRef = React.useRef(null);
 
-  // ---- State 2: undo toast ----
-  const [toast, setToast]       = React.useState(null);   // { batch, rows }
-  const [msLeft, setMsLeft]     = React.useState(0);
-  const [asking, setAsking]     = React.useState(false);
+  // ---- State 2: the undo card ----
+  // { kind: 'uploaded', batch, message, emails, expiresAt, note } | { kind: 'done' | 'undone' | 'error', message, detail }
+  const [card, setCard]         = React.useState(null);
   const [undoing, setUndoing]   = React.useState(false);
-  const [undoError, setUndoError] = React.useState(null);
-  // The undo's own receipt — what it removed, what it put back, and whether the
-  // change BEFORE it can still be undone. Replaces the toast once undo runs.
-  const [undoDone, setUndoDone] = React.useState(null);
 
   // Dry-run the file the moment it's picked. Nothing is written; this is the
   // real importer's own parse and validation, not a client-side re-guess.
@@ -142,7 +166,6 @@ const UploadPreviewFlow = ({
     if (!file) { reset(); return undefined; }
     let cancelled = false;
     reset();
-    setUndoDone(null);
     setLoading(true);
     Promise.resolve()
       .then(() => preview(file))
@@ -155,34 +178,11 @@ const UploadPreviewFlow = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
 
-  // Deadline-based, not accumulated ticks: a background tab throttles setInterval,
-  // and a countdown that drifted would promise seconds the server won't honour.
-  React.useEffect(() => {
-    if (!toast || !toast.batch) return undefined;
-    const deadline = Date.now() + toast.batch.ms_remaining;
-    setMsLeft(toast.batch.ms_remaining);
-    const id = setInterval(() => {
-      const left = deadline - Date.now();
-      if (left <= 0) {
-        // The window is genuinely closed — the server would answer 410 now.
-        // Take the confirm dialog with it rather than leave a button that lies.
-        setToast(null);
-        setAsking(false);
-        setMsLeft(0);
-        return;
-      }
-      setMsLeft(left);
-    }, 250);
-    // Covers unmount, dismiss and undo alike — each clears `toast`, which
-    // re-runs this effect and disposes the interval.
-    return () => clearInterval(id);
-  }, [toast]);
-
   // Hand the countdown to the page's Undo button, or take it back. A toast with
   // no undoable batch shows no timer, so it doesn't own the countdown either.
   React.useEffect(() => {
-    setUndoToastVisible(!!toast && !!toast.batch);
-  }, [toast]);
+    setUndoToastVisible(!!card && card.kind === 'uploaded' && !!card.batch);
+  }, [card]);
 
   // Unmounting takes the toast with it — release the countdown so the button
   // doesn't stay silent waiting on a toast that no longer exists.
@@ -234,10 +234,18 @@ const UploadPreviewFlow = ({
     if (!done) return;
     handoffRef.current = null;
 
-    setUndoError(null);
     let note = null;
     try { note = toastNote ? toastNote(done.result) : null; } catch { note = null; }
-    setToast({ batch: done.batch, rows: done.rows, note });
+    setCard({
+      kind: 'uploaded',
+      batch: done.batch,
+      message: uploadMessage(entity, done.result),
+      emails: emailsWaiting(done.result),
+      // The server's own deadline: the card's bar and the 410 expire together.
+      expiresAt: done.batch ? Date.now() + done.batch.ms_remaining : null,
+      windowMs: done.batch ? Math.max(done.batch.ms_remaining, 30000) : 30000,
+      note,
+    });
     // Deliberately not awaited: every page sets its summary state synchronously
     // here, and awaiting would push the unmount into a later commit — reopening
     // the gap this whole dance exists to close.
@@ -249,26 +257,29 @@ const UploadPreviewFlow = ({
   };
 
   const doUndo = async () => {
-    if (!toast || !toast.batch) return;
-    setUndoing(true); setUndoError(null);
+    if (!card || !card.batch || undoing) return;
+    setUndoing(true);
     try {
-      const res = await ImportsAPI.undo(toast.batch.id);
-      setToast(null);          // also disposes the countdown interval
-      setAsking(false);
-      // SAY WHAT THE UNDO DID. It used to just disappear, and because undo is a
-      // point-in-time restore rather than a delete, the list it leaves behind can
-      // legitimately look identical to the one before it (re-import the same file,
-      // then undo). Silence plus an unchanged table reads as "undo is broken" —
-      // it wasn't; nothing ever told the user it had run.
-      setUndoDone(res || {});
+      await ImportsAPI.undo(card.batch.id);
+      setCard({ kind: 'undone', message: 'Upload undone. Nothing was saved or sent.' });
       if (onUndone) await onUndone();
     } catch (err) {
-      // Includes the server's 410 if the window closed mid-dialog.
-      setUndoError(err.message || 'Undo failed.');
+      // Includes the server's 410 when the window closed a moment ago.
+      setCard({ kind: 'error', message: "Couldn't undo the upload.", detail: err.message || 'Undo failed.' });
     } finally {
       setUndoing(false);
     }
   };
+
+  // The window ended: say the emails went, or just close.
+  const onWindowEnd = () => {
+    setCard((c) => {
+      if (!c || c.kind !== 'uploaded') return c;
+      return c.emails ? { kind: 'done', message: 'Done. Invitations sent.' } : null;
+    });
+  };
+
+  // Memoized because  };
 
   // Memoized because the column widths below are measured FROM these: rebuilt on
   // every render, they'd hand the measuring pass a new array each time and it
@@ -301,7 +312,6 @@ const UploadPreviewFlow = ({
   const lastFileRef = React.useRef(null);
   if (file) lastFileRef.current = file;
   const shownFile = file || lastFileRef.current;
-  const secondsLeft = Math.ceil(msLeft / 1000);
 
   // Escape cancels. The backdrop deliberately does not — a stray click on the
   // dimmed area must not discard a file the user is part-way through reviewing,
@@ -565,133 +575,34 @@ const UploadPreviewFlow = ({
           </div>
       </DialogShell>
 
-      {/* THE UNDO RECEIPT. Undo restores the period to the instant before the
-          upload — it does not "delete what was imported" — so the list it leaves
-          can be identical to the one on screen (import the same file twice, undo
-          the second). Reporting the rows it moved is the only way the user can
-          tell a working undo from a broken one, and there is no honest way to
-          show that in the table itself. */}
-      {undoDone && (
-        <div className={styles.toast} role="status" aria-live="polite">
-          <div className={styles.toastText}>
-            {/* Phrased around the FILE, not the label: the labels are a mix of
-                singular and plural ("department list", "course assignments"), and
-                any sentence agreeing with them reads wrong for half the pages. */}
-            <span>
-              <strong>Undone.</strong>{' '}
-              {undoDone.filename ? '“' + undoDone.filename + '”' : 'That upload'} has been rolled
-              back{undoDone.label ? ' — ' + undoDone.label + ' restored to the state before it' : ''}.
-            </span>
-            <span className={styles.toastSub}>
-              {undoDone.summary
-                ? undoDone.summary.removed + ' ' + (undoDone.summary.removed === 1 ? 'row' : 'rows')
-                  + ' removed · ' + undoDone.summary.restored + ' put back'
-                : 'The period was restored.'}
-              {/* Each upload is its own restore point, so a double import unwinds
-                  one click at a time. Without this line the second click is a
-                  step nobody knows to take. */}
-              {undoDone.previous && (
-                <>
-                  {' — the upload before it '}
-                  {undoDone.previous.filename ? '(“' + undoDone.previous.filename + '”) ' : ''}
-                  can still be undone with the Undo button.
-                </>
-              )}
-            </span>
-          </div>
-
-          <div className={styles.toastActions}>
-            <button
-              className={styles.dismiss}
-              onClick={() => setUndoDone(null)}
-              aria-label="Dismiss"
-            >
-              <X size={11} color="#FFFFFF" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {toast && (
-        <div className={styles.toast} role="status" aria-live="polite">
-          <div className={styles.toastText}>
-            <span>
-              <strong>Success!</strong> {toast.rows} {toast.rows === 1 ? 'row has' : 'rows have'} been
-              queued for import.
-            </span>
-            {toast.note && (
-              <span className={styles.toastSub}>{toast.note}</span>
-            )}
-            {!toast.batch && (
-              <span className={styles.toastSub}>This import can’t be undone.</span>
-            )}
-            {undoError && <span className={styles.error}>{undoError}</span>}
-          </div>
-
-          <div className={styles.toastActions}>
-            {/* Same action as the page's Undo button, so it is the same control:
-                same icon, same label, same shape, same red tabular-nums
-                countdown. Only the colours differ, because this one sits on a
-                dark toast. */}
-            {toast.batch && (
-              <button
-                className={styles.undoBtn}
-                onClick={() => { setUndoError(null); setAsking(true); }}
-                disabled={undoing}
-                // No "…and after that you can still use the Undo button" — there
-                // is no window after this one.
-                title="Undo this import — the only chance to."
-              >
-                <span className={styles.undoIcon}>
-                  <CornerUpLeft size={18} color="#18191A" />
-                </span>
-                Undo
-                <span className={styles.count}>{secondsLeft}s</span>
-              </button>
-            )}
-            <button
-              className={styles.dismiss}
-              onClick={() => { setToast(null); setAsking(false); }}
-              aria-label="Dismiss"
-            >
-              <X size={11} color="#FFFFFF" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Undo is a point-in-time restore, so the destructive warning stays
-          exactly as it is elsewhere. In a 30-second window there is rarely
-          anything to lose — but "rarely" is not "never".
-
-          The wrapper carries a stacking context so this dialog clears the
-          ReconciliationModal that is usually open behind it (see .undoDialogLayer). */}
-      <div className={styles.undoDialogLayer}>
-        <ConfirmModal
-          open={asking && !!toast && !!toast.batch}
-          title="Undo this import?"
-          tone="destructive"
-          confirmLabel={undoing ? 'Undoing…' : 'Undo (' + secondsLeft + 's)'}
-          busy={undoing}
-          message={
-            <span>
-              This restores the {toast && toast.batch ? toast.batch.label : 'list'} to exactly how it was
-              before {file ? '“' + file.name + '”' : 'this file'} was imported.
-              <br /><br />
-              <strong>Any changes made since then will be lost</strong> — including rows you added or
-              edited by hand afterwards.
-              {undoError && (
-                <>
-                  <br /><br />
-                  <span style={{ color: '#B91C1C' }}>{undoError}</span>
-                </>
-              )}
-            </span>
-          }
-          onConfirm={doUndo}
-          onCancel={() => { if (!undoing) { setAsking(false); setUndoError(null); } }}
+      {card && card.kind === 'uploaded' && (
+        <UndoToast
+          message={card.message}
+          detail={card.batch
+            ? (secs) => [
+              card.emails ? `Invitations go out in ${secs} second${secs === 1 ? '' : 's'}.` : `You can undo this for ${secs} second${secs === 1 ? '' : 's'}.`,
+              card.note,
+            ].filter(Boolean).join(' ')
+            : ["This upload can't be undone.", card.note].filter(Boolean).join(' ')}
+          expiresAt={card.expiresAt}
+          windowMs={card.windowMs}
+          onExpire={onWindowEnd}
+          onUndo={card.batch ? doUndo : null}
+          undoing={undoing}
+          // Closing only hides the card: the page's Undo button keeps the window.
+          onClose={() => setCard(null)}
+          autoCloseMs={card.batch ? null : 6000}
         />
-      </div>
+      )}
+      {card && card.kind !== 'uploaded' && (
+        <UndoToast
+          tone={card.kind === 'error' ? 'error' : 'success'}
+          message={card.message}
+          detail={card.detail}
+          onClose={() => setCard(null)}
+          autoCloseMs={card.kind === 'error' ? null : (card.kind === 'undone' ? 3000 : 4000)}
+        />
+      )}
     </>
   );
 };
