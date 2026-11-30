@@ -350,7 +350,7 @@ async function run() {
   assert.strictEqual(blockedDuringReview.status, 403, `Expected 403 editLock, got ${blockedDuringReview.status}`);
   pass('Instructor Submit -> parallel_review + EditLock Guard', 'stage=parallel_review, editLock=HTTP 403');
 
-  /* 5. LIBRARY DIRECTOR: ADD ONLINE SUBSCRIPTION REF -> SEAM #4c + RETURN PLAN */
+  /* 5. LIBRARY DIRECTOR: ADD ONLINE RESOURCE REF -> SEAM #4c + RETURN PLAN */
   section('QA Test 5: Library Director Reference Sync (Seam #4c) & Return with Comment');
   const createRef = await api('POST', '/api/references', {
     token: tokens.library,
@@ -358,7 +358,7 @@ async function run() {
       title: 'ACM Digital Library — Human-Computer Interaction Journal (2026)',
       author: 'ACM SIGCHI',
       year: 2026,
-      type: 'Online Subscription',
+      type: 'Online Resource',
       link: 'https://dl.acm.org/journal/tochi',
       publisher: 'Association for Computing Machinery',
     },
@@ -371,9 +371,9 @@ async function run() {
   assert.ok(Array.isArray(compRefPicker.body), 'Composition ?weekId picker must return flat array');
   assert.ok(
     compRefPicker.body.some((r) => String(r.title || '').includes('ACM Digital Library')),
-    'New Online Subscription ref not visible in Composition picker'
+    'New Online Resource ref not visible in Composition picker'
   );
-  pass('SEAM #4c: Library Director Adds Online Subscription -> Live in Composition Picker', `totalPickerRefs=${compRefPicker.body.length}`);
+  pass('SEAM #4c: Library Director Adds Online Resource -> Live in Composition Picker', `totalPickerRefs=${compRefPicker.body.length}`);
 
   const ldWaiting = await api('GET', '/api/assignments/waiting-on-me', { token: tokens.library });
   assert.strictEqual(ldWaiting.status, 200);
@@ -385,7 +385,7 @@ async function run() {
       pc_offering_id: 2,
       week_id: sampleWeekId,
       comment_for: 'references',
-      comment_text: 'Please include the 2026 ACM Digital Library Online Subscription citation.',
+      comment_text: 'Please include the 2026 ACM Digital Library citation.',
     },
   });
   assert.ok(addComment.status === 200 || addComment.status === 201, `Create comment failed: ${JSON.stringify(addComment.body)}`);
@@ -394,7 +394,7 @@ async function run() {
 
   const ldReturn = await api('POST', '/api/assignments/action', {
     token: tokens.library,
-    body: { pc_offering_id: 2, action: 'RETURNED', note: 'Add 2026 ACM subscription citation.' },
+    body: { pc_offering_id: 2, action: 'RETURNED', note: 'Add 2026 ACM citation.' },
   });
   assert.strictEqual(ldReturn.status, 200);
   assert.strictEqual(ldReturn.body.workflow?.stage, 'returned');

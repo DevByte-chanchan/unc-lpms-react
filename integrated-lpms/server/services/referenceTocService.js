@@ -786,7 +786,7 @@ async function resolveSingleReferenceToc(ref, { allowSupportingWebSearch = true 
     };
   }
 
-  // Supporting references (OER, Online Resources, Online Subscriptions)
+  // Supporting references (OER, Online Resources)
   // Stage 3: Safe webpage outline extraction if URL exists
   const stage3Result = await runStage3UrlOutline(ref);
   if (stage3Result) return stage3Result;

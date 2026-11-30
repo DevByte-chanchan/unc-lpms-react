@@ -9,7 +9,7 @@ const { notifyUsersByRole, createNotification } = require('../../services/notify
 /**
  * Unified Reference Repository & Library Management Controller
  * Serves:
- *  - M3 Director of Libraries Reference Repository (Textbooks, OER, Online Resources, Online Subscriptions)
+ *  - M3 Director of Libraries Reference Repository (Textbooks, OER, Online Resourcess)
  *  - M2 Composition Reference Picker (reads directly from this unified repository!) + Copy-on-Write updates
  *  - CourseReferences filing, CatalogSettings recency policy, and TitleRequests workflow
  */

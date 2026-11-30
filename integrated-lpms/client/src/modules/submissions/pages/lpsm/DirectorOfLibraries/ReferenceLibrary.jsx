@@ -59,7 +59,7 @@ const CURRENT_YEAR = new Date().getFullYear();
 
 // The record ID is not a column (it is in the preview header); the list is sorted by title by default.
 // Title grows; author, type and year keep the shared column-type widths.
-// Type is a chip column (its badges, up to "Online Subscription", get the chip width).
+// Type is a chip column (its badges, up to "Online Resource", get the chip width).
 const COLUMN_TYPE = { title: 'cMain', authors: 'cHead', type: 'cAccess', year: 'cNum' };
 const COLUMN_WIDTH = { title: 'colTitle', authors: 'colAuthors', type: 'colType', year: 'colYear' };
 const columnClass = key => `${dt[COLUMN_TYPE[key]]} ${styles[COLUMN_WIDTH[key]]}`;

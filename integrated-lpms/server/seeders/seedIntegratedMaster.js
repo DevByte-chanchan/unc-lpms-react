@@ -342,7 +342,7 @@ async function seedIntegratedMaster() {
     );
 
     // ------------------------------------------------------------------
-    // 10. References (28 HCI Curated + 2 Online Subscriptions = 30) + CourseReferences
+    // 10. References (28 HCI Curated + 2 library databases = 30) + CourseReferences
     // ------------------------------------------------------------------
     await db.Reference.bulkCreate(
       hciReferences.map((r) => ({

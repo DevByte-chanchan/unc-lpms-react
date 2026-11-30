@@ -12,7 +12,6 @@ const TYPES = [
   { type: 'Textbook', needs: ['Title', 'Author(s)', 'ISBN', 'Publication Year'], may: ['Publisher'] },
   { type: 'OER', needs: ['Title', 'Author(s)', 'Publication Year', 'Link'], may: ['Publisher'] },
   { type: 'Online Resource', needs: ['Title', 'Author(s)', 'Link'], may: ['Publication Year', 'Publisher'] },
-  { type: 'Online Subscription', needs: ['Title', 'Link'], may: ['Author(s)', 'Publication Year', 'Publisher'] },
 ];
 
 // The template is the header row only: nothing to delete before filling it in.

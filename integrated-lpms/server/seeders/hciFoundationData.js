@@ -140,7 +140,7 @@ const hciIloTemplates = [
   },
 ];
 
-// 28 original HCI references + 2 Online Subscriptions samples (total 30)
+// 28 original HCI references + 2 library database samples (Online Resources) (total 30)
 const hciReferences = [
   // TEXTBOOKS
   { reference_id: 1, course_id: 1, course_no: 'BIT313L', title: 'HCI Models, Theories, and Frameworks: Toward a Multidisciplinary Science', author: 'John M. Carroll', isbn: '978-1-55860-808-5', link: null, publisher: 'Morgan Kaufmann', publication_year: '2003-01-01', copies: 3, status: 'available', type: 'Textbook' },
@@ -176,9 +176,9 @@ const hciReferences = [
   { reference_id: 27, course_id: 1, course_no: 'BIT313L', title: 'UNC Student Handbook & Institutional Academic Policies', author: 'University of Nueva Caceres', isbn: null, link: 'https://unc.edu.ph/student-handbook', publisher: 'University of Nueva Caceres', publication_year: null, copies: null, status: 'available', type: 'Online Resources' },
   { reference_id: 28, course_id: 1, course_no: 'BIT313L', title: 'CCS Vision, Mission, and Quality Objectives Curated Syllabi Kit', author: "CCS Dean's Office", isbn: '978-971-0000-01-1', link: 'https://unc.edu.ph/ccs-vmo', publisher: 'UNC SCIS', publication_year: '2024-06-01', copies: null, status: 'available', type: 'Open Educational Resources' },
 
-  // ONLINE SUBSCRIPTIONS (Library Repository curated institutional database subscriptions)
-  { reference_id: 29, course_id: 1, course_no: 'BIT313L', title: 'ACM Digital Library — CHI Conference Proceedings on Human Factors in Computing Systems', author: 'Association for Computing Machinery (ACM SIGCHI)', isbn: null, link: 'https://dl.acm.org/conference/chi', publisher: 'ACM', publication_year: '2025-01-01', copies: null, status: 'available', category: 'Subscribed E-Journals', type: 'Online Subscriptions' },
-  { reference_id: 30, course_id: 1, course_no: 'BIT313L', title: 'IEEE Xplore — IEEE Transactions on Human-Machine Systems', author: 'IEEE Systems, Man, and Cybernetics Society', isbn: null, link: 'https://ieeexplore.ieee.org/xpl/RecentIssue.jsp?punumber=6221037', publisher: 'IEEE', publication_year: '2025-01-01', copies: null, status: 'available', category: 'Subscribed E-Journals', type: 'Online Subscriptions' },
+  // LIBRARY DATABASES (curated institutional databases, filed as Online Resources)
+  { reference_id: 29, course_id: 1, course_no: 'BIT313L', title: 'ACM Digital Library — CHI Conference Proceedings on Human Factors in Computing Systems', author: 'Association for Computing Machinery (ACM SIGCHI)', isbn: null, link: 'https://dl.acm.org/conference/chi', publisher: 'ACM', publication_year: '2025-01-01', copies: null, status: 'available', category: 'Subscribed E-Journals', type: 'Online Resources' },
+  { reference_id: 30, course_id: 1, course_no: 'BIT313L', title: 'IEEE Xplore — IEEE Transactions on Human-Machine Systems', author: 'IEEE Systems, Man, and Cybernetics Society', isbn: null, link: 'https://ieeexplore.ieee.org/xpl/RecentIssue.jsp?punumber=6221037', publisher: 'IEEE', publication_year: '2025-01-01', copies: null, status: 'available', category: 'Subscribed E-Journals', type: 'Online Resources' },
 ];
 
 // Every week slice (including both Course Orientation Week 1 and Regular Week 1)

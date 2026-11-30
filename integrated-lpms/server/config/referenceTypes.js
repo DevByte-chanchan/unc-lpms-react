@@ -1,19 +1,17 @@
 'use strict';
 
 /**
- * Unified 4-Type Academic Reference Normalizer
+ * Unified 3-Type Academic Reference Normalizer
  * Supports all 4 required types across Composition (M2) and Library Repository (M3):
  *   1. Textbook
  *   2. Open Educational Resources (alias: OER)
  *   3. Online Resources (alias: Online Resource)
- *   4. Online Subscriptions (alias: Online Subscription)
  */
 
 const CANONICAL_REFERENCE_TYPES = Object.freeze([
   'Textbook',
   'Open Educational Resources',
   'Online Resources',
-  'Online Subscriptions',
 ]);
 
 const SHORT_TO_CANONICAL = Object.freeze({
@@ -26,17 +24,12 @@ const SHORT_TO_CANONICAL = Object.freeze({
   'online resource': 'Online Resources',
   'online resources': 'Online Resources',
   online: 'Online Resources',
-  'online subscription': 'Online Subscriptions',
-  'online subscriptions': 'Online Subscriptions',
-  subscription: 'Online Subscriptions',
-  subscriptions: 'Online Subscriptions',
 });
 
 const CANONICAL_TO_SHORT = Object.freeze({
   Textbook: 'Textbook',
   'Open Educational Resources': 'OER',
   'Online Resources': 'Online Resource',
-  'Online Subscriptions': 'Online Subscription',
 });
 
 function normalizeReferenceType(raw) {
@@ -76,7 +69,6 @@ const TYPE_FIELDS = Object.freeze({
   'Open Educational Resources': { label: 'Open Educational Resource (OER)', required: ['title', 'authors', 'year', 'link'], optional: ['publisher', 'status', 'category'] },
   'Online Resources': { label: 'Online Resource', required: ['title', 'authors', 'link'], optional: ['year', 'publisher', 'status', 'category'] },
   // a library database or e-journal the school subscribes to (e.g. ACM Digital Library): often no single author
-  'Online Subscriptions': { label: 'Online Subscription', required: ['title', 'link'], optional: ['authors', 'year', 'publisher', 'status', 'category'] },
 });
 
 // What GET /api/references/types answers: [{ key, label, group, fields: [{ key, label, kind, required, max?, options? }] }]
