@@ -367,7 +367,12 @@ router.post('/programs/:programId/front-page', requireAuth, requireRole('Program
 router.get('/programs/:programId/front-page', requireAuth, progDocCtrl.getFrontPagePdf);
 router.delete('/programs/:programId/front-page', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), progDocCtrl.deleteFrontPage);
 
-router.get('/course-documents', requireAuth, progDocCtrl.listCourseDocuments);
+// one offering's documents, under the plan access rules (?pc_offering_id= is required)
+router.get('/course-documents', requireAuth, (req, res, next) => {
+  if (!req.query.pc_offering_id) return res.status(400).json({ error: 'pc_offering_id is required.' });
+  req.query.pcId = req.query.pc_offering_id;
+  return next();
+}, requireOfferingAccess, progDocCtrl.listCourseDocuments);
 router.post('/course-documents', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), progDocCtrl.saveCourseDocument);
 // before /course-documents/:pcId/coaep, which would read 'export' as an offering id
 router.post('/course-documents/export/coaep', requireAuth, coaepCtrl.exportCoaep);
@@ -385,7 +390,7 @@ router.post('/course-documents/:pcId/coaep', requireAuth, requireRole('Program H
   req.body = { ...req.body, pc_offering_id: req.params.pcId, kind: 'coaep' };
   return progDocCtrl.saveCourseDocument(req, res, next);
 });
-router.get('/course-documents/:pcId/coaep', requireAuth, progDocCtrl.getCoaepByOffering);
+router.get('/course-documents/:pcId/coaep', requireAuth, requireOfferingAccess, progDocCtrl.getCoaepByOffering);
 
 router.get('/form-settings', requireAuth, progDocCtrl.listFormSettings);
 router.put('/form-settings/:formKey', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), progDocCtrl.updateFormSetting);
@@ -395,7 +400,7 @@ router.get('/term-deadlines', requireAuth, deadlineConsultCtrl.listTermDeadlines
 router.post('/term-deadlines', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.saveTermDeadline);
 router.put('/term-deadlines', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.saveTermDeadline);
 router.delete('/term-deadlines/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.deleteTermDeadline);
-router.get('/missing-submissions', requireAuth, deadlineConsultCtrl.listMissingSubmissions);
+router.get('/missing-submissions', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.listMissingSubmissions);
 router.post('/reminders/:pcId/toggle-pause', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.toggleReminderPause);
 router.post('/reminders/:pcId/send-now', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.sendReminderNow);
 

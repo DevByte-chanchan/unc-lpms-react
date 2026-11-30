@@ -460,7 +460,8 @@ const TITLE_REQUEST_SQL = `SELECT r.request_id AS id, r.title, r.authors, r.note
 
 exports.listTitleRequests = async (req, res, next) => {
   try {
-    const mine = req.user?.activeRole === 'Instructor';
+    // the Director (who answers them) and the VPAA see every request; anyone else sees only their own
+    const mine = !['Director of Libraries', 'VPAA'].includes(req.user?.activeRole);
     const status = req.query?.status ? String(req.query.status) : null;
     const where = [mine ? 'r.requested_by = :me' : null, status ? 'r.status = :status' : null].filter(Boolean);
     const rows = await db.sequelize.query(

@@ -111,7 +111,8 @@ exports.listAssignments = async (req, res, next) => {
     // If explicitly filtered by stakeholder, OR if active role is Instructor (and not asking for all/approver view)
     if (req.query.stakeholder) {
       where.stakeholder_id = Number(req.query.stakeholder);
-    } else if (req.user?.activeRole === 'Instructor' && scope !== 'all') {
+    } else if (req.user?.activeRole === 'Instructor') {
+      // an instructor lists only their own plans (scope=all is for approvers)
       where[Op.or] = [
         { stakeholder_id: req.user.user_id },
         ...(req.user.facultyId ? [{ faculty_id: req.user.facultyId }] : []),
