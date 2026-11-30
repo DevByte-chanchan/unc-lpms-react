@@ -185,7 +185,11 @@ const checkImportRow = (raw) => {
   if (link) {
     try { if (!['http:', 'https:'].includes(new URL(link).protocol)) errors.link = 'Enter a valid http(s) link.'; } catch { errors.link = 'Enter a valid http(s) link.'; }
   }
-  if (type !== 'Textbook' && !link && !errors.type) errors.link = 'A link is required for this type.';
+  // the same required fields as the Add form (config/referenceTypes.js)
+  if (!errors.type) {
+    const missing = missingRequiredFields(type, { title, authors: author, isbn, year, link });
+    for (const [key, message] of Object.entries(missing)) if (!errors[key]) errors[key] = message;
+  }
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,

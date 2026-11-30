@@ -7,10 +7,17 @@ import DialogShell from '../../course-assignment/components/DialogShell.jsx';
 const SLATE5 = '#64748B';
 const note = { fontSize: 12, color: SLATE5, lineHeight: 1.5, background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '10px 12px' };
 const TEMPLATE_HEADER = 'Type,Title,Author(s),ISBN,Publication Year,Link,Publisher';
-const TEMPLATE_ROW = 'Textbook,Clean Code: A Handbook of Agile Software Craftsmanship,Robert C. Martin,978-0132350884,2008,,Prentice Hall';
+// What each type must have (server: config/referenceTypes.js TYPE_FIELDS).
+const TYPES = [
+  { type: 'Textbook', needs: ['Title', 'Author(s)', 'ISBN', 'Publication Year'], may: ['Publisher'] },
+  { type: 'OER', needs: ['Title', 'Author(s)', 'Publication Year', 'Link'], may: ['Publisher'] },
+  { type: 'Online Resource', needs: ['Title', 'Author(s)', 'Link'], may: ['Publication Year', 'Publisher'] },
+  { type: 'Online Subscription', needs: ['Title', 'Link'], may: ['Author(s)', 'Publication Year', 'Publisher'] },
+];
 
+// The template is the header row only: nothing to delete before filling it in.
 const downloadTemplate = () => {
-  const blob = new Blob([`${TEMPLATE_HEADER}\r\n${TEMPLATE_ROW}\r\n`], { type: 'text/csv' });
+  const blob = new Blob([`${TEMPLATE_HEADER}\r\n`], { type: 'text/csv' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = 'references-template.csv';
@@ -73,8 +80,23 @@ const ReferenceUploadDialog = ({ open, onClose, onReview }) => {
       </div>
 
       <div style={note}>
-        <strong>Columns:</strong> <strong>Type</strong> (Textbook, OER, Online Resource or Online Subscription) and <strong>Title</strong>,
-        then Author(s), ISBN, Publication Year, Link and Publisher. A Textbook needs authors, ISBN and year; the other types need a link.
+        <strong>Columns:</strong> Type, Title, Author(s), ISBN, Publication Year, Link, Publisher. Write the Type as below; what each one needs:
+        <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8, fontSize: 12 }}>
+          <thead>
+            <tr>
+              {['Type', 'Required', 'Optional'].map(h => <th key={h} style={{ textAlign: 'left', padding: '4px 6px', borderBottom: '1px solid #E2E8F0', color: '#334155' }}>{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {TYPES.map(t => (
+              <tr key={t.type}>
+                <td style={{ padding: '4px 6px', fontWeight: 600, color: '#18191A', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{t.type}</td>
+                <td style={{ padding: '4px 6px', verticalAlign: 'top' }}>{t.needs.join(', ')}</td>
+                <td style={{ padding: '4px 6px', verticalAlign: 'top' }}>{t.may.join(', ')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
       <div style={note}>
         <strong>Before anything is saved</strong> you see every row: which will be added, which are already in the library
