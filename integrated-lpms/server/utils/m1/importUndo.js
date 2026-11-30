@@ -29,14 +29,16 @@ const { sequelize } = db;
 const UNDO_WINDOW_MS = 30 * 1000;
 
 const whole = (table) => ({ table, where: '1 = 1' });
-const termScoped = (table) => ({ table, where: 'academic_period_id = :pid' });
+// The terms an upload writes into: one, or (a course file covering both semesters) several.
+const termScoped = (table) => ({ table, where: 'academic_period_id IN (:pids)' });
 
 const GROUPS = {
   departments: [whole('Departments')],
   faculty: [whole('faculty')],
   programs: [whole('Programs')],
   industry_consultants: [whole('industry_consultants'), whole('consultant_courses'), whole('CourseConsultants')],
-  courses: [whole('Courses'), whole('Prerequisites'), termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments')],
+  // course_pending_terms: a course file's rows for a term that isn't open yet (services/courseTermService.js).
+  courses: [whole('Courses'), whole('Prerequisites'), termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments'), whole('course_pending_terms')],
   // An assignment upload can create the term's offering for a course (synced to Composition).
   course_offering_assignments: [termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments')],
 };
@@ -73,14 +75,21 @@ function insertable(value) {
 }
 const normalizeRow = (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, insertable(v)]));
 
-/** Photograph every table this entity's upload can touch. Returns { table: [row, …] }. */
-async function captureSnapshot(entity, periodId, { transaction } = {}) {
+/** The term ids as a list (one id, or several for an upload that writes into more than one term). */
+const periodList = (periodIds) => [...new Set((Array.isArray(periodIds) ? periodIds : [periodIds]).map(Number).filter(Boolean))];
+
+/**
+ * Photograph every table this entity's upload can touch. Returns { table: [row, …] }
+ * plus __periods, the terms photographed (what restoreSnapshot puts back).
+ */
+async function captureSnapshot(entity, periodIds, { transaction } = {}) {
   const specs = GROUPS[entity];
   if (!specs) throw new Error(`Unknown import entity: ${entity}`);
-  const snapshot = {};
+  const pids = periodList(periodIds);
+  const snapshot = { __periods: pids };
   for (const spec of specs) {
     const rows = await sequelize.query(`SELECT * FROM \`${spec.table}\` WHERE ${spec.where}`, {
-      replacements: { pid: periodId }, type: QueryTypes.SELECT, transaction,
+      replacements: { pids: pids.length ? pids : [0] }, type: QueryTypes.SELECT, transaction,
     });
     snapshot[spec.table] = rows.map(normalizeRow);
   }
@@ -93,16 +102,19 @@ async function restoreSnapshot(entity, periodId, snapshot) {
   if (!specs) throw new Error(`Unknown import entity: ${entity}`);
   const restored = {};
   const removed = {};
+  const pids = periodList(snapshot.__periods || periodId);
+  // A table an older snapshot didn't photograph is left as it is (never emptied).
+  const taken = specs.filter((spec) => Object.prototype.hasOwnProperty.call(snapshot, spec.table));
   await sequelize.transaction(async (tx) => {
-    const opts = { transaction: tx, replacements: { pid: periodId } };
+    const opts = { transaction: tx, replacements: { pids: pids.length ? pids : [0] } };
     await sequelize.query('SET FOREIGN_KEY_CHECKS = 0', { transaction: tx });
     try {
-      for (const spec of [...specs].reverse()) {
+      for (const spec of [...taken].reverse()) {
         const [counted] = await sequelize.query(`SELECT COUNT(*) AS n FROM \`${spec.table}\` WHERE ${spec.where}`, { ...opts, type: QueryTypes.SELECT });
         removed[spec.table] = Number(counted && counted.n) || 0;
         await sequelize.query(`DELETE FROM \`${spec.table}\` WHERE ${spec.where}`, opts);
       }
-      for (const spec of specs) {
+      for (const spec of taken) {
         const rows = (snapshot[spec.table] || []).map(normalizeRow);
         if (rows.length) await sequelize.getQueryInterface().bulkInsert(spec.table, rows, { transaction: tx });
         restored[spec.table] = rows.length;
@@ -125,4 +137,5 @@ module.exports = {
   isExpired,
   captureSnapshot,
   restoreSnapshot,
+  periodList,
 };

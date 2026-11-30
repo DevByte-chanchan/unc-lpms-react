@@ -3,6 +3,7 @@
 const { Op } = require('sequelize');
 const db = require('../../models');
 const { carryOverAllPrograms } = require('../../services/carryOverService');
+const { fillTermFromPending } = require('../../services/courseTermService');
 
 function makeLabel(semester, schoolYear) {
   const sem = String(semester || '1st Semester').trim();
@@ -72,10 +73,19 @@ exports.createPeriod = async (req, res, next) => {
       }, { transaction: t });
     });
 
+    // The term's Course Offerings: the courses already uploaded for its school year and
+    // semester (a file covering both semesters), for every program. Undoable like an upload.
+    let coursesFilled = null;
+    try {
+      coursesFilled = await fillTermFromPending(created, req.user);
+    } catch (err) {
+      console.error('[period] could not fill the new term from the uploaded courses:', err.message);
+    }
+
     // A new current term starts with last school year's same-semester assignments, per program.
     if (created.is_active) await carryOverAllPrograms(created, req.user);
 
-    return res.status(201).json(created);
+    return res.status(201).json({ ...created.toJSON(), courses_filled: coursesFilled });
   } catch (err) {
     return next(err);
   }

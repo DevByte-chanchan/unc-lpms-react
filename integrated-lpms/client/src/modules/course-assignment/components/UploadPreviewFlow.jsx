@@ -440,6 +440,10 @@ const UploadPreviewFlow = ({
 
             {/* Courses that aren't the program's own (shared GE / PE / MATH, other
                 programs'): not errors, just one line with the list behind it. */}
+            {/* Which term each semester's rows go to (course files can cover both semesters). */}
+            {!loading && !error && data && data.termSummary && (
+              <div role="note" style={{ fontSize: 13, color: '#334155', lineHeight: 1.5 }}>{data.termSummary}</div>
+            )}
             {!loading && !error && data && <LeftOutCourses leftOut={data.leftOut} />}
           </div>
 

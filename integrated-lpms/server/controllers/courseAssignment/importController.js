@@ -19,7 +19,7 @@ const { cancelScheduledForBatch } = require('../../services/accountService');
 const { undoBatchDocuments } = require('../../services/curriculumDocuments');
 const {
   captureSnapshot, restoreSnapshot, isKnownEntity, isExpired, msRemaining,
-  LABELS, UNDO_WINDOW_MS, primaryTable,
+  LABELS, UNDO_WINDOW_MS, primaryTable, periodList,
 } = require('../../utils/m1/importUndo');
 
 const { ImportBatch } = db;
@@ -57,9 +57,10 @@ const present = (batch) => ({
  * Returns the batch (completed once the write succeeds), or null when the
  * snapshot failed — the upload then goes ahead without an Undo.
  */
-async function beginImportBatch(entity, periodId, filename, actor, { action = 'upload', subject = null } = {}) {
+// alsoPeriods: other terms the change writes into (a course file covering both semesters).
+async function beginImportBatch(entity, periodId, filename, actor, { action = 'upload', subject = null, alsoPeriods = [] } = {}) {
   try {
-    const snapshot = await captureSnapshot(entity, periodId);
+    const snapshot = await captureSnapshot(entity, [periodId, ...alsoPeriods]);
     return await ImportBatch.create({
       entity,
       action,
@@ -180,7 +181,8 @@ exports.undoBatch = async (req, res, next) => {
     if (!snapshot) return res.status(500).json({ error: 'The saved snapshot for this upload is unreadable.' });
 
     const touchesAssignments = ASSIGNMENT_ENTITIES.includes(batch.entity);
-    const where = { academic_period_id: batch.academic_period_id };
+    // Every term the change wrote into (one, or both semesters of a course file).
+    const where = { academic_period_id: periodList(snapshot.__periods || batch.academic_period_id) };
     const assignmentsBefore = touchesAssignments ? await db.CourseOfferingAssignment.findAll({ where, raw: true }) : null;
     const offeringsBefore = touchesAssignments ? (await db.ProgramCourseOffering.findAll({ where, attributes: ['pc_offering_id'], raw: true })).map((o) => o.pc_offering_id) : [];
 
