@@ -29,6 +29,8 @@ const DEMO_CREDENTIAL_HINTS = {
   // Edrian Lait is Dean and Instructor (one account).
   'edrian.lait@unc.edu.ph': '12345678',
   'carlos.garcia@unc.edu.ph': 'Vpaa@2026',
+  // System account: User Accounts, audit logs and (development only) Wipe & Reseed.
+  'superuser@unc.edu.ph': 'Superuser@2026',
 };
 
 async function buildClientUserPayload(userRow, activeRoleOverride = null) {

@@ -299,9 +299,10 @@ const SettingsModal = ({ open, onClose, initialTab = 'account' }) => {
                   Your name, e-mail and roles are managed under User Accounts.
                 </div>
 
-                {/* Superuser only, on a development server only: the server decides (user.canResetDatabase)
-                    and enforces the same rule on POST /api/auth/reset-database. */}
-                {user?.canResetDatabase && (
+                {/* Superuser only, in development only: a development build (import.meta.env.DEV) and the
+                    server's own rule (user.canResetDatabase: active role Superuser and NODE_ENV=development),
+                    which it enforces again on POST /api/auth/reset-database. */}
+                {import.meta.env.DEV && user?.canResetDatabase && (
                 <div className={styles.dangerZone}>
                   <div className={styles.dangerHead}>
                     <div>

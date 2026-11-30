@@ -16,7 +16,7 @@
  *   3. Runs the same reset as `npm run db:reset`, then empties the M1 lists
  *      (departments, faculty, programs, courses, assignments, consultants) and
  *      everything built on them, and removes every account except the VPAA,
- *      Director of Libraries and Industry Consultant logins.
+ *      Director of Libraries, Industry Consultant and Superuser logins.
  *   4. Prints which accounts exist and what happens next. Never a password, and
  *      no .env value (addresses are shown masked).
  *
@@ -32,7 +32,7 @@ const { spawnSync } = require('child_process');
 const nodemailer = require('nodemailer');
 const mailer = require('../services/mailer');
 
-const KEEP_ACCOUNTS = ['carlos.garcia@unc.edu.ph', 'maria.santos@unc.edu.ph', 'roberto.cruz@unc.edu.ph'];
+const KEEP_ACCOUNTS = ['carlos.garcia@unc.edu.ph', 'maria.santos@unc.edu.ph', 'roberto.cruz@unc.edu.ph', 'superuser@unc.edu.ph'];
 // Tables kept as they are after the reset: system data that isn't an uploaded list.
 const KEEP_TABLES = new Set([
   'SequelizeMeta', 'academic_periods', 'Users', 'References', 'reference_toc_cache', 'university_statements',
