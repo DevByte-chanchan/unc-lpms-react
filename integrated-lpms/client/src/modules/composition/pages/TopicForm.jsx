@@ -1832,7 +1832,7 @@ const TopicForm = () => {
         <Skeleton bleed
             header={<Header role={'Instructor'} name={'NORTON, MONICA'} />}
             content={
-                <div className={styles.container}>
+                <div className={styles.containerFlush}>
                     {/* Weekly Content Planner Navigation Bar */}
                     <FormNavigation
                         goBack={goBackHandler}

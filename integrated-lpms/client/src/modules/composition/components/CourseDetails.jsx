@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
+import editStyles from '../styles/SectionEditActions.module.sass';
 
 const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFetchJson, isReadOnly = false }) => {
     const [courseDetailsData, setCourseDetailsData] = useState({
@@ -121,11 +122,11 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
     return (
         <div style={{ width: '100%' }}>
             {!isReadOnly && (
-                <div className="matrix-btns-container">
+                <div className={`matrix-btns-container ${editStyles.sectionEditActions}`}>
                     {isEditing && (
                         <button 
                             type="button"
-                            className="matrix-cancel-btn" 
+                            className={editStyles.cancelEditBtn} 
                             onClick={() => { setIsEditing(false); setShowConfirm(false); }}
                         >
                             Cancel
@@ -133,7 +134,7 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
                     )}
                     <button 
                         type="button"
-                        className={"matrix-edit-btn " + (isEditing ? "save-mode" : "")} 
+                        className={isEditing ? editStyles.saveEditBtn : editStyles.editSectionBtn} 
                         onClick={handleEditToggle}
                         disabled={isEditing && !hasChanges}
                     >

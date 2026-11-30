@@ -9,7 +9,7 @@
   align-items: center
   gap: 12px
   box-sizing: border-box
-  border-bottom: 1px solid #EDF2F7
+  border-bottom: 1px solid #e5e7eb
   transition: max-height 0.34s cubic-bezier(0.4, 0, 0.2, 1), gap 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease
 
 .naviExpanded
@@ -18,30 +18,35 @@
   padding: 8px 16px
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05)
 
+// Return / Save share the collapse animation; visuals follow the Syllabus Sections NAV-04 buttons
 .return, .save
-  height: 40px
-  max-width: 120px
-  padding: 0 18px
-  border-radius: 7px
-  border: none
-  display: flex
-  background: #EDF2F7
-  color: #2D3748
+  height: 34px
+  display: inline-flex
   align-items: center
   justify-content: center
-  font-size: 13.5px
-  font-weight: 600
-  gap: 7px
   cursor: pointer
   flex-shrink: 0
   overflow: hidden
   white-space: nowrap
+  box-sizing: border-box
   opacity: 1
   transform: scale(1) translateX(0)
-  transition: max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.22s ease, transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), background 0.18s ease
+  transition: max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.22s ease, transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), background 0.16s ease, border-color 0.16s ease, color 0.16s ease
+
+// Back button (same as .btnBackSquare in SyllabusSections)
+.return
+  width: 34px
+  max-width: 34px
+  padding: 0
+  border-radius: 9px
+  border: 1px solid #e5e7eb
+  background: #ffffff
+  color: #374151
 
   &:hover
-    background: #E2E8F0
+    background: #f8f9fb
+    border-color: #d1d5db
+    color: #111827
 
 .rightActionsGroup
   display: flex
@@ -60,45 +65,58 @@
   transform: scale(0.85) translateX(12px)
   pointer-events: none
 
+// Secondary ghost button (same as .btnGhost / Preview in SyllabusSections)
 .importPrevBtn
-  height: 40px
-  padding: 0 14px
-  border-radius: 7px
-  border: 1px solid #6EE7B7
-  background: #ECFDF5
-  color: #065F46
+  height: 34px
+  padding: 0 13px
+  border-radius: 9px
+  border: 1px solid #e5e7eb
+  background: #ffffff
+  color: #374151
   display: inline-flex
   align-items: center
   justify-content: center
-  font-size: 13px
-  font-weight: 700
-  gap: 7px
+  font-size: 12.5px
+  font-weight: 500
+  gap: 6px
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05)
   cursor: pointer
   flex-shrink: 0
   white-space: nowrap
   box-sizing: border-box
-  transition: all 0.18s ease
-  &:hover
-    background: #D1FAE5
-    border-color: #34D399
-    color: #064E3B
+  transition: all 0.16s ease
 
-.save
-  background: #19282C
-  color: #ffffff
+  &:hover:not(:disabled)
+    background: #f8f9fb
+    border-color: #d1d5db
+    color: #111827
 
-  &:hover
-    background: #24383E
-
-  &.saveDisabled
-    background: #CBD5E1
-    color: #64748B
+  &:disabled
+    opacity: 0.55
     cursor: not-allowed
-    box-shadow: none
 
-    &:hover
-      background: #CBD5E1
-      color: #64748B
+// Primary button (same as .btnSubmit in SyllabusSections)
+.save
+  max-width: 120px
+  padding: 0 15px
+  border-radius: 9px
+  border: 1px solid #111827
+  background: #111827
+  color: #ffffff
+  font-size: 12.5px
+  font-weight: 500
+  gap: 6px
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05)
+
+  &:hover:not(:disabled):not(.saveDisabled)
+    background: #1f2937
+
+  &.saveDisabled, &:disabled
+    background: #f1f5f9
+    color: #94a3b8
+    border-color: #e2e8f0
+    box-shadow: none
+    cursor: not-allowed
 
 .mobileActionCluster
   display: none
@@ -111,56 +129,57 @@
   display: inline-flex
   height: 30px
   padding: 0 11px
-  border-radius: 6px
-  border: 1px solid #6EE7B7
-  background: #ECFDF5
-  color: #065F46
+  border-radius: 9px
+  border: 1px solid #e5e7eb
+  background: #ffffff
+  color: #374151
   align-items: center
   justify-content: center
   font-size: 12px
-  font-weight: 700
+  font-weight: 500
   gap: 5px
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05)
   cursor: pointer
   flex-shrink: 0
   white-space: nowrap
   box-sizing: border-box
-  transition: all 0.18s ease
+  transition: all 0.16s ease
   &:hover
-    background: #D1FAE5
-    border-color: #34D399
-    color: #064E3B
+    background: #f8f9fb
+    border-color: #d1d5db
+    color: #111827
 
 .saveInlineMobile
   display: inline-flex
   height: 30px
   padding: 0 14px
-  border-radius: 6px
-  border: none
-  background: #19282C
+  border-radius: 9px
+  border: 1px solid #111827
+  background: #111827
   color: #ffffff
   align-items: center
   justify-content: center
   font-size: 12.5px
-  font-weight: 700
+  font-weight: 500
   gap: 6px
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05)
   cursor: pointer
   flex-shrink: 0
   white-space: nowrap
-  transition: background 0.18s ease
-  &:hover
-    background: #24383E
+  transition: all 0.16s ease
+  &:hover:not(.saveDisabled)
+    background: #1f2937
 
   &.saveDisabled
-    background: #CBD5E1
-    color: #64748B
+    background: #f1f5f9
+    color: #94a3b8
+    border-color: #e2e8f0
+    box-shadow: none
     cursor: not-allowed
-
-    &:hover
-      background: #CBD5E1
-      color: #64748B
 
 .returnHidden
   max-width: 0
+  border-width: 0
   padding-left: 0
   padding-right: 0
   opacity: 0
@@ -169,6 +188,7 @@
 
 .saveHidden
   max-width: 0
+  border-width: 0
   padding-left: 0
   padding-right: 0
   opacity: 0
@@ -179,25 +199,29 @@
 .plannerBar
   flex: 1
   min-width: 0
-  min-height: 42px
-  background: #F8FAFC
-  border: 1px solid #DCE2F0
-  border-radius: 8px
-  padding: 3px 12px
+  min-height: 34px
+  background: transparent
+  border: none
+  box-shadow: none
+  border-radius: 0
+  padding: 0
   display: flex
   flex-direction: column
   justify-content: flex-start
   box-sizing: border-box
-  overflow: hidden
+  overflow: visible
   transition: max-height 0.34s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease
 
 .plannerBarExpanded
   width: 100%
   padding: 6px 12px 12px 12px
+  background: #F8FAFC
+  border: 1px solid #DCE2F0
+  border-radius: 8px
 
 .plannerTopRow
   width: 100%
-  min-height: 36px
+  min-height: 34px
   display: flex
   align-items: center
   justify-content: flex-start
@@ -217,7 +241,8 @@
   display: inline-flex
   align-items: center
   gap: 7px
-  height: 30px
+  height: 34px
+  box-sizing: border-box
   padding: 0 8px 0 10px
   background: #ffffff
   border: 1px solid #94A3B8
@@ -355,11 +380,12 @@
 .weekNotepadBtn
   position: relative
   display: flex
-  align-items: baseline
+  align-items: center
   justify-content: center
   gap: 4px
-  height: 30px
-  padding: 6px 11px 4px 11px
+  height: 34px
+  box-sizing: border-box
+  padding: 3px 11px 0 11px
   background: #ffffff
   border: 1px solid #CBD5E1
   border-radius: 5px
@@ -449,7 +475,8 @@
 
 .barDivider
   width: 1px
-  height: 24px
+  height: 20px
+  align-self: center
   background: #DCE2F0
   flex-shrink: 0
 
@@ -498,7 +525,8 @@
   align-items: center
   justify-content: center
   gap: 6px
-  height: 30px
+  height: 34px
+  box-sizing: border-box
   padding: 0 13px
   border-radius: 6px
   border: 1px dashed #CBD5E1
@@ -613,7 +641,7 @@
     display: inline-flex
 
   .plannerBar
-    padding: 6px 10px
+    padding: 0
 
   .plannerTopRow
     flex-direction: column

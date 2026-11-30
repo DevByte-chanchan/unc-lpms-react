@@ -1,10 +1,9 @@
 import styles from '../styles/SyllabusSections.module.sass'
 import stylesB from '../styles/SyllabusPreview.module.sass';
-import {ChevronLeft, Play, Send, MoreVertical, MessageSquare, Clock, Download, X} from 'react-feather';
+import {ChevronLeft, Eye, Send, MoreVertical, MessageSquare, Clock, Download, X} from 'react-feather';
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import { createPortal } from "react-dom";
 import {Link, useNavigate, useParams, useSearchParams} from "react-router-dom";
-import Select from "./Select.jsx";
 import SyllabusPreview from "./SyllabusPreview.jsx";
 import Revisions from "./Revisions.jsx";
 import {fetchJson} from "../utils/api";
@@ -218,15 +217,49 @@ const SyllabusSections = () => {
                 setIsOpen(false);
             }
         };
+        const handleEscape = (event) => {
+            if (event.key === 'Escape') setIsOpen(false);
+        };
 
         if (isOpen) {
             document.addEventListener('click', handleClickOutside);
+            document.addEventListener('keydown', handleEscape);
         }
 
         return () => {
             document.removeEventListener('click', handleClickOutside);
+            document.removeEventListener('keydown', handleEscape);
         };
     }, [isOpen]);
+
+    // Document identity (course code / title) for the header breadcrumb
+    const [courseInfo, setCourseInfo] = useState({ code: '', name: '' });
+    useEffect(() => {
+        if (!offeringID || !revisionNum) return undefined;
+        let mounted = true;
+        fetchJson(`/api/course-details/${offeringID}/${revisionNum}`)
+            .then((data) => {
+                if (mounted) setCourseInfo({ code: data?.code ?? '', name: data?.name ?? '' });
+            })
+            .catch((err) => console.error('Failed to load course identity:', err));
+        return () => { mounted = false; };
+    }, [offeringID, revisionNum]);
+
+    const statusLabel = status ? String(status).charAt(0).toUpperCase() + String(status).slice(1) : '';
+
+    // Same sections, order and visibility rules as the former dropdown
+    const sectionTabs = [
+        { value: 'Course Details', label: 'Course Details' },
+        { value: 'Course and Program Outcome Alignment', label: 'Course and Program Outcome Alignment' },
+        ...((status === 'approved' || status === 'pending') ? [
+            { value: 'Course Coverage', label: 'Course Coverage' },
+            { value: 'References Summary', label: 'References' }
+        ] : []),
+        ...((status === 'draft' || status === 'returned') ? [
+            { value: 'Intended Learning Outcomes', label: 'Course Coverage' }
+        ] : []),
+        { value: 'Criteria for Grading', label: 'Criteria for Grading' }
+    ];
 
     // --- Submission Logic (direct submit on confirm, no 5s waiting animation) ---
     // Before the confirm dialog: the server's submit rules (an industry consultant, grading weights that total 100%
@@ -276,121 +309,135 @@ const SyllabusSections = () => {
 
     return (
         <div className={styles.container}>
-            <div className={styles.navi}>
-                <Link to={`/`} className={styles.return}>
-                    <ChevronLeft size={20}/>
-                </Link>
+            <div className={styles.studioShell}>
+            <nav className={styles.nav04} aria-label="Learning plan sections">
+                {/* Tier 1: Document identity + primary actions */}
+                <div className={styles.nav04Top}>
+                    <div className={styles.nav04Crumb}>
+                        <Link to={`/`} className={styles.btnBackSquare} title="Back to Learning Plans" aria-label="Back to Learning Plans">
+                            <ChevronLeft size={15} strokeWidth={1.85}/>
+                        </Link>
+                        <div className={styles.crumbText}>
+                            {courseInfo.code && <span className={styles.crumbCode}>{courseInfo.code}</span>}
+                            {courseInfo.code && courseInfo.name && <span className={styles.crumbSep}>/</span>}
+                            {courseInfo.name && <span className={styles.crumbTitle} title={courseInfo.name}>{courseInfo.name}</span>}
+                            {statusLabel && (
+                                <span className={`${styles.statusPill} ${styles[`statusPill_${String(status).toLowerCase()}`] || ''}`}>
+                                    {statusLabel}
+                                </span>
+                            )}
+                        </div>
+                    </div>
 
-                <div className={styles['section-select']}>
-                    <Select
-                        value={selectedSection}
-                        onChange={handleSectionChange}
-                        aria-label="Learning plan section"
-                        size="lg"
-                        block
-                    >
-                        <option value="Course Details">Course Details</option>
-                        <option value="Course and Program Outcome Alignment">Course and Program Outcome Alignment</option>
-                        {(status === 'approved' || status === 'pending') &&
+                    <div className={styles.nav04Actions}>
+                        {(status === 'draft' || status === 'returned') &&
                             <>
-                                <option value="Course Coverage">Course Coverage</option>
-                                <option value="References Summary">References</option>
+                                <button type="button" onClick={() => setIsPreviewOpen(true)} className={styles.btnGhost}>
+                                    <Eye size={14} strokeWidth={1.85}/>
+                                    Preview
+                                </button>
+
+                                <div
+                                    ref={submitBtnRef}
+                                    className={styles.submitWrapper}
+                                    onMouseEnter={handleSubmitMouseEnter}
+                                    onMouseLeave={handleSubmitMouseLeave}
+                                >
+                                    <button
+                                        type="button"
+                                        className={`${styles.btnSubmit} ${isSubmitDisabled ? styles.submitDisabled : ''}`}
+                                        onClick={handleInitialSubmitClick}
+                                        aria-disabled={isSubmitDisabled}
+                                    >
+                                        <Send size={14} strokeWidth={1.85}/>
+                                        Submit
+                                    </button>
+                                </div>
                             </>
                         }
-                        {(status === 'draft' || status === 'returned') &&
-                            <option value="Intended Learning Outcomes">Course Coverage</option>
-                        }
-                        <option value="Criteria for Grading">Criteria for Grading</option>
-                    </Select>
-                </div>
-
-                {(status === 'draft' || status === 'returned') &&
-                    <>
-                        <div onClick={() => setIsPreviewOpen(true)} className={styles.draft}>
-                            <Play size={14} />
-                            Preview
-                        </div>
 
                         <div
-                            ref={submitBtnRef}
-                            className={styles.submitWrapper}
-                            onMouseEnter={handleSubmitMouseEnter}
-                            onMouseLeave={handleSubmitMouseLeave}
+                            ref={dropdownRef}
+                            className={`${styles.moreWrap} ${isOpen ? styles.open : ''}`}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Escape' && isOpen) {
+                                    e.stopPropagation();
+                                    setIsOpen(false);
+                                    dropdownRef.current?.querySelector('button')?.focus();
+                                }
+                            }}
                         >
-                            <div
-                                className={`${styles.submit} ${isSubmitDisabled ? styles.submitDisabled : ''}`}
-                                onClick={handleInitialSubmitClick}
-                                aria-disabled={isSubmitDisabled}
+                            <button
+                                type="button"
+                                className={styles.btnMore}
+                                onClick={toggleMenu}
+                                title="More options"
+                                aria-label="More actions"
+                                aria-haspopup="menu"
+                                aria-expanded={isOpen}
                             >
-                                <Send size={14}/>
-                                Submit
-                            </div>
+                                <MoreVertical strokeWidth={1.85} size={15}/>
+                            </button>
+
+                            {isOpen && (
+                                <div className={styles.morePopover} role="menu">
+                                    <div className={styles.popoverHeader}>More Tools</div>
+                                    <button type="button" role="menuitem" className={styles.popoverItem} onClick={handleSuggestionsClick}>
+                                        <span className={styles.popoverIconBox}><MessageSquare strokeWidth={1.85} size={14}/></span>
+                                        <span className={styles.popoverText}>
+                                            <span className={styles.popoverTitle}>Future Suggestion</span>
+                                            <span className={styles.popoverSub}>Feedback for upcoming terms</span>
+                                        </span>
+                                    </button>
+                                    <button type="button" role="menuitem" className={styles.popoverItem} onClick={handleRevisionsClick}>
+                                        <span className={styles.popoverIconBox}><Clock strokeWidth={1.85} size={14}/></span>
+                                        <span className={styles.popoverText}>
+                                            <span className={styles.popoverTitle}>Revisions</span>
+                                            <span className={styles.popoverSub}>Compare saved snapshots</span>
+                                        </span>
+                                    </button>
+                                    {isDraftCoverage && (
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            className={styles.popoverItem}
+                                            onClick={handleOpenImportAllModal}
+                                            disabled={!weeklyValidation.data?.hasPreviousTerm}
+                                            title={
+                                                weeklyValidation.data?.hasPreviousTerm
+                                                    ? `Import previous term weekly contents (${weeklyValidation.data?.previousSource?.termLabel || 'Previous Term'}) to all weeks`
+                                                    : 'No previous term offering found for this course'
+                                            }
+                                        >
+                                            <span className={styles.popoverIconBox}><Download strokeWidth={1.85} size={14}/></span>
+                                            <span className={styles.popoverText}>
+                                                <span className={styles.popoverTitle}>Import Previous Contents <span className={styles.devBadge}>DEV</span></span>
+                                                <span className={styles.popoverSub}>Import into all weeks</span>
+                                            </span>
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </div>
-                    </>
-                }
-
-                <div className={styles.divider}>
-                    <div className={styles.line}></div>
-                </div>
-
-                <div
-                    onClick={toggleMenu}
-                    ref={dropdownRef}
-                    className={`${styles.more} ${isOpen ? styles.active : ''}`}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Escape' && isOpen) {
-                            e.stopPropagation();
-                            setIsOpen(false);
-                            dropdownRef.current?.querySelector('button')?.focus();
-                        }
-                    }}
-                >
-                    <button
-                        type="button"
-                        className={styles.moreIcon}
-                        aria-label="More actions"
-                        aria-haspopup="menu"
-                        aria-expanded={isOpen}
-                    >
-                        <MoreVertical strokeWidth={2} size={16} />
-                    </button>
-
-                    <div className={styles.dropdownMenu} role="menu">
-                        <button type="button" role="menuitem" onClick={handleSuggestionsClick}>
-                            <MessageSquare strokeWidth={2} size={14} />
-                            Future Suggestion
-                        </button>
-                        <button type="button" role="menuitem" onClick={handleRevisionsClick}>
-                            <Clock strokeWidth={2} size={14} />
-                            Revisions
-                        </button>
-                        {isDraftCoverage && (
-                            <>
-                                <div className={styles.menuDivider} />
-                                <button
-                                    type="button"
-                                    role="menuitem"
-                                    className={styles.devMenuItem}
-                                    onClick={handleOpenImportAllModal}
-                                    disabled={!weeklyValidation.data?.hasPreviousTerm}
-                                    title={
-                                        weeklyValidation.data?.hasPreviousTerm
-                                            ? `Import previous term weekly contents (${weeklyValidation.data?.previousSource?.termLabel || 'Previous Term'}) to all weeks`
-                                            : 'No previous term offering found for this course'
-                                    }
-                                >
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-                                        <Download strokeWidth={2} size={14} />
-                                        Import Previous Contents (All Weeks)
-                                    </span>
-                                    <span className={styles.devBadge}>DEV</span>
-                                </button>
-                            </>
-                        )}
                     </div>
                 </div>
 
-            </div>
+                {/* Tier 2: full-label section tab rail */}
+                <div className={styles.nav04Bottom} role="tablist" aria-label="Learning plan section">
+                    {sectionTabs.map((tab) => (
+                        <button
+                            key={tab.value}
+                            type="button"
+                            role="tab"
+                            aria-selected={selectedSection === tab.value}
+                            className={`${styles.railTab} ${selectedSection === tab.value ? styles.railTabActive : ''}`}
+                            onClick={() => handleSectionChange({ target: { value: tab.value } })}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+                </div>
+            </nav>
 
             <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`}>
                 {isLoading ? (
@@ -424,6 +471,7 @@ const SyllabusSections = () => {
                         )}
                     </>
                 )}
+            </div>
             </div>
 
             <SyllabusPreview isOpen={isPreviewOpen} onClose={() => setIsPreviewOpen(false)} />
