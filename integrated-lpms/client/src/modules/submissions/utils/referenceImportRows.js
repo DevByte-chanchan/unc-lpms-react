@@ -35,6 +35,18 @@ export const typeKeyFromName = (name) => {
   return LEGACY_TYPE_NAMES[wanted] || String(name).trim()
 }
 
+// The file's columns against the template: { problem } when it cannot be the template (no Title or no Type column),
+// and the columns that will be ignored.
+export const checkReferenceColumns = (headers = []) => {
+  const fields = headers.map(h => HEADERS[norm(h)])
+  const ignored = headers.filter((h, i) => !fields[i])
+  const missing = ['title', 'type'].filter(f => !fields.includes(f))
+  if (missing.length) {
+    return { problem: `The file has no ${missing.map(f => (f === 'title' ? 'Title' : 'Type')).join(' or ')} column. Use the template's columns: Type, Title, Author(s), ISBN, Publication Year, Link, Publisher.${ignored.length ? ` Not recognized: ${ignored.slice(0, 4).join(', ')}.` : ''}`, ignored }
+  }
+  return { problem: '', ignored }
+}
+
 export const csvRecordToRow = (record = {}) => {
   const row = {}
   for (const [header, value] of Object.entries(record)) {

@@ -4,7 +4,7 @@ import MissingSubmissionsTable from './MissingSubmissionsTable.jsx'
 import EmptyState from './EmptyState.jsx'
 import DatePicker from './DatePicker.jsx'
 import Select from './Select.jsx'
-import { Loading } from './LoadingSkeleton.jsx'
+import { Loading, Bone } from './LoadingSkeleton.jsx'
 import styles from '../styles/DueDateDialog.module.sass'
 import dueStyles from '../styles/DueDates.module.sass'
 import { fetchJson, apiErrorMessage } from '../utils/api.js'
@@ -178,7 +178,9 @@ const NotSubmittedPanel = ({ active, schoolYear, semester, query = '', onCount, 
     <div style={{ display: active ? 'flex' : 'none', flexDirection: 'column', flex: '1 1 auto', minHeight: 0, gap: 12 }}>
       {error && <div role="alert" style={{ color: 'var(--danger)' }}>{error} <button type="button" className="btn btn-secondary btn-sm" onClick={load} style={{ marginLeft: 8 }}>Try again</button></div>}
 
-      {(() => {
+      {/* while loading, a placeholder bar: "You do not head a program yet" is only true once the list is in */}
+      {loading && <Bone h={46} style={{ borderRadius: 8 }} />}
+      {!loading && (() => {
         const unset = deadlines.programs.filter(program => !termDeadline(program))
         const warn = unset.length > 0
         return (

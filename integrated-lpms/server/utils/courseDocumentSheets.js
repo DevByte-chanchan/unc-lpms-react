@@ -30,22 +30,31 @@ const findHeader = (sheets, test) => {
 };
 
 const parseCoPo = (sheets) => {
-    const h = findHeader(sheets, cells => cells.some(c => /^po\d+$/.test(c)));
+    // The header names several POs side by side (PO1, PO2, …). A PO-PEO sheet lists PO1… down a column, one per row,
+    // and names PEO1… across: neither is a CO-PO header.
+    const h = findHeader(sheets, cells => cells.filter(c => /^po\d+$/.test(c)).length >= 2 && !cells.some(c => /^peo\d+$/.test(c)));
     if (!h) return { error: 'Use the CO and PO template: a header row with the outcome column and PO1, PO2, … columns.' };
     const poCols = h.cells.map((c, i) => ({ i, n: Number((c.match(/^po(\d+)$/) || [])[1]) })).filter(x => x.n);
     // The outcome text: a column named for it, else the first column that is not a PO.
     let descCol = h.cells.findIndex(c => /outcome|description|statement|student/.test(c));
     if (descCol < 0) descCol = h.cells.findIndex((c, i) => !poCols.some(x => x.i === i) && !/^(co|no|#|)$/.test(c));
     const width = Math.max(...poCols.map(x => x.n));
+    const badMarks = [];
     const cos = h.rows.slice(h.index + 1).map(r => {
         const poMappings = Array(width).fill('');
         for (const x of poCols) {
-            const level = clean((r || [])[x.i]).toUpperCase().charAt(0);
+            const value = clean((r || [])[x.i]);
+            const level = value.toUpperCase();
             if (['I', 'E', 'D'].includes(level)) poMappings[x.n - 1] = level;
+            // a mark that is not I, E or D (an x, a check, "Enabling") is caught rather than dropped
+            else if (value) badMarks.push({ po: x.n, value });
         }
-        return { description: clean((r || [])[descCol]), poMappings };
+        return { description: clean((r || [])[descCol]), poMappings, badMarks: badMarks.splice(0) };
     }).filter(co => co.description);
     if (!cos.length) return { error: 'The sheet has no course outcomes under its header row.' };
+    const bad = cos.flatMap((co, i) => co.badMarks.map(m => `CO${i + 1} under PO${m.po}: "${m.value}"`));
+    cos.forEach(co => { delete co.badMarks; });
+    if (bad.length) return { error: `Use only I, E or D in the PO columns. Found ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''}.` };
     return { cos };
 };
 
@@ -138,4 +147,5 @@ const bookFromData = (kind, data) => {
     return { bytes: xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }) };
 };
 
-module.exports = { parseCourseSheet, templateBook, sheetsOf, bookFromData };
+module.exports = {
+    parseCourseSheet, templateBook, sheetsOf, bookFromData };

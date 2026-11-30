@@ -44,7 +44,7 @@ const HEALTH_FILTERS = {
   badIsbn: { label: 'ISBN not valid', test: (issue) => issue === 'ISBN not valid' },
   noLink: { label: 'No link', test: (issue) => issue === 'No link' },
 };
-import { csvRecordToRow } from '../../../utils/referenceImportRows.js';
+import { csvRecordToRow, checkReferenceColumns } from '../../../utils/referenceImportRows.js';
 import ReferenceUploadDialog from '../../../components/ReferenceUploadDialog.jsx';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
 import { alertDialog } from '../../../utils/appDialog.jsx';
@@ -253,8 +253,12 @@ const ReferenceLibrary = () => {
   const handleBulkUpload = async (file) => {
     if (file.size > MAX_CSV_BYTES) throw new Error('The CSV file is larger than 2 MB.');
     let rows;
-    try { rows = parseReferenceCsv(await file.text()).map(csvRecordToRow); } catch (err) { throw new Error(apiErrorMessage(err, 'The CSV file could not be read. Check its format.')); }
-    if (rows.length === 0) throw new Error('The CSV file has no rows.');
+    let records;
+    try { records = parseReferenceCsv(await file.text()); } catch (err) { throw new Error(apiErrorMessage(err, 'The CSV file could not be read. Check its format.')); }
+    if (records.length === 0) throw new Error('The CSV file has no rows under its header.');
+    const columns = checkReferenceColumns(Object.keys(records[0]));
+    if (columns.problem) throw new Error(columns.problem);
+    rows = records.map(csvRecordToRow);
     setImportSource({ title: `Import ${file.name}`, rows, kind: 'csv' });
   };
 
@@ -409,6 +413,7 @@ const ReferenceLibrary = () => {
     setFilterCourse(null);
     setFilterType('');
     setFilterYear('');
+    setHealthFilter('');
     setTab('active');
     setRecentOnly(false);
     setSort({ sortKey: 'title', sortDir: 'asc' });

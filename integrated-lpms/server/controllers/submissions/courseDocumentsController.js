@@ -16,7 +16,7 @@
 // Only the Program Head of the offering's program changes them; reading follows the offering access rules.
 
 const db = require('../../models');
-const { parseCourseSheet, templateBook, bookFromData } = require('../../utils/courseDocumentSheets');
+const { parseCourseSheet, templateBook, bookFromData, sheetsOf } = require('../../utils/courseDocumentSheets');
 const { scanDocument, courseDocumentProblem, ScanError } = require('../../utils/documentScan');
 const { blankCoaepTemplate } = require('../../utils/coaepWorkbook');
 
@@ -179,6 +179,33 @@ exports.download = async (req, res, next) => {
   } catch (err) { return next(err); }
 };
 
+// Whether a read file belongs to this plan: it names no other course, it has the plan's number of COs, its PO
+// marks stay inside the program's POs, and in a COAEP every CO has an ILO. Answers the problem, or null.
+const codeOf = (text) => String(text || '').toUpperCase().replace(/[\s-]/g, '');
+const planProblem = async (p, parsed, texts = []) => {
+  const offering = await db.ProgramCourseOffering.findByPk(p.pcId, { include: [{ model: db.Course, as: 'course' }] });
+  const own = codeOf(offering?.course?.course_no);
+  if (own) {
+    const named = new Set();
+    for (const t of texts) for (const m of String(t || '').toUpperCase().matchAll(/(?<![A-Z0-9])([A-Z]{2,5})\s?-?(\d{3}[A-Z]?)(?![A-Z0-9])/g)) named.add(m[1] + m[2]);
+    if (named.size && !named.has(own)) return `This file is for ${[...named].slice(0, 2).join(', ')}, not ${offering.course.course_no}. Check that it is the right course.`;
+  }
+  const planCos = await db.CourseOutcome.count({ where: { pc_offering_id: p.pcId } });
+  if (planCos && parsed.cos.length !== planCos) {
+    return `This file has ${parsed.cos.length} course outcome${parsed.cos.length === 1 ? '' : 's'}; the plan of ${offering?.course?.course_no || 'this course'} has ${planCos}. Check that it is the right course and revision.`;
+  }
+  if (p.kind === 'co-po') {
+    const programPos = await db.ProgramOutcome.count({ where: { program_id: offering?.program_id || 0 } });
+    const highest = Math.max(0, ...parsed.cos.map((co) => co.poMappings.reduce((top, mark, i) => (mark ? i + 1 : top), 0)));
+    if (programPos && highest > programPos) return `PO${highest} is marked, but the program has only ${programPos} program outcomes.`;
+    if (!parsed.cos.some((co) => co.poMappings.some(Boolean))) return 'No PO is marked. Mark each CO with I, E or D under the POs it serves.';
+  } else {
+    const bare = parsed.cos.findIndex((co) => !co.ilos.length);
+    if (bare >= 0) return `CO${bare + 1} has no intended learning outcome under it.`;
+  }
+  return null;
+};
+
 exports.upload = async (req, res, next) => {
   try {
     const p = params(req, res);
@@ -194,6 +221,10 @@ exports.upload = async (req, res, next) => {
       // An Excel file has to be readable: it replaces the generated table on the page and in the export.
       const parsed = parseCourseSheet(p.kind, bytes);
       if (parsed.error) return res.status(400).json({ error: parsed.error });
+      let texts = [sentFileName(req)];
+      try { texts = texts.concat(sheetsOf(bytes).flat(2)); } catch { /* already read once above */ }
+      const problem = await planProblem(p, parsed, texts);
+      if (problem) return res.status(400).json({ error: problem });
     } else {
       // A PDF is kept as it is, but it has to be this form, not any PDF.
       const problem = await courseDocumentProblem(bytes, p.kind);
@@ -237,6 +268,8 @@ exports.saveScanned = async (req, res, next) => {
     if (built.error) return res.status(400).json({ error: built.error });
     const parsed = parseCourseSheet(p.kind, built.bytes);
     if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const problem = await planProblem(p, parsed);
+    if (problem) return res.status(400).json({ error: problem });
     const fileName = `${p.kind === 'coaep' ? 'COAEP' : 'CO-PO'}-scanned.xlsx`;
     await store(req, p, built.bytes, XLSX_TYPE, fileName);
     return res.status(201).json({ fileName, parsed });
