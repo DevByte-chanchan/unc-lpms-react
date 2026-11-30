@@ -2,7 +2,7 @@ import Select from '../../../components/Select.jsx'
 import { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
-import { Loading, TableSkeleton } from '../../../components/LoadingSkeleton.jsx';
+import { Loading, TableSkeleton, BarSkeleton, Bone } from '../../../components/LoadingSkeleton.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
 import PDFViewerModal from '../../../components/PDFViewerModal.jsx';
 import CourseDocumentBar from '../../../components/CourseDocumentBar.jsx';
@@ -107,7 +107,7 @@ const CoPoAlignment = ({ tabs = null }) => {
       )}
 
       {offerings === null && !error && (
-        <Loading label="Loading your courses…"><TableSkeleton rows={4} cols={['1fr', 52, 52, 52, 52, 52, 52]} rowHeight={72} /></Loading>
+        <Loading label="Loading your courses…"><BarSkeleton /><Bone w={300} h={18} style={{ margin: '14px 0' }} /><TableSkeleton form rows={4} cols={['1fr', 52, 52, 52, 52, 52, 52]} rowHeight={64} /></Loading>
       )}
 
       {offerings !== null && offerings.length === 0 && !error && (
@@ -146,7 +146,13 @@ const CoPoAlignment = ({ tabs = null }) => {
                 <tr><td colSpan={programOutcomes.length + 1} className={tbl.emptyCell}>The instructor has not written course outcomes for this syllabus yet.</td></tr>
               )}
               {!data && !error && (
-                <tr><td colSpan={programOutcomes.length + 1} className={tbl.emptyCell}>Loading…</td></tr>
+                // the course's rows while its plan loads: the CO text and a mark per PO, in the real cells
+                Array.from({ length: 4 }, (_, row) => (
+                  <tr key={`loading-${row}`} aria-hidden="true">
+                    <td><Bone h={12} w="85%" /><Bone h={12} w="55%" style={{ marginTop: 8 }} /></td>
+                    {programOutcomes.map((_, i) => <td key={i}><Bone h={12} w={14} style={{ margin: '0 auto' }} /></td>)}
+                  </tr>
+                ))
               )}
             </tbody>
           </table>

@@ -6,6 +6,7 @@ import { PenLine as Edit3, Check, X, Plus, Trash as Trash2, Upload, Zap, Downloa
 import { SOURCE_LABEL } from '../../../utils/scanSource.js';
 import { DocumentBar, TemplateButton } from '../../../components/CourseDocumentBar.jsx';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
+import { Loading, TableSkeleton, BarSkeleton, Bone } from '../../../components/LoadingSkeleton.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
 import PDFViewerModal from '../../../components/PDFViewerModal.jsx';
 import PdfViewer from '../../../components/PdfViewer.jsx';
@@ -294,6 +295,20 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
             {(programs || []).map(program => <option key={program.id} value={program.id}>{program.name}</option>)}
           </Select>
       </div>
+
+      {!data && !error && (
+        <Loading label="Loading the program…">
+          <BarSkeleton buttons={3} />
+          {frontView ? <Bone h={520} style={{ marginTop: 14 }} /> : (
+            <>
+              <Bone w={420} h={18} style={{ margin: '18px 0 12px' }} />
+              <TableSkeleton form rows={3} cols={[56, '1fr', 160]} rowHeight={56} />
+              <Bone w={420} h={18} style={{ margin: '22px 0 12px' }} />
+              <TableSkeleton form rows={4} cols={[56, '1fr', 60, 60, 60, 60, 60, 60, 60]} rowHeight={56} />
+            </>
+          )}
+        </Loading>
+      )}
 
       {data && !frontView && data.canEdit && (
         <DocumentBar label="Import" status={editing ? 'check, then Save.' : 'Excel or PDF fills the tables below.'}>

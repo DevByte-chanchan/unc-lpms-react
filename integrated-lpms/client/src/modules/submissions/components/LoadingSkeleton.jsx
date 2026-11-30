@@ -26,8 +26,21 @@ export const BlockSkeleton = ({ rows = 5 }) => (
 )
 
 // A table: a header band and rows. `cols` are the column widths (px numbers, or a CSS width such as '1fr').
-export const TableSkeleton = ({ rows = 6, cols = [200, 150, '1fr', 190, 210], rowHeight = 64 }) => {
+// `form`: the bordered look of the university's forms (COAEP, CO-PO, PO-PEO): grid lines, grey header, text at the top.
+export const TableSkeleton = ({ rows = 6, cols = [200, 150, '1fr', 190, 210], rowHeight = 64, form = false }) => {
   const template = cols.map(col => (typeof col === 'number' ? `${col}px` : col)).join(' ')
+  const narrow = (col) => typeof col === 'number' && col < 70
+  if (form) return (
+    <div className={styles.formTable} aria-hidden="true" style={{ gridTemplateColumns: template }}>
+      {cols.map((col, i) => <div key={`h${i}`} className={styles.formHead}><Bone h={12} w={narrow(col) ? '60%' : '45%'} /></div>)}
+      {Array.from({ length: rows }, (_, row) => cols.map((col, i) => (
+        <div key={`${row}-${i}`} className={styles.formCell} style={{ minHeight: rowHeight }}>
+          <Bone h={12} w={narrow(col) ? '50%' : '85%'} />
+          {!narrow(col) && <Bone h={12} w="55%" />}
+        </div>
+      )))}
+    </div>
+  )
   return (
     <div className={styles.table} aria-hidden="true">
       <div className={styles.head} style={{ gridTemplateColumns: template }}>
@@ -41,6 +54,14 @@ export const TableSkeleton = ({ rows = 6, cols = [200, 150, '1fr', 190, 210], ro
     </div>
   )
 }
+
+// The Program Documents bar (what is uploaded, then its buttons) while it is unknown.
+export const BarSkeleton = ({ buttons = 2 }) => (
+  <div className={styles.bar} aria-hidden="true">
+    <Bone w={16} h={16} /><Bone w={260} h={13} />
+    <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>{Array.from({ length: buttons }, (_, i) => <Bone key={i} w={i ? 72 : 104} h={32} />)}</span>
+  </div>
+)
 
 // The whole screen while a page is loaded: the sidebar, the top bar and a title with a table, laid out like the real
 // ones, so opening a page shows its frame at once.
