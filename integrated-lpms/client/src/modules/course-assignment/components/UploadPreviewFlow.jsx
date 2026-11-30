@@ -44,6 +44,7 @@ import {
   X, Check, AlertCircle, AlertTriangle, ChevronLeft, FileText, Filter,
 } from 'react-feather';
 import DialogShell from './DialogShell.jsx';
+import LeftOutCourses from './LeftOutCourses.jsx';
 import { ImportsAPI } from '../services/api.js';
 import { setUndoToastVisible } from '../services/undoToast.js';
 import styles from '../styles/UploadPreviewFlow.module.sass';
@@ -436,6 +437,10 @@ const UploadPreviewFlow = ({
                 </button>
               </div>
             )}
+
+            {/* Courses that aren't the program's own (shared GE / PE / MATH, other
+                programs'): not errors, just one line with the list behind it. */}
+            {!loading && !error && data && <LeftOutCourses leftOut={data.leftOut} />}
           </div>
 
           <div className={styles.tableWrap}>

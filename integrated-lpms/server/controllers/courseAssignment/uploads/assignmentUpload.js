@@ -33,9 +33,9 @@ const { parseSheet, pick } = require('../../../utils/m1/excelParser');
 const { isPreviewRequest, PreviewRows, previewResponse } = require('../../../utils/m1/importPreview');
 const {
   looksLikeTeachingAssignment, parseTeachingAssignment, looksLikeSubjectOfferings, parseSubjectOfferings,
-  readSubjectOfferingsPdf, extractProgramAssignments,
+  readSubjectOfferingsPdf, parseSubjectOfferingsMatrix, extractProgramAssignments, leftOutCourses,
 } = require('../../../utils/m1/teachingAssignmentParser');
-const { programCoursePrefixes, programKeyFromPrefixes } = require('../../../utils/m1/courseCodeRules');
+const { programCoursePrefixes, programKeyFromPrefixes, matchesPrefixes } = require('../../../utils/m1/courseCodeRules');
 const { matchFacultyName } = require('../../../utils/m1/officialMatch');
 const { displayName } = require('../../../utils/m1/nameCase');
 const { uploadTerm, headProgramFor, headPrograms } = require('../../../utils/m1/uploadScope');
@@ -80,14 +80,19 @@ async function offeredByCode(programId, periodId) {
   return out;
 }
 
-/** Read the file into one row per course: { course_code, course_name, lead_name, other_names, year_level, sections_by_name, meta }. */
+/**
+ * Read the file into one row per course: { course_code, course_name, lead_name, other_names, year_level, sections_by_name, meta }.
+ * Only the program's OWN courses are kept (course number starts with its prefix, BSIT → BIT…); shared
+ * courses (GEE, MATH, PE, NSTP …) and other programs' courses go to extraction.leftOut instead.
+ */
 async function readAssignmentFile(file, program) {
   const prefixes = programCoursePrefixes(program.code);
   const programKey = programKeyFromPrefixes(prefixes);
   const isPdf = /\.pdf$/i.test(file.originalname || '');
   if (isPdf && !hasPdfMagic(file.path)) throw Object.assign(new Error(`"${file.originalname}" isn't a real PDF file.`), { status: 400 });
   let parsed = null;
-  if (isPdf) parsed = await readSubjectOfferingsPdf(file.path);
+  // The PDF reader returns the table's rows (a matrix); parse it like the Excel export.
+  if (isPdf) parsed = parseSubjectOfferingsMatrix(await readSubjectOfferingsPdf(file.path));
   else if (looksLikeTeachingAssignment(file.path)) parsed = parseTeachingAssignment(file.path);
   else if (looksLikeSubjectOfferings(file.path)) parsed = parseSubjectOfferings(file.path);
   if (parsed) {
@@ -99,6 +104,7 @@ async function readAssignmentFile(file, program) {
     return {
       rows, headers: ['Course Code', 'Course Name', 'Lead Faculty', 'Contributors', 'Year Level'],
       extraction: { layout: parsed.layout || (isPdf ? 'subject-offerings-pdf' : 'export'), term: parsed.term || null, termSemester: parsed.termSemester ?? null, orphans: parsed.orphans || [] },
+      leftOut: leftOutCourses(parsed.offerings, prefixes),
     };
   }
   let sheet;
@@ -106,7 +112,7 @@ async function readAssignmentFile(file, program) {
     throw Object.assign(new Error(`Could not read "${file.originalname}" as a spreadsheet.`), { status: 400 });
   }
   if (!sheet.headers.length || !sheet.rows.length) throw Object.assign(new Error(`"${file.originalname}" is empty: no course rows.`), { status: 400 });
-  const rows = sheet.rows.map((row) => {
+  const allRows = sheet.rows.map((row) => {
     const contributorsRaw = pick(row, 'contributors', 'contributor', 'coteachers', 'coteacher', 'cofaculty', 'contributingfaculty');
     return {
       course_code: String(pick(row, 'courseid', 'coursecode', 'code', 'courseno', 'coursenumber', 'subjectcode') || '').trim(),
@@ -119,7 +125,11 @@ async function readAssignmentFile(file, program) {
       meta: null,
     };
   });
-  return { rows, headers: sheet.headers, extraction: { layout: 'flat', term: null, termSemester: null, orphans: [] } };
+  // A row with no code stays, so the preview can say it's missing.
+  const isOwn = (r) => !r.course_code || matchesPrefixes(r.course_code, prefixes);
+  const leftOut = leftOutCourses(allRows.filter((r) => !isOwn(r)).map((r) => ({ baseCode: r.course_code, title: r.course_name })), prefixes);
+  const rows = allRows.filter(isOwn);
+  return { rows, headers: sheet.headers, extraction: { layout: 'flat', term: null, termSemester: null, orphans: [] }, leftOut };
 }
 
 const YEARS = { 1: 'FIRST YEAR', 2: 'SECOND YEAR', 3: 'THIRD YEAR', 4: 'FOURTH YEAR' };
@@ -145,7 +155,8 @@ exports.uploadAssignments = async (req, res, next) => {
     const program = await headProgramFor(req, res, req.body && (req.body.program_id || req.body.programId));
     if (!program) return undefined;
 
-    const { rows, headers, extraction } = await readAssignmentFile(req.file, program);
+    const { rows, headers, extraction, leftOut: leftOutList } = await readAssignmentFile(req.file, program);
+    const leftOut = { program: program.code, courses: leftOutList || [] };
     const offered = await offeredByCode(program.program_id, period.academic_period_id);
     const faculty = await db.Faculty.findAll();
     const lists = facultyLists(faculty);
@@ -233,7 +244,10 @@ exports.uploadAssignments = async (req, res, next) => {
       });
     });
 
-    if (isPreviewRequest(req)) return previewResponse(res, { filename: req.file.originalname, headers, preview, extra: { extraction } });
+    if (isPreviewRequest(req)) return previewResponse(res, { filename: req.file.originalname, headers, preview, extra: { extraction, leftOut } });
+    if (!records.length && !rows.length && leftOut.courses.length) {
+      return res.status(400).json({ error: `None of the courses in this file are ${program.code} courses (left out ${leftOut.courses.length}).`, headers, errors, leftOut });
+    }
     if (!records.length) return res.status(400).json({ error: 'No valid rows found.', headers, errors });
 
     const batch = await beginImportBatch('course_offering_assignments', period.academic_period_id, req.file.originalname, req.user);
@@ -326,7 +340,7 @@ exports.uploadAssignments = async (req, res, next) => {
       .map((a) => ({ id: a.co_assign_id, course_code: a.course_code, course_name: a.course_name, faculty_name: a.faculty_name, status: a.status }));
     await completeImportBatch(batch, { inserted, updated, confirmed });
     return res.status(201).json({
-      inserted, updated, unchanged, confirmed, skipped: errors.length, warnings, errors, headers, extraction, missing,
+      inserted, updated, unchanged, confirmed, skipped: errors.length, warnings, errors, headers, extraction, missing, leftOut,
       batch_id: batch ? batch.import_batch_id : null,
     });
   } catch (err) {

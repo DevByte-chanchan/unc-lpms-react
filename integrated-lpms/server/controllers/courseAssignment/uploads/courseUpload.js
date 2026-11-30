@@ -35,8 +35,8 @@ const { storeDocuments } = require('../../../services/curriculumDocuments');
 const { removeUploads, hasPdfMagic } = require('../../../middleware/upload');
 const { parseSheet, pick, canonicalize } = require('../../../utils/m1/excelParser');
 const { isPreviewRequest, PreviewRows, previewResponse } = require('../../../utils/m1/importPreview');
-const { looksLikeSubjectOfferings, parseSubjectOfferings, offeringRowsFromSubjectOfferings } = require('../../../utils/m1/teachingAssignmentParser');
-const { programCoursePrefixes, programKeyFromPrefixes } = require('../../../utils/m1/courseCodeRules');
+const { looksLikeSubjectOfferings, parseSubjectOfferings, offeringRowsFromSubjectOfferings, leftOutCourses } = require('../../../utils/m1/teachingAssignmentParser');
+const { programCoursePrefixes, programKeyFromPrefixes, matchesPrefixes } = require('../../../utils/m1/courseCodeRules');
 const { parseProgramOfStudyPdf, yearLabel, semesterLabel } = require('../../../utils/m1/programOfStudyParser');
 const { checkProgramOfStudy, numbersOfRow } = require('../../../utils/m1/programOfStudyChecks');
 const { formatCredit, formatContactHrs } = require('../../../utils/m1/courseNumbers');
@@ -47,6 +47,15 @@ const { beginImportBatch, completeImportBatch } = require('../importController')
 const YEAR_LONG = ['', 'FIRST YEAR', 'SECOND YEAR', 'THIRD YEAR', 'FOURTH YEAR'];
 const parseJson = (s, fallback) => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
 const trimOrNull = (v) => (v != null && String(v).trim() !== '' ? String(v).trim() : null);
+
+/**
+ * Only the program's OWN courses are imported: the course number starts with
+ * one of its prefixes (BSIT → BIT…). Shared courses (GEE, MATH, PE, NSTP …) and
+ * other programs' courses are left out and listed once in the preview.
+ */
+const leftOutPayload = (program, courses) => ({ program: program.code, courses });
+const noOwnCoursesMessage = (program, leftOut) =>
+  `None of the courses in this file are ${program.code} courses (left out ${leftOut.length}: ${leftOut.slice(0, 3).map((c) => c.code).join(', ')}${leftOut.length > 3 ? ', …' : ''}).`;
 
 class CourseUploadError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -198,11 +207,13 @@ async function uploadSheet(req, res, { period, program, file }) {
   let sheetLayout = 'flat';
   let sheetTerm = null;
   let otherProgramCount = 0;
+  let leftOut = [];
+  const prefixes = programCoursePrefixes(program.code);
   try {
     if (looksLikeSubjectOfferings(file.path)) {
       sheetLayout = 'subject-offerings';
       const sheet = parseSubjectOfferings(file.path);
-      const prefixes = programCoursePrefixes(program.code);
+      leftOut = leftOutCourses(sheet.offerings, prefixes);
       const programKey = programKeyFromPrefixes(prefixes);
       const firstRowOf = new Map();
       for (const o of sheet.offerings) {
@@ -225,7 +236,14 @@ async function uploadSheet(req, res, { period, program, file }) {
   }
   if (!headers.length || !rows.length) throw new CourseUploadError(`"${file.originalname}" is empty: no course rows under the header row.`);
 
-  const { parsed, errors, skipped } = parseCourseRows(rows);
+  const read = parseCourseRows(rows);
+  const { errors, skipped } = read;
+  // A flat course list goes through the same rule as the registrar's export.
+  if (sheetLayout === 'flat') {
+    const notOwn = read.parsed.filter((p) => !matchesPrefixes(p.course_no, prefixes));
+    leftOut = leftOutCourses(notOwn.map((p) => ({ baseCode: p.course_no, title: p.course_title })), prefixes);
+  }
+  const parsed = read.parsed.filter((p) => matchesPrefixes(p.course_no, prefixes));
   const programs = await db.Program.findAll({ attributes: ['program_id', 'code', 'name'], raw: true });
   const resolveProgramId = makeProgramResolver(programs, program.program_id);
   const unresolvedPrograms = new Set();
@@ -238,10 +256,10 @@ async function uploadSheet(req, res, { period, program, file }) {
   const inferredYearCount = parsed.filter((p) => p.year_inferred).length;
 
   if (isPreviewRequest(req)) {
-    if (!parsed.length && !skipped.length) throw new CourseUploadError('No course rows found.');
+    if (!parsed.length && !skipped.length) throw new CourseUploadError(leftOut.length ? noOwnCoursesMessage(program, leftOut) : 'No course rows found.');
     const cellsFor = (p) => ({
       'Course No.': p.course_no || '', 'Course Title': p.course_title || '', Program: p.program_raw || '', 'Year Level': p.year_lvl_raw || '',
-      Term: p.term || '', Credit: p.credit || '', 'Contact Hours': p.contact_hrs || '', Classification: p.classification || '', CMO: p.cmo || '',
+      Term: p.term || '', Credit: p.credit || '', 'Contact Hours': p.contact_hrs || '', CMO: p.cmo || '',
       Prerequisites: p.prereqRaw ? String(p.prereqRaw).trim() : '',
     });
     const preview = new PreviewRows();
@@ -278,10 +296,12 @@ async function uploadSheet(req, res, { period, program, file }) {
         sheetLayout,
         sheetTerm,
         otherProgramCount,
+        leftOut: leftOutPayload(program, leftOut),
       },
     });
   }
 
+  if (!parsed.length && leftOut.length) throw new CourseUploadError(noOwnCoursesMessage(program, leftOut));
   if (!parsed.length) {
     throw new CourseUploadError('No valid course rows found. The sheet needs a Code column (e.g. "Course No.", "Code") and a Course Name column (e.g. "Course Title", "Course Name").');
   }
@@ -345,6 +365,7 @@ async function uploadSheet(req, res, { period, program, file }) {
     prerequisitesLinked, unresolvedPrereqs: [...unresolvedPrereqs],
     yearBreakdown: yearTally, programBreakdown: { [program.code]: inserted + updated },
     unresolvedPrograms: [...unresolvedPrograms],
+    leftOut: leftOutPayload(program, leftOut),
     batch_id: batch ? batch.import_batch_id : null,
   });
 }
@@ -415,13 +436,15 @@ function semesterSummary(rows, semester) {
 }
 
 /** The program's courses the PDF doesn't import for this semester, each with a suggested Archive or Keep. */
-async function reconcileList({ periodId, programId, selected, allCourses }) {
+async function reconcileList({ periodId, programId, selected, allCourses, prefixes }) {
   const importing = new Set(selected.map((c) => codeKey(c.code)));
   const kept = selected.map((c) => ({ code: c.code, title: c.title, year: c.year }));
   const elsewhere = allCourses.filter((c) => !importing.has(codeKey(c.code))).map((c) => ({ code: c.code, title: c.title, year: c.year, semester: c.semester }));
   const out = [];
   for (const c of await programCourses(programId)) {
     if (importing.has(codeKey(c.course_no))) continue;
+    // Shared / other programs' courses are no longer imported; they are not offered for archiving here.
+    if (prefixes && prefixes.length && !matchesPrefixes(c.course_no, prefixes)) continue;
     const m = findMatch(c, kept, elsewhere);
     let reason;
     if (m && m.kind === 'duplicate') reason = `Duplicate of ${m.target.code}`;
@@ -441,8 +464,12 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
   const parsed = await readPdfs(files);
   const pdfs = parsed.map((x) => x.parsed);
   const allCourses = pdfs.flatMap((p) => p.courses);
-  const selected = allCourses.filter((c) => c.semester === semester).sort((a, b) => a.year - b.year);
-  const checks = checkProgramOfStudy(pdfs, { prefixes: programCoursePrefixes(program.code), programCode: program.code });
+  const prefixes = programCoursePrefixes(program.code);
+  const inSemester = allCourses.filter((c) => c.semester === semester).sort((a, b) => a.year - b.year);
+  const leftOut = leftOutCourses(inSemester.map((c) => ({ baseCode: c.code, title: c.title })), prefixes);
+  const selected = inSemester.filter((c) => matchesPrefixes(c.code, prefixes));
+  // The unit checks read every row, so the printed totals still add up.
+  const checks = checkProgramOfStudy(pdfs, { prefixes, programCode: program.code });
   const notes = headerNotes(parsed, program);
   const header = pdfs[0].header;
   const documents = parsed.map(({ file, parsed: p }) => ({
@@ -457,7 +484,7 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
       const issues = (checks.rows.get(codeKey(c.code)) || []).map((x) => ({ field: x.field, message: x.message, level: x.level }));
       if (issues.length) preview.warning(i + 1, cells, issues); else preview.ok(i + 1, cells);
     });
-    const reconcile = await reconcileList({ periodId: period.academic_period_id, programId: program.program_id, selected, allCourses });
+    const reconcile = await reconcileList({ periodId: period.academic_period_id, programId: program.program_id, selected, allCourses, prefixes });
     return previewResponse(res, {
       filename: parsed.map((x) => x.file.originalname).join(' + '),
       headers: Object.keys((preview.rows[0] && preview.rows[0].cells) || {}),
@@ -467,6 +494,7 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
         total: selected.length,
         recognizedCount: selected.length,
         unassigned: [],
+        leftOut: leftOutPayload(program, leftOut),
         programOfStudy: {
           header, documents, notes, semester, semesterLabel: semesterLabel(semester),
           summary: semesterSummary(selected, semester),
@@ -477,9 +505,10 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
     });
   }
 
+  if (!selected.length && leftOut.length) throw new CourseUploadError(noOwnCoursesMessage(program, leftOut));
   if (!selected.length) throw new CourseUploadError(`The Program of Study has no ${semesterLabel(semester)} courses to import for this term.`);
   const archiveIds = new Set((parseJson(req.body && req.body.reconcile, {}).archive || []).map(Number));
-  const reconcile = await reconcileList({ periodId: period.academic_period_id, programId: program.program_id, selected, allCourses });
+  const reconcile = await reconcileList({ periodId: period.academic_period_id, programId: program.program_id, selected, allCourses, prefixes });
   const batch = await beginImportBatch('courses', period.academic_period_id, parsed.map((x) => x.file.originalname).join(' + '), req.user);
   const revisionNumber = parseInt(header.revision, 10) || 1;
   const byNo = await courseIndex();
@@ -567,6 +596,7 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
     skipped: 0, notImported: 0, assignedViaPopup: 0, inferredYearCount: 0, errors: [], headers: [],
     prerequisitesLinked, unresolvedPrereqs: [...unresolvedPrereqs],
     yearBreakdown: yearTally, programBreakdown: { [program.code]: selected.length }, unresolvedPrograms: [],
+    leftOut: leftOutPayload(program, leftOut),
     batch_id: batch ? batch.import_batch_id : null,
     programOfStudy: {
       semesterLabel: semesterLabel(semester), archived, merged, notes,

@@ -19,6 +19,7 @@ const {
   extractProgramAssignments,
   offeringRowsFromSubjectOfferings,
   collapseFlatOfferingRows,
+  leftOutCourses,
 } = require('../../utils/m1/teachingAssignmentParser.js');
 const { programCoursePrefixes, programKeyFromPrefixes } = require('../../utils/m1/courseCodeRules.js');
 
@@ -26,10 +27,11 @@ const FIXTURE = require('path').join(__dirname, 'fixtures', 'CS_26271-Course-OFf
 
 const parsed = parseSubjectOfferings(FIXTURE);
 
-const forProgram = (programCode) => {
+const forProgram = (programCode, extra = {}) => {
   const prefixes = programCoursePrefixes(programCode);
   return extractProgramAssignments(parsed, prefixes, {
     programKey: programKeyFromPrefixes(prefixes),
+    ...extra,
   });
 };
 
@@ -68,7 +70,22 @@ test('BSIT gets BIT111L with 4 sections, not 8 — lab rows are not sections', (
   assert.equal(row.course_name, 'Introduction to Computing');
 });
 
-test('rule 3 — shared MATH311L follows its section, so BSIT gets OB and BSCS gets OC', () => {
+test('own courses only — shared GEE / MATH are left out of every program, and listed', () => {
+  for (const rows of [bsit, bscs, act, lis]) {
+    assert.equal(index(rows).has('MATH311L'), false);
+    assert.equal(index(rows).has('GEE-LITE'), false);
+  }
+  const left = leftOutCourses(parsed.offerings, programCoursePrefixes('BSIT')).map((c) => c.code);
+  assert.ok(left.includes('MATH311L') && left.includes('GEE-LITE'));
+  assert.ok(left.includes('BCS111L') && left.includes('ACT111L') && left.includes('LIS111L'));
+  assert.ok(!left.some((c) => c.startsWith('BIT')), 'no BIT course is left out');
+  assert.deepEqual(leftOutCourses(parsed.offerings, []), []);
+});
+
+test('rule 3 (includeShared only) — shared MATH311L follows its section, so BSIT gets OB and BSCS gets OC', () => {
+  const bsit = forProgram('BSIT', { includeShared: true });
+  const bscs = forProgram('BSCS', { includeShared: true });
+  const act = forProgram('ACT', { includeShared: true });
   const bsitMath = index(bsit).get('MATH311L');
   assert.ok(bsitMath, 'MATH311L should reach BSIT through its section');
   assert.deepEqual(sorted(bsitMath.sections), ['OBa', 'OBb', 'OBc']);
@@ -111,8 +128,8 @@ test('rule 1 — programs never bleed into each other', () => {
   assert.equal(index(bscs).get('BCS111L').course_name, 'Introduction to Computing');
   assert.equal(index(bsit).has('BCS111L'), false);
 
-  // 15 BIT courses plus the two shared ones attributed by section.
-  assert.equal(bsit.length, 17);
+  // The 15 BIT courses; the two shared ones are left out.
+  assert.equal(bsit.length, 15);
 });
 
 test('rule 4 — BIT213L-OBa keeps 1 lecture + 2 labs and one contributor', () => {
@@ -154,8 +171,9 @@ test('rule 2 — year level from the code, semester agrees with the term', () =>
 
   // GEE-LITE has no digits at all — explicitly unknown, to be filled from the
   // catalog or warned about.
-  assert.equal(index(bsit).get('GEE-LITE').year_level, null);
-  assert.equal(index(bsit).get('GEE-LITE').semester, null);
+  const withShared = index(forProgram('BSIT', { includeShared: true }));
+  assert.equal(withShared.get('GEE-LITE').year_level, null);
+  assert.equal(withShared.get('GEE-LITE').semester, null);
 });
 
 test('rule 5 — a blank faculty cell is never a contributor', () => {

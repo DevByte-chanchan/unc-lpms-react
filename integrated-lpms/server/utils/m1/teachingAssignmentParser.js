@@ -405,15 +405,17 @@ function readSubjectOfferingsPdf(filePath) {
  * ------------------------------------------------------------------ */
 
 /**
- * Keep only the offerings that belong to one program.
+ * Keep only the offerings that belong to one program: the course number has to
+ * start with one of the program's OWN prefixes (programCoursePrefixes — BSIT →
+ * BSIT, BIT). Shared courses (GEE, MATH, PE / PATH-FIT, NSTP …) and other
+ * programs' courses (BCS, ACT, LIS …) are left out, even when they are taught
+ * to this program's sections; leftOutOfferings() lists them for the preview.
  *
- *   OWNED prefix (BIT, BCS, ACT, LIS …) → rule 1, the prefix decides.
- *   SHARED prefix (GEE, MATH, …)        → rule 3, the SECTION decides, because
- *                                          the code names no program at all.
+ * `includeShared: true` restores the older section rule for shared courses
+ * (rule 3: `MATH311L-OBb` counted as BSIT's). No upload uses it now.
  *
  * Pass an empty prefix list to keep everything. Each kept offering comes back
- * annotated with its L-stripped `block` and whether it was `shared`, so callers
- * can gate a shared row on resolving to a real catalog course.
+ * annotated with its L-stripped `block` and whether it was `shared`.
  */
 function filterOfferingsForProgram(offerings, options = {}) {
   const pfx = (options.prefixes || []).map((p) => String(p).toUpperCase());
@@ -432,7 +434,7 @@ function filterOfferingsForProgram(offerings, options = {}) {
 
     if (!keepAll) {
       if (shared) {
-        if (!programKey) continue;
+        if (!options.includeShared || !programKey) continue;
         if (programFromSection(block) !== programKey) continue;
       } else if (!matchesPrefixes(baseCode, pfx)) {
         // BCS111L and BIT111L are both "Introduction to Computing" and belong
@@ -443,6 +445,24 @@ function filterOfferingsForProgram(offerings, options = {}) {
     kept.push({ ...o, baseCode, block, shared });
   }
   return kept;
+}
+
+/**
+ * The courses a program-only upload leaves out, one per course number, in file
+ * order: [{ code, title }]. `items` are offerings ({ baseCode, title }) or any
+ * rows mapped to that shape. Empty when `prefixes` is empty (nothing is left out).
+ */
+function leftOutCourses(items, prefixes) {
+  const pfx = (prefixes || []).map((p) => String(p).toUpperCase());
+  if (!pfx.length) return [];
+  const seen = new Map();
+  for (const o of items || []) {
+    const code = clean(o.baseCode).toUpperCase();
+    if (!code || matchesPrefixes(code, pfx)) continue;
+    if (!seen.has(code)) seen.set(code, { code, title: clean(o.title) });
+    else if (!seen.get(code).title && clean(o.title)) seen.get(code).title = clean(o.title);
+  }
+  return [...seen.values()];
 }
 
 /**
@@ -663,6 +683,7 @@ module.exports = {
   parseSubjectOfferings,
   readSubjectOfferingsPdf,
   filterOfferingsForProgram,
+  leftOutCourses,
   extractProgramAssignments,
   offeringRowsFromSubjectOfferings,
   collapseFlatOfferingRows,
