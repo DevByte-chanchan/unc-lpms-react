@@ -133,6 +133,26 @@ module.exports = (sequelize, DataTypes) => {
     },
   });
 
+  // A course file's courses for a semester whose term isn't open yet (migration 016).
+  // When the VPAA starts that term, they fill its Course Offerings (courseTermService).
+  const CoursePendingTerm = sequelize.define('CoursePendingTerm', {
+    course_pending_term_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    program_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    school_year: { type: DataTypes.STRING(20), allowNull: false },
+    semester: { type: DataTypes.INTEGER, allowNull: false },
+    courses: { type: DataTypes.JSON, allowNull: false },
+    filename: { type: DataTypes.STRING(255), allowNull: true },
+    revision_number: { type: DataTypes.INTEGER, allowNull: true },
+    uploaded_in_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    applied_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    applied_at: { type: DataTypes.DATE, allowNull: true },
+    created_by_account_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+  }, {
+    tableName: 'course_pending_terms',
+    timestamps: true,
+    underscored: true,
+  });
+
   // 30. university_statements
   const UniversityStatement = sequelize.define('UniversityStatement', {
     university_statement_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
@@ -316,6 +336,7 @@ module.exports = (sequelize, DataTypes) => {
     PasswordReset,
     ConsultantCourse,
     ImportBatch,
+    CoursePendingTerm,
     UniversityStatement,
     DepartmentStatement,
     AccountNotice,

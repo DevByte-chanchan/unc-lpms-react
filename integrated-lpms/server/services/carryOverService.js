@@ -155,7 +155,7 @@ async function copyProgram({ period, source, programId, actor, transaction }) {
   const targetCount = await db.ProgramCourseOffering.count({ where: { academic_period_id: period.academic_period_id, program_id: programId }, ...tx });
   let offeringsCopied = 0;
   if (targetCount === 0) {
-    const sourceOfferings = await db.ProgramCourseOffering.findAll({ where: { academic_period_id: source.academic_period_id, program_id: programId }, ...tx });
+    const sourceOfferings = await db.ProgramCourseOffering.findAll({ where: { academic_period_id: source.academic_period_id, program_id: programId, archived: false }, ...tx });
     const seen = new Set();
     for (const so of sourceOfferings) {
       if (seen.has(so.course_id)) continue;

@@ -3,8 +3,26 @@
 const { Op } = require('sequelize');
 const db = require('../../models');
 
+const { listTermCourses, setArchivedInTerm, freezeOtherTerms, refreshTermSnapshot } = require('../../services/courseTermService');
+
+const termOf = (req) => Number(req.query?.period_id || req.query?.academic_period_id || req.body?.period_id || req.body?.academic_period_id) || null;
+const programOf = (req) => Number(req.query?.program_id || req.body?.program_id) || null;
+
 exports.listCourses = async (req, res, next) => {
   try {
+    // A term's courses (Course Offerings): what that term offers, as that term has it.
+    const periodId = termOf(req);
+    if (periodId) {
+      let rows = await listTermCourses({ periodId, programId: programOf(req), archived: req.query?.archived === 'true' });
+      if (req.query?.year_lvl) rows = rows.filter((c) => c.year_lvl === req.query.year_lvl);
+      if (req.query?.semester) rows = rows.filter((c) => Number(c.semester) === Number(req.query.semester));
+      if (req.query?.search) {
+        const s = String(req.query.search).toLowerCase();
+        rows = rows.filter((c) => String(c.course_no).toLowerCase().includes(s) || String(c.course_title).toLowerCase().includes(s));
+      }
+      return res.json(rows);
+    }
+
     const where = {};
     if (req.query?.archived !== 'true') where.archived = false;
     if (req.query?.year_lvl) where.year_lvl = req.query.year_lvl;
@@ -96,14 +114,23 @@ exports.updateCourse = async (req, res, next) => {
     const course = await db.Course.findByPk(Number(req.params.id));
     if (!course) return res.status(404).json({ error: 'Course not found.' });
 
-    const fields = ['course_no', 'course_title', 'credit', 'contact_hrs', 'classification', 'cmo', 'year_lvl', 'prerequisites_text', 'term', 'semester', 'archived'];
+    // With a term (the Course Offerings page sends it): archiving and edits apply to
+    // THAT term; every other term keeps the course as it was.
+    const periodId = termOf(req);
+    const fields = ['course_no', 'course_title', 'credit', 'contact_hrs', 'classification', 'cmo', 'year_lvl', 'prerequisites_text', 'term', 'semester'];
+    if (!periodId) fields.push('archived');
     const updates = {};
     for (const f of fields) {
       if (req.body?.[f] !== undefined) updates[f] = req.body[f];
     }
-    await course.update(updates);
+    const prereqChange = Array.isArray(req.body?.prerequisite_course_ids);
+    if (periodId && (Object.keys(updates).length || prereqChange)) await freezeOtherTerms(course, periodId);
+    if (Object.keys(updates).length) await course.update(updates);
+    if (periodId && req.body?.archived !== undefined) {
+      await setArchivedInTerm({ course, periodId, programId: programOf(req), archived: Boolean(req.body.archived) });
+    }
 
-    if (Array.isArray(req.body?.prerequisite_course_ids)) {
+    if (prereqChange) {
       await db.Prerequisite.destroy({ where: { course_id: course.course_id } });
       if (req.body.prerequisite_course_ids.length > 0) {
         await db.Prerequisite.bulkCreate(
@@ -115,6 +142,7 @@ exports.updateCourse = async (req, res, next) => {
         );
       }
     }
+    if (periodId && (Object.keys(updates).length || prereqChange)) await refreshTermSnapshot(course, periodId);
 
     return res.json(course);
   } catch (err) {

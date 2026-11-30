@@ -14,23 +14,28 @@
  *
  *   The registrar's Program of Study PDFs (up to 4, usually two halves): reads
  *   each course (code, title, units, contact hours, prerequisites, year and
- *   semester) and the program, CMO, effectivity and revision; keeps only the
- *   current term's semester; checks the units against the printed totals (a
- *   warning when they don't match); lists the program's courses that the PDF
- *   doesn't have ("Not in the Program of Study", archive or keep); keeps the
- *   PDFs so the Dean can open them ("View Program of Study").
+ *   semester) and the program, CMO, effectivity and revision; checks the units
+ *   against the printed totals (a warning when they don't match); lists this
+ *   term's courses that the PDF doesn't have ("Not in the Program of Study",
+ *   archive or keep, in this term only); keeps the PDFs so the Dean can open
+ *   them ("View Program of Study").
  *
- * Courses are one catalog: matched by code (updated) or added. Each imported
- * course gets this program's offering for the term (inheriting the last
- * approved revision), synced to Composition through offeringSyncService. One
- * import batch for Undo (courses, prerequisites, the term's offerings and
- * assignments; the kept PDFs are taken back separately).
+ * A file can cover both semesters. Each course goes to its semester's term in
+ * the same school year (services/courseTermService.js): the current term and
+ * any term opened after it get it now, a term not open yet keeps it pending
+ * until the VPAA starts it, a past term is never changed. Courses are one
+ * catalog (matched by code, updated or added); each term's offering keeps its
+ * own copy of the course, so another term's upload never changes it. One
+ * import batch for Undo covers every term written (courses, prerequisites, the
+ * terms' offerings and assignments, the pending lists; the kept PDFs are taken
+ * back separately).
  */
 
 const fs = require('fs');
-const { Op } = require('sequelize');
 const db = require('../../../models');
-const { ensureOfferingScaffold } = require('../../../services/offeringSyncService');
+const {
+  courseIndex, writeCoursesToTerm, savePending, termPlanFor, planSummary, rowSemester,
+} = require('../../../services/courseTermService');
 const { storeDocuments } = require('../../../services/curriculumDocuments');
 const { removeUploads, hasPdfMagic } = require('../../../middleware/upload');
 const { parseSheet, pick, canonicalize } = require('../../../utils/m1/excelParser');
@@ -150,54 +155,54 @@ function parseCourseRows(rows) {
   return { parsed, errors, skipped };
 }
 
-/** This program's offering of a course in the term (created like assignment sync does, then scaffolded for Composition). */
-async function ensureOffering({ course, program, period, revisionNumber = null }) {
-  let offering = await db.ProgramCourseOffering.findOne({
-    where: { course_id: course.course_id, program_id: program.program_id, academic_period_id: period.academic_period_id },
-    order: [['pc_offering_id', 'DESC']],
+/**
+ * Write a file's course rows to the terms they belong to (services/courseTermService.js):
+ * the current term and any term opened after it get them now, a term that isn't
+ * open yet keeps them pending, a past term is never written. One import batch
+ * covers every term written, so Undo puts them all back.
+ *   plan   termPlanFor(rows, period)
+ * → { byTerm: [{ label, status, count, … }], totals, current: result of the current term }
+ */
+async function writePlan({ plan, program, period, req, filename, revisionNumber, prerequisiteMode, knownCodes }) {
+  const writable = plan.filter((t) => t.status === 'current' || t.status === 'open');
+  const batch = await beginImportBatch('courses', period.academic_period_id, filename, req.user, {
+    alsoPeriods: writable.map((t) => t.period.academic_period_id).filter((id) => Number(id) !== Number(period.academic_period_id)),
   });
-  if (offering) {
-    if (revisionNumber && offering.revision_number !== revisionNumber && !offering.approved_at) await offering.update({ revision_number: revisionNumber });
-    return { offering, created: false };
+  const byNo = await courseIndex();
+  const totals = {
+    inserted: 0, updated: 0, offeringsCreated: 0, prerequisitesLinked: 0, pending: 0, notWritten: 0,
+    addedCourses: [], updatedCourses: [], unresolvedPrereqs: new Set(),
+    yearTally: { 'FIRST YEAR': 0, 'SECOND YEAR': 0, 'THIRD YEAR': 0, 'FOURTH YEAR': 0, unassigned: 0 },
+  };
+  const byTerm = [];
+  // The current term first, so its courses exist when the other term's prerequisites are linked.
+  const order = [...plan].sort((a, b) => (a.status === 'current' ? -1 : 0) - (b.status === 'current' ? -1 : 0));
+  for (const t of order) {
+    const entry = { semester: t.semester, label: t.label, status: t.status, count: t.rows.length };
+    if (t.status === 'current' || t.status === 'open') {
+      const r = await writeCoursesToTerm({ rows: t.rows, program, period: t.period, revisionNumber, prerequisiteMode, byNo, knownCodes });
+      totals.inserted += r.inserted; totals.updated += r.updated; totals.offeringsCreated += r.offeringsCreated;
+      totals.prerequisitesLinked += r.prerequisitesLinked;
+      totals.addedCourses.push(...r.addedCourses); totals.updatedCourses.push(...r.updatedCourses);
+      r.unresolvedPrereqs.forEach((c) => totals.unresolvedPrereqs.add(c));
+      Object.keys(totals.yearTally).forEach((k) => { totals.yearTally[k] += r.yearTally[k] || 0; });
+    } else if (t.status === 'pending') {
+      totals.pending += await savePending({
+        program, schoolYear: t.school_year, semester: t.semester, rows: t.rows, filename, revisionNumber,
+        uploadedInPeriodId: period.academic_period_id, actor: req.user,
+      });
+    } else {
+      totals.notWritten += t.rows.length;   // a past term is read-only
+    }
+    byTerm.push(entry);
   }
-  const priorApproved = await db.ProgramCourseOffering.findOne({
-    where: { course_id: course.course_id, program_id: program.program_id, approved_at: { [Op.ne]: null } },
-    order: [['revision_number', 'DESC'], ['pc_offering_id', 'DESC']],
-  });
-  offering = await db.ProgramCourseOffering.create({
-    course_id: course.course_id,
-    program_id: program.program_id,
-    dept_id: program.dept_id,
-    academic_period_id: period.academic_period_id,
-    school_year: period.school_year || null,
-    semester: period.semester || null,
-    revision_number: priorApproved ? priorApproved.revision_number : (revisionNumber || 1),
-    base_pc_offering_id: priorApproved ? priorApproved.pc_offering_id : null,
-    has_modifications: false,
-    is_revision_incremented: false,
-    approved_at: null,
-    course_description: (priorApproved && priorApproved.course_description) || `Course learning plan for ${course.course_no} — ${course.course_title}.`,
-  });
-  await ensureOfferingScaffold(offering);
-  return { offering, created: true };
+  byTerm.sort((a, b) => a.semester - b.semester);
+  totals.unresolvedPrereqs = [...totals.unresolvedPrereqs];
+  return { batch, byTerm, totals };
 }
 
-/** A changed year level is copied onto the course's assignments in the term. */
-async function pushYearLevel(course, periodId, yearLvl) {
-  if (!yearLvl) return;
-  await db.CourseOfferingAssignment.update({ year_level: yearLvl }, { where: { course_code: course.course_no, academic_period_id: periodId } });
-}
-
-/** One course per code across the catalog: the active row wins over an archived one. */
-async function courseIndex() {
-  const all = await db.Course.findAll();
-  const byNo = new Map();
-  for (const c of all.sort((a, b) => Number(a.archived) - Number(b.archived))) {
-    const k = codeKey(c.course_no);
-    if (!byNo.has(k)) byNo.set(k, c);
-  }
-  return byNo;
-}
+/** The preview's line for where a row goes ("2nd Semester 2026–2027 · when that term starts"). */
+const goesTo = (t) => `${t.label}${{ current: '', open: '', pending: ' · when that term starts', past: ' · past term: not changed' }[t.status]}`;
 
 /* ─── spreadsheet ────────────────────────────────────────────────────────── */
 
@@ -254,8 +259,14 @@ async function uploadSheet(req, res, { period, program, file }) {
     else if (pid !== null && Number(pid) !== Number(program.program_id)) otherPrograms.add(p.program_raw);
   }
   const inferredYearCount = parsed.filter((p) => p.year_inferred).length;
+  // Each row's semester: its Term column, else its code (BIT213L → 1st), else this term's.
+  const uploadSemester = semesterOfPeriod(period);
+  for (const p of parsed) p.semester = rowSemester({ course_no: p.course_no, term: p.term }, uploadSemester);
 
   if (isPreviewRequest(req)) {
+    const plan = await termPlanFor(parsed, period);
+    const planOf = new Map();
+    plan.forEach((t) => t.rows.forEach((r) => planOf.set(r, t)));
     if (!parsed.length && !skipped.length) throw new CourseUploadError(leftOut.length ? noOwnCoursesMessage(program, leftOut) : 'No course rows found.');
     const cellsFor = (p) => ({
       'Course No.': p.course_no || '', 'Course Title': p.course_title || '', Program: p.program_raw || '', 'Year Level': p.year_lvl_raw || '',
@@ -273,7 +284,9 @@ async function uploadSheet(req, res, { period, program, file }) {
         preview.error(p.rowNum, cells, missing);
         continue;
       }
+      if (planOf.has(p)) cells['Goes to'] = goesTo(planOf.get(p));
       const warnings = [];
+      if (planOf.has(p) && planOf.get(p).status === 'past') warnings.push({ field: 'Goes to', message: `${planOf.get(p).label} is a past term: this row doesn't change it.` });
       if (p.year_lvl === null) warnings.push({ field: 'Year Level', message: p.year_lvl_raw ? `Year level "${p.year_lvl_raw}" wasn't recognised: you set it in the next step.` : 'No year level given: you set it in the next step.' });
       const pid = p.program_raw ? resolveProgramId(p.program_raw) : program.program_id;
       if (p.program_raw && pid === null) warnings.push({ field: 'Program', message: `Program "${p.program_raw}" is not a program here; the row goes to ${program.code}.` });
@@ -297,6 +310,9 @@ async function uploadSheet(req, res, { period, program, file }) {
         sheetTerm,
         otherProgramCount,
         leftOut: leftOutPayload(program, leftOut),
+        // Which term each semester's rows go to (e.g. "12 courses → 1st Semester 2026–2027 (current), …").
+        termPlan: plan.map((t) => ({ semester: t.semester, label: t.label, status: t.status, count: t.rows.length })),
+        termSummary: planSummary(plan),
       },
     });
   }
@@ -310,62 +326,36 @@ async function uploadSheet(req, res, { period, program, file }) {
   const overrideByKey = new Map();
   Object.entries(overrides || {}).forEach(([code, yl]) => { const n = normalizeYearLevel(yl); if (n) overrideByKey.set(codeKey(code), n); });
 
-  const semester = semesterOfPeriod(period);
-  const byNo = await courseIndex();
-  const batch = await beginImportBatch('courses', period.academic_period_id, file.originalname, req.user);
-
-  let inserted = 0; let updated = 0; let offeringsCreated = 0; let notImported = 0; let assignedViaPopup = 0;
-  const addedCourses = []; const updatedCourses = []; const extras = [];
-  const yearTally = { 'FIRST YEAR': 0, 'SECOND YEAR': 0, 'THIRD YEAR': 0, 'FOURTH YEAR': 0, unassigned: 0 };
+  let notImported = 0; let assignedViaPopup = 0;
+  const courseRows = [];
   for (const p of parsed) {
     const key = codeKey(p.course_no);
     if (skipSet.has(key)) { notImported += 1; continue; }
     let yearLvl = p.year_lvl;
     if (yearLvl === null && overrideByKey.has(key)) { yearLvl = overrideByKey.get(key); assignedViaPopup += 1; }
-    const fields = {
+    courseRows.push({
       course_no: p.course_no, course_title: p.course_title.slice(0, 150), credit: p.credit, contact_hrs: p.contact_hrs,
-      classification: p.classification, cmo: p.cmo ? p.cmo.slice(0, 100) : null, term: p.term || period.label, year_lvl: yearLvl, semester, archived: false,
+      classification: p.classification, cmo: p.cmo ? p.cmo.slice(0, 100) : null, year_lvl: yearLvl, semester: p.semester,
       prerequisites_text: p.prereqRaw ? String(p.prereqRaw).trim() : null,
-    };
-    let course = byNo.get(key);
-    if (course) {
-      const oldYear = course.year_lvl;
-      await course.update(fields);
-      if (oldYear !== yearLvl) await pushYearLevel(course, period.academic_period_id, yearLvl);
-      updated += 1; updatedCourses.push({ code: p.course_no, title: p.course_title });
-    } else {
-      course = await db.Course.create({ ...fields, academic_period_id: period.academic_period_id });
-      byNo.set(key, course);
-      inserted += 1; addedCourses.push({ code: p.course_no, title: p.course_title });
-    }
-    const { created } = await ensureOffering({ course, program, period });
-    if (created) offeringsCreated += 1;
-    if (yearTally[yearLvl] !== undefined) yearTally[yearLvl] += 1; else yearTally.unassigned += 1;
-    extras.push({ course, prereqRaw: p.prereqRaw });
+      prerequisites: p.prereqRaw ? String(p.prereqRaw).split(/[,;|/]+/).map((s) => s.trim()).filter(Boolean) : [],
+    });
   }
 
-  let prerequisitesLinked = 0;
-  const unresolvedPrereqs = new Set();
-  for (const ex of extras) {
-    if (!ex.prereqRaw) continue;
-    for (const code of String(ex.prereqRaw).split(/[,;|/]+/).map((s) => s.trim()).filter(Boolean)) {
-      if (/standing/i.test(code)) continue;
-      const target = byNo.get(codeKey(code));
-      if (!target) { unresolvedPrereqs.add(code); continue; }
-      if (target.course_id === ex.course.course_id) continue;
-      const [, created] = await db.Prerequisite.findOrCreate({ where: { course_id: ex.course.course_id, prerequisite_course_id: target.course_id } });
-      if (created) prerequisitesLinked += 1;
-    }
-  }
-
-  await completeImportBatch(batch, { inserted, updated });
+  // Each semester's rows go to their own term of this school year; nothing else changes.
+  const plan = await termPlanFor(courseRows, period);
+  const { batch, byTerm, totals } = await writePlan({
+    plan, program, period, req, filename: file.originalname, prerequisiteMode: 'add', knownCodes: new Set(courseRows.map((r) => codeKey(r.course_no))),
+  });
+  await completeImportBatch(batch, { inserted: totals.inserted, updated: totals.updated, pending: totals.pending });
   return res.status(201).json({
-    inserted, updated, offeringsCreated, addedCourses, updatedCourses,
+    inserted: totals.inserted, updated: totals.updated, offeringsCreated: totals.offeringsCreated,
+    addedCourses: totals.addedCourses, updatedCourses: totals.updatedCourses,
     skipped: errors.length, notImported, assignedViaPopup, inferredYearCount, errors, headers,
-    prerequisitesLinked, unresolvedPrereqs: [...unresolvedPrereqs],
-    yearBreakdown: yearTally, programBreakdown: { [program.code]: inserted + updated },
+    prerequisitesLinked: totals.prerequisitesLinked, unresolvedPrereqs: totals.unresolvedPrereqs,
+    yearBreakdown: totals.yearTally, programBreakdown: { [program.code]: totals.inserted + totals.updated },
     unresolvedPrograms: [...unresolvedPrograms],
     leftOut: leftOutPayload(program, leftOut),
+    termPlan: byTerm, termSummary: planSummary(plan), pending: totals.pending, notWritten: totals.notWritten,
     batch_id: batch ? batch.import_batch_id : null,
   });
 }
@@ -435,13 +425,17 @@ function semesterSummary(rows, semester) {
   return { semester, label: semesterLabel(semester), ...total, byYear: [...byYear.values()].sort((a, b) => a.year - b.year) };
 }
 
-/** The program's courses the PDF doesn't import for this semester, each with a suggested Archive or Keep. */
+/**
+ * The program's courses IN THIS TERM that the PDF doesn't import for it, each
+ * with a suggested Archive or Keep. Only this term's offerings are looked at, so
+ * another term's courses are never offered for archiving.
+ */
 async function reconcileList({ periodId, programId, selected, allCourses, prefixes }) {
   const importing = new Set(selected.map((c) => codeKey(c.code)));
   const kept = selected.map((c) => ({ code: c.code, title: c.title, year: c.year }));
   const elsewhere = allCourses.filter((c) => !importing.has(codeKey(c.code))).map((c) => ({ code: c.code, title: c.title, year: c.year, semester: c.semester }));
   const out = [];
-  for (const c of await programCourses(programId)) {
+  for (const c of await programCourses(programId, periodId)) {
     if (importing.has(codeKey(c.course_no))) continue;
     // Shared / other programs' courses are no longer imported; they are not offered for archiving here.
     if (prefixes && prefixes.length && !matchesPrefixes(c.course_no, prefixes)) continue;
@@ -465,23 +459,44 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
   const pdfs = parsed.map((x) => x.parsed);
   const allCourses = pdfs.flatMap((p) => p.courses);
   const prefixes = programCoursePrefixes(program.code);
-  const inSemester = allCourses.filter((c) => c.semester === semester).sort((a, b) => a.year - b.year);
-  const leftOut = leftOutCourses(inSemester.map((c) => ({ baseCode: c.code, title: c.title })), prefixes);
-  const selected = inSemester.filter((c) => matchesPrefixes(c.code, prefixes));
+  // Both semesters are read: each course goes to its own semester's term (services/courseTermService.js).
+  const sorted = [...allCourses].sort((a, b) => (a.semester - b.semester) || (a.year - b.year));
+  const leftOut = leftOutCourses(sorted.map((c) => ({ baseCode: c.code, title: c.title })), prefixes);
+  const own = sorted.filter((c) => matchesPrefixes(c.code, prefixes));
+  // This term's own courses: what the summary and the Archive / Keep review are about.
+  const selected = own.filter((c) => c.semester === semester);
   // The unit checks read every row, so the printed totals still add up.
   const checks = checkProgramOfStudy(pdfs, { prefixes, programCode: program.code });
   const notes = headerNotes(parsed, program);
   const header = pdfs[0].header;
+  const revisionNumber = parseInt(header.revision, 10) || 1;
   const documents = parsed.map(({ file, parsed: p }) => ({
     name: file.originalname, part_label: p.part_label, years: p.years_covered, pages: p.pages, sha256: p.sha256,
     program_name: p.header.program_name, cmo: p.header.cmo, effectivity: p.header.effectivity, revision: p.header.revision,
   }));
+  const rowOf = (c) => ({
+    course_no: c.code,
+    course_title: String(c.title).slice(0, 150),
+    credit: formatCredit({ lec: c.lec, lab: c.lab, nonCredit: c.nonCredit }),
+    contact_hrs: formatContactHrs({ lec: c.lec, lab: c.lab, hrsPerWeek: c.hrs }),
+    cmo: header.cmo ? String(header.cmo).slice(0, 100) : null,
+    year_lvl: YEAR_LONG[c.year] || null,
+    semester: c.semester,
+    prerequisites_text: c.prereqRaw || null,
+    prerequisites: c.prerequisites || [],
+  });
+  const rows = own.map(rowOf);
+  const plan = await termPlanFor(rows, period);
 
   if (isPreviewRequest(req)) {
+    const planOf = new Map();
+    plan.forEach((t) => t.rows.forEach((r) => planOf.set(codeKey(r.course_no), t)));
     const preview = new PreviewRows();
-    selected.forEach((c, i) => {
-      const cells = { 'Course No.': c.code, 'Course Title': c.title, 'Year Level': yearLabel(c.year), ...numberCells(c), Prerequisites: c.prereqRaw || '' };
+    own.forEach((c, i) => {
+      const t = planOf.get(codeKey(c.code));
+      const cells = { 'Course No.': c.code, 'Course Title': c.title, 'Year Level': yearLabel(c.year), ...numberCells(c), Prerequisites: c.prereqRaw || '', 'Goes to': t ? goesTo(t) : '' };
       const issues = (checks.rows.get(codeKey(c.code)) || []).map((x) => ({ field: x.field, message: x.message, level: x.level }));
+      if (t && t.status === 'past') issues.push({ field: 'Goes to', message: `${t.label} is a past term: this row doesn't change it.` });
       if (issues.length) preview.warning(i + 1, cells, issues); else preview.ok(i + 1, cells);
     });
     const reconcile = await reconcileList({ periodId: period.academic_period_id, programId: program.program_id, selected, allCourses, prefixes });
@@ -491,10 +506,12 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
       preview,
       extra: {
         sheetLayout: 'program-of-study',
-        total: selected.length,
-        recognizedCount: selected.length,
+        total: own.length,
+        recognizedCount: own.length,
         unassigned: [],
         leftOut: leftOutPayload(program, leftOut),
+        termPlan: plan.map((t) => ({ semester: t.semester, label: t.label, status: t.status, count: t.rows.length })),
+        termSummary: planSummary(plan),
         programOfStudy: {
           header, documents, notes, semester, semesterLabel: semesterLabel(semester),
           summary: semesterSummary(selected, semester),
@@ -505,81 +522,38 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
     });
   }
 
-  if (!selected.length && leftOut.length) throw new CourseUploadError(noOwnCoursesMessage(program, leftOut));
-  if (!selected.length) throw new CourseUploadError(`The Program of Study has no ${semesterLabel(semester)} courses to import for this term.`);
+  if (!own.length && leftOut.length) throw new CourseUploadError(noOwnCoursesMessage(program, leftOut));
+  if (!own.length) throw new CourseUploadError('The Program of Study has no courses to import.');
   const archiveIds = new Set((parseJson(req.body && req.body.reconcile, {}).archive || []).map(Number));
   const reconcile = await reconcileList({ periodId: period.academic_period_id, programId: program.program_id, selected, allCourses, prefixes });
-  const batch = await beginImportBatch('courses', period.academic_period_id, parsed.map((x) => x.file.originalname).join(' + '), req.user);
-  const revisionNumber = parseInt(header.revision, 10) || 1;
+  const knownCodes = new Set(allCourses.map((c) => codeKey(c.code)));
+  const { batch, byTerm, totals } = await writePlan({
+    plan, program, period, req, filename: parsed.map((x) => x.file.originalname).join(' + '), revisionNumber, prerequisiteMode: 'replace', knownCodes,
+  });
   const byNo = await courseIndex();
 
-  let inserted = 0; let updated = 0; let offeringsCreated = 0;
-  const addedCourses = []; const updatedCourses = []; const imported = [];
-  const yearTally = { 'FIRST YEAR': 0, 'SECOND YEAR': 0, 'THIRD YEAR': 0, 'FOURTH YEAR': 0, unassigned: 0 };
-  for (const c of selected) {
-    const fields = {
-      course_no: c.code,
-      course_title: String(c.title).slice(0, 150),
-      credit: formatCredit({ lec: c.lec, lab: c.lab, nonCredit: c.nonCredit }),
-      contact_hrs: formatContactHrs({ lec: c.lec, lab: c.lab, hrsPerWeek: c.hrs }),
-      cmo: header.cmo ? String(header.cmo).slice(0, 100) : null,
-      year_lvl: YEAR_LONG[c.year] || null,
-      term: period.label,
-      semester,
-      prerequisites_text: c.prereqRaw || null,
-      archived: false,
-    };
-    let course = byNo.get(codeKey(c.code));
-    if (course) {
-      const oldYear = course.year_lvl;
-      await course.update(fields);
-      if (oldYear !== fields.year_lvl) await pushYearLevel(course, period.academic_period_id, fields.year_lvl);
-      updated += 1; updatedCourses.push({ code: c.code, title: c.title });
-    } else {
-      course = await db.Course.create({ ...fields, academic_period_id: period.academic_period_id });
-      byNo.set(codeKey(c.code), course);
-      inserted += 1; addedCourses.push({ code: c.code, title: c.title });
-    }
-    const { created } = await ensureOffering({ course, program, period, revisionNumber });
-    if (created) offeringsCreated += 1;
-    if (yearTally[fields.year_lvl] !== undefined) yearTally[fields.year_lvl] += 1;
-    imported.push({ course, prerequisites: c.prerequisites || [] });
-  }
-
-  // The PDF is the authority for the imported courses' prerequisite links.
-  let prerequisitesLinked = 0;
-  const unresolvedPrereqs = new Set();
-  for (const { course, prerequisites } of imported) {
-    await db.Prerequisite.destroy({ where: { course_id: course.course_id } });
-    for (const code of prerequisites) {
-      if (/standing/i.test(code)) continue;
-      const target = byNo.get(codeKey(code));
-      if (!target || target.course_id === course.course_id || target.archived) {
-        if (!allCourses.some((x) => codeKey(x.code) === codeKey(code))) unresolvedPrereqs.add(code);
-        continue;
-      }
-      await db.Prerequisite.create({ course_id: course.course_id, prerequisite_course_id: target.course_id });
-      prerequisitesLinked += 1;
-    }
-  }
-
-  // The leftovers the Program Head ticked Archive: their links move first, then they are archived.
+  // The leftovers the Program Head ticked Archive: archived in THIS term only (their
+  // offering here), never in another term. A duplicate's links move to the kept course first.
   const archived = [];
   const merged = [];
   for (const r of reconcile) {
     if (!archiveIds.has(r.course_id)) continue;
     const course = await db.Course.findByPk(r.course_id);
-    if (!course || course.archived) continue;
+    if (!course) continue;
+    const offering = await db.ProgramCourseOffering.findOne({
+      where: { course_id: course.course_id, program_id: program.program_id, academic_period_id: period.academic_period_id, archived: false },
+    });
+    if (!offering) continue;
     const target = r.kind === 'duplicate' && r.match_code ? byNo.get(codeKey(r.match_code)) : null;
     if (target && target.course_id !== course.course_id) {
       const moved = await mergeCourseLinks({ from: course, to: target, periodId: period.academic_period_id, actorId: req.user.user_id });
       merged.push({ from: course.course_no, to: target.course_no, ...moved });
     }
-    await course.update({ archived: true });
+    await offering.update({ archived: true });
     archived.push({ code: course.course_no, title: course.course_title, reason: r.reason });
   }
 
-  await completeImportBatch(batch, { inserted, updated, archived: archived.length });
+  await completeImportBatch(batch, { inserted: totals.inserted, updated: totals.updated, archived: archived.length, pending: totals.pending });
 
   let stored = null;
   try {
@@ -592,11 +566,13 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
   }
 
   return res.status(201).json({
-    inserted, updated, offeringsCreated, addedCourses, updatedCourses,
+    inserted: totals.inserted, updated: totals.updated, offeringsCreated: totals.offeringsCreated,
+    addedCourses: totals.addedCourses, updatedCourses: totals.updatedCourses,
     skipped: 0, notImported: 0, assignedViaPopup: 0, inferredYearCount: 0, errors: [], headers: [],
-    prerequisitesLinked, unresolvedPrereqs: [...unresolvedPrereqs],
-    yearBreakdown: yearTally, programBreakdown: { [program.code]: selected.length }, unresolvedPrograms: [],
+    prerequisitesLinked: totals.prerequisitesLinked, unresolvedPrereqs: totals.unresolvedPrereqs,
+    yearBreakdown: totals.yearTally, programBreakdown: { [program.code]: totals.inserted + totals.updated }, unresolvedPrograms: [],
     leftOut: leftOutPayload(program, leftOut),
+    termPlan: byTerm, termSummary: planSummary(plan), pending: totals.pending, notWritten: totals.notWritten,
     batch_id: batch ? batch.import_batch_id : null,
     programOfStudy: {
       semesterLabel: semesterLabel(semester), archived, merged, notes,

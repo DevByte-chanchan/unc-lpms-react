@@ -43,7 +43,7 @@ exports.uploadConsultants = async (req, res, next) => {
     const { rows, headers } = readListSheet(req.file, { required: ['Name', 'Email'], label: 'industry consultant list' });
 
     // This term's offerings of the program: the only courses a consultant here can be assigned.
-    const offerings = await db.ProgramCourseOffering.findAll({ where: { program_id: program.program_id, academic_period_id: period.academic_period_id } });
+    const offerings = await db.ProgramCourseOffering.findAll({ where: { program_id: program.program_id, academic_period_id: period.academic_period_id, archived: false } });
     const offeredCourses = offerings.length ? await db.Course.findAll({ where: { course_id: offerings.map((o) => o.course_id) } }) : [];
     const offeredByCode = new Map(offeredCourses.map((c) => [String(c.course_no).toUpperCase(), c]));
     const existing = await db.IndustryConsultant.findAll();

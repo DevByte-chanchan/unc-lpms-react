@@ -19,6 +19,11 @@ module.exports = (sequelize, DataTypes) => {
     is_revision_incremented: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     approved_at: { type: DataTypes.DATE, allowNull: true },
     course_description: { type: DataTypes.TEXT, allowNull: true },
+    // Archived in THIS term only (migration 016); the course stays in every other term.
+    archived: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    // The course as this term has it (services/courseTermService.js): a later
+    // upload in another term never changes what this term shows.
+    course_snapshot: { type: DataTypes.JSON, allowNull: true },
   }, {
     tableName: 'ProgramCourseOfferings',
     timestamps: true,

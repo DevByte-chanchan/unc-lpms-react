@@ -299,15 +299,19 @@ const ProgramHeadCourses = () => {
   // The kept Program of Study viewer: null, or { part } to open on that part.
   const [posViewer, setPosViewer] = React.useState(null);
 
+  // The program the page shows (set once the Program Head's programs load, below);
+  // declared here because the course list is read per program.
+  const [selectedProgramId, setSelectedProgramId] = React.useState(null);
+
   // Bumped by every refresh (upload, undo from either button) so the Program of
   // Study chip re-reads the kept PDFs too.
   const [refreshTick, setRefreshTick] = React.useState(0);
   const refresh = React.useCallback(() => {
     setRefreshTick((n) => n + 1);
     if (!periodId) { setCourses([]); setArchivedCourses([]); return; }
-    CoursesAPI.list(periodId).then((rows) => setCourses(Array.isArray(rows) ? rows : [])).catch(() => setCourses([]));
-    CoursesAPI.listArchived(periodId).then((rows) => setArchivedCourses(Array.isArray(rows) ? rows : [])).catch(() => setArchivedCourses([]));
-  }, [periodId]);
+    CoursesAPI.list(periodId, selectedProgramId).then((rows) => setCourses(Array.isArray(rows) ? rows : [])).catch(() => setCourses([]));
+    CoursesAPI.listArchived(periodId, selectedProgramId).then((rows) => setArchivedCourses(Array.isArray(rows) ? rows : [])).catch(() => setArchivedCourses([]));
+  }, [periodId, selectedProgramId]);
   React.useEffect(() => { refresh(); }, [refresh]);
 
   // Prerequisite options come from LAST semester (the prior period with data),
@@ -326,7 +330,6 @@ const ProgramHeadCourses = () => {
   // hardcoded program code: a Dean reassignment flows straight through.
   const [myPrograms, setMyPrograms] = React.useState([]);
   const [programsLoaded, setProgramsLoaded] = React.useState(false);
-  const [selectedProgramId, setSelectedProgramId] = React.useState(null);
   React.useEffect(() => {
     // Wait for the per-period faculty resolution so head_id is available.
     if (!periodId || !facultyLoaded) { setMyPrograms([]); setProgramsLoaded(false); return undefined; }
@@ -367,11 +370,11 @@ const ProgramHeadCourses = () => {
     if (selectedId == null) { setDetail(null); return undefined; }
     let cancelled = false;
     setDetail(null);
-    CoursesAPI.get(selectedId)
+    CoursesAPI.get(selectedId, periodId, selectedProgramId)
       .then((row) => { if (!cancelled) setDetail(row); })
       .catch(() => { if (!cancelled) setDetail(null); });
     return () => { cancelled = true; };
-  }, [selectedId]);
+  }, [selectedId, periodId, selectedProgramId]);
 
   // Instant header from the list while the detail loads.
   const headerCourse = selectedId != null ? (courses.find((c) => c.course_id === selectedId) || detail) : null;
@@ -396,10 +399,11 @@ const ProgramHeadCourses = () => {
         'lab_hours' in patch ? patch.lab_hours : init.lab,
       );
     }
-    await CoursesAPI.update(editing.course_id, out);
+    // Edits apply to this term only; other terms keep the course as they had it.
+    await CoursesAPI.update(editing.course_id, { ...out, period_id: periodId, program_id: selectedProgramId });
     refresh();
     if (selectedId === editing.course_id) {
-      const fresh = await CoursesAPI.get(editing.course_id).catch(() => null);
+      const fresh = await CoursesAPI.get(editing.course_id, periodId, selectedProgramId).catch(() => null);
       if (fresh) setDetail(fresh);
     }
   };
@@ -409,7 +413,8 @@ const ProgramHeadCourses = () => {
   // "View Archived". Invoked from the Edit modal's "Archive course" action.
   const onArchiveCourse = async () => {
     if (!editing) return;
-    await CoursesAPI.update(editing.course_id, { archived: true });
+    // Archived in this term only: the course stays in every other term.
+    await CoursesAPI.update(editing.course_id, { archived: true, period_id: periodId, program_id: selectedProgramId });
     if (selectedId === editing.course_id) { setSelectedId(null); setDetail(null); }
     setEditing(null);
     refresh();
@@ -418,7 +423,7 @@ const ProgramHeadCourses = () => {
     if (!course || archiveBusyId) return;
     setArchiveBusyId(course.course_id);
     try {
-      await CoursesAPI.update(course.course_id, { archived: false });
+      await CoursesAPI.update(course.course_id, { archived: false, period_id: periodId, program_id: selectedProgramId });
       refresh();
     } finally {
       setArchiveBusyId(null);
@@ -1121,6 +1126,8 @@ const ProgramHeadCourses = () => {
               <>
                 <div style={{ fontSize: 14, color: SLATE7, lineHeight: 1.6 }}>
                   <div><strong style={{ color: '#047857' }}>{uploadResult.inserted}</strong> added · <strong style={{ color: '#1D4ED8' }}>{uploadResult.updated}</strong> updated · <strong style={{ color: '#92400E' }}>{uploadResult.skipped}</strong> skipped</div>
+                  {/* Where each semester's courses went (a file can cover both semesters). */}
+                  {uploadResult.termSummary && <div style={{ marginTop: 4 }}>{uploadResult.termSummary}</div>}
 
                   {/* WHICH courses were added / updated — lists the actual rows so
                       the user can see exactly what changed, not just the counts. */}

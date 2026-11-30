@@ -104,8 +104,21 @@ async function linkCounts(course, periodId) {
   return { assignments, consultants, prerequisites };
 }
 
-/** The program's active courses: offered by it, or offered by no program at all. */
-async function programCourses(programId) {
+/**
+ * The program's active courses. With a term (periodId): only the courses the
+ * program offers IN THAT TERM (not archived there), so an upload in one term
+ * never offers another term's courses for archiving. Without one: offered by
+ * the program in any term, or by no program at all.
+ */
+async function programCourses(programId, periodId = null) {
+  if (periodId) {
+    const offers = await db.ProgramCourseOffering.findAll({
+      where: { academic_period_id: periodId, archived: false, ...(programId ? { program_id: programId } : {}) },
+      attributes: ['course_id'], raw: true,
+    });
+    if (!offers.length) return [];
+    return db.Course.findAll({ where: { course_id: [...new Set(offers.map((o) => o.course_id))], archived: false } });
+  }
   const courses = await db.Course.findAll({ where: { archived: false } });
   if (!programId) return courses;
   const offers = await db.ProgramCourseOffering.findAll({

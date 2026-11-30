@@ -316,20 +316,21 @@ export const FacultyAPI = {
 };
 
 export const CoursesAPI = {
-  list: async (periodId) => {
-    const rows = await request('/courses', { query: { period_id: periodId } });
+  // With a term: that term's courses, as that term has them (its own copy and archive flag).
+  list: async (periodId, programId) => {
+    const rows = await request('/courses', { query: { period_id: periodId, program_id: programId || undefined } });
     return (Array.isArray(rows) ? rows : []).map(normCourse);
   },
-  listArchived: async (periodId) => {
-    const rows = await request('/courses', { query: { period_id: periodId, archived: 'true' } });
+  listArchived: async (periodId, programId) => {
+    const rows = await request('/courses', { query: { period_id: periodId, program_id: programId || undefined, archived: 'true' } });
     return (Array.isArray(rows) ? rows : []).filter((c) => c.archived).map(normCourse);
   },
   prereqOptions: async () => {
     const courses = await request('/courses/prereq-options');
     return { period: null, courses: Array.isArray(courses) ? courses.map(normCourse) : [] };
   },
-  get: async (id) => {
-    const rows = await CoursesAPI.list();
+  get: async (id, periodId, programId) => {
+    const rows = await CoursesAPI.list(periodId, programId);
     return rows.find((c) => Number(c.id) === Number(id)) || null;
   },
   create: async (data, periodId) =>

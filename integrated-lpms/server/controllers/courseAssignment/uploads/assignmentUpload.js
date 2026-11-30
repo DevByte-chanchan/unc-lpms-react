@@ -52,7 +52,7 @@ function facultyLists(faculty) {
 
 /** This term's offerings of the program, by course code. */
 async function offeredByCode(programId, periodId) {
-  const offerings = await db.ProgramCourseOffering.findAll({ where: { program_id: programId, academic_period_id: periodId } });
+  const offerings = await db.ProgramCourseOffering.findAll({ where: { program_id: programId, academic_period_id: periodId, archived: false } });
   const courses = offerings.length ? await db.Course.findAll({ where: { course_id: offerings.map((o) => o.course_id) } }) : [];
   const out = new Map();
   for (const o of offerings) {
