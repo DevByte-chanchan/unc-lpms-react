@@ -34,7 +34,16 @@ import ImportPreviewModal from '../../../components/ImportPreviewModal.jsx';
 import { loadLibrary, loadReferenceTypes, setArchived, serverId } from '../../../utils/referenceStore.js';
 import { Bone } from '../../../components/LoadingSkeleton.jsx';
 import { typeLabel, unavailableReason, getCatalogSettings, refreshCatalogSettings } from '../../../utils/referenceCatalog.js';
-import { healthSummary } from '../../../utils/referenceHealth.js';
+import { healthSummary, healthIssues } from '../../../utils/referenceHealth.js';
+
+// The health strip's parts that filter the table (no year uses the Publication year filter instead).
+const HEALTH_FILTERS = {
+  unavailable: { label: 'Not available', test: (issue) => issue.startsWith('Not available') },
+  outdated: { label: 'Outdated', test: (issue) => issue.startsWith('Published') },
+  noIsbn: { label: 'No ISBN', test: (issue) => issue === 'No ISBN' },
+  badIsbn: { label: 'ISBN not valid', test: (issue) => issue === 'ISBN not valid' },
+  noLink: { label: 'No link', test: (issue) => issue === 'No link' },
+};
 import { csvRecordToRow } from '../../../utils/referenceImportRows.js';
 import ReferenceUploadDialog from '../../../components/ReferenceUploadDialog.jsx';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
@@ -153,6 +162,7 @@ const ReferenceLibrary = () => {
   const [filterType, setFilterType] = useState('');
   const [filterDepartment, setFilterDepartment] = useState('');
   const [filterYear, setFilterYear] = useState('');
+  const [healthFilter, setHealthFilter] = useState('');
   const [tab, setTab] = useState('active');
   const [recentOnly, setRecentOnly] = useState(false);
   const [sort, setSort] = useState({ sortKey: 'title', sortDir: 'asc' });
@@ -288,10 +298,11 @@ const ReferenceLibrary = () => {
   const recordIds = (record) => (record.sourceIds?.length ? record.sourceIds : [serverId(record.id)]).map(Number);
   const filtered = useMemo(() => {
     if (justImported) return references.filter(record => recordIds(record).some(id => justImported.has(id)));
-    const rows = filterReferenceRecords(references, criteria);
+    let rows = filterReferenceRecords(references, criteria);
+    if (HEALTH_FILTERS[healthFilter]) rows = rows.filter(record => healthIssues(record, { years: rules.recencyYears, currentYear: CURRENT_YEAR }).some(HEALTH_FILTERS[healthFilter].test));
     if (!filterCourse || !courseRefIds) return rows;
     return rows.filter(record => recordIds(record).some(id => courseRefIds.has(id)));
-  }, [references, criteria, filterCourse, courseRefIds, justImported]);
+  }, [references, criteria, filterCourse, courseRefIds, justImported, healthFilter, rules.recencyYears]);
   const sortedReferences = useMemo(
     () => sortRows(filtered, REFERENCE_LIBRARY_COLUMNS, sort.sortKey, sort.sortDir),
     [filtered, sort]
@@ -417,6 +428,7 @@ const ReferenceLibrary = () => {
     filterDepartment && { key: 'department', label: filterDepartment, remove: () => setFilterDepartment('') },
     filterCourse && { key: 'course', label: `Course: ${filterCourse.code}`, remove: () => setFilterCourse(null) },
     filterType && { key: 'type', label: typeLabel(filterType), remove: () => setFilterType('') },
+    healthFilter && { key: 'health', label: HEALTH_FILTERS[healthFilter].label, remove: () => setHealthFilter('') },
     filterYear && { key: 'year', label: YEAR_LABELS[filterYear] || filterYear, remove: () => setFilterYear('') },
   ].filter(Boolean);
 
@@ -582,7 +594,9 @@ const ReferenceLibrary = () => {
                     health.noIsbn && { key: 'noIsbn', label: `${health.noIsbn} no ISBN` },
                     health.badIsbn && { key: 'badIsbn', label: `${health.badIsbn} ISBN not valid` },
                     health.noLink && { key: 'noLink', label: `${health.noLink} no link` },
-                  ].filter(Boolean).map(part => (part.toggle ? (
+                  ].filter(Boolean).map(part => (part.toggle ? part : { ...part, on: tab === 'active' && healthFilter === part.key,
+                    toggle: () => { chooseStatus('active'); setHealthFilter(current => (current === part.key ? '' : part.key)); } }))
+                  .map(part => (part.toggle ? (
                     <button key={part.key} type="button" className={`${styles.healthChip} ${part.on ? styles.healthChipOn : ''}`} aria-pressed={part.on}
                       onClick={part.toggle} title={part.on ? 'Show all again' : 'Show only these'}>{part.label}</button>
                   ) : (
