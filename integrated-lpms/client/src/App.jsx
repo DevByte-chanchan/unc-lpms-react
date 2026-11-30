@@ -35,7 +35,6 @@ import CompReferenceForm from './modules/composition/pages/ReferenceForm.jsx';
 import SubmissionsQueuePage from './modules/submissions/SubmissionsQueuePage.jsx';
 import LearningPlanReviewPage from './modules/submissions/LearningPlanReviewPage.jsx';
 import ReferenceRepositoryPage from './modules/submissions/ReferenceRepositoryPage.jsx';
-import LibraryDashboardPage from './modules/submissions/LibraryDashboardPage.jsx';
 import ProgramDocumentsPage from './modules/submissions/ProgramDocumentsPage.jsx';
 import SubApprovalCourses from './modules/submissions/pages/ApprovalCourses.jsx';
 import SubAddReference from './modules/submissions/pages/lpsm/DirectorOfLibraries/AddReference.jsx';
@@ -247,11 +246,7 @@ export default function App() {
           {/* =============== DIRECTOR OF LIBRARIES ROUTES ================ */}
           <Route
             path="/library/dashboard"
-            element={
-              <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <LibraryDashboardPage />
-              </RequireRole>
-            }
+            element={<Navigate to="/library/references" replace />}
           />
           <Route
             path="/library/references"
@@ -293,11 +288,7 @@ export default function App() {
           {/* ==== VERBATIM SUBMISSIONS INTERNAL /role/* SUB-ROUTES ==== */}
           <Route
             path="/role/director-of-libraries/dashboard"
-            element={
-              <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <LibraryDashboardPage />
-              </RequireRole>
-            }
+            element={<Navigate to="/library/references" replace />}
           />
           <Route
             path="/role/director-of-libraries/reference-library"

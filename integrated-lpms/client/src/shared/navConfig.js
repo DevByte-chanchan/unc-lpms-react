@@ -44,7 +44,7 @@ export function getDefaultRouteForRole(role) {
     case 'Program Head':
       return '/program-head/course-offerings';
     case 'Director of Libraries':
-      return '/library/dashboard';
+      return '/library/references';
     case 'Instructor':
       return '/instructor/dashboard';
     case 'Industry Consultant':
@@ -82,7 +82,6 @@ export const SIDEBAR_ITEMS = {
     { label: 'Learning Plan Approval', path: '/program-head/learning-plans', icon: 'fileText', matchPaths: ['/program-head/learning-plans', '/submissions/review'] },
   ],
   'Director of Libraries': [
-    { label: 'Dashboard', path: '/library/dashboard', icon: 'grid' },
     { label: 'Reference Library', path: '/library/references', icon: 'bookOpen', matchPaths: ['/library/references', '/library/add-reference', '/library/view-reference', '/library/edit-reference'] },
     { label: 'Learning Plan Approval', path: '/library/learning-plans', icon: 'fileText', matchPaths: ['/library/learning-plans', '/submissions/review'] },
   ],
