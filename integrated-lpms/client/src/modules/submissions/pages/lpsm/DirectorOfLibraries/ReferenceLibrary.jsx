@@ -248,9 +248,14 @@ const ReferenceLibrary = () => {
     setImportSource({ title: `Import ${file.name}`, rows, kind: 'csv' });
   };
 
+  // After an upload the list shows just the titles it added, so the Director can open and touch up each one
+  // (Edit as usual). "Show all references" goes back to the whole library.
+  const [justImported, setJustImported] = useState(null); // Set of reference ids, or null
   const handleImported = (result) => {
     reload();
-    showPageToast(`Imported ${result.created} of ${result.total} row(s).`);
+    const ids = (result?.rows || []).filter(r => r.status === 'created' && r.referenceId).map(r => Number(r.referenceId));
+    if (ids.length) { setJustImported(new Set(ids)); setPage(1); }
+    showPageToast(`Imported ${result.created} of ${result.total} row(s).${ids.length ? ' They are listed below to check and edit.' : ''}`);
   };
 
   /* ── Modal states ───────────────────────────────────────────────────── */
@@ -282,10 +287,11 @@ const ReferenceLibrary = () => {
   }), [query, searchField, filterDepartment, filterType, filterYear, tab, recentOnly]);
   const recordIds = (record) => (record.sourceIds?.length ? record.sourceIds : [serverId(record.id)]).map(Number);
   const filtered = useMemo(() => {
+    if (justImported) return references.filter(record => recordIds(record).some(id => justImported.has(id)));
     const rows = filterReferenceRecords(references, criteria);
     if (!filterCourse || !courseRefIds) return rows;
     return rows.filter(record => recordIds(record).some(id => courseRefIds.has(id)));
-  }, [references, criteria, filterCourse, courseRefIds]);
+  }, [references, criteria, filterCourse, courseRefIds, justImported]);
   const sortedReferences = useMemo(
     () => sortRows(filtered, REFERENCE_LIBRARY_COLUMNS, sort.sortKey, sort.sortDir),
     [filtered, sort]
@@ -502,6 +508,13 @@ const ReferenceLibrary = () => {
           {loadState.error && <div role="alert" style={{ color: 'var(--danger)', margin: '8px 0' }}>{loadState.error}</div>}
 
           <ReferenceUploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} onReview={handleBulkUpload} />
+
+          {justImported && (
+            <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '8px 0', padding: '10px 14px', borderRadius: 10, background: '#EFF6FF', border: '1px solid #BFDBFE', color: '#1E3A8A', fontSize: 13 }}>
+              <span>Showing the <strong>{justImported.size}</strong> reference{justImported.size === 1 ? '' : 's'} you just uploaded. Open any of them to check or edit it.</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setJustImported(null); setPage(1); }}>Show all references</button>
+            </div>
+          )}
 
           <div className={styles.toolbarRow}>
           <form className={styles.searchForm} role="search" onSubmit={(event) => event.preventDefault()}>
