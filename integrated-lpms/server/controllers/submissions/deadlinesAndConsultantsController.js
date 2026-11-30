@@ -33,6 +33,13 @@ exports.saveTermDeadline = async (req, res, next) => {
     const semester = normalizeSemesterForDb(req.body?.semester || '1st Semester');
     const syllabus_due = req.body?.syllabus_due;
     if (!syllabus_due) return res.status(400).json({ error: 'syllabus_due date is required.' });
+    // A real YYYY-MM-DD date; the optional start date (when instructors are told to start) is on or before the due date.
+    const realDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+      && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === String(v);
+    if (!realDay(syllabus_due)) return res.status(400).json({ error: 'The due date is not a valid date.' });
+    const start_date = req.body?.start_date ? String(req.body.start_date) : null;
+    if (start_date && !realDay(start_date)) return res.status(400).json({ error: 'The start date is not a valid date.' });
+    if (start_date && start_date > String(syllabus_due)) return res.status(400).json({ error: 'The start date must be on or before the due date.' });
 
     const candidates = await db.TermDeadline.findAll({ where: { program_id, school_year } });
     const existing = candidates.find((d) => normalizeSemesterForDb(d.semester) === semester) || null;
@@ -40,6 +47,7 @@ exports.saveTermDeadline = async (req, res, next) => {
       await existing.update({
         semester,
         syllabus_due,
+        start_date,
         remind_before: req.body?.remind_before ?? existing.remind_before,
         overdue_every: req.body?.overdue_every != null ? Number(req.body.overdue_every) : existing.overdue_every,
         set_by: req.user?.user_id || existing.set_by,
@@ -52,6 +60,7 @@ exports.saveTermDeadline = async (req, res, next) => {
       school_year,
       semester,
       syllabus_due,
+      start_date,
       remind_before: req.body?.remind_before || '7,3,1,0',
       overdue_every: req.body?.overdue_every != null ? Number(req.body.overdue_every) : 3,
       set_by: req.user?.user_id || null,

@@ -132,6 +132,8 @@ module.exports = (sequelize, DataTypes) => {
     syllabus_due: { type: DataTypes.DATEONLY, allowNull: false },
     remind_before: { type: DataTypes.STRING(40), allowNull: true, defaultValue: '7,3,1,0' },
     overdue_every: { type: DataTypes.INTEGER, allowNull: true, defaultValue: 3 },
+    // the day instructors are told to start their plan (migration 013); null = no start notice
+    start_date: { type: DataTypes.DATEONLY, allowNull: true },
     set_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
   }, {
     tableName: 'TermDeadlines',
