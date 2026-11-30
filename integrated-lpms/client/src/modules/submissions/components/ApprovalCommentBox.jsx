@@ -21,7 +21,7 @@ const isDeprecated = (ref) => isReferenceDeprecated(ref, new Date().getFullYear(
 
 const hasCoverageDetail = (c) => Array.isArray(c.coverageDetail) ? c.coverageDetail.length > 0 : !!c.coverageDetail
 
-// A consultant cannot block approval, so "Requested revision" is not theirs to pick.
+// A consultant cannot block approval, so "Revision required" is not theirs to pick.
 const typesFor = mode => mode === 'suggest' ? COMMENT_TYPES.filter(t => t.key !== 'revision') : COMMENT_TYPES
 
 const defaultComment = (mode) => ({

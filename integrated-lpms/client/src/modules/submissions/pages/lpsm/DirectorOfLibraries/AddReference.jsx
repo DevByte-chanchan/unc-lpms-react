@@ -51,9 +51,21 @@ const AddReference = () => {
           <ChevronLeft />
         </div>
         <div className={'fill'}></div>
-        <div className={navStyles.save} onClick={form.saving ? undefined : handleSaveClick} style={{ cursor: 'pointer' }}>
-          {form.saving ? 'Saving…' : 'Save'}
-        </div>
+        {(() => {
+          // Disabled (instructor's grey Save look) while saving or when there is nothing loaded to save.
+          const saveDisabled = form.saving || !loaded || Boolean(loadError) || !form.typesReady;
+          return (
+            <button
+              type="button"
+              className={`${navStyles.save} ${saveDisabled ? navStyles.saveDisabled : ''}`}
+              onClick={saveDisabled ? undefined : handleSaveClick}
+              disabled={saveDisabled}
+              style={{ fontFamily: 'inherit' }}
+            >
+              {form.saving ? 'Saving…' : 'Save'}
+            </button>
+          );
+        })()}
       </div>
 
       <div className={styles['form-container']}>

@@ -552,8 +552,21 @@
 .draft:hover, .submit:hover
   transform: scale(1.05)
 
-.disabled-btn
-  opacity: 0.5
+// A blocked approver action (Add comments, Approve, Suggest & Sign) looks like the instructor's disabled Save:
+// grey fill, slate text, no hover. It stays clickable so it can say why it is blocked. The repeated class
+// outranks the global button.btn-primary rules in index.css.
+button.disabled-btn.disabled-btn.disabled-btn.disabled-btn
+  background: #CBD5E1
+  border-color: #CBD5E1
+  color: #64748B
+  box-shadow: none
+  cursor: not-allowed
+  opacity: 1
+
+  &:hover
+    background: #CBD5E1
+    border-color: #CBD5E1
+    color: #64748B
 
 // ponytail: direct copy of instructor's .more + dropdown from SyllabusSections.module.sass
 .more

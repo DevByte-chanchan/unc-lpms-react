@@ -30,8 +30,8 @@ export const toPanelComments = (rows = [], courseCode = '') => {
       continue
     }
     const role = ROLE_LABEL[r.commenter_role] || r.commenter_role || 'Reviewer'
-    // The server keeps the type as a leading "[Requested revision]" tag on the message; the card shows the words.
-    const { commentType, text } = parseCommentType(r.message || '')
+    // The type is in comment_type (older rows: a leading "[Requested revision]" tag); the card shows the words.
+    const { commentType, text } = parseCommentType(r.message || '', r.comment_type)
     byId.set(id, {
       id,
       courseCode,

@@ -27,43 +27,37 @@ export const validateReturn = (payload = {}) => {
 
 // ------------------------------------------------------- comment types ---
 
-// "pwede syang mag-suggest ng TLA... ng topic... ng AI tools" [48:30]. The
-// instructor sees these as distinct, actionable suggestions rather than one
-// undifferentiated blob of free text.
-export const COMMENT_TYPES = [
-    { key: 'revision', label: 'Requested revision', hint: 'What has to change before this can be approved.', actionable: true },
-    { key: 'suggest-topic', label: 'Suggested topic', hint: 'A topic to add or replace.', actionable: true },
-    { key: 'suggest-tla', label: 'Suggested TLA', hint: 'A teaching / learning activity to use.', actionable: true },
-    { key: 'suggest-ai-tool', label: 'Suggested AI tool', hint: 'An AI tool the students could use here.', actionable: true },
-    { key: 'note', label: 'Note', hint: 'Context only — nothing to act on.', actionable: false }
-]
+// Why the approver commented (Revision required, Suggestion, Clarification
+// needed, …). The list lives in shared/comments/commentTypes.js so the
+// instructor side reads the same labels. WHAT a comment is about (topic, TLA,
+// reference) is its own field, so no type repeats it.
+import {
+    COMMENT_TYPES,
+    commentTypeMeta as sharedTypeMeta,
+    normalizeCommentTypeKey,
+    resolveCommentType
+} from '../../../shared/comments/commentTypes.js'
 
-export const commentTypeMeta = (key) => COMMENT_TYPES.find(t => t.key === key) || COMMENT_TYPES[0]
+export { COMMENT_TYPES }
 
-export const isActionableComment = (comment) => commentTypeMeta(comment?.commentType).actionable
+// The type's meta; an unknown or missing key falls back to the first type.
+export const commentTypeMeta = (key) => sharedTypeMeta(key) || COMMENT_TYPES[0]
 
-// The server stores a comment as one `message` string, so the type travels with
-// it as a leading tag. That keeps /api/comments/by-course unchanged while the
-// instructor still sees "Suggested TLA" rather than one undifferentiated blob.
-export const encodeCommentType = (commentType, text = '') => {
-    const meta = commentTypeMeta(commentType)
-    const body = String(text || '').trim()
-    if (!body) return ''
-    return `[${meta.label}] ${body}`
+export const isActionableComment = (comment) => commentTypeMeta(comment?.commentType ?? comment?.comment_type).actionable
+
+// The type now travels in its own `comment_type` field, so the text goes to
+// the server as written. Kept for callers that still build a message string.
+export const encodeCommentType = (_commentType, text = '') => String(text || '').trim()
+
+// The comment's type and plain text: from `comment_type` when the row has one,
+// else from an old "[Suggested TLA] " prefix on the message.
+export const parseCommentType = (message = '', commentType = null) => {
+    const { type, text } = resolveCommentType({ message, comment_type: commentType })
+    if (!type) return { commentType: null, label: '', actionable: true, text }
+    return { commentType: type.key, label: type.label, actionable: type.actionable, text }
 }
 
-export const parseCommentType = (message = '') => {
-    const raw = String(message || '')
-    const match = /^\s*\[([^\]]+)\]\s*/.exec(raw)
-    const meta = match && COMMENT_TYPES.find(t => t.label.toLowerCase() === match[1].trim().toLowerCase())
-    if (!meta) return { commentType: null, label: '', actionable: true, text: raw }
-    return {
-        commentType: meta.key,
-        label: meta.label,
-        actionable: meta.actionable,
-        text: raw.slice(match[0].length)
-    }
-}
+export { normalizeCommentTypeKey }
 
 // Director-of-Libraries comments are persisted as one message with an optional
 // "Suggested reference(s)" suffix. Split that wire format for presentation so

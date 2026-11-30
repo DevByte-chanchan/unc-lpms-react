@@ -3,7 +3,9 @@ import { ChevronRight, ChevronDown, ChevronUp, MessageSquare, Check, Crosshair }
 import EmptyState from './EmptyState.jsx'
 import Select from './Select.jsx'
 import styles from '../styles/ApprovalSyllabusSections.module.sass'
-import { parseApprovalCommentDisplay, compactCommentIlo, reviewerRoleLabel, commentTypeMeta } from '../utils/reviewGate.js'
+import { parseApprovalCommentDisplay, compactCommentIlo, reviewerRoleLabel } from '../utils/reviewGate.js'
+import { commentTypeMeta, contentTypeLabel } from '../../../shared/comments/commentTypes.js'
+import { PinnedTags, CommentText, pinnedHostClass } from '../../../shared/comments/CommentTags.jsx'
 import { initialsOf as initials } from '../../../shared/initials.js'
 
 // 'REYES, AGNES' or 'Agnes Reyes' -> 'AR'.
@@ -167,7 +169,11 @@ const CommentsSidebar = ({
                   const display = parseApprovalCommentDisplay(comment.comment, comment.suggestedRefs)
                   const compactIlo = compactCommentIlo(iloLabels[comment.ilo] || comment.iloLabel || comment.ilo, comment.courseOutcome)
                   const where = [comment.courseOutcome, compactIlo].filter(Boolean).join(' · ')
-                  const type = comment.commentType ? commentTypeMeta(comment.commentType) : {}
+                  // Why it was written (pinned note) and what it is about, said once: "Reference issue" needs no "Reference".
+                  const type = commentTypeMeta(comment.commentType)
+                  const aboutLabel = contentTypeLabel(coverageType)
+                  const contentLabel = aboutLabel && !(type && type.label.toLowerCase().includes(aboutLabel.toLowerCase())) ? aboutLabel : null
+                  const hasPins = Boolean(type || contentLabel)
                   const roleLabel = reviewerRoleLabel(comment.role)
                   const submittedAt = comment.createdAt || comment.submittedAt
                   const text = display.body || 'No written comment provided.'
@@ -177,8 +183,9 @@ const CommentsSidebar = ({
                     <article
                       key={comment.id}
                       data-comment-id={comment.id}
-                      className={`${styles.commentCard} ${comment.resolved ? styles.commentCardResolved : ''}`}
+                      className={`${styles.commentCard} ${comment.resolved ? styles.commentCardResolved : ''} ${hasPins ? pinnedHostClass : ''}`}
                     >
+                      <PinnedTags type={type} contentLabel={contentLabel} />
                       {/* Who wrote it, and whether it is still open. */}
                       <header className={styles.commentWho}>
                         <span className={styles.commentAvatar} aria-hidden="true">{initials(comment.reviewer || roleLabel)}</span>
@@ -199,11 +206,10 @@ const CommentsSidebar = ({
                         )}
                       </header>
 
-                      {/* What kind of comment, and exactly what in the plan it is about. */}
-                      {(type.label || where) && (
+                      {/* Where in the plan it sits (the kind is on the pinned notes above). */}
+                      {where && (
                         <div className={styles.commentTags}>
-                          {type.label && <span className={`${styles.commentKind} ${type.actionable ? styles.commentKindAsk : ''}`}>{type.label}</span>}
-                          {where && <span className={styles.commentWhere}>{where}{coverageType && ` · ${coverageType}`}</span>}
+                          <span className={styles.commentWhere}>{where}{coverageType && !contentLabel && !type && ` · ${coverageType}`}</span>
                         </div>
                       )}
                       {details.length > 0 && (
@@ -224,7 +230,7 @@ const CommentsSidebar = ({
                       )}
 
                       <div className={styles.commentMessage}>
-                        <p className={isLong && !open ? styles.commentClamped : isLong ? styles.commentOpen : undefined}>{text}</p>
+                        <CommentText text={text} className={isLong && !open ? styles.commentClamped : isLong ? styles.commentOpen : undefined} />
                         {isLong && (
                           <button type="button" className={styles.commentToggle} aria-expanded={open} onClick={() => toggleComment(comment.id)}>
                             {open ? <>Show less <ChevronUp size={14} aria-hidden="true" /></> : <>Show more <ChevronDown size={14} aria-hidden="true" /></>}

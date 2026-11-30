@@ -33,7 +33,6 @@ import {
   canActOnStage,
   canAcceptOnStage,
   exportEligibility,
-  encodeCommentType,
 } from '../utils/reviewGate.js'
 import { fetchJson, apiErrorMessage } from "../utils/api.js"
 import { describeCourseLoadError } from '../utils/courseLoadError.js'
@@ -767,10 +766,12 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
 
 ${suggestionLine}` : text,
           comment_for: 'references',
+          // The Director of Libraries' form has no type picker: a comment on a reference is a reference issue.
+          comment_type: 'reference-issue',
           target_titles: title ? [title] : []
         })
       })
-      if (incoming.length === 0 && suggestionLine) bodies.push({ message: suggestionLine, comment_for: 'references', target_titles: [] })
+      if (incoming.length === 0 && suggestionLine) bodies.push({ message: suggestionLine, comment_for: 'references', comment_type: 'suggestion', target_titles: [] })
     } else {
       for (const c of incoming) {
         // The place is a week of the course outcome ('CO2-W3'; 'CO1-O' is the orientation, in week 1).
@@ -780,9 +781,9 @@ ${suggestionLine}` : text,
           return 'Pick a course outcome and a week for every comment.'
         }
         bodies.push({
-          // The type rides along in the message — the server stores one string, and the instructor's forms parse
-          // the tag back into a labelled, actionable suggestion [48:30].
-          message: encodeCommentType(c.commentType, c.text),
+          // Why the approver commented (Revision required, Suggestion, …) goes in its own field; the text as written.
+          message: String(c.text || '').trim(),
+          comment_type: c.commentType || null,
           co_index: coIndex,
           ...(place.weekIndex ? { week_index: place.weekIndex } : { ilo_index: place.iloIndex }),
           comment_for: forMap[c.coverageType] || null,

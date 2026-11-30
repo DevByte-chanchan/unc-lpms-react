@@ -1,13 +1,12 @@
 import React from 'react'
 import { parseCommentType } from '../utils/reviewGate.js'
 
+// The same colours as the pinned notes (shared/comments/CommentTags.module.sass).
 const TYPE_TONE = {
-  'revision': { background: 'var(--danger-soft)', color: 'var(--danger)' },
-  'suggest-topic': { background: '#e0f2fe', color: '#0369a1' },
-  'suggest-tla': { background: '#ede9fe', color: '#6d28d9' },
-  'suggest-ai-tool': { background: 'var(--good-soft)', color: 'var(--good)' },
-  'note': { background: 'var(--surface-sunken)', color: 'var(--ink-soft)' }
+  'revision': { background: '#fecaca', color: '#7f1d1d' },
+  'note': { background: '#e2e8f0', color: '#334155' }
 }
+const DEFAULT_TONE = { background: '#fde68a', color: '#713f12' }
 
 /**
  * Renders a review-comment message. If the message carries a
@@ -15,12 +14,11 @@ const TYPE_TONE = {
  * Libraries flow), it is split out into the same amber panel used in the
  * approver sidebar so suggestions are easy to spot.
  *
- * A leading "[Suggested TLA]"-style tag is the approver's structured comment
- * type [48:30]; it renders as a chip so the instructor reads it as a distinct
- * kind of suggestion rather than as part of the sentence.
+ * The comment's type (Revision required, Suggestion, …) comes from its
+ * comment_type, or from an old "[Suggested TLA]" prefix; it renders as a chip.
  */
-const CommentMessage = ({ message, className }) => {
-  const parsed = parseCommentType(message)
+const CommentMessage = ({ message, commentType = null, className }) => {
+  const parsed = parseCommentType(message, commentType)
   const m = String(parsed.text || '')
   const idx = m.search(/Suggested references?:/i)
   const text = idx >= 0 ? m.slice(0, idx).trim() : m
@@ -33,7 +31,7 @@ const CommentMessage = ({ message, className }) => {
       {parsed.label && (
         <span style={{
           display: 'inline-block', marginBottom: 4, padding: '2px 8px', borderRadius: 4,
-          fontSize: '0.7rem', fontWeight: 600, ...(TYPE_TONE[parsed.commentType] || TYPE_TONE.note)
+          fontSize: '0.7rem', fontWeight: 600, ...(TYPE_TONE[parsed.commentType] || DEFAULT_TONE)
         }}>
           {parsed.label}
         </span>
