@@ -251,3 +251,12 @@
   max-height: none
   flex: 0 0 auto
   overflow-y: visible
+
+// Program Documents: the title, tabs and Export stay at the top while the page scrolls.
+.flowPage > .pageHeader
+  position: sticky
+  top: 0
+  z-index: 5
+  background: white
+  margin-top: -20px
+  padding: 20px 0 10px
