@@ -4,7 +4,7 @@ import SkeletonA from '../../../layouts/SkeletonA.jsx'
 import HeaderA from '../../../components/HeaderA.jsx'
 import Select from '../../../components/Select.jsx'
 import TableScrollRegion from '../../../components/TableScrollRegion.jsx'
-import { Loading, TableSkeleton } from '../../../components/LoadingSkeleton.jsx'
+import { Loading, SkeletonRows } from '../../../components/LoadingSkeleton.jsx'
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js'
 import { alertDialog } from '../../../utils/appDialog.jsx'
 import { toast } from '../../../utils/toast.jsx'
@@ -196,7 +196,12 @@ const CourseAssignment = () => {
       {error && <div role="alert" style={{ margin: '0 0 12px', color: 'var(--danger)' }}>{error}</div>}
 
       <TableScrollRegion label="Course assignments" minWidth={900} className={table['table-container']}>
-        {!data ? <Loading label="Loading course assignments…"><TableSkeleton rows={6} cols={[120, '1fr', 220, 260, 160]} /></Loading> : (
+        {!data ? <Loading label="Loading course assignments…">
+          <table>
+            <thead><tr>{COLUMNS.map(col => <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={() => {}} fill />)}</tr></thead>
+            <tbody><SkeletonRows rows={6} cols={COLUMNS.map(() => 'text')} /></tbody>
+          </table>
+        </Loading> : (
           <table>
             <thead>
               <tr>

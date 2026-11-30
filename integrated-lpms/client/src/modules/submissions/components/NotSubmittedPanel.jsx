@@ -4,7 +4,7 @@ import MissingSubmissionsTable from './MissingSubmissionsTable.jsx'
 import EmptyState from './EmptyState.jsx'
 import DatePicker from './DatePicker.jsx'
 import Select from './Select.jsx'
-import { Loading, TableSkeleton } from './LoadingSkeleton.jsx'
+import { Loading } from './LoadingSkeleton.jsx'
 import styles from '../styles/DueDateDialog.module.sass'
 import dueStyles from '../styles/DueDates.module.sass'
 import { fetchJson, apiErrorMessage } from '../utils/api.js'
@@ -229,7 +229,7 @@ const NotSubmittedPanel = ({ active, schoolYear, semester, query = '', onCount, 
       })()}
 
       {loading ? (
-        <Loading label="Loading the list…"><TableSkeleton rows={5} cols={[330, 170, 90, 170, 170, '1fr']} /></Loading>
+        <Loading label="Loading the list…"><MissingSubmissionsTable rows={[]} loading /></Loading>
       ) : empty ? (
         <EmptyState
           icon={<CheckCircle size={22} strokeWidth={1.6} />}
