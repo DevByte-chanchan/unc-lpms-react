@@ -316,7 +316,7 @@ router.get('/comments/filter/:weekId/:type', requireAuth, commentCtrl.getComment
 router.get('/comments/offering/:pcId', requireAuth, requireOfferingAccess, commentCtrl.getCommentsByOffering);
 router.get('/comments/course/:courseCode', requireAuth, commentCtrl.getCommentsByCourseCode);
 router.get('/comments/suggestions/:pcId', requireAuth, requireOfferingAccess, commentCtrl.listSuggestions);
-router.post('/comments/suggestions/:pcId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.createSuggestion);
+router.post('/comments/suggestions/:pcId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), requireOfferingAccess, commentCtrl.createSuggestion);
 router.put('/comments/suggestions/item/:commentId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.updateSuggestion);
 router.delete('/comments/suggestions/item/:commentId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.deleteComment);
 router.put('/comments/update-resolution', requireAuth, commentCtrl.updateResolution);
@@ -407,6 +407,6 @@ router.get('/course-consultants/candidates', requireAuth, requireRole('Program H
 router.get('/course-consultants/course/:courseId', requireAuth, courseConsultCtrl.forCourse);
 router.post('/course-consultants', requireAuth, requireRole('Program Head'), courseConsultCtrl.assign);
 router.put('/course-consultants/:id/deactivate', requireAuth, requireRole('Program Head'), courseConsultCtrl.deactivate);
-router.post('/course-consultants/signoff/:pcId', requireAuth, requireRole('Industry Consultant'), deadlineConsultCtrl.signoffApprovedPlan);
+router.post('/course-consultants/signoff/:pcId', requireAuth, requireRole('Industry Consultant'), requireOfferingAccess, deadlineConsultCtrl.signoffApprovedPlan);
 
 module.exports = router;

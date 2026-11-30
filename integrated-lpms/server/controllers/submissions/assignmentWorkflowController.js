@@ -759,6 +759,21 @@ exports.performWorkflowAction = async (req, res, next) => {
         actorRole: 'DEAN',
         sentByAccountId: req.user.user_id,
       });
+      // The course's own industry consultants (and only them) are told the plan is ready for their review.
+      const consultants = await db.CourseConsultant.findAll({ where: { course_id: offering.course_id, is_active: true }, attributes: ['consultant_user_id'], raw: true });
+      for (const { consultant_user_id: consultantId } of consultants) {
+        await createNotification({
+          recipientUserId: consultantId,
+          recipientRole: 'Industry Consultant',
+          type: 'approved',
+          title: `Ready for your review: ${offering.course?.course_no || ''}`,
+          message: `${courseLabel} was approved by the Dean. You can add suggestions and sign it as reviewed.`,
+          link: `/submissions/review/${offering.pc_offering_id}`,
+          offeringId: offering.pc_offering_id,
+          actorRole: 'DEAN',
+          sentByAccountId: req.user.user_id,
+        });
+      }
     } else if (result.nextWf.stage === 'dean_review') {
       const isCountered = actorWorkflowRole === 'PROGRAM_HEAD' && actionType === 'COUNTERED';
       await notifyResponsible('Dean', offering, {
