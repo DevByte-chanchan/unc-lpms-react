@@ -52,6 +52,17 @@ const headsOffering = async (req, res, pcId) => {
   return true;
 };
 
+// Once the plan is assigned to an instructor, an uploaded COAEP / CO-PO stays as it is: it can no longer be replaced,
+// rescanned over or removed (Program Head feedback, Nov 2026). The first upload is still allowed.
+const assignedToInstructor = async (pcId) => Boolean(await db.CourseOfferingAssignment.findOne({ where: { pc_offering_id: pcId }, attributes: ['co_assign_id'] }));
+const lockedProblem = async (p) => {
+  const doc = await db.CourseDocument.findOne({ where: { pc_offering_id: p.pcId, kind: p.kind }, attributes: ['course_document_id'] });
+  if (doc && await assignedToInstructor(p.pcId)) {
+    return 'This learning plan is already assigned to its instructor, so the uploaded file can no longer be replaced or removed.';
+  }
+  return null;
+};
+
 const parsedOf = (row) => {
   if (row.parsed_json) { try { return JSON.parse(row.parsed_json); } catch { return null; } }
   if (row.content_type === 'application/pdf' || !row.data) return null;
@@ -71,6 +82,8 @@ exports.info = async (req, res, next) => {
   try {
     const rows = await db.CourseDocument.findAll({ where: { pc_offering_id: asInt(req.params.pcId) }, raw: true });
     const out = Object.fromEntries(KINDS.map((k) => [k, null]));
+    // the bar hides Replace, Scan and Remove when this is true
+    out.locked = await assignedToInstructor(asInt(req.params.pcId));
     for (const r of rows) {
       if (!KINDS.includes(r.kind)) continue;
       out[r.kind] = { fileName: r.file_name, contentType: r.content_type, updatedAt: r.updatedAt, parsed: parsedOf(r) };
@@ -95,6 +108,8 @@ exports.upload = async (req, res, next) => {
   try {
     const p = params(req, res);
     if (!p || !(await headsOffering(req, res, p.pcId))) return undefined;
+    const locked = await lockedProblem(p);
+    if (locked) return res.status(409).json({ error: locked });
     const bytes = req.body;
     if (!Buffer.isBuffer(bytes) || !bytes.length) return res.status(400).json({ error: 'Choose a file.' });
     if (bytes.length > MAX_BYTES) return res.status(400).json({ error: 'The file is larger than 10 MB.' });
@@ -119,6 +134,8 @@ exports.remove = async (req, res, next) => {
   try {
     const p = params(req, res);
     if (!p || !(await headsOffering(req, res, p.pcId))) return undefined;
+    const locked = await lockedProblem(p);
+    if (locked) return res.status(409).json({ error: locked });
     await db.CourseDocument.destroy({ where: { pc_offering_id: p.pcId, kind: p.kind } });
     return res.json({ removed: true });
   } catch (err) { return next(err); }
@@ -139,6 +156,8 @@ exports.saveScanned = async (req, res, next) => {
   try {
     const p = params(req, res);
     if (!p || !(await headsOffering(req, res, p.pcId))) return undefined;
+    const locked = await lockedProblem(p);
+    if (locked) return res.status(409).json({ error: locked });
     const built = bookFromData(p.kind, req.body?.data);
     if (built.error) return res.status(400).json({ error: built.error });
     const parsed = parseCourseSheet(p.kind, built.bytes);

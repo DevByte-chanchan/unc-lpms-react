@@ -26,7 +26,7 @@ export const buildGeneratedCoaepRecord = ({ courseCode, courseName, payload }) =
   const revisionText = revisionNumber == null ? '' : `Revision ${revisionNumber}`
   const sourceLabel = approved
     ? ['Approved', approvalDate, revisionText].filter(Boolean).join(' · ')
-    : [DRAFT_BANNER, `plan is ${String(status.state || 'draft').toLowerCase()}`, revisionText].filter(Boolean).join(' · ')
+    : [`Plan is ${String(status.state || 'draft').toLowerCase()}`, revisionText].filter(Boolean).join(' · ')
 
   return {
     header: {
@@ -42,8 +42,11 @@ export const buildGeneratedCoaepRecord = ({ courseCode, courseName, payload }) =
     approvedByDate: payload?.approvedBy?.approvedAt ? formatDate(payload.approvedBy.approvedAt) : '',
     cos,
     performanceTarget: DEFAULT_PERFORMANCE_TARGET,
-    approved,
-    banner: approved ? '' : DRAFT_BANNER,
+    // The COAEP is approved on its own, not with the learning plan (Program Head feedback, Nov 2026): it is never shown
+    // or exported as a draft, whatever stage the plan is in.
+    approved: true,
+    planApproved: approved,
+    banner: '',
     approvalDate,
     revisionNumber,
     sourceLabel,

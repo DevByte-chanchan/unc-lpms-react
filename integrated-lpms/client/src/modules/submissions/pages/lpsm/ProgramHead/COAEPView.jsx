@@ -148,12 +148,6 @@ const COAEPView = ({ tabs = null }) => {
 
           {error && <div role="alert" className={styles.alert}>{error}</div>}
 
-          {generatedRecord && !generatedRecord.approved && (
-            <div role="status" className={styles.draftBanner}>
-              {generatedRecord.banner} — this plan has not been fully approved, so this COAEP is a draft and is not final.
-            </div>
-          )}
-
           {generatedRecord ? (
             <div style={{ minWidth: 0 }}><HeadBodyTable flow label="COURSE ASSESSMENT & EVALUATION PLAN (COAEP)" tableClass={cc.ccTable}
               widths={[40, 250, 300, 260, 220]}

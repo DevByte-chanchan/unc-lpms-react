@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import React, { useCallback, useLayoutEffect, useRef } from 'react'
 import styles from '../styles/HeadBodyTable.module.sass'
 
 // A wide table whose header stays put and whose rows scroll on their own: two tables with the same fixed column
@@ -12,6 +12,9 @@ import styles from '../styles/HeadBodyTable.module.sass'
 const HeadBodyTable = ({ label, widths, head, children, tableClass = '', className = '', flow = false }) => {
   const headRef = useRef(null)
   const bodyRef = useRef(null)
+  // A second, synced scrollbar above the table: a tall table's own scrollbar is far down the page.
+  const topRef = useRef(null)
+  const [wide, setWide] = React.useState(false)
   const total = widths.reduce((sum, width) => sum + width, 0)
 
   // The header leaves room for the body's scrollbar, so both tables lay out at the same width.
@@ -21,6 +24,11 @@ const HeadBodyTable = ({ label, widths, head, children, tableClass = '', classNa
     if (!body || !header) return
     header.style.paddingRight = `${body.offsetWidth - body.clientWidth}px`
     header.scrollLeft = body.scrollLeft
+    if (topRef.current && topRef.current.scrollLeft !== body.scrollLeft) topRef.current.scrollLeft = body.scrollLeft
+    setWide(body.scrollWidth > body.clientWidth + 1)
+  }, [])
+  const syncFromTop = useCallback(() => {
+    if (bodyRef.current && topRef.current && bodyRef.current.scrollLeft !== topRef.current.scrollLeft) bodyRef.current.scrollLeft = topRef.current.scrollLeft
   }, [])
 
   useLayoutEffect(() => {
@@ -35,6 +43,11 @@ const HeadBodyTable = ({ label, widths, head, children, tableClass = '', classNa
 
   return (
     <div className={`${styles.shell} ${flow ? styles.flow : ''} ${className}`.trim()} role="region" aria-label={label}>
+      {flow && (
+        <div ref={topRef} className={styles.topScroll} onScroll={syncFromTop} aria-hidden="true" style={{ display: wide ? 'block' : 'none' }}>
+          <div style={{ width: bodyRef.current?.scrollWidth || total, height: 1 }} />
+        </div>
+      )}
       <div ref={headRef} className={styles.head}>
         <table className={tableClass} style={tableStyle}>{cols}<thead>{head}</thead></table>
       </div>

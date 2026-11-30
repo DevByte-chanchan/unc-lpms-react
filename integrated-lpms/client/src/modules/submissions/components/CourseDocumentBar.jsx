@@ -43,6 +43,8 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   const [saving, setSaving] = useState(false)
   const [scanError, setScanError] = useState('')
   const canEdit = getSession()?.role === 'program-head'
+  // the plan is assigned to its instructor: an uploaded file stays as it is (no Replace, Scan or Remove)
+  const [locked, setLocked] = useState(false)
 
   const load = useCallback(async () => {
     if (!pcId) return
@@ -50,6 +52,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     try {
       const info = await fetchJson(`/api/course-documents/${pcId}`)
       setDoc(info[kind] || null)
+      setLocked(Boolean(info.locked))
     } catch {
       setDoc(null)
     }
@@ -115,7 +118,10 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     }>
       {canEdit && <TemplateButton path={`/api/course-documents/template/${kind}`} name={`${kind === 'coaep' ? 'COAEP' : 'CO-PO'}-template.xlsx`} onError={setError} />}
       {doc && <button type="button" className="btn btn-secondary btn-sm" onClick={() => openCourseDocument(pcId, kind, doc).catch(() => setError('The file could not be opened.'))}>View</button>}
-      {canEdit && (
+      {canEdit && doc && locked && (
+        <span style={{ fontSize: 12, color: 'var(--ink-muted, #64748B)' }} title="The learning plan is assigned to its instructor">Locked: the plan is assigned to its instructor</span>
+      )}
+      {canEdit && !(doc && locked) && (
         <>
           <input ref={fileRef} type="file" accept=".pdf,.xlsx,.xls,application/pdf" hidden aria-label={`${label} file`} onChange={(e) => upload(e.target.files?.[0])} />
           <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => fileRef.current?.click()}>
