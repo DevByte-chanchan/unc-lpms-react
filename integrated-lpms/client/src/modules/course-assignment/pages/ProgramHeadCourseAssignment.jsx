@@ -324,18 +324,32 @@ const ProgramHeadCourseAssignment = () => {
   // Add/Edit pick the course + faculty from dropdowns bound to this period's
   // lists, so the backend always resolves a concrete status (the faculty's own
   // status, or 'Unassigned' when no faculty is set). No pre-save gating needed.
+  // The Lead and Contributor pickers hold faculty NAMES; send each one's
+  // faculty_id with it, so the row points at the Faculty page's record.
+  const withFacultyIds = (rec) => {
+    const idByName = new Map(partitionByArchive(faculty, 'faculty').main.map((f) => [f.name, f.id]));
+    const out = { ...rec };
+    if (out.faculty_name !== undefined) out.faculty_id = out.faculty_name ? (idByName.get(out.faculty_name) ?? null) : null;
+    if (Array.isArray(out.contributors)) {
+      out.contributors = out.contributors.filter(Boolean).map((c) => (typeof c === 'string'
+        ? { faculty_id: idByName.get(c) ?? null, faculty_name: c }
+        : c));
+    }
+    return out;
+  };
+
   const onAddAssignment = async (rawRecord) => {
     // The combined picker stores only the code; pair it with the offering's
     // title so the saved row carries both course no. and course name.
     const course = findCourse(rawRecord.course_code);
-    const record = { ...rawRecord, course_name: course ? course.title : (rawRecord.course_name || '') };
+    const record = withFacultyIds({ ...rawRecord, course_name: course ? course.title : (rawRecord.course_name || '') });
     await CourseOfferingAssignmentsAPI.create(record, periodId, selectedProgramId);
     await refresh();
     setUploadCount((n) => n + 1);   // a manual add is undoable too
   };
 
   const onSaveEdit = async (rawPatch) => {
-    const patch = { ...rawPatch };
+    const patch = withFacultyIds(rawPatch);
     // Keep course_name in lockstep with a changed course_code (combined picker).
     if (patch.course_code !== undefined) {
       const course = findCourse(patch.course_code);

@@ -11,6 +11,7 @@ const { assignmentStatusProblem } = require('../../services/facultyStatusService
 const { pastTermProblem } = require('../../services/termGuard');
 const carryOver = require('../../services/carryOverService');
 const { deliveryFor } = require('../../services/assignmentDelivery');
+const { resolvePerson, resolveContributors, samePeopleList } = require('../../services/facultyMatch');
 
 /** True when `user` is the Program Head of `programId` (by account or by faculty row). */
 async function headsProgram(user, programId) {
@@ -109,8 +110,6 @@ exports.createAssignment = async (req, res, next) => {
     const courseId = req.body?.course_id ? Number(req.body.course_id) : null;
     const courseCode = req.body?.course_code || req.body?.course_no || null;
     const programId = req.body?.program_id ? Number(req.body.program_id) : 1;
-    const facultyId = req.body?.faculty_id ? Number(req.body.faculty_id) : null;
-    let facultyName = req.body?.faculty_name ? String(req.body.faculty_name).trim() : null;
     const academicPeriodId = req.body?.academic_period_id || req.body?.period_id || null;
 
     if (!courseId && !courseCode) {
@@ -121,10 +120,13 @@ exports.createAssignment = async (req, res, next) => {
     const pastTerm = await pastTermProblem(academicPeriodId);
     if (pastTerm) return res.status(403).json(pastTerm);
 
-    if (facultyId && !facultyName) {
-      const fac = await db.Faculty.findByPk(facultyId);
-      if (fac) facultyName = fac.name;
-    }
+    // The Lead and every Contributor point at their faculty record: by faculty_id
+    // when the picker sent one, otherwise by name (the shared matcher).
+    const facultyRows = await db.Faculty.findAll({ attributes: ['faculty_id', 'name', 'status'] });
+    const lead = resolvePerson({ faculty_id: req.body?.faculty_id, faculty_name: req.body?.faculty_name }, facultyRows);
+    const facultyId = lead ? lead.faculty_id : null;
+    const facultyName = lead ? lead.faculty_name : null;
+    const contributors = resolveContributors(req.body?.contributors, facultyRows, facultyId);
 
     const result = await db.sequelize.transaction(async (t) => {
       const synced = await syncOfferingForAssignment({
@@ -154,10 +156,11 @@ exports.createAssignment = async (req, res, next) => {
         stakeholder_id: synced.stakeholderId || (req.body?.stakeholder_id ? Number(req.body.stakeholder_id) : null),
         faculty_id: facultyId,
         faculty_name: facultyName,
-        contributors: Array.isArray(req.body?.contributors) ? req.body.contributors : [],
+        contributors,
         sections: Array.isArray(req.body?.sections) ? req.body.sections : [],
-        // No Lead yet → Unassigned; otherwise the requested status (default Active).
-        status: facultyId || facultyName ? (req.body?.status && req.body.status !== 'Unassigned' ? req.body.status : 'Active') : 'Unassigned',
+        // No Lead on the faculty list yet → Unassigned (a name that isn't there is kept,
+        // labelled "Not in faculty list"); otherwise the requested status (default Active).
+        status: facultyId ? (req.body?.status && req.body.status !== 'Unassigned' ? req.body.status : 'Active') : 'Unassigned',
         date_assigned: new Date(),
       }, { transaction: t });
 
@@ -205,9 +208,6 @@ exports.updateAssignment = async (req, res, next) => {
     const beforeContribs = assignment.contributors || [];
 
     const updates = {};
-    if (req.body?.faculty_id !== undefined) updates.faculty_id = req.body.faculty_id ? Number(req.body.faculty_id) : null;
-    if (req.body?.faculty_name !== undefined) updates.faculty_name = req.body.faculty_name;
-    if (req.body?.contributors !== undefined) updates.contributors = Array.isArray(req.body.contributors) ? req.body.contributors : [];
     if (req.body?.sections !== undefined) updates.sections = Array.isArray(req.body.sections) ? req.body.sections : [];
     if (req.body?.status !== undefined) {
       const statusBad = assignmentStatusProblem(req.body.status);
@@ -219,17 +219,27 @@ exports.updateAssignment = async (req, res, next) => {
     const confirmsCarry = assignment.carried_over && !assignment.carry_confirmed_at;
     if (confirmsCarry) updates.carry_confirmed_at = new Date();
 
-    // A Lead picked by name only (the Edit dialog sends names): find that
-    // faculty member so the row points at the new Lead, not the old one.
-    if (updates.faculty_id === undefined && updates.faculty_name !== undefined) {
-      const wanted = String(updates.faculty_name || '').trim().toLowerCase();
-      if (!wanted) updates.faculty_id = null;
-      else if (wanted !== String(assignment.faculty_name || '').trim().toLowerCase()) {
-        const all = await db.Faculty.findAll({ attributes: ['faculty_id', 'name'] });
-        const hit = all.find((f) => String(f.name || '').trim().toLowerCase() === wanted);
-        updates.faculty_id = hit ? hit.faculty_id : null;   // not in the list: name only
+    // Every save resolves the Lead and every Contributor against the faculty list,
+    // even when the names didn't change (so re-saving a row links it): by
+    // faculty_id when one is sent, otherwise by name (the shared matcher).
+    const facultyRows = await db.Faculty.findAll({ attributes: ['faculty_id', 'name', 'status'] });
+    const leadSent = req.body?.faculty_id !== undefined || req.body?.faculty_name !== undefined;
+    const lead = resolvePerson(leadSent
+      ? {
+        // A new name without an id is looked up by name, not kept on the old Lead's id.
+        faculty_id: req.body?.faculty_id ? Number(req.body.faculty_id) : null,
+        faculty_name: req.body?.faculty_name !== undefined ? (req.body.faculty_name ? String(req.body.faculty_name).trim() : null) : null,
       }
-    }
+      : { faculty_id: assignment.faculty_id, faculty_name: assignment.faculty_name }, facultyRows);
+    const leadId = lead ? lead.faculty_id : null;
+    const leadName = lead ? lead.faculty_name : null;
+    if (Number(leadId || 0) !== Number(assignment.faculty_id || 0)) updates.faculty_id = leadId;
+    if ((leadName || null) !== (assignment.faculty_name || null)) updates.faculty_name = leadName;
+    const contributorsIn = req.body?.contributors !== undefined
+      ? (Array.isArray(req.body.contributors) ? req.body.contributors : [])
+      : (assignment.contributors || []);
+    const contributors = resolveContributors(contributorsIn, facultyRows, leadId);
+    if (req.body?.contributors !== undefined || !samePeopleList(contributors, assignment.contributors)) updates.contributors = contributors;
 
     if (updates.faculty_id) {
       const fac = await db.Faculty.findByPk(updates.faculty_id);
