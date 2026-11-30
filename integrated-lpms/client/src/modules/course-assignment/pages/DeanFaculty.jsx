@@ -17,6 +17,7 @@ import { usePeriod } from '../services/period.jsx';
 import { STATUS_OPTIONS, partitionByArchive } from '../services/statusPolicy.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
+import { emailFromName } from '../../../shared/emailFromName.js';
 
 
 // The upload's own line under the success toast: how many accounts are
@@ -134,7 +135,9 @@ const DeanFaculty = () => {
 
   const onAddFaculty = async (record) => {
     const created = await FacultyAPI.create(record, periodId);
-    if (created && created.message) {
+    if (!String(record.email || '').trim()) {
+      setNotice({ text: `${record.name} was added without an email address, so no LPMS account was made and nothing was emailed. Add their email in Edit, then use Create account.`, tone: 'warn' });
+    } else if (created && created.message) {
       const ok = !created.account || !created.account.mail || ['sent', 'captured'].includes(created.account.mail.status);
       setNotice({ text: created.message, tone: ok ? 'ok' : 'warn' });
     }
@@ -336,7 +339,8 @@ const DeanFaculty = () => {
             { key: 'status', label: 'Status', type: 'select', options: STATUS_OPTIONS.faculty, colSpan: 1 },
             { key: 'sex', label: 'Sex', type: 'segmented', options: ['Female', 'Male'], colSpan: 1 },
             { key: 'birthdate', label: 'Birthdate', type: 'date', colSpan: 1 },
-            { key: 'email', label: 'Email Address', type: 'email', placeholder: 'e.g. msantos@uc.edu.ph', colSpan: 1 },
+            // Filled from the name as firstname.surname@unc.edu.ph; can be edited.
+            { key: 'email', label: 'Email Address', type: 'email', placeholder: 'firstname.surname@unc.edu.ph', colSpan: 1, deriveFrom: 'name', derive: (name) => emailFromName(name) },
             { key: 'contact_number', label: 'Contact Number', placeholder: 'e.g. 0917 123 4567', colSpan: 1 },
           ]}
           record={{}}

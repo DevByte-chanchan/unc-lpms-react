@@ -84,8 +84,22 @@ const EditEntityModal = ({ title, termLabel, record, fields = [], onSave, onClos
   const dialogRef = React.useRef(null);
   const bodyRef = React.useRef(null);
 
+  // Fields filled from another one (e.g. the email from the name): a field with
+  // { deriveFrom: 'name', derive: (name) => email } follows its source while the
+  // user hasn't typed in it; once they edit it themselves, it stays theirs
+  // (clearing it hands it back to the source).
+  const typedRef = React.useRef({});
   const setField = (key, v) => {
-    setValues((prev) => ({ ...prev, [key]: v }));
+    const derivedFrom = fields.filter((f) => f && f.deriveFrom === key && typeof f.derive === 'function');
+    if (fields.some((f) => f && f.key === key && f.deriveFrom)) typedRef.current[key] = String(v || '').trim() !== '';
+    setValues((prev) => {
+      const next = { ...prev, [key]: v };
+      for (const f of derivedFrom) {
+        const followsSource = !typedRef.current[f.key];
+        if (followsSource) next[f.key] = f.derive(v, next) || '';
+      }
+      return next;
+    });
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
   };
 

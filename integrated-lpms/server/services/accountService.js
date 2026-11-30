@@ -257,7 +257,10 @@ async function sendNewTempPassword({ userId, actor = null, source = null, period
   }
   const since = new Date(Date.now() - 60 * 60 * 1000);
   const recent = await db.AccountInvitation.count({
-    where: { user_id: user.user_id, email_source: 'temp_password', createdAt: { [Op.gte]: since } },
+    // Only emails that actually went out count: a skipped or failed attempt
+    // (not on the allowlist, wrong address, SMTP down) doesn't use up the limit.
+    // Sends to an earlier (mistyped) address don't count against the corrected one either.
+    where: { user_id: user.user_id, email: user.email, email_source: 'temp_password', status: ['sent', 'captured'], createdAt: { [Op.gte]: since } },
   });
   if (recent >= RESEND_LIMIT_PER_HOUR) {
     throw new AccountError(429, `Already sent ${RESEND_LIMIT_PER_HOUR} temporary passwords to ${user.name} in the last hour. Try again later.`, 'RESEND_LIMIT');
@@ -393,13 +396,16 @@ function handleAccountError(err, res, next) {
 function mailNotice(result, name) {
   if (!result || !result.mail) return null;
   const { status, reason } = result.mail;
-  if (status === 'scheduled') return result.created ? `Account created. ${name} is emailed a temporary password in a few seconds.` : `${name} now has the new role and is emailed about it in a few seconds.`;
+  // Always name the exact address, so a mistyped one is visible at once.
+  const email = result.user && result.user.email ? result.user.email : null;
+  const to = email || name;
+  if (status === 'scheduled') return result.created ? `Account created. A temporary password is emailed to ${to} in a few seconds.` : `${name} now has the new role and is emailed about it at ${to} in a few seconds.`;
   if (status === 'sent' || status === 'captured') {
-    if (result.resent) return `New temporary password emailed to ${name}.`;
-    if (result.created) return `Account created. Temporary password emailed to ${name}.`;
-    return `${name} already had an account. They now have the new role and were emailed about it.`;
+    if (result.resent) return `New temporary password emailed to ${to}.`;
+    if (result.created) return `Account created. Temporary password emailed to ${to}.`;
+    return `${name} already had an account. They now have the new role and were emailed about it at ${to}.`;
   }
-  return `${result.created ? 'Account created, but the' : 'The'} email was not sent: ${reason || status}.`;
+  return `${result.created ? 'Account created, but the' : 'The'} email to ${to} was not sent: ${reason || status}.`;
 }
 
 module.exports = {

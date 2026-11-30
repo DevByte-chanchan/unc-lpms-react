@@ -193,10 +193,46 @@ exports.updateFaculty = async (req, res, next) => {
     const statusBad = facultyStatusProblem(updates.status);
     if (statusBad) return res.status(400).json(statusBad);
     const before = fac.status;
+    const oldEmail = fac.email ? normalizeEmail(fac.email) : null;
+
+    // A corrected email also corrects the LPMS account made with the old one, as
+    // long as that person hasn't signed in yet (their temporary password then goes
+    // to the right inbox with "Send new temporary password").
+    let emailNote = null;
+    // Saving also brings a not-yet-used account's name in line with the faculty
+    // record (the emails greet them by it), e.g. after fixing a typo in the name.
+    const finalName = String(updates.name !== undefined ? updates.name : fac.name || '').trim();
+    {
+      const u = await db.User.findOne({ where: { faculty_id: fac.faculty_id } })
+        || (oldEmail ? await db.User.findOne({ where: { email: oldEmail } }) : null);
+      if (u && u.must_change_password && finalName && u.name !== finalName) await u.update({ name: finalName });
+    }
+    // Compared with the account's email (not only the old faculty email), so a
+    // save also repairs an account that was left with an earlier, wrong address.
+    const finalEmail = updates.email !== undefined ? (updates.email || null) : oldEmail;
+    if (finalEmail) {
+      const user = (await db.User.findOne({ where: { faculty_id: fac.faculty_id } }))
+        || (oldEmail ? await db.User.findOne({ where: { email: oldEmail } }) : null);
+      if (user && user.email !== finalEmail) {
+        updates.email = finalEmail;
+        const clash = await db.User.findOne({ where: { email: updates.email } });
+        if (clash && clash.user_id !== user.user_id) {
+          return res.status(409).json({ error: `${updates.email} already belongs to another LPMS account (${clash.name}).` });
+        }
+        if (user.must_change_password) {
+          await user.update({ email: updates.email });
+          emailNote = `Email changed to ${updates.email}. Use "Send new temporary password" to email them at the new address.`;
+        } else {
+          emailNote = `${fac.name} has already signed in with ${user.email}, so their sign-in email was not changed. Ask an administrator to change it under User Accounts.`;
+        }
+      }
+    }
+
     await fac.update(updates);
     const note = await afterStatusChange(fac, before, req.user);
     const body = fac.toJSON();
-    if (note) body.message = note;
+    const message = [note, emailNote].filter(Boolean).join(' ');
+    if (message) body.message = message;
     return res.json(body);
   } catch (err) {
     return next(err);

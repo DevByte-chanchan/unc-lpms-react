@@ -122,13 +122,25 @@ async function sendMail({ to, subject, text, html, attachments }) {
       }
       if (!isProduction() && !allowlist().includes(address.toLowerCase())) {
         log(mode, address, subject, 'skipped (not on MAIL_DEV_ALLOWLIST)');
-        return { status: 'skipped', reason: 'Not sent: outside production only MAIL_DEV_ALLOWLIST addresses receive email.' };
+        return { status: 'skipped', reason: `this is a test setup, so only the addresses listed in MAIL_DEV_ALLOWLIST (server/.env) are emailed. Add ${address} there to email them` };
       }
     }
-    await transportFor(mode).sendMail({ from: fromAddress(), to: address, subject, text, html, attachments });
+    const info = (await transportFor(mode).sendMail({ from: fromAddress(), to: address, subject, text, html, attachments })) || {};
+    // What the mail server answered: proof the message was handed over (or refused).
+    const smtp = {
+      messageId: info.messageId || null,
+      smtpResponse: info.response || null,
+      accepted: Array.isArray(info.accepted) ? info.accepted.map(String) : [],
+      rejected: Array.isArray(info.rejected) ? info.rejected.map(String) : [],
+    };
+    if (smtp.rejected.some((r) => r.toLowerCase() === address.toLowerCase())) {
+      const reason = `The mail server refused ${address}${smtp.smtpResponse ? ` (${smtp.smtpResponse})` : ''}.`;
+      log(mode, address, subject, `failed (${reason})`);
+      return { status: 'failed', reason, ...smtp };
+    }
     const status = mode === 'capture' ? 'captured' : 'sent';
-    log(mode, address, subject, status);
-    return { status, reason: null };
+    log(mode, address, subject, `${status}${smtp.smtpResponse ? ` [${smtp.smtpResponse}]` : ''}${smtp.messageId ? ` id=${smtp.messageId}` : ''}`);
+    return { status, reason: null, ...smtp };
   } catch (err) {
     const reason = explainMailError(err, mode);
     log(mode, address, subject, `failed (${reason})`);

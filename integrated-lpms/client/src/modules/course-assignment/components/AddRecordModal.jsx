@@ -94,7 +94,12 @@ const AddRecordModal = ({ title, fields, initial, onSubmit, onClose }) => {
             ) : f.type === 'searchable-select' ? (
               <SearchableSelect
                 value={values[f.key] || ''}
-                onChange={(v) => setField(f.key, v)}
+                // onSelect(v) can fill other fields from the pick (e.g. the email from the faculty).
+                onChange={(v) => setValues((prev) => {
+                  const next = { ...prev, [f.key]: v };
+                  if (f.onSelect) Object.assign(next, f.onSelect(v, prev) || {});
+                  return next;
+                })}
                 options={f.options || []}
                 placeholder={f.placeholder || 'Search…'}
               />

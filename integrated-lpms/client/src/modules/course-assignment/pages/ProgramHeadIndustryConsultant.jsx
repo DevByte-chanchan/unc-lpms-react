@@ -25,6 +25,7 @@ import { STATUS_OPTIONS, partitionByArchive } from '../services/statusPolicy.js'
 import { isAllowedEmail, DOMAIN_MESSAGE, ALLOWED_EMAIL_DOMAIN } from '../services/roles.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
+import { emailFromName } from '../../../shared/emailFromName.js';
 
 
 // A consultant's assigned course codes: prefer the many-to-many join
@@ -393,7 +394,7 @@ const ProgramHeadIndustryConsultant = () => {
           const key = String(name).toLowerCase();
           if (seen.has(key)) return;
           seen.add(key);
-          opts.push({ value: name, label: name, sub: (f && f.role) || '' });
+          opts.push({ value: name, label: name, sub: (f && f.role) || '', email: (f && f.email) || '' });
         });
         opts.sort((a, b) => a.value.localeCompare(b.value));
         setFacultyOptions(opts);
@@ -711,7 +712,14 @@ const ProgramHeadIndustryConsultant = () => {
           initial={{ assigned_course_codes: [] }}
           fields={[
             // Name is picked from the Dean's faculty list (period-scoped).
-            { key: 'name', label: 'Name', required: true, type: 'searchable-select', options: facultyOptions, placeholder: 'Search faculty…' },
+            // Picking a faculty member fills the Email with their UNC email (from the
+            // Faculty list, or firstname.surname@unc.edu.ph if none is on file); it can be edited.
+            { key: 'name', label: 'Name', required: true, type: 'searchable-select', options: facultyOptions, placeholder: 'Search faculty…',
+              onSelect: (v) => {
+                if (!v) return { email: '' };
+                const opt = facultyOptions.find((o) => o.value === v);
+                return { email: (opt && opt.email) || emailFromName(v) };
+              } },
             // For their LPMS account and invitation; a UNC address — or any
             // address when the server allows outside consultants.
             { key: 'email', label: 'Email', required: true, type: 'email', placeholder: externalEmails ? 'name@company.com or firstname.surname@' + ALLOWED_EMAIL_DOMAIN : 'firstname.surname@' + ALLOWED_EMAIL_DOMAIN },
