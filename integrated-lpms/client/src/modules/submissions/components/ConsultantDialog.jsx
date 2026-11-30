@@ -25,7 +25,7 @@ const ConsultantDialog = ({ open, onClose, courseCode }) => {
       const found = (candidates.courses || []).find(c => c.course_no === courseCode) || null
       setCourse(found)
       setConsultants(candidates.consultants || [])
-      setAssigned(found ? (await fetchJson(`/api/course-consultants?courseId=${found.course_id}`)).filter(row => row.is_active) : [])
+      setAssigned(found ? (await fetchJson(`/api/course-consultants/course/${found.course_id}`)).filter(row => row.is_active) : [])
     } catch (err) {
       setError(apiErrorMessage(err, 'Could not load the consultants.'))
     }
@@ -83,8 +83,8 @@ const ConsultantDialog = ({ open, onClose, courseCode }) => {
                   </div>
                 ))}
               </div>
-              {!course.approved && <div className={styles.hint}>A consultant can be added once the Dean approves a learning plan of this course.</div>}
-              {Boolean(course.approved) && <div className={styles.field}>
+              {assigned.length === 0 && <div className={styles.hint}>Every course needs an industry consultant: the instructor cannot submit the learning plan until one is assigned.</div>}
+              <div className={styles.field}>
                 <label className={styles.label} htmlFor="consultant-pick">Add a consultant</label>
                 <div style={{ display: 'flex', gap: 10 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -95,7 +95,7 @@ const ConsultantDialog = ({ open, onClose, courseCode }) => {
                   </div>
                   <button type="button" className="btn btn-primary" disabled={busy || !pick} onClick={assign}>Assign</button>
                 </div>
-              </div>}
+              </div>
             </>
           )}
           {error && <div role="alert" className={styles.error}>{error}</div>}

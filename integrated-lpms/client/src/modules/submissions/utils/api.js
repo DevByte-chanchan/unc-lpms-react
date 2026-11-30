@@ -62,6 +62,7 @@ function normalizeProgramOutcomesResponse(raw) {
     outcomes,
     programOutcomes: rawOutcomes,
     frontPage: raw.frontPage || null,
+    canEdit: Boolean(raw.canEdit),
   };
 }
 
@@ -464,19 +465,7 @@ async function adaptedRequest(endpoint, opts = {}) {
   }
 
   // 11. Course Consultants & Signoffs
-  if (path === '/api/course-consultants/candidates' && method === 'GET') {
-    const res = await rawFetchJson('/api/industry-consultants', opts);
-    const arr = Array.isArray(res) ? res : (res?.consultants || res?.data || []);
-    return {
-      candidates: arr.map((c) => ({
-        id: c.user_id ?? c.consultant_id ?? c.id,
-        user_id: c.user_id ?? c.consultant_id ?? c.id,
-        name: c.name || c.full_name || c.email || '',
-        email: c.email || '',
-        organization: c.organization || c.company || '',
-      })),
-    };
-  }
+  // /api/course-consultants/candidates is answered by the server itself (courseConsultantsController).
   const signoffsMatch = /^\/api\/course-consultants\/signoffs\/(\d+)$/.exec(path);
   if (signoffsMatch) {
     const meId = Number(getSession()?.user_id ?? getSession()?.id ?? 0);

@@ -401,6 +401,12 @@ router.post('/reminders/:pcId/send-now', requireAuth, requireRole('Program Head'
 
 // Industry Consultant Signoffs on Approved Plans
 router.get('/course-consultants', requireAuth, deadlineConsultCtrl.listCourseConsultants);
+// The Program Head's "Industry consultant" window on a plan (controllers/submissions/courseConsultantsController.js)
+const courseConsultCtrl = require('../controllers/submissions/courseConsultantsController');
+router.get('/course-consultants/candidates', requireAuth, requireRole('Program Head'), courseConsultCtrl.candidates);
+router.get('/course-consultants/course/:courseId', requireAuth, courseConsultCtrl.forCourse);
+router.post('/course-consultants', requireAuth, requireRole('Program Head'), courseConsultCtrl.assign);
+router.put('/course-consultants/:id/deactivate', requireAuth, requireRole('Program Head'), courseConsultCtrl.deactivate);
 router.post('/course-consultants/signoff/:pcId', requireAuth, requireRole('Industry Consultant'), deadlineConsultCtrl.signoffApprovedPlan);
 
 module.exports = router;

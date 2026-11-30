@@ -94,6 +94,11 @@ async function buildClientUserPayload(userRow, activeRoleOverride = null) {
 
 exports.getDemoAccounts = async (_req, res, next) => {
   try {
+    // The list carries the demo passwords, so it is served only on a development server that asks for it
+    // (LPMS_SHOW_DEMO_ACCOUNTS=1, NODE_ENV not production); anywhere else the login page shows no demo accounts.
+    if (process.env.NODE_ENV === 'production' || String(process.env.LPMS_SHOW_DEMO_ACCOUNTS || '').trim() !== '1') {
+      return res.json({ accounts: [] });
+    }
     // Only the demo accounts: Kristine (Program Head + Instructor), Edrian (Dean +
     // Instructor), and one account for each other role. Accounts made by uploads
     // are real people's and are not listed on the login page.
