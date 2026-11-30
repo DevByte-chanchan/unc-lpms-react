@@ -26,7 +26,9 @@ export default function CoreShell({
       ? 'lpms-ca-scope'
       : scope === 'submissions'
         ? 'lpms-submissions-scope'
-        : '';
+        : scope === 'tos'
+          ? 'lpms-tos-scope'
+          : '';
 
   const content = padded ? (
     <div style={{ padding: '20px 30px', maxWidth: 1440, margin: '0 auto', width: '100%' }}>

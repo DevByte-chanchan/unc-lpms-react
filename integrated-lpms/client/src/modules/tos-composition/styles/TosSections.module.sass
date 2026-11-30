@@ -1,0 +1,2500 @@
+.container
+  width: 100%
+  display: flex
+  flex-direction: column
+  gap: 16px
+  background: white
+
+.table
+  width: 100%
+  table-layout: auto
+  border-collapse: separate
+  border-spacing: 0
+
+  th
+    text-align: center
+    justify-content: center
+    font-weight: 500
+    color: #333
+    font-size: 16px
+
+  td
+    vertical-align: middle
+
+  &.TOSTable
+    th
+      position: sticky
+      top: 0
+      z-index: 5
+      background: #F1F3F5
+
+    th:nth-child(1), td:nth-child(1)
+      width: 15%
+
+    th:nth-child(2), td:nth-child(2)
+      width: 40%
+
+    th:nth-child(2)
+      justify-content: flex-start
+      text-align: left
+      padding-left: 20px
+
+    td:nth-child(2)
+      justify-content: left
+
+    th:nth-child(3), td:nth-child(3)
+      width: 15%
+
+    th:nth-child(4), td:nth-child(4)
+      width: 15%
+      text-align: center
+      vertical-align: middle
+
+    th:nth-child(5), td:nth-child(5)
+      width: 15%
+
+.cellBox
+  width: 100%
+  min-height: 65px
+  padding: 10px
+  border-radius: 5px
+  border: 1px solid #DDDFDF
+  background: #FFFFFF
+  display: flex
+  justify-content: center
+  align-items: center
+  text-align: center
+  font-size: 14px
+  box-sizing: border-box
+  height: 100%
+  border-spacing: 10px
+
+  input, .dropdown
+    pointer-events: auto
+
+  &.muted
+    background: #F1F3F5
+
+  &.mutedBold
+    font-weight: 400
+    background: #F1F3F5
+
+  &.readable
+    justify-content: flex-start
+    align-items: flex-start
+    text-align: left
+    background: #F1F3F5
+    padding-left: 20px
+
+  &.outcomeIloCell
+    border: none
+    background: transparent
+
+.blankCell
+  border: none
+  font-weight: 500
+  padding: 20px
+
+.input
+  width: 100%
+  height: 100%
+  padding: 0 6px
+  border: none
+  text-align: center
+  background: transparent
+  font-size: 14px
+  border-radius: 4px
+  transition: background 0.15s
+
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button
+    -webkit-appearance: none
+    margin: 0
+
+  -moz-appearance: textfield
+
+  &:focus
+    outline: none
+    background: rgba(0, 0, 0, 0.04)
+
+  &:disabled
+    background: #F1F3F5
+    color: #777
+
+  &.inputError
+    background: #FFF4F4
+
+.pointsContainer
+  display: flex
+  flex-direction: column
+  gap: 16px
+
+.coPointsRow
+  display: flex
+  align-items: center
+  gap: 16px
+
+.coLabel
+  font-weight: 600
+  min-width: 60px
+  padding: 8px 12px
+  background: #F3F4F6
+  border-radius: 4px
+
+.iloPoints
+  display: flex
+  flex-direction: column
+  align-items: center
+  gap: 4px
+
+.iloLabel
+  font-size: 14px
+  color: #6B7280
+
+.pointsBox
+  padding: 6px 12px
+  background: #F9FAFB
+  border: 1px solid #E5E7EB
+  border-radius: 4px
+  font-size: 14px
+  font-weight: 500
+  min-width: 50px
+  text-align: center
+
+.summaryRow
+  margin-top: 16px
+  padding-top: 16px
+  border-top: 1px solid #E5E7EB
+  display: flex
+  gap: 24px
+
+.summaryItem
+  display: flex
+  flex-direction: column
+  gap: 4px
+
+.summaryLabel
+  font-size: 14px
+  color: #6B7280
+
+.summaryValue
+  padding: 8px 16px
+  background: #FFF5F5
+  border: 1px solid #FECACA
+  border-radius: 4px
+  font-size: 16px
+  font-weight: 600
+  color: #B91C1C
+
+  &.current
+    background: #F0FDF4
+    border: 1px solid #BBF7D0
+    color: #15803D
+
+.tableHeader
+  display: grid
+  grid-template-columns: 60px 2fr 1fr 1fr 1fr 1fr 60px
+  font-weight: 500
+  color: #333
+  margin-bottom: 8px
+
+.headerCell
+  padding-left: 20px
+
+.tableRow
+  display: grid
+  grid-template-columns: 60px 2fr 1fr 1fr 1fr 1fr 60px
+  align-items: center
+  margin-bottom: 15px
+
+.numberCell
+  display: flex
+  align-items: center
+  justify-content: center
+  font-weight: 500
+  color: #6B7280
+
+.questionInput
+  width: 100%
+  min-height: 45px
+  padding: 10px
+  border: 1px solid #DDDFDF
+  border-radius: 5px
+  font-size: 14px
+  resize: vertical
+  font-family: inherit
+
+.selectInput
+  width: 100%
+  padding: 10px
+  border: 1px solid #DDDFDF
+  border-radius: 5px
+  font-size: 14px
+  background: white
+
+  &.disabled
+    background: #F3F4F6
+
+.numberInput
+  width: 100%
+  padding: 10px
+  border: 1px solid #DDDFDF
+  border-radius: 5px
+  font-size: 14px
+  text-align: center
+
+.deleteButton
+  display: flex
+  height: 100%
+  background: #F94545
+  justify-content: center
+  align-items: center
+  padding: 0 10px
+  border-radius: 4px
+  cursor: pointer
+  margin-left: 20px
+  min-height: 45px
+  font-weight: 500
+  border: none
+  outline: none
+
+  &:hover
+    background: #DC2626
+
+.addRow
+  margin-top: 16px
+
+.modeOverlay
+  position: fixed
+  top: 0
+  left: 0
+  right: 0
+  bottom: 0
+  background: rgba(0,0,0,0.45)
+  display: flex
+  justify-content: center
+  align-items: center
+  z-index: 1000
+
+.modeBox
+  background: white
+  padding: 32px
+  border-radius: 4px
+  width: 500px
+  text-align: center
+  box-shadow: 0 10px 25px rgba(0,0,0,0.2)
+
+.modeButtons
+  display: flex
+  gap: 16px
+  margin-top: 36px
+
+.modeButtons button
+  flex: 1
+  padding: 12px
+  border: none
+  border-radius: 5px
+  cursor: pointer
+  background: #4B5563
+  color: white
+  font-weight: 500
+  outline: none
+
+.modeButtons button:last-child
+  background: #6B7280
+
+.modalOverlay
+  position: fixed
+  top: 0
+  left: 0
+  width: 100vw
+  height: 100vh
+  background-color: rgba(17, 24, 39, 0.45)
+  backdrop-filter: blur(2px)
+  display: flex
+  justify-content: center
+  align-items: center
+  z-index: 1000
+  animation: fadeIn 0.15s ease-out
+
+.modal
+  background: #FFFFFF
+  width: 440px
+  max-width: 90vw
+  border-radius: 12px
+  border: 1px solid #E5E7EB
+  box-shadow: 0 16px 36px rgba(17, 24, 39, 0.14), 0 4px 12px rgba(17, 24, 39, 0.06)
+  overflow: hidden
+  animation: modalScaleUp 0.18s ease-out
+
+@keyframes modalScaleUp
+  from
+    opacity: 0
+    transform: scale(0.96)
+  to
+    opacity: 1
+    transform: scale(1)
+
+.modalHeader
+  padding: 18px 20px 16px
+  border-bottom: 1px solid #E5E7EB
+  display: flex
+  justify-content: space-between
+  align-items: center
+  background: #FFFFFF
+
+  h3
+    margin: 0
+    font-size: 16px
+    font-weight: 700
+    color: #111827
+
+  .closeIcon
+    width: 28px
+    height: 28px
+    display: inline-flex
+    align-items: center
+    justify-content: center
+    border-radius: 6px
+    border: none
+    background: transparent
+    cursor: pointer
+    color: #6B7280
+    transition: all 0.15s ease
+    outline: none
+
+    &:hover
+      background: #F3F4F6
+      color: #111827
+
+.modalBody
+  padding: 20px
+  color: #374151
+  font-size: 14px
+  line-height: 1.5
+
+  p
+    margin: 0 0 12px 0
+    color: #4B5563
+    font-size: 14px
+    line-height: 1.5
+
+.modalActions
+  padding: 16px 20px
+  background: #FFFFFF
+  display: flex
+  align-items: center
+  gap: 12px
+  border-top: 1px solid #E5E7EB
+
+  button
+    flex: 1
+    height: 40px
+    padding: 0 16px
+    box-sizing: border-box
+    border-radius: 8px
+    font-weight: 500
+    font-size: 14px
+    font-family: inherit
+    cursor: pointer
+    display: inline-flex
+    align-items: center
+    justify-content: center
+    gap: 8px
+    transition: all 0.15s ease
+    outline: none
+
+  .cancelBtn
+    background: #FFFFFF
+    color: #18191A
+    border: 1px solid #D1D5DB
+    &:hover
+      background: #F9FAFB
+      border-color: #9CA3AF
+      color: #111827
+
+  .confirmBtn
+    background: #18191A
+    color: #FFFFFF
+    border: 1px solid #18191A
+    &:hover
+      background: #374151
+      border-color: #374151
+      color: #FFFFFF
+
+  .returnConfirmBtn
+    background: #DC2626
+    color: #FFFFFF
+    border: 1px solid #DC2626
+    &:hover
+      background: #B91C1C
+      border-color: #B91C1C
+      color: #FFFFFF
+
+  .fixBtn
+    background: #18191A
+    color: #FFFFFF
+    border: 1px solid #18191A
+    &:hover
+      background: #374151
+      border-color: #374151
+      color: #FFFFFF
+
+.errorBlock
+  margin-bottom: 12px
+  padding: 8px 12px
+  background: #F9FAFB
+  border-radius: 6px
+  border: 1px solid #E5E7EB
+
+.spinner
+  animation: btnSpin 0.8s linear infinite
+
+@keyframes fadeIn
+  from
+    opacity: 0
+    transform: translateY(-4px)
+  to
+    opacity: 1
+    transform: translateY(0)
+
+@keyframes btnSpin
+  to
+    transform: rotate(360deg)
+
+.panelLayout
+  display: flex
+  flex-direction: row
+  align-items: stretch
+  gap: 16px
+  width: 100%
+  height: 100%
+  min-height: 0
+
+.panelMain
+  flex: 1
+  min-width: 0
+  height: 100%
+  min-height: 0
+  display: flex
+  flex-direction: column
+
+.commentPanel
+  width: 296px
+  min-width: 280px
+  flex-shrink: 0
+  position: relative
+  align-self: stretch
+  background: #F9FAFB
+  border: 1px solid #E5E7EB
+  border-radius: 10px
+  overflow: hidden
+  display: flex
+  flex-direction: column
+  box-shadow: 0 4px 16px rgba(17, 24, 39, 0.05)
+  animation: panelSlideIn 0.2s ease-out
+
+@keyframes panelSlideIn
+  from
+    opacity: 0
+    transform: translateX(8px)
+  to
+    opacity: 1
+    transform: translateX(0)
+
+.commentPanelHeader
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  padding: 12px 14px
+  border-bottom: 1px solid #E5E7EB
+  background: #FFFFFF
+  flex-shrink: 0
+
+.commentPanelTitle
+  font-size: 14.5px
+  font-weight: 700
+  color: #111827
+  white-space: nowrap
+
+.commentHeaderRight
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  flex-shrink: 0
+
+.commentHistoryBtn
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  height: 26px
+  padding: 0 8px
+  border-radius: 6px
+  border: 1px solid #E2E8F0
+  background: #F8FAFC
+  color: #475569
+  font-size: 11.5px
+  font-weight: 600
+  font-family: inherit
+  line-height: 1
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease
+
+  &:hover
+    background: #F1F5F9
+    border-color: #CBD5E1
+    color: #0F172A
+
+.commentBackBtn
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 26px
+  height: 26px
+  padding: 0
+  border-radius: 6px
+  border: 1px solid #E2E8F0
+  background: #F8FAFC
+  color: #475569
+  cursor: pointer
+  flex-shrink: 0
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease
+
+  &:hover
+    background: #F1F5F9
+    border-color: #CBD5E1
+    color: #0F172A
+
+.commentSubBar
+  display: flex
+  flex-direction: column
+  gap: 8px
+  padding: 10px 14px
+  background: #FFFFFF
+  border-bottom: 1px solid #E5E7EB
+  flex-shrink: 0
+
+.commentSubTabs
+  display: inline-flex
+  align-items: center
+  background: #F3F4F6
+  border: 1px solid #E5E7EB
+  border-radius: 7px
+  padding: 2px
+  gap: 2px
+  width: 100%
+
+.commentSubTab
+  flex: 1
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  gap: 5px
+  padding: 5px 8px
+  border: none
+  border-radius: 5px
+  background: transparent
+  color: #4B5563
+  font-size: 12px
+  font-weight: 500
+  font-family: inherit
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.15s ease, color 0.15s ease
+
+  &:hover
+    color: #111827
+
+.commentSubTabActive
+  background: #FFFFFF
+  color: #0F172A
+  font-weight: 600
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08)
+
+.commentIloFilterRow
+  display: inline-flex
+  align-items: center
+  background: #F3F4F6
+  border: 1px solid #E5E7EB
+  border-radius: 7px
+  padding: 2px
+  gap: 2px
+  width: 100%
+
+.commentFilterChip
+  flex: 1
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  gap: 4px
+  padding: 4px 8px
+  border-radius: 5px
+  border: none
+  background: transparent
+  color: #64748B
+  font-size: 11.5px
+  font-weight: 500
+  font-family: inherit
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease
+
+  &:hover
+    color: #0F172A
+
+.commentFilterChipActive
+  background: #FFFFFF
+  color: #0F172A
+  font-weight: 600
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08)
+
+.commentPanelCount
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  min-width: 22px
+  height: 20px
+  padding: 0 7px
+  font-size: 12px
+  font-weight: 600
+  color: #4B5563
+  background: #F3F4F6
+  border: 1px solid #E5E7EB
+  border-radius: 9999px
+  line-height: 1
+
+.commentPanelClose
+  width: 26px
+  height: 26px
+  padding: 0
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  border-radius: 6px
+  border: none
+  background: transparent
+  color: #6B7280
+  font-size: 19px
+  line-height: 1
+  cursor: pointer
+  user-select: none
+  flex-shrink: 0
+  transition: all 0.15s ease
+
+  &:hover
+    background: #F3F4F6
+    color: #111827
+
+.commentResolvedToggleBtn
+  font-size: 12px
+  font-weight: 600
+  color: #4B5563
+  background: #FFFFFF
+  border: 1px solid #D1D5DB
+  border-radius: 6px
+  padding: 4px 10px
+  cursor: pointer
+  white-space: nowrap
+  transition: all 0.15s ease
+
+  &:hover
+    background: #F9FAFB
+    border-color: #9CA3AF
+    color: #111827
+
+  &.active
+    background: #E2E8F0
+    color: #0F172A
+    border-color: #CBD5E1
+    &:hover
+      background: #CBD5E1
+      border-color: #94A3B8
+
+.commentPanelBody
+  flex: 1
+  padding: 14px 14px 20px
+  overflow-y: auto
+  position: relative
+
+.scrollToFormBtn
+  position: absolute
+  right: 16px
+  bottom: 16px
+  z-index: 10
+  width: 36px
+  height: 36px
+  padding: 0
+  border-radius: 50%
+  border: 1px solid #D1D5DB
+  background: #FFFFFF
+  color: #374151
+  display: flex
+  align-items: center
+  justify-content: center
+  cursor: pointer
+  outline: none
+  transition: all 0.15s ease
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14)
+  flex-shrink: 0
+
+.scrollToFormBtnRaised
+  bottom: 62px
+
+  &:hover
+    background: #F3F4F6
+    border-color: #9CA3AF
+    color: #111827
+
+.commentPanelFooter
+  padding: 12px 20px
+  background: #FFFFFF
+  border-top: 1px solid #E5E7EB
+  flex-shrink: 0
+
+.commentFormCard
+  border: 1px solid #D1D5DB
+  border-radius: 8px
+  padding: 16px
+  background: #FFFFFF
+  margin-bottom: 16px
+  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.04)
+
+.commentSectionLabel
+  font-size: 12px
+  font-weight: 700
+  color: #6B7280
+  text-transform: uppercase
+  letter-spacing: 0.05em
+  margin: 20px 0 10px 0
+
+.commentCardDimmed
+  opacity: 0.65
+  transition: opacity 0.2s ease
+
+  &:hover
+    opacity: 1
+
+.commentReturnBtn
+  width: 100%
+  padding: 8px 14px
+  border: 1.5px solid #DC2626
+  border-radius: 6px
+  background: #FFFFFF
+  cursor: pointer
+  font-size: 14px
+  font-weight: 600
+  color: #DC2626
+  display: inline-flex
+  align-items: center
+  outline: none
+  justify-content: center
+  gap: 6px
+  transition: all 0.15s ease
+
+  &:hover:not(:disabled)
+    background: #DC2626
+    color: #FFFFFF
+    border-color: #DC2626
+
+  &:disabled
+    opacity: 0.4
+    cursor: not-allowed
+
+.commentBtn
+  display: inline-flex !important
+  align-items: center
+  gap: 7px
+  border: 1.5px solid #1A1A1A !important
+  background: #FFFFFF !important
+  color: #1A1A1A !important
+  transition: all 0.15s ease
+
+  &:hover
+    background: #F3F4F6 !important
+    color: #1A1A1A !important
+    border-color: #1A1A1A !important
+
+.commentBtnActive
+  border: 1.5px solid #1A1A1A !important
+  background: #F3F4F6 !important
+  color: #1A1A1A !important
+  transition: all 0.15s ease
+
+  &:hover
+    background: #E5E7EB !important
+    color: #1A1A1A !important
+    border-color: #1A1A1A !important
+
+.commentCountBadge
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  min-width: 20px
+  height: 18px
+  padding: 0 6px
+  font-size: 11px
+  font-weight: 700
+  border-radius: 9999px
+  background: #FEF2F2
+  color: #DC2626
+  border: 1px solid #FECACA
+  line-height: 1
+
+.headerReturnBtn
+  background: #DC2626
+  border: 1px solid #DC2626
+  color: #FFFFFF
+  padding: 6px 11px
+  border-radius: 6px
+  cursor: pointer
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  font-size: 12.5px
+  font-weight: 600
+  white-space: nowrap
+  flex-shrink: 0
+  transition: all 0.15s ease
+  outline: none
+
+  &:hover:not(:disabled)
+    background: #B91C1C
+    border-color: #B91C1C
+    color: #FFFFFF
+
+  &:disabled
+    background: #FEF2F2
+    border-color: #FECACA
+    color: #F87171
+    cursor: not-allowed
+
+.commentFormArea
+  margin-bottom: 16px
+  padding-bottom: 16px
+  border-bottom: 1px solid #E5E7EB
+
+.commentScope
+  font-size: 13px
+  font-weight: 600
+  color: #1F2937
+  margin-bottom: 12px
+  padding: 8px 12px
+  background: #F9FAFB
+  border: 1px solid #E5E7EB
+  border-radius: 6px
+  line-height: 1.4
+  overflow-wrap: anywhere
+  word-break: normal
+
+.commentTypeSelect
+  width: 100%
+  padding: 8px 12px
+  padding-right: 28px
+  border: 1px solid #D1D5DB
+  border-radius: 6px
+  font-size: 13.5px
+  color: #1F2937
+  margin-bottom: 12px
+  background: #FFFFFF
+  appearance: none
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
+  background-repeat: no-repeat
+  background-position: right 12px center
+  box-sizing: border-box
+  outline: none
+  transition: border-color 0.15s ease
+
+  &:focus
+    border-color: #1A1A1A
+
+.commentTextarea
+  width: 100%
+  padding: 10px 12px
+  border: 1px solid #D1D5DB
+  border-radius: 6px
+  font-size: 13.5px
+  color: #1F2937
+  resize: none
+  overflow: hidden
+  font-family: inherit
+  margin-bottom: 12px
+  box-sizing: border-box
+  min-height: 44px
+  outline: none
+  transition: border-color 0.15s ease
+
+  &:focus
+    border-color: #1A1A1A
+
+.commentFormActions
+  display: flex
+  gap: 8px
+
+.commentCancelBtn
+  flex: 1
+  padding: 7px 10px
+  border: 1px solid #D1D5DB
+  border-radius: 6px
+  background: #FFFFFF
+  color: #374151
+  cursor: pointer
+  font-size: 13px
+  font-weight: 500
+  white-space: nowrap
+  outline: none
+  transition: all 0.15s ease
+
+  &:hover
+    background: #F3F4F6
+    border-color: #9CA3AF
+
+.commentAddBtn
+  flex: 1
+  padding: 7px 10px
+  border: 1px solid #1A1A1A
+  border-radius: 6px
+  background: #1A1A1A
+  color: #FFFFFF
+  cursor: pointer
+  font-size: 13px
+  font-weight: 600
+  white-space: nowrap
+  transition: all 0.15s ease
+
+  &:hover:not(:disabled)
+    background: #374151
+    color: #FFFFFF
+    border-color: #374151
+
+  &:disabled
+    background: #E5E7EB
+    border-color: #E5E7EB
+    color: #9CA3AF
+    cursor: not-allowed
+
+.addCommentBtn
+  width: 100%
+  padding: 10px 14px
+  border: 1px dashed #D1D5DB
+  border-radius: 8px
+  background: #FFFFFF
+  cursor: pointer
+  font-size: 13.5px
+  font-weight: 600
+  color: #374151
+  margin-bottom: 14px
+  outline: none
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  gap: 6px
+  transition: all 0.15s ease
+
+  &:hover
+    border-color: #1A1A1A
+    background: #F3F4F6
+    color: #111827
+
+.commentFilterDropdown
+  padding: 8px 28px 8px 12px
+  font-size: 13px
+  font-weight: 500
+  border: 1px solid #D1D5DB
+  border-radius: 6px
+  background-color: #FFFFFF
+  color: #1F2937
+  outline: none
+  cursor: pointer
+  flex: 1
+  appearance: none !important
+  -webkit-appearance: none !important
+  -moz-appearance: none !important
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
+  background-repeat: no-repeat
+  background-position: right 10px center
+  background-size: 14px
+  transition: border-color 0.15s ease
+
+  &::-ms-expand
+    display: none
+
+  &::picker-icon
+    display: none
+
+  &:hover
+    border-color: #9CA3AF
+
+.commentRoundDivider
+  border-top: 1px solid #E5E7EB
+  margin-bottom: 16px
+
+.commentRoundGroup
+  margin-bottom: 16px
+
+.commentRoundBadge
+  font-size: 12px
+  font-weight: 600
+  color: #4B5563
+  background: #F3F4F6
+  border: 1px solid #E5E7EB
+  border-radius: 6px
+  padding: 6px 10px
+  text-align: center
+  margin-bottom: 10px
+
+.commentEmptyState
+  display: flex
+  flex-direction: column
+  align-items: center
+  justify-content: center
+  gap: 8px
+  text-align: center
+  color: #9CA3AF
+  font-size: 13.5px
+  padding: 40px 16px
+  background: #FFFFFF
+  border: 1px dashed #E5E7EB
+  border-radius: 8px
+
+.selectionCard
+  border: 1px dashed #FCA5A5
+  border-radius: 8px
+  padding: 16px
+  margin-bottom: 12px
+  background: #FEF2F2
+  text-align: center
+
+.selectionPrompt
+  color: #DC2626
+  font-size: 13.5px
+  font-weight: 500
+  margin-bottom: 10px
+
+.selectionCancel
+  font-size: 13px
+  font-weight: 500
+  font-style: normal
+  color: #4B5563
+  cursor: pointer
+  padding: 5px 14px
+  border: 1px solid #D1D5DB
+  border-radius: 6px
+  background: #FFFFFF
+  display: inline-block
+  outline: none
+  transition: all 0.15s ease
+
+  &:hover
+    background: #F3F4F6
+    color: #111827
+
+.commentProgressWrap
+  display: flex
+  flex-direction: column
+  gap: 5px
+  width: 100%
+
+.commentProgressMeta
+  display: flex
+  align-items: center
+  justify-content: space-between
+  font-size: 11.5px
+  font-weight: 500
+  color: #64748B
+  font-variant-numeric: tabular-nums
+
+.commentProgressMetaDone
+  color: #059669
+  font-weight: 600
+
+.commentProgressTrack
+  width: 100%
+  height: 4px
+  border-radius: 999px
+  background: #E2E8F0
+  overflow: hidden
+
+.commentProgressFill
+  height: 100%
+  border-radius: 999px
+  background: #10B981
+  transition: width 0.25s ease
+
+.commentCard
+  border: 1px solid #E5E7EB
+  border-radius: 10px
+  padding: 13px 14px
+  margin-bottom: 10px
+  background: #FFFFFF
+  cursor: pointer
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03)
+  animation: fadeIn 0.2s ease-out
+
+  &:hover
+    border-color: #CBD5E1
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06)
+
+.commentCardActive
+  border-color: #94A3B8
+  background: #F8FAFC
+  box-shadow: 0 0 0 1px #94A3B8
+
+.commentCardTopRow
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  min-height: 26px
+  margin-bottom: 6px
+
+.commentCardHeader
+  display: flex
+  justify-content: space-between
+  align-items: center
+  gap: 8px
+  margin-bottom: 6px
+
+.commentScopePills
+  display: flex
+  align-items: center
+  gap: 5px
+  flex-wrap: wrap
+  min-width: 0
+  flex: 1
+
+.commentLocPill
+  display: inline-flex
+  align-items: center
+  height: 22px
+  padding: 0 7px
+  border-radius: 5px
+  background: #F1F5F9
+  color: #0F172A
+  font-size: 11px
+  font-weight: 700
+  letter-spacing: 0.01em
+  line-height: 1
+  white-space: nowrap
+
+.commentLevelPill
+  display: inline-flex
+  align-items: center
+  height: 22px
+  padding: 0 7px
+  border-radius: 5px
+  background: #EFF6FF
+  color: #1D4ED8
+  font-size: 10.5px
+  font-weight: 600
+  line-height: 1
+  white-space: nowrap
+
+.commentTargetLine
+  font-size: 11.5px
+  font-weight: 600
+  color: #1E293B
+  line-height: 1.4
+  margin-bottom: 6px
+  word-break: normal
+  overflow-wrap: anywhere
+
+.commentCardScope
+  font-size: 12.5px
+  font-weight: 700
+  color: #111827
+  flex: 1
+  min-width: 0
+  line-height: 1.4
+  word-break: normal
+  overflow-wrap: anywhere
+
+.commentDeleteBtnWrap
+  cursor: pointer
+  flex-shrink: 0
+  width: 26px
+  height: 26px
+  display: flex
+  align-items: center
+  justify-content: center
+  border-radius: 6px
+  border: 1px solid #FECACA
+  background: #FEF2F2
+  color: #DC2626
+  transition: all 0.15s ease
+
+  &:hover
+    background: #FEE2E2
+    color: #B91C1C
+    border-color: #DC2626
+
+.commentCardType
+  display: inline-block
+  font-size: 11px
+  font-weight: 700
+  text-transform: uppercase
+  letter-spacing: 0.04em
+  padding: 2px 8px
+  border-radius: 9999px
+  background: #F3F4F6
+  color: #4B5563
+  border: 1px solid #E5E7EB
+  margin-bottom: 8px
+
+.commentCardBody
+  font-size: 13px
+  color: #1F2937
+  line-height: 1.5
+  word-break: break-word
+  overflow-wrap: break-word
+
+.commentCardFooter
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  margin-top: 10px
+
+.commentCardTime
+  font-size: 11px
+  color: #94A3B8
+  white-space: nowrap
+  overflow: hidden
+  text-overflow: ellipsis
+  min-width: 0
+
+.commentCardActionBtn
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  padding: 4px 10px
+  border-radius: 6px
+  border: 1px solid #D1D5DB
+  background: #FFFFFF
+  color: #374151
+  font-size: 11.5px
+  font-weight: 600
+  font-family: inherit
+  line-height: 1.2
+  cursor: pointer
+  white-space: nowrap
+  flex-shrink: 0
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease
+
+.commentCardActionResolve
+  &:hover
+    background: #ECFDF5
+    border-color: #86EFAC
+    color: #059669
+
+.commentCardActionUndo
+  &:hover
+    background: #FFFBEB
+    border-color: #FCD34D
+    color: #B45309
+
+.commentCardActionDanger
+  &:hover
+    background: #FEF2F2
+    border-color: #FECACA
+    color: #DC2626
+
+.commentResolvedBadge
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  padding: 3px 8px
+  border-radius: 6px
+  background: #ECFDF5
+  border: 1px solid #A7F3D0
+  color: #059669
+  font-size: 11px
+  font-weight: 600
+  line-height: 1.2
+  white-space: nowrap
+  flex-shrink: 0
+
+.commentEmptyResetBtn
+  margin-top: 4px
+  padding: 5px 10px
+  border-radius: 6px
+  border: 1px solid #CBD5E1
+  background: #FFFFFF
+  color: #334155
+  font-size: 12px
+  font-weight: 600
+  font-family: inherit
+  cursor: pointer
+  transition: background 0.12s ease
+
+  &:hover
+    background: #F1F5F9
+
+.commentResolveBtnWrap
+  cursor: pointer
+  flex-shrink: 0
+  width: 26px
+  height: 26px
+  display: flex
+  align-items: center
+  justify-content: center
+  border-radius: 6px
+  border: 1px solid #A7F3D0
+  background: #ECFDF5
+  color: #059669
+  transition: all 0.15s ease
+
+  &:hover
+    background: #D1FAE5
+    color: #047857
+    border-color: #059669
+
+.commentUndoBtnWrap
+  cursor: pointer
+  flex-shrink: 0
+  width: 26px
+  height: 26px
+  display: flex
+  align-items: center
+  justify-content: center
+  border-radius: 6px
+  border: 1px solid #FDE68A
+  background: #FFFBEB
+  color: #D97706
+  transition: all 0.15s ease
+
+  &:hover
+    background: #FEF3C7
+    color: #B45309
+    border-color: #D97706
+
+.undoBar
+  width: 100%
+  padding: 10px 14px
+  margin-bottom: 10px
+  background: #ECFDF5
+  border: 1px solid #A7F3D0
+  border-radius: 8px
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  font-size: 13px
+  font-weight: 500
+  color: #065F46
+  animation: fadeIn 0.2s ease-out
+
+.undoBarFixed
+  @extend .undoBar
+  position: sticky
+  bottom: 0
+  z-index: 10
+  margin-bottom: 0
+
+.undoBarDocked
+  width: 100%
+  padding: 9px 14px
+  background: #ECFDF5
+  border-top: 1px solid #A7F3D0
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  font-size: 12.5px
+  font-weight: 500
+  color: #065F46
+  flex-shrink: 0
+  box-sizing: border-box
+  animation: fadeIn 0.2s ease-out
+
+.undoBtn
+  display: flex
+  align-items: center
+  gap: 4px
+  padding: 4px 10px
+  background: #FFFFFF
+  color: #374151
+  border: 1px solid #D1D5DB
+  border-radius: 6px
+  font-size: 12px
+  font-weight: 600
+  cursor: pointer
+  transition: all 0.15s ease
+  outline: none
+
+  &:hover
+    background: #F9FAFB
+    border-color: #9CA3AF
+
+.resolvedSection
+  margin-top: 12px
+
+.resolvedHeader
+  display: flex
+  align-items: center
+  justify-content: space-between
+  padding: 8px 12px
+  border-radius: 6px
+  background: #F3F4F6
+  border: 1px solid #E5E7EB
+  cursor: pointer
+  font-size: 12px
+  font-weight: 700
+  color: #4B5563
+  text-transform: uppercase
+  letter-spacing: 0.05em
+  margin-bottom: 10px
+  transition: background 0.15s ease
+
+  &:hover
+    background: #E5E7EB
+
+.resolvedToggle
+  font-size: 16px
+  font-weight: 700
+  color: #6B7280
+  line-height: 1
+
+.resolvedCards
+  max-height: 0
+  opacity: 0
+  overflow: hidden
+  transition: all 0.3s ease
+
+.resolvedCardsOpen
+  max-height: 2000px
+  opacity: 1
+  overflow: visible
+
+.commentCardResolved
+  opacity: 0.74
+  border-color: #E5E7EB
+  background: #FAFAFA
+  transition: opacity 0.15s ease
+
+  &:hover
+    opacity: 1
+
+.assessmentCard
+  border: 1px solid transparent
+  border-radius: 4px
+  padding: 5px 16px
+  background: white
+  box-sizing: border-box
+
+.cellSelectable
+  cursor: crosshair !important
+  transition: all 0.2s ease
+  border: 1px solid transparent !important
+  box-sizing: border-box
+
+  &:hover
+    background: #FFF5F5 !important
+    border-color: #EA1212 !important
+
+.cellSelectableTable
+  @extend .cellSelectable
+
+  &:hover
+    font-weight: 500 !important
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12)
+    transform: translateY(-2px)
+
+.cellActive
+  background: #FEF2F2 !important
+  border-color: #EA1212 !important
+
+.cellActiveTable
+  @extend .cellActive
+
+  outline: 2px solid #EA1212 !important
+  outline-offset: -1px
+
+  .cellBox, div
+    font-weight: 600 !important
+
+.cellClickable
+  cursor: pointer
+
+  &:hover
+    background: #F3F4F6
+
+  &:active
+    background: #E5E7EB
+
+.cellTargeted
+  background: #F3F4F6
+
+.coGroup
+  margin-bottom: 8px
+
+.coHeader
+  display: flex
+  align-items: center
+  gap: 8px
+  padding: 10px 12px
+  background: #F9FAFB
+  border-radius: 6px
+  cursor: pointer
+  user-select: none
+
+  &:hover
+    background: #F3F4F6
+
+.coTitle
+  font-weight: 600
+  font-size: 15px
+  color: #1F2937
+  line-height: 1.4
+
+.coDesc
+  font-size: 14px
+  color: #6B7280
+  line-height: 1.4
+  margin-top: 2px
+
+.iloGroup
+  margin-left: 20px
+  margin-top: 4px
+  margin-bottom: 8px
+
+.iloHeader
+  display: flex
+  align-items: center
+  gap: 8px
+  padding: 8px 12px
+  border-radius: 6px
+  cursor: pointer
+  user-select: none
+
+  &:hover
+    background: #F9FAFB
+
+.iloTitle
+  font-weight: 500
+  font-size: 14px
+  color: #374151
+  line-height: 1.4
+
+.iloDesc
+  font-size: 14px
+  color: #6B7280
+  line-height: 1.4
+  margin-top: 2px
+
+.cogGroup
+  margin-left: 40px
+  margin-top: 6px
+
+.cogHeader
+  font-weight: 500
+  font-size: 14px
+  color: #6B7280
+  padding: 6px 12px 6px
+  text-transform: uppercase
+  letter-spacing: 0.5px
+
+.accordionArrow
+  font-size: 14px
+  color: #9CA3AF
+  flex-shrink: 0
+
+.viewToggleRow
+  display: flex
+  justify-content: space-between
+  align-items: center
+  margin-bottom: 24px
+
+.assessmentLabel
+  font-size: 16px
+  font-weight: 600
+  color: #1F2937
+
+.viewToggleGroup
+  position: relative
+  display: inline-flex
+  background: #F3F4F6
+  border-radius: 8px
+  padding: 3px
+  gap: 2px
+
+.viewToggleSlider
+  position: absolute
+  top: 3px
+  left: 3px
+  width: calc(50% - 4px)
+  height: calc(100% - 6px)
+  background: white
+  border-radius: 6px
+  box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.1)
+  transition: transform 0.2s ease
+  z-index: 0
+  pointer-events: none
+
+.viewToggleBtn
+  position: relative
+  z-index: 1
+  padding: 7px 0
+  width: 80px
+  border: none
+  border-radius: 6px
+  outline: none
+  font-size: 14px
+  font-weight: 500
+  color: #9CA3AF
+  background: transparent
+  cursor: pointer
+  text-align: center
+  transition: color 0.15s
+
+  &:focus,
+  &:focus-visible
+    outline: none
+
+  &:hover
+    color: #6B7280
+
+.viewToggleActive
+  color: #111827
+  font-weight: 600
+
+.infoBadge
+  position: relative
+  display: inline-flex
+  align-items: center
+  margin-left: 4px
+  vertical-align: middle
+
+.infoIcon
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 16px
+  height: 16px
+  padding: 0
+  border-radius: 50%
+  border: 1.5px solid #94A3B8
+  background: #F8FAFC
+  color: #64748B
+  font-size: 10.5px
+  font-weight: 700
+  font-style: italic
+  font-family: Georgia, serif
+  line-height: 1
+  cursor: pointer
+  transition: all 0.15s ease
+
+  &:hover, &:focus-visible
+    border-color: #475569
+    background: #E2E8F0
+    color: #0F172A
+    outline: none
+
+  &:hover + .infoTooltip, &:focus-visible + .infoTooltip
+    opacity: 1
+    visibility: visible
+
+.infoTooltip
+  position: absolute
+  top: 50%
+  left: calc(100% + 8px)
+  transform: translateY(-50%)
+  background: #1E293B
+  color: #FFFFFF
+  font-size: 12.5px
+  font-weight: 400
+  line-height: 1.45
+  text-align: left
+  padding: 7px 11px
+  border-radius: 6px
+  max-width: 300px
+  width: max-content
+  white-space: normal
+  pointer-events: none
+  z-index: 200
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2)
+  opacity: 0
+  visibility: hidden
+  transition: opacity 0.16s ease
+
+.viewItemsOverlay
+  position: fixed
+  top: 0
+  left: 0
+  right: 0
+  bottom: 0
+  z-index: 99
+  transition: opacity 0.3s ease
+
+.viewItemsPopup
+  position: fixed
+  z-index: 100
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  border-radius: 8px
+  box-shadow: 0 4px 16px rgba(17, 24, 39, 0.12)
+  padding: 5px
+  display: flex
+  flex-direction: column
+  gap: 3px
+  min-width: 165px
+  transform: translateX(-50%)
+  transition: opacity 0.2s ease
+
+.viewItemsHidden
+  opacity: 0
+  pointer-events: none
+
+.viewItemsBtn
+  width: 100%
+  padding: 7px 12px
+  font-size: 13px
+  font-weight: 500
+  border: none
+  border-radius: 6px
+  background: transparent
+  color: #1F2937
+  cursor: pointer
+  white-space: nowrap
+  display: flex
+  align-items: center
+  gap: 8px
+  text-align: left
+  transition: all 0.15s ease
+
+  &:hover:not(:disabled)
+    background: #F3F4F6
+    color: #111827
+
+  &:disabled
+    opacity: 0.4
+    cursor: not-allowed
+
+.addCommentPopupBtn
+  width: 100%
+  padding: 7px 12px
+  font-size: 13px
+  font-weight: 500
+  border: none
+  border-radius: 6px
+  background: transparent
+  color: #1F2937
+  cursor: pointer
+  white-space: nowrap
+  display: flex
+  align-items: center
+  gap: 8px
+  text-align: left
+  transition: all 0.15s ease
+
+  &:hover
+    background: #F3F4F6
+    color: #111827
+
+.hlLeftHeader
+  flex-shrink: 0
+  padding: 14px 20px 12px
+  background: #fff
+
+.historyPageSelectWrap
+  position: relative
+  width: 100%
+
+.historyPageSelect
+  width: 100%
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  padding: 9px 12px
+  border-radius: 6px
+  border: 1px solid #D1D5DB
+  font-size: 14px
+  font-weight: 500
+  font-family: inherit
+  color: #1F2937
+  background: #FFFFFF
+  text-align: left
+  outline: none
+  cursor: pointer
+  box-sizing: border-box
+  transition: border-color 0.15s ease, background 0.15s ease
+
+  &:hover
+    border-color: #9CA3AF
+    background: #FAFAFA
+
+  &:focus-visible
+    border-color: #6B7280
+
+.historyPageSelectChevron
+  color: #6B7280
+  flex-shrink: 0
+  transition: transform 0.15s ease
+
+.historyPageSelectChevronOpen
+  transform: rotate(180deg)
+
+.historyPageMenu
+  position: absolute
+  top: calc(100% + 4px)
+  left: 0
+  right: 0
+  z-index: 30
+  list-style: none
+  margin: 0
+  padding: 4px
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  border-radius: 8px
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06)
+
+.historyPageMenuItem
+  width: 100%
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  padding: 8px 10px
+  border: none
+  border-radius: 5px
+  background: transparent
+  color: #374151
+  font-size: 13.5px
+  font-weight: 400
+  font-family: inherit
+  text-align: left
+  cursor: pointer
+  transition: background 0.12s ease, color 0.12s ease
+
+  &:hover
+    background: #F3F4F6
+    color: #111827
+
+.historyPageMenuItemActive
+  background: #F8FAFC
+  color: #0F172A
+  font-weight: 600
+
+// ============ History Log modal (scoped hl* classes) ============
+.hlOverlay
+  position: fixed
+  inset: 0
+  background: rgba(17, 24, 39, 0.45)
+  display: flex
+  align-items: center
+  justify-content: center
+  padding: 20px
+  z-index: 1000
+
+.hlModal
+  width: 96vw
+  max-width: 1420px
+  max-height: 90vh
+  display: flex
+  flex-direction: column
+  background: #fff
+  border-radius: 10px
+  box-shadow: 0 24px 48px -12px rgba(17, 24, 39, 0.28)
+  overflow: hidden
+  outline: none
+
+.hlHeader
+  flex-shrink: 0
+  display: flex
+  align-items: center
+  justify-content: space-between
+  padding: 14px 22px
+  border-bottom: 1px solid #EEF0F3
+
+.hlTitle
+  margin: 0
+  font-size: 16px
+  font-weight: 600
+  color: #111827
+
+.hlClose
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 30px
+  height: 30px
+  padding: 0
+  border: none
+  background: transparent
+  border-radius: 6px
+  font-size: 20px
+  line-height: 1
+  color: #6B7280
+  cursor: pointer
+  transition: background 0.15s ease, color 0.15s ease
+
+  &:hover
+    background: #F3F4F6
+    color: #111827
+
+// Two-pane body: TOS content left, tinted timeline sidebar right
+.hlBody
+  flex: 1
+  min-height: 0
+  display: flex
+
+.hlLeft
+  flex: 1
+  min-width: 0
+  min-height: 0
+  display: flex
+  flex-direction: column
+  overflow: hidden
+
+.hlLeftContent
+  flex: 1
+  min-height: 0
+  overflow-y: auto
+  padding: 4px 20px 40px
+
+.hlRight
+  flex-shrink: 0
+  width: 360px
+  overflow-y: auto
+  background: #FFFFFF
+  border-left: 1px solid #EEF0F3
+  padding: 18px 20px 40px
+
+.hlReport
+  display: flex
+  flex-direction: column
+
+// Course info meta row
+.hlMeta
+  display: flex
+  flex-wrap: wrap
+  background: #F9FAFB
+  border: 1px solid #EEF0F3
+  border-radius: 10px
+  padding: 8px 4px
+  margin-bottom: 16px
+
+.hlMetaItem
+  flex: 1 1 40%
+  min-width: 150px
+  padding: 4px 16px
+  border-left: 1px solid #E5E7EB
+
+  &:first-child
+    border-left: none
+
+.hlMetaLabel
+  display: block
+  font-size: 10px
+  font-weight: 600
+  letter-spacing: 0.06em
+  text-transform: uppercase
+  color: #9CA3AF
+  margin-bottom: 2px
+
+.hlMetaValue
+  display: block
+  font-size: 13px
+  font-weight: 500
+  color: #1F2937
+
+// TOS table — square corners; only the table area scrolls horizontally when needed
+.hlTableWrap
+  border-radius: 0
+  overflow-x: auto
+  background: #fff
+
+.hlTable
+  width: 100%
+  min-width: min-content
+  border-collapse: separate
+  border-spacing: 0
+  table-layout: auto
+  font-size: 13px
+  display: table
+  gap: 0
+  flex-grow: 0
+  overflow: visible
+
+  thead
+    display: table-header-group
+
+    tr
+      display: table-row
+      background: #EFEFEF
+      box-shadow: none
+
+      &:first-child
+        height: 34px
+
+        th
+          border-top: 1px solid #000
+
+      &:last-child
+        height: 32px
+
+    th
+      display: table-cell
+      padding: 4px 6px
+      font-size: 10.5px
+      font-weight: 600
+      color: #000
+      text-align: center
+      letter-spacing: 0.01em
+      vertical-align: middle
+      background: #EFEFEF
+      border: none
+      border-right: 1px solid #000
+      border-bottom: 1px solid #000
+      position: sticky
+      z-index: 2
+      white-space: nowrap
+
+      &:first-child
+        border-left: 1px solid #000
+
+    tr:first-child th
+      top: 0
+
+    tr:last-child th
+      top: 34px
+
+  tbody
+    display: table-row-group
+    gap: 0
+    padding-bottom: 0
+    overflow: visible
+
+    tr
+      display: table-row
+      background: #fff
+      box-shadow: none
+      font-weight: 400
+
+    td
+      display: table-cell
+      padding: 6px 6px
+      font-size: 12.5px
+      gap: 0
+      vertical-align: middle
+      color: #374151
+      border: none
+      border-right: 1px solid #000
+      border-bottom: 1px solid #000
+
+      &:first-child
+        border-left: 1px solid #000
+
+// Group-header (CO) rows and indented ILO rows
+.hlCoRow td
+  font-weight: 600
+  color: #111827
+
+.hlCoName
+  display: inline-flex
+  align-items: center
+  gap: 5px
+
+.hlIloName
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  padding-left: 8px
+  padding-right: 8px
+
+// ILO rows: COs & ILOs label cell is centered (CO rows stay left-aligned)
+.hlIloRow .hlTdLabel
+  text-align: center
+
+// Numbers: centered, tabular; empty dashes muted
+.hlTdNum
+  text-align: center
+  font-variant-numeric: tabular-nums
+
+.hlThNum
+  text-align: center
+
+.hlThGroup
+  text-align: center
+
+.hlTdLabel
+  text-align: left
+
+.hlTable .hlTdEmpty
+  color: #9CA3AF
+
+.hlTable .hlTdFilled
+  color: #1F2937
+
+.hlItem
+  display: block
+  line-height: 1.5
+
+// Total row pinned at the end of the same table
+.hlTotalRow td
+  font-weight: 600
+  color: #111827
+
+// Collapsible Version boxes & Timeline
+.hlVersionList
+  display: flex
+  flex-direction: column
+  gap: 14px
+
+.hlVersionBox
+  border: 1px solid #E5E7EB
+  border-radius: 8px
+  background: #FFFFFF
+  overflow: hidden
+
+.hlVersionHeader
+  width: 100%
+  display: flex
+  align-items: center
+  justify-content: space-between
+  padding: 11px 14px
+  background: #F9FAFB
+  border: none
+  border-bottom: 1px solid #E5E7EB
+  font-size: 13px
+  font-weight: 600
+  color: #1F2937
+  cursor: pointer
+  text-align: left
+  transition: background 0.15s ease
+
+  &:hover
+    background: #F3F4F6
+
+.hlVersionHeaderCollapsed
+  border-bottom: none
+
+.hlVersionCaret
+  font-size: 10px
+  color: #6B7280
+  line-height: 1
+
+.hlVersionBody
+  padding: 16px 14px 16px 16px
+  background: #FFFFFF
+
+.hlTimeline
+  position: relative
+  display: flex
+  flex-direction: column
+  gap: 14px
+
+  &::before
+    content: ''
+    position: absolute
+    left: 6px
+    top: 16px
+    bottom: 16px
+    width: 1.5px
+    background: #E5E7EB
+
+.hlEvent
+  position: relative
+  display: flex
+  align-items: flex-start
+  gap: 12px
+
+.hlDot
+  position: relative
+  z-index: 1
+  flex-shrink: 0
+  width: 14px
+  height: 14px
+  margin-top: 12px
+  border-radius: 50%
+  background: #EDE9FE
+  display: flex
+  align-items: center
+  justify-content: center
+
+  &::after
+    content: ''
+    width: 6px
+    height: 6px
+    border-radius: 50%
+    background: #7C3AED
+
+.hlDotAssigned
+  background: #EDE9FE
+
+  &::after
+    background: #7C3AED
+
+.hlDotSubmitted
+  background: #DBEAFE
+
+  &::after
+    background: #2563EB
+
+.hlDotReturned
+  background: #FEE2E2
+
+  &::after
+    background: #DC2626
+
+.hlDotApproved
+  background: #D1FAE5
+
+  &::after
+    background: #059669
+
+.hlEventCol
+  flex: 1
+  min-width: 0
+  display: flex
+  flex-direction: column
+
+.hlEventCard
+  border: 1px solid #EEF0F3
+  border-radius: 8px
+  background: #FFFFFF
+  padding: 12px 14px
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03)
+
+.hlEventHeader
+  display: flex
+  align-items: flex-start
+  justify-content: space-between
+  gap: 8px
+
+.hlEventName
+  color: #111827
+  font-weight: 700
+  font-size: 13px
+  line-height: 1.3
+
+.hlEventRole
+  font-size: 11px
+  color: #6B7280
+  line-height: 1.3
+  margin-top: 2px
+
+.hlStatusBadge
+  flex-shrink: 0
+  font-size: 9.5px
+  font-weight: 700
+  letter-spacing: 0.04em
+  text-transform: uppercase
+  padding: 3px 8px
+  border-radius: 999px
+  line-height: 1.2
+  white-space: nowrap
+
+.hlBadgeAssigned
+  background: #EDE9FE
+  color: #6D28D9
+
+.hlBadgeSubmitted
+  background: #DBEAFE
+  color: #1D4ED8
+
+.hlBadgeReturned
+  background: #FEE2E2
+  color: #DC2626
+
+.hlBadgeApproved
+  background: #D1FAE5
+  color: #047857
+
+.hlEventDesc
+  font-size: 12px
+  color: #374151
+  line-height: 1.45
+  margin-top: 8px
+  word-break: break-word
+
+.hlEventDate
+  font-size: 11px
+  color: #9CA3AF
+  margin-top: 6px
+  font-variant-numeric: tabular-nums
+
+.hlCommentsBranch
+  margin-left: 12px
+  padding-left: 12px
+  border-left: 1.5px solid #E5E7EB
+  margin-top: 8px
+  display: flex
+  flex-direction: column
+  gap: 8px
+
+.hlCommentCard
+  padding: 12px 14px
+  background: #F9FAFB
+  border: 1px solid #E5E7EB
+  border-radius: 8px
+
+.hlCommentTop
+  display: flex
+  align-items: flex-start
+  justify-content: space-between
+  gap: 8px
+  margin-bottom: 6px
+
+.hlCommentScope
+  font-size: 11.5px
+  font-weight: 700
+  color: #111827
+  line-height: 1.35
+  flex: 1
+  min-width: 0
+  word-break: break-word
+
+.hlCommentTag
+  flex-shrink: 0
+  font-size: 9px
+  font-weight: 700
+  letter-spacing: 0.04em
+  text-transform: uppercase
+  padding: 2px 6px
+  border-radius: 4px
+  background: #FEE2E2
+  color: #DC2626
+
+.hlCommentQuote
+  padding: 0
+  font-size: 12px
+  color: #4B5563
+  font-style: italic
+  line-height: 1.45
+  margin: 0
+  word-break: break-word
+
+@media (max-width: 900px)
+  .hlBody
+    flex-direction: column
+
+  .hlRight
+    width: auto
+    border-left: none
+    border-top: 1px solid #EEF0F3
+
+.tosSubmitTooltip
+  position: absolute
+  top: calc(100% + 6px)
+  right: 0
+  background: #1A1A1A
+  color: white
+  font-size: 13px
+  line-height: 1.4
+  padding: 8px 12px
+  border-radius: 4px
+  white-space: pre-line
+  text-align: left
+  max-width: 280px
+  width: max-content
+  pointer-events: none
+  opacity: 0
+  visibility: hidden
+  transition: opacity 0.2s
+  z-index: 100
+
+button:disabled:hover + .tosSubmitTooltip
+  opacity: 1
+  visibility: visible
+
+.tosAllocationWarning
+  display: inline-flex
+  align-items: center
+  gap: 8px
+  margin-top: 8px
+  padding: 6px 12px
+  background: #FFFBEB
+  border: 1px solid #FDE68A
+  border-radius: 4px
+  color: #B45309
+  font-size: 13px
+  font-weight: 500
+  line-height: 1.4
+
+  svg
+    flex-shrink: 0
+    color: #D97706
+
+
+
+
+
+// Modern TOS Total Points Card
+.totalPointsCard
+  margin-bottom: 24px
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 24px
+  padding: 18px 22px
+  background: #FFFFFF
+  border: 1px solid #E2E8F0
+  border-radius: 10px
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04)
+
+.totalPointsInfo
+  min-width: 0
+  flex: 1
+
+.totalPointsTitle
+  font-size: 15px
+  font-weight: 700
+  color: #0F172A
+  margin: 0 0 3px 0
+  letter-spacing: -0.01em
+
+.totalPointsSubtitle
+  font-size: 13px
+  color: #64748B
+  line-height: 1.45
+  margin: 0
+
+.totalPointsError
+  color: #DC2626
+  font-size: 12px
+  font-weight: 500
+  margin-top: 6px
+
+.totalPointsInputWrap
+  display: flex
+  align-items: center
+  gap: 8px
+  flex-shrink: 0
+
+.totalPointsInput
+  width: 90px
+  height: 42px
+  padding: 0 10px
+  font-size: 17px
+  font-weight: 700
+  color: #0F172A
+  text-align: center
+  background: #FFFFFF
+  border: 1.5px solid #CBD5E1
+  border-radius: 8px
+  outline: none
+  transition: all 0.15s ease
+  font-family: inherit
+
+  &:hover:not(:read-only)
+    border-color: #94A3B8
+
+  &:focus
+    border-color: #19282C
+    box-shadow: 0 0 0 3px rgba(25, 40, 44, 0.12)
+
+  &:read-only
+    background: #F8FAFC
+    color: #475569
+    cursor: default
+
+.totalPointsUnit
+  font-size: 13px
+  font-weight: 600
+  color: #64748B
+  text-transform: uppercase
+  letter-spacing: 0.04em

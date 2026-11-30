@@ -14,12 +14,15 @@ const {
   weeklyTlasAndAssessments,
 } = require('./hciFoundationData');
 const { seedOopRevisions } = require('./seedOopRevisions');
+const { seedTosSamples } = require('./seedTosSamples');
 
 async function seedIntegratedMaster() {
   const existingUsers = await db.User.count();
   const existingOfferings = await db.ProgramCourseOffering.count();
 
   if (existingUsers >= 6 && existingOfferings >= 4) {
+    // Ensure additive TOS samples are seeded even on an already-seeded M1-M3 database
+    await seedTosSamples();
     console.log('[db:seed] Database already seeded (idempotent check passed). Skipping duplicate inserts.');
     return { skipped: true };
   }
@@ -735,6 +738,11 @@ async function seedIntegratedMaster() {
     // 16. Standardized OOP (BIT213L) Approved Rev 1 (SY 2025-2026) & Rev 2 (SY 2026-2027)
     // ------------------------------------------------------------------
     await seedOopRevisions(t);
+
+    // ------------------------------------------------------------------
+    // 17. Additive TOS Composition Samples (BIT205, BIT202, BIT313L, BIT213L)
+    // ------------------------------------------------------------------
+    await seedTosSamples(t);
   });
 
   console.log('[db:seed] Successfully seeded unified UNC-LPMS database (6 roles, 2 periods, 5 depts, 6 programs, 9 courses, HCI BIT313L Approved baseline + Draft, OOP BIT213L Approved Rev 1 & Rev 2, and BIT223L returned twice for Edrian Lait).');

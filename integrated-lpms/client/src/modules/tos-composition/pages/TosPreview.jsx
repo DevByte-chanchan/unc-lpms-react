@@ -1,0 +1,578 @@
+import React, { useState, useEffect, useRef } from "react";
+import layout from "../styles/TosPreview.module.sass";
+import { useNavigate } from "react-router-dom";
+import { updateStatus, saveOutcomes, saveItems, updateCourse, checkTosAlignment, ACTIVE_PERIOD } from '../services/api.js';
+import AssessmentOutput from "../components/AssessmentOutput.jsx";
+import { GeminiStar } from "../components/AiAlignmentPanel.jsx";
+import { getAllowedCognitiveLevels } from "../utils/assessmentTool.js";
+import { trimBlankMcChoices } from "../utils/localAlignment.js";
+import { Send, X, CheckCircle, AlertTriangle, Loader, ChevronDown, ChevronUp } from 'react-feather';
+
+const TOSPreview = ({ isOpen, onClose, outcomeData = [], questions = [], attachments = [], courseName = "Table of Specifications", semester = "1st Semester", schoolYear, pcOfferingId, courseCode, assessmentName, examType = ACTIVE_PERIOD, isResubmission = false }) => {
+    
+    const [showConfirm, setShowConfirm] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState('');
+    const [activeTab, setActiveTab] = useState('tosReport');
+    const [preCheck, setPreCheck] = useState({ loading: false, data: null, error: '' });
+    const [preCheckExpanded, setPreCheckExpanded] = useState(false);
+    const navigate = useNavigate();
+    const submittingRef = useRef(false);
+
+    // Automatic advisory pre-submit constructive alignment check across all ILOs
+    useEffect(() => {
+        if (!isOpen) {
+            setPreCheck({ loading: false, data: null, error: '' });
+            setPreCheckExpanded(false);
+            setSubmitError('');
+            setShowConfirm(false);
+            setIsSubmitting(false);
+            submittingRef.current = false;
+            return;
+        }
+        if (!outcomeData.length) return;
+        let cancelled = false;
+        setPreCheck({ loading: true, data: null, error: '' });
+        setPreCheckExpanded(false);
+
+        const ilosPayload = outcomeData.flatMap(co => (co.ilos || []).map(ilo => {
+            const iloItems = questions.filter(q =>
+                (q.co === co.co && q.ilo === ilo.id) ||
+                (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId))
+            );
+            const refTaskAttIds = new Set();
+            iloItems.forEach(q => {
+                if (q.source === 'builder') {
+                    if (q.details?.instructionAttachmentId) refTaskAttIds.add(Number(q.details.instructionAttachmentId));
+                    if (q.details?.rubricAttachmentId) refTaskAttIds.add(Number(q.details.rubricAttachmentId));
+                }
+            });
+            const iloAtts = attachments.filter(a =>
+                Number(a.iloId) === Number(ilo.iloDbId) &&
+                (!a.role || a.role === 'assessment' || refTaskAttIds.has(Number(a.id)))
+            );
+            return {
+                co: co.co,
+                coDescription: co.description || '',
+                topics: co.topics || [],
+                ilo: ilo.id,
+                iloId: ilo.iloDbId || null,
+                iloDescription: ilo.description || '',
+                assessmentTool: ilo.assessmentTool || '',
+                allowedCognitiveLevels: getAllowedCognitiveLevels(ilo.id),
+                targetPoints: Number(ilo.items) || 0,
+                items: iloItems.map(q => ({
+                    source: q.source || 'file',
+                    itemType: q.itemType || null,
+                    instruction: q.instruction || q.question || '',
+                    points: Number(q.points) || 0,
+                    cognitiveLevel: q.cognitiveLevel || '',
+                    details: q.details || {}
+                })),
+                attachmentIds: iloAtts.map(a => a.id)
+            };
+        }));
+
+        checkTosAlignment({
+            pcOfferingId: pcOfferingId || courseCode,
+            courseCode,
+            courseName,
+            examPeriod: examType || ACTIVE_PERIOD,
+            ilos: ilosPayload
+        }).then(data => {
+            if (cancelled) return;
+            setPreCheck({ loading: false, data, error: '' });
+            // Keep banner collapsed by default so the TOS Report & Assessment tabs stay spacious;
+            // user can click "Details" whenever warnings exist.
+            setPreCheckExpanded(false);
+        }).catch(err => {
+            if (cancelled) return;
+            setPreCheck({ loading: false, data: null, error: err.message || 'Check unavailable' });
+        });
+
+        return () => { cancelled = true; };
+    }, [isOpen]);
+
+    const handleSubmitApproval = () => {
+        setSubmitError('');
+        submittingRef.current = false;
+        setShowConfirm(true);
+    };
+
+    const handleConfirm = async () => {
+        if (submittingRef.current) return;
+        submittingRef.current = true;
+        setIsSubmitting(true);
+        const scopeId = pcOfferingId || courseCode;
+        const goToTable = () => navigate("/instructor/assigned-tos", { state: { tosStatusUpdate: { pcOfferingId: scopeId, courseCode, courseName, examType: examType || ACTIVE_PERIOD, newStatus: 'pending' }, initialStatus: 'pending', examType: examType || ACTIVE_PERIOD } });
+        if (!scopeId) { goToTable(); return; }
+        const outcomesPayload = outcomeData.map(r => ({
+            id: r.dbId,
+            co: r.co,
+            description: r.description || '',
+            totalItems: r.totalPoints || 0,
+            ilos: (r.ilos || []).map(ilo => ({
+                iloDbId: ilo.iloDbId,
+                description: ilo.description || '',
+                hours: ilo.hours || 0,
+                percentage: ilo.percentage || 0,
+                items: ilo.items || 0
+            }))
+        }));
+        const cleanQuestions = questions.map(q => ({
+            ...trimBlankMcChoices(q),
+            rubricRows: (q.rubricRows || []).filter(r => (r.name || '').trim() || (r.description || '').trim()),
+        }));
+        const period = examType || ACTIVE_PERIOD;
+        try {
+            await Promise.all([
+                saveOutcomes(scopeId, outcomesPayload, period),
+                saveItems(scopeId, period, cleanQuestions),
+                assessmentName ? updateCourse(scopeId, { assessmentName, examPeriod: period }) : Promise.resolve()
+            ]);
+            await updateStatus(scopeId, period, 'pending');
+            goToTable();
+        } catch (err) {
+            console.error('Final submit failed:', err);
+            submittingRef.current = false;
+            setIsSubmitting(false);
+            setShowConfirm(false);
+            setSubmitError(err?.message || 'Could not submit TOS. Please review all required fields and try again.');
+        }
+    };
+
+    const cognitiveLevels = [
+        'Remembering',
+        'Understanding',
+        'Applying',
+        'Analyzing',
+        'Evaluating',
+        'Creating'
+    ];
+
+    // Aggregate cognitive data (list of items per CO-ILO-level)
+    const getAggregatedData = () => {
+        const data = {};
+        outcomeData.forEach(co => {
+            data[co.co] = {};
+            co.ilos.forEach(ilo => {
+                data[co.co][ilo.id] = {};
+                cognitiveLevels.forEach(level => {
+                    data[co.co][ilo.id][level] = [];
+                });
+            });
+        });
+
+        questions.forEach(q => {
+            if (q.co && q.ilo && q.cognitiveLevel && q.points && data[q.co] && data[q.co][q.ilo]) {
+                data[q.co][q.ilo][q.cognitiveLevel].push({ span: q.span || 1, points: Number(q.points) });
+            }
+        });
+
+        return data;
+    };
+
+    const aggregatedData = getAggregatedData();
+    const totalHours = outcomeData.reduce((sum, co) => sum + (co.totalHours || 0), 0);
+    const totalPercentage = Math.min(outcomeData.reduce((sum, co) => sum + (co.totalPercentage || 0), 0), 100);
+    const totalPoints = outcomeData.reduce((sum, co) => sum + (co.totalPoints || 0), 0);
+
+    const totalCognitive = cognitiveLevels.map(level => {
+        return outcomeData.reduce((sum, co) => {
+            return sum + co.ilos.reduce((iloSum, ilo) => {
+                const items = aggregatedData[co.co][ilo.id][level];
+                return iloSum + items.reduce((s, item) => s + item.points, 0);
+            }, 0);
+        }, 0);
+    });
+
+    if (!isOpen) return null;
+
+    return (
+        <div className={layout.modalOverlay} onClick={onClose}>
+            <div
+                className={layout.modalContent}
+                role="dialog"
+                aria-modal="true"
+                aria-label="TOS Document Preview"
+                onClick={e => e.stopPropagation()}
+            >
+                <div className={layout.headerRow}>
+                    <div>
+                        <h2 className={layout.previewTitle}>TOS Document Preview</h2>
+                    </div>
+                    <div className={layout.headerRightGroup}>
+                        <div className={layout.pillToggle}>
+                            <div className={layout.pillSlider} style={{ transform: `translateX(${activeTab === 'tosReport' ? '0' : 'calc(100% + 2px)'})` }} />
+                            <button type="button" className={`${layout.pillOption} ${activeTab === 'tosReport' ? layout.pillActive : ''}`} onClick={() => setActiveTab('tosReport')}>
+                                TOS Report
+                            </button>
+                            <button type="button" className={`${layout.pillOption} ${activeTab === 'assessment' ? layout.pillActive : ''}`} onClick={() => setActiveTab('assessment')}>
+                                Assessment
+                            </button>
+                        </div>
+                        <button type="button" className={layout.closeButton} onClick={onClose} aria-label="Close Preview">
+                            <X size={18} />
+                        </button>
+                    </div>
+                </div>
+
+                {activeTab === 'tosReport' && (
+                <div className={layout.headerFields}>
+                    <div className={layout.topRow}>
+                        <label>Course:</label>
+                        <input
+                            type="text"
+                            disabled
+                            value={courseCode ? `${courseCode}${courseName ? ` - ${courseName}` : ''}` : courseName}
+                            className={layout.numberInput}
+                        />
+                        <label>Type:</label>
+                        <input
+                            type="text"
+                            disabled
+                            value={examType || assessmentName}
+                            className={layout.numberInput}
+                        />
+                    </div>
+                    <div className={layout.bottomRow}>
+                        <label>Semester:</label>
+                        <input
+                            type="text"
+                            disabled
+                            value={semester}
+                            className={layout.numberInput}
+                        />
+                        <label>School Year:</label>
+                        <input
+                            type="text"
+                            disabled
+                            value={schoolYear}
+                            className={layout.numberInput}
+                        />
+                    </div>
+                </div>
+                )}
+
+                {activeTab === 'tosReport' ? (
+                    <>
+                <div className={layout.tableWrapper}>
+                <table className={`${layout.qctable} ${layout.TOSTable}`} style={{ width: '100%' }}>
+                    <thead>
+                    <tr>
+                        <th rowSpan={2} className={layout.headerCell}>COs & ILOs</th>
+                        <th rowSpan={2} className={layout.headerCell}>No. of Hours</th>
+                        <th rowSpan={2} className={layout.headerCell}>%</th>
+                        <th rowSpan={2} className={layout.headerCell}>Points</th>
+                        <th colSpan={6} className={layout.headerCell}>
+                            Cognitive Levels
+                        </th>
+                    </tr>
+                    <tr className={layout['sub-column']}>
+                        {cognitiveLevels.map(level => (
+                            <th key={level} className={layout.lighten}>{level}</th>
+                        ))}
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {outcomeData.map(co => (
+                        <React.Fragment key={co.co}>
+                            {/* CO Row */}
+                            <tr style={{background: "#F9FAFB", height: '50px'}}>
+                                <td>
+                                    <div className={layout.cellBox} style={{fontWeight: "bold"}}>{co.co}</div>
+                                </td>
+                                <td>
+                                    <div className={layout.cellBox}>{co.totalHours || 0}</div>
+                                </td>
+                                <td>
+                                    <div className={layout.cellBox}>{co.totalPercentage || 0}</div>
+                                </td>
+                                <td>
+                                    <div className={layout.cellBox}>{co.totalPoints || 0}</div>
+                                </td>
+                                {cognitiveLevels.map(level => (
+                                    <td key={level} className={layout.mutedCell}>
+                                    </td>
+                                ))}
+                            </tr>
+                            {/* ILO Rows */}
+                            {co.ilos.map(ilo => (
+                                <tr key={ilo.id}>
+                                    <td>
+                                        <div className={layout.cellBox}>{ilo.id}</div>
+                                    </td>
+                                    <td>
+                                        <div className={layout.cellBox}>{ilo.hours || 0}</div>
+                                    </td>
+                                    <td>
+                                        <div className={layout.cellBox}>{ilo.percentage || 0}</div>
+                                    </td>
+                                    <td>
+                                        <div className={layout.cellBox}>{ilo.items || 0}</div>
+                                    </td>
+                                    {cognitiveLevels.map(level => {
+                                        const items = aggregatedData[co.co][ilo.id][level];
+                                        return (
+                                        <td key={level}>
+                                            <div className={layout.cellBox}>
+                                                {(() => {
+                                                    const pts = items.reduce((s, item) => s + (Number(item.points) || 0), 0);
+                                                    return pts > 0 ? (
+                                                        <span className={layout.pointValue}>{pts}</span>
+                                                    ) : (
+                                                        <span className={layout.emptyDash}>—</span>
+                                                    );
+                                                })()}
+                                            </div>
+                                        </td>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </React.Fragment>
+                    ))}
+                    {/* Total Row */}
+                    <tr style={{background: "#F9FAFB", height: '50px', fontWeight: '500'}} >
+                        <td>
+                            <div className={layout.cellBox}>Total</div>
+                        </td>
+                        <td>
+                            <div className={layout.cellBox}>{totalHours}</div>
+                        </td>
+                        <td>
+                            <div className={layout.cellBox}>{totalPercentage}</div>
+                        </td>
+                        <td>
+                            <div className={layout.cellBox}>{totalPoints}</div>
+                        </td>
+                        {totalCognitive.map((total, index) => (
+                            <td key={index}>
+                                <div className={layout.cellBox}>{total}</div>
+                            </td>
+                        ))}
+                    </tr>
+                    </tbody>
+                </table>
+                </div>
+                    </>
+                ) : (
+                    <AssessmentOutput
+                        outcomeData={outcomeData}
+                        questions={questions}
+                        attachments={attachments}
+                        pcOfferingId={pcOfferingId}
+                        courseCode={courseCode}
+                        courseName={courseName}
+                        period={examType || ACTIVE_PERIOD}
+                        allowDownload={false}
+                    />
+                )}
+
+                {/* Automatic Advisory Pre-Submit Alignment Check (shows details only for ILOs with warnings) */}
+                {(preCheck.loading || preCheck.data || preCheck.error) && (() => {
+                    const flaggedResults = (preCheck.data?.results || []).filter(r => r.status !== 'aligned');
+                    const hasFlagged = flaggedResults.length > 0;
+                    const bannerStatus = preCheck.loading
+                        ? 'loading'
+                        : preCheck.error
+                            ? 'error'
+                            : hasFlagged
+                                ? (flaggedResults.some(r => r.status === 'mismatch') ? 'mismatch' : 'warning')
+                                : 'aligned';
+                    const CAT_LABELS = {
+                        co: 'Course Outcome',
+                        ilo: 'ILO',
+                        topics: 'Topics',
+                        coaep: 'Assessment Format',
+                        bloom: "Bloom's Level",
+                        scoring: 'Scoring Rigor'
+                    };
+                    return (
+                    <div style={{
+                        margin: '12px 0 4px',
+                        borderRadius: 8,
+                        border: `1px solid ${bannerStatus === 'loading' || bannerStatus === 'error' ? '#E5E7EB' : bannerStatus === 'mismatch' ? '#FECACA' : bannerStatus === 'warning' ? '#FDE68A' : '#BBF7D0'}`,
+                        background: bannerStatus === 'loading' || bannerStatus === 'error' ? '#F9FAFB' : bannerStatus === 'mismatch' ? '#FEF2F2' : bannerStatus === 'warning' ? '#FFFBEB' : '#F0FDF4',
+                        padding: '8px 12px',
+                        fontSize: 12.5
+                    }}>
+                        <div
+                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: hasFlagged ? 'pointer' : 'default' }}
+                            onClick={() => hasFlagged && setPreCheckExpanded(p => !p)}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: '#1F2937', fontWeight: 500 }}>
+                                {preCheck.loading ? (
+                                    <Loader size={13} color="#4F46E5" style={{ animation: 'spin 1s linear infinite' }} />
+                                ) : preCheck.error ? (
+                                    <AlertTriangle size={14} color="#6B7280" />
+                                ) : !hasFlagged ? (
+                                    <CheckCircle size={14} color="#15803D" />
+                                ) : (
+                                    <AlertTriangle size={14} color={bannerStatus === 'mismatch' ? '#B91C1C' : '#B45309'} />
+                                )}
+                                <GeminiStar size={12} style={{ color: '#4F46E5' }} />
+                                <span>
+                                    {preCheck.loading
+                                        ? 'Running automatic pre-submit alignment check…'
+                                        : preCheck.error
+                                            ? 'Pre-submit alignment check is temporarily unavailable — you may still review and submit.'
+                                            : !hasFlagged
+                                                ? (preCheck.data?.summary || 'All Course Outcomes and ILOs are aligned.')
+                                                : `${flaggedResults.length} ILO${flaggedResults.length === 1 ? '' : 's'} with alignment ${flaggedResults.length === 1 ? 'note' : 'notes'} — ${preCheck.data?.summary || 'review below before submitting.'}`}
+                                </span>
+                            </div>
+                            {hasFlagged && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#4B5563', flexShrink: 0 }}>
+                                    <span>{preCheckExpanded ? 'Hide' : 'Details'}</span>
+                                    {preCheckExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                                </span>
+                            )}
+                        </div>
+                        {preCheckExpanded && hasFlagged && (
+                            <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(0,0,0,0.08)', display: 'flex', flexDirection: 'column', gap: 7 }}>
+                                {flaggedResults.map((r, idx) => (
+                                    <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 12.2, color: '#374151', lineHeight: 1.45 }}>
+                                        <AlertTriangle size={13} color={r.status === 'mismatch' ? '#B91C1C' : '#B45309'} style={{ flexShrink: 0, marginTop: 2.5 }} />
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                                <strong style={{ color: '#111827' }}>{r.co} · {r.ilo}</strong>
+                                                {Array.isArray(r.flaggedCategories) && r.flaggedCategories.map(cat => (
+                                                    <span
+                                                        key={cat}
+                                                        style={{
+                                                            fontSize: 10.5,
+                                                            fontWeight: 600,
+                                                            padding: '1px 6px',
+                                                            borderRadius: 999,
+                                                            background: r.status === 'mismatch' ? '#FEE2E2' : '#FEF3C7',
+                                                            color: r.status === 'mismatch' ? '#991B1B' : '#92400E'
+                                                        }}
+                                                    >
+                                                        {CAT_LABELS[cat] || cat}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                            <span>{r.note}</span>
+                                        </div>
+                                    </div>
+                                ))}
+                                <div style={{ fontSize: 11, color: '#6B7280', marginTop: 2 }}>
+                                    Advisory only — you can submit now or close this preview to revise any flagged ILOs.
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                    );
+                })()}
+
+                {submitError && (
+                    <div style={{ margin: '6px 0 2px', padding: '8px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 7 }}>
+                        <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                        <span>{submitError}</span>
+                    </div>
+                )}
+
+                <div className={`${layout.exportButtonContainer} ${activeTab === 'assessment' ? layout.noBorderTop : ''}`}>
+                    <button type="button" className={layout.cancelBtn} onClick={onClose}>
+                        Cancel
+                    </button>
+                    {(() => {
+                        const isChecking = preCheck.loading || (outcomeData.length > 0 && !preCheck.data && !preCheck.error);
+                        return (
+                            <button
+                                type="button"
+                                className={layout.export}
+                                disabled={isChecking}
+                                title={isChecking ? 'Please wait for the final alignment check to finish' : 'Submit TOS for approval'}
+                                onClick={handleSubmitApproval}
+                            >
+                                {isChecking ? (
+                                    <>
+                                        <Loader size={14} style={{ animation: 'spin 1s linear infinite' }} /> Checking alignment…
+                                    </>
+                                ) : (
+                                    <>
+                                        <Send size={15} /> {isResubmission ? 'Resubmit for Approval' : 'Submit for Approval'}
+                                    </>
+                                )}
+                            </button>
+                        );
+                    })()}
+                </div>
+            </div>
+
+            {showConfirm && (() => {
+                const flaggedCount = (preCheck.data?.results || []).filter(r => r.status !== 'aligned').length;
+                return (
+                    <div className={layout.modalOverlay} onClick={() => !isSubmitting && setShowConfirm(false)}>
+                        <div
+                            className={layout.confirmPopup}
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label={isResubmission ? 'Confirm TOS Resubmission' : 'Confirm TOS Submission'}
+                            onClick={e => e.stopPropagation()}
+                            style={{ maxWidth: 420, width: '92%', padding: '22px 24px', alignItems: 'stretch', gap: 14, textAlign: 'left' }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#111827' }}>
+                                    {isResubmission ? 'Resubmit Table of Specifications' : 'Submit Table of Specifications'}
+                                </h3>
+                                <button
+                                    type="button"
+                                    className={layout.closeButton}
+                                    disabled={isSubmitting}
+                                    onClick={() => setShowConfirm(false)}
+                                    aria-label="Close"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                            <p style={{ margin: 0, fontSize: 13.5, color: '#4B5563', lineHeight: 1.5 }}>
+                                {isResubmission
+                                    ? 'Are you sure you want to resubmit this revised Table of Specifications for Program Head review? Once resubmitted, it will be locked for review.'
+                                    : 'Are you sure you want to submit this Table of Specifications for Program Head approval? Once submitted, it will be locked for review.'}
+                            </p>
+                            {flaggedCount > 0 && (
+                                <div style={{ padding: '8px 10px', borderRadius: 6, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+                                    <span>{flaggedCount} {flaggedCount === 1 ? 'ILO has' : 'ILOs have'} advisory alignment notes. You may still proceed.</span>
+                                </div>
+                            )}
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
+                                <button
+                                    type="button"
+                                    className={layout.cancelBtn}
+                                    disabled={isSubmitting}
+                                    onClick={() => setShowConfirm(false)}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    className={layout.export}
+                                    disabled={isSubmitting}
+                                    onClick={handleConfirm}
+                                >
+                                    {isSubmitting ? (
+                                        <><Loader size={14} style={{ animation: 'spin 1s linear infinite' }} /> {isResubmission ? 'Resubmitting…' : 'Submitting…'}</>
+                                    ) : (
+                                        <><Send size={14} /> {isResubmission ? 'Confirm Resubmit' : 'Confirm Submit'}</>
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
+        </div>
+    );
+};
+
+export default TOSPreview;
+
+
+
+
+
+

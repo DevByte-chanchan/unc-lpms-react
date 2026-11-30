@@ -13,6 +13,7 @@ import {
   Layers,
   LayoutGrid,
   LogOut,
+  Table2,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ const ICONS = {
   folder: Folder,
   grid: LayoutGrid,
   layers: Layers,
+  table: Table2,
   userCheck: UserCheck,
   users: Users,
 };

@@ -22,6 +22,8 @@ yarn-debug.log*
 server/storage/signatures/*
 server/storage/curriculum/*
 server/storage/calendars/*
+server/storage/tos-uploads/*
 !server/storage/signatures/.gitkeep
 !server/storage/curriculum/.gitkeep
 !server/storage/calendars/.gitkeep
+!server/storage/tos-uploads/.gitkeep

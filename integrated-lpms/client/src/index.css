@@ -1341,6 +1341,112 @@ body[data-focus] [data-layout-header] {
 }
 
 /* ============================================================================
+ * 5B. TOS COMPOSITION MODULE SCOPE (.lpms-tos-scope)
+ *     Zero-specificity :where() base rules matching standalone TOS Composition
+ *     WITHOUT leaking into M1 Course Assignment, M2 Composition, or M3 Submissions.
+ * ============================================================================ */
+
+:where(.lpms-tos-scope) :where(h2) {
+  font-weight: 600;
+  font-size: 24px;
+}
+
+:where(.lpms-tos-scope) :where(button) {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+:where(.lpms-tos-scope) :where(button:focus-visible) {
+  outline: 2px solid #4F46E5;
+  outline-offset: 2px;
+}
+
+:where(.lpms-tos-scope) :where(a) {
+  font-weight: 500;
+  color: #646cff;
+  text-decoration: inherit;
+}
+
+:where(.lpms-tos-scope) :where(a:hover) {
+  color: #535bf2;
+}
+
+:where(.lpms-tos-scope) :where(table) {
+  border-collapse: collapse;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-grow: 1;
+  min-width: fit-content;
+  overflow-y: hidden;
+}
+
+:where(.lpms-tos-scope) :where(thead tr) {
+  background: #EDEFF2;
+  display: flex;
+  text-align: left;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+}
+
+:where(.lpms-tos-scope) :where(th) {
+  font-weight: 500;
+}
+
+:where(.lpms-tos-scope) :where(tbody) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  padding-bottom: 20px;
+}
+
+:where(.lpms-tos-scope) :where(tbody tr) {
+  background: #FFF;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.25);
+  display: flex;
+  font-weight: 300;
+}
+
+:where(.lpms-tos-scope) :where(th, td) {
+  padding: 10px 10px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 16px;
+}
+
+:where(.lpms-tos-scope) .actionLink {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0;
+  height: fit-content;
+  width: fit-content;
+  color: inherit !important;
+  text-decoration: none !important;
+  gap: 5px;
+}
+
+:where(.lpms-tos-scope) .fill {
+  flex-grow: 1;
+  padding-right: 25px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 200px;
+  font-weight: 500 !important;
+  color: black;
+}
+
+/* ============================================================================
  * 6. HIDE ALL SCROLLBARS GLOBALLY & REDUCED MOTION
  * ============================================================================ */
 

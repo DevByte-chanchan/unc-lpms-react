@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "dictionary-en": "^4.0.0",
+    "docx-preview": "^0.4.1",
     "harper.js": "^3.2.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",

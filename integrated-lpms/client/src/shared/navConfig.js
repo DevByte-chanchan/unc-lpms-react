@@ -66,12 +66,14 @@ export const SIDEBAR_ITEMS = {
     { label: 'Department List', path: '/vpaa/departments', icon: 'building' },
     { label: 'University VMGO', path: '/vpaa/university-vmgo', icon: 'award' },
     { label: 'Approved Learning Plans', path: '/vpaa/approved-plans', icon: 'fileText', matchPaths: ['/vpaa/approved-plans', '/role/vpaa', '/submissions/review'] },
+    { label: 'Approved TOS', path: '/vpaa/approved-tos', icon: 'table', matchPaths: ['/vpaa/approved-tos'] },
   ],
   Dean: [
     { label: 'Faculty', path: '/dean/faculty', icon: 'users' },
     { label: 'Programs', path: '/dean/programs', icon: 'layers' },
     { label: 'Vision & Mission', path: '/dean/vision-mission', icon: 'award' },
     { label: 'Learning Plan Approval', path: '/dean/learning-plans', icon: 'fileText', matchPaths: ['/dean/learning-plans', '/submissions/review'] },
+    { label: 'TOS Approval', path: '/dean/tos', icon: 'table', matchPaths: ['/dean/tos'] },
     { label: 'User Accounts', path: '/dean/user-accounts', icon: 'userCheck' },
   ],
   'Program Head': [
@@ -80,6 +82,7 @@ export const SIDEBAR_ITEMS = {
     { label: 'Industry Consultants', path: '/program-head/industry-consultants', icon: 'briefcase' },
     { label: 'Program Documents', path: '/program-head/program-documents', icon: 'folder' },
     { label: 'Learning Plan Approval', path: '/program-head/learning-plans', icon: 'fileText', matchPaths: ['/program-head/learning-plans', '/submissions/review'] },
+    { label: 'TOS Approval', path: '/program-head/tos', icon: 'table', matchPaths: ['/program-head/tos'] },
   ],
   'Director of Libraries': [
     { label: 'Reference Library', path: '/library/references', icon: 'bookOpen', matchPaths: ['/library/references', '/library/add-reference', '/library/view-reference', '/library/edit-reference'] },
@@ -88,6 +91,7 @@ export const SIDEBAR_ITEMS = {
   Instructor: [
     { label: 'Dashboard', path: '/instructor/dashboard', icon: 'grid' },
     { label: 'Learning Plans', path: '/instructor/assigned-courses', icon: 'fileText', matchPaths: ['/instructor/assigned-courses', '/courses'] },
+    { label: 'Table of Specifications', path: '/instructor/assigned-tos', icon: 'table', matchPaths: ['/instructor/assigned-tos', '/instructor/tos'] },
   ],
   'Industry Consultant': [
     { label: 'Learning Plan Approval', path: '/consultant/learning-plans', icon: 'fileText', matchPaths: ['/consultant/learning-plans', '/submissions/review'] },

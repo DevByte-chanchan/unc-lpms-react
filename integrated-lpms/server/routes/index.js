@@ -67,6 +67,14 @@ const courseRefCtrl = require('../controllers/submissions/courseReferencesContro
 const courseDocCtrl = require('../controllers/submissions/courseDocumentsController');
 const deadlineConsultCtrl = require('../controllers/submissions/deadlinesAndConsultantsController');
 
+// M4 Table of Specifications (TOS) Composition & Approval Controllers (Additive)
+const { tosLockGuard } = require('../middleware/tosLockGuard');
+const tosCourseCtrl = require('../controllers/tos/tosCourseController');
+const tosItemsCtrl = require('../controllers/tos/tosItemsController');
+const tosAttachmentsCtrl = require('../controllers/tos/tosAttachmentsController');
+const tosWorkflowCtrl = require('../controllers/tos/tosWorkflowController');
+const tosAiRoutes = require('./tosAiRoutes');
+
 /* ============================================================================
  * 1. AUTHENTICATION, PROFILE, USER ACCOUNTS & NOTIFICATIONS
  * ============================================================================ */
@@ -413,5 +421,36 @@ router.get('/course-consultants/course/:courseId', requireAuth, courseConsultCtr
 router.post('/course-consultants', requireAuth, requireRole('Program Head'), courseConsultCtrl.assign);
 router.put('/course-consultants/:id/deactivate', requireAuth, requireRole('Program Head'), courseConsultCtrl.deactivate);
 router.post('/course-consultants/signoff/:pcId', requireAuth, requireRole('Industry Consultant'), requireOfferingAccess, deadlineConsultCtrl.signoffApprovedPlan);
+
+/* ============================================================================
+ * 5. MODULE 4: TABLE OF SPECIFICATIONS (TOS) COMPOSITION & APPROVAL (ADDITIVE)
+ * ============================================================================ */
+router.get('/tos/courses', requireAuth, tosCourseCtrl.listCourses);
+router.get('/tos/courses/:pcOfferingId', requireAuth, tosCourseCtrl.getCourse);
+router.put('/tos/courses/:pcOfferingId', requireAuth, tosLockGuard, tosCourseCtrl.updateCourse);
+
+router.get('/tos/courses/:pcOfferingId/:period/outcomes', requireAuth, tosCourseCtrl.getOutcomes);
+router.put('/tos/courses/:pcOfferingId/:period/outcomes', requireAuth, tosLockGuard, tosCourseCtrl.updateOutcomes);
+router.get('/tos/courses/:pcOfferingId/outcomes', requireAuth, tosCourseCtrl.getOutcomes);
+router.put('/tos/courses/:pcOfferingId/outcomes', requireAuth, tosLockGuard, tosCourseCtrl.updateOutcomes);
+
+router.get('/tos/courses/:pcOfferingId/:period/items', requireAuth, tosItemsCtrl.listItems);
+router.put('/tos/courses/:pcOfferingId/:period/items', requireAuth, tosLockGuard, tosItemsCtrl.saveItems);
+
+router.get('/tos/courses/:pcOfferingId/:period/attachments', requireAuth, tosAttachmentsCtrl.listAttachments);
+router.post('/tos/courses/:pcOfferingId/:period/attachments', requireAuth, tosLockGuard, tosAttachmentsCtrl.handleTosUpload, tosAttachmentsCtrl.uploadAttachment);
+router.put('/tos/courses/:pcOfferingId/:period/attachments/:id', requireAuth, tosLockGuard, tosAttachmentsCtrl.handleTosUpload, tosAttachmentsCtrl.replaceAttachment);
+router.delete('/tos/courses/:pcOfferingId/:period/attachments/:id', requireAuth, tosLockGuard, tosAttachmentsCtrl.deleteAttachment);
+router.get('/tos/attachments/download/:filename', requireAuth, tosAttachmentsCtrl.downloadAttachment);
+
+router.get('/tos/courses/:pcOfferingId/:period/status', requireAuth, tosWorkflowCtrl.getStatus);
+router.put('/tos/courses/:pcOfferingId/:period/status', requireAuth, tosLockGuard, tosWorkflowCtrl.updateStatus);
+
+router.get('/tos/courses/:pcOfferingId/:period/comments', requireAuth, tosWorkflowCtrl.listComments);
+router.post('/tos/courses/:pcOfferingId/:period/comments', requireAuth, tosLockGuard, tosWorkflowCtrl.createComment);
+router.patch('/tos/courses/:pcOfferingId/:period/comments/:id', requireAuth, tosLockGuard, tosWorkflowCtrl.resolveComment);
+router.delete('/tos/courses/:pcOfferingId/:period/comments/:id', requireAuth, tosLockGuard, tosWorkflowCtrl.deleteComment);
+
+router.use('/tos/ai', requireAuth, tosAiRoutes);
 
 module.exports = router;
