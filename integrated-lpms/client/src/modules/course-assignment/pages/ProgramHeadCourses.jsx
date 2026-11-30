@@ -757,7 +757,8 @@ const ProgramHeadCourses = () => {
 
       {/* Drilled-in only: "← Back to Year Levels  |  <Year> (n courses)". */}
       {selectedYear != null && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        // 18px under the Program of Study line so the two don't crowd each other.
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 18, marginBottom: 16 }}>
           <button
             onClick={() => { setSelectedYear(null); setSearchQuery(''); }}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 'none', color: SLATE7, fontSize: 14, fontWeight: 600, cursor: 'pointer', padding: 0 }}
