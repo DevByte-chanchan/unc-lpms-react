@@ -2,7 +2,7 @@
 
 const { Op } = require('sequelize');
 const db = require('../../models');
-const { computeWorkflowState, validateWorkflowTransition } = require('../../utils/workflowRules');
+const { computeWorkflowState, validateWorkflowTransition, sortLogsChronologically, normalizeAction } = require('../../utils/workflowRules');
 const { evaluateAndIncrementRevisionOnApproval, formatTermFromDate } = require('../../utils/versionHelper');
 const { createNotification, notifyUsersByRole, notifyResponsible } = require('../../services/notifyService');
 const { reviewScope, inScope, headedProgramIds } = require('../../utils/reviewScope');
@@ -601,6 +601,10 @@ exports.performWorkflowAction = async (req, res, next) => {
     if (req.user?.activeRole === 'Dean' && Number(offering.dept_id) !== Number(req.user.departmentId)) {
       return res.status(403).json({ error: 'This learning plan belongs to another department.' });
     }
+    // A Program Head acts only on the plans of the programs they head (utils/reviewScope.js).
+    if (req.user?.activeRole === 'Program Head' && !inScope(await reviewScope(req.user), offering)) {
+      return res.status(403).json({ error: 'This learning plan belongs to another program.' });
+    }
 
     const assignment = await db.CourseOfferingAssignment.findOne({
       where: { pc_offering_id: pcOfferingId },
@@ -623,6 +627,25 @@ exports.performWorkflowAction = async (req, res, next) => {
 
     const actionType = check.normalizedAction;
     const actorWorkflowRole = req.user.workflowRole;
+
+    // An instructor submits only a plan assigned to them.
+    if (actorWorkflowRole === 'INSTRUCTOR') {
+      const own = Number(assignment.stakeholder_id) === Number(req.user.user_id)
+        || (req.user.facultyId && Number(assignment.faculty_id) === Number(req.user.facultyId));
+      if (!own) return res.status(403).json({ error: 'This learning plan is not assigned to you.' });
+    }
+    const sorted = sortLogsChronologically(assignment.logs || []);
+    const lastSubmitAt = [...sorted].reverse().find((l) => normalizeAction(l.action_type) === 'SUBMITTED')?.createdAt || null;
+    // One approval per reviewer per review round.
+    if (actionType === 'ACCEPTED' && sorted.some((l) => String(l.actor_role).toUpperCase() === actorWorkflowRole
+      && normalizeAction(l.action_type) === 'ACCEPTED' && (!lastSubmitAt || new Date(l.createdAt) >= new Date(lastSubmitAt)))) {
+      return res.status(409).json({ error: 'You have already approved this learning plan.' });
+    }
+    // A return says what to change: the reviewer needs an open comment of their own on the plan (as v2 required).
+    if (actionType === 'RETURNED' && ['LIBRARY_DIRECTOR', 'PROGRAM_HEAD', 'DEAN'].includes(actorWorkflowRole)) {
+      const open = await db.Comment.count({ where: { co_assign_id: assignment.co_assign_id, resolved_status: false, commenter_role: actorWorkflowRole } });
+      if (!open) return res.status(400).json({ error: 'Add at least one comment saying what to change before returning the plan.' });
+    }
 
     // Prevent Instructor from resubmitting while actionable reviewer comments remain unresolved
     if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
