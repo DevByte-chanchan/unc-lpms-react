@@ -63,6 +63,7 @@ const commentCtrl = require('../controllers/submissions/commentController');
 const refLibCtrl = require('../controllers/submissions/referenceLibraryController');
 const progDocCtrl = require('../controllers/submissions/programDocumentsController');
 const coaepCtrl = require('../controllers/submissions/coaepController');
+const courseRefCtrl = require('../controllers/submissions/courseReferencesController');
 const deadlineConsultCtrl = require('../controllers/submissions/deadlinesAndConsultantsController');
 
 /* ============================================================================
@@ -309,6 +310,8 @@ router.delete('/comments/:commentId', requireAuth, commentCtrl.deleteComment);
 
 // Reference Library & Catalog (Director of Libraries + Composition Picker)
 router.get('/references/types', refLibCtrl.getReferenceTypes);
+router.get('/references/isbn/:isbn', requireAuth, refLibCtrl.lookupIsbn);
+router.post('/references/import', requireAuth, requireRole('Director of Libraries', 'VPAA'), refLibCtrl.importReferences);
 router.get('/references/health', requireAuth, refLibCtrl.getLibraryHealth);
 router.post('/references/resolve-tocs', requireAuth, referenceTocCtrl.resolveCourseTocs);
 router.get('/references', requireAuth, refLibCtrl.listReferences);
@@ -320,6 +323,11 @@ router.patch('/references/:id/archive', requireAuth, requireRole('Director of Li
 router.delete('/references/:id', requireAuth, requireRole('Director of Libraries', 'VPAA'), refLibCtrl.deleteReference);
 
 router.get('/course-references', requireAuth, refLibCtrl.listCourseReferences);
+router.get('/course-references/tree', requireAuth, courseRefCtrl.tree);
+router.get('/course-references/by-reference/:referenceId', requireAuth, courseRefCtrl.byReference);
+router.get('/course-references/:courseId', requireAuth, courseRefCtrl.list);
+router.post('/course-references/:courseId', requireAuth, requireRole('Director of Libraries'), courseRefCtrl.add);
+router.delete('/course-references/:courseId/:referenceId', requireAuth, requireRole('Director of Libraries'), courseRefCtrl.remove);
 router.post('/course-references', requireAuth, requireRole('Director of Libraries', 'Program Head', 'Instructor'), refLibCtrl.fileCourseReference);
 
 router.get('/catalog-settings', requireAuth, refLibCtrl.getCatalogSettings);

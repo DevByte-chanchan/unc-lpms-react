@@ -2,7 +2,8 @@
 
 const { Op } = require('sequelize');
 const db = require('../../models');
-const { REFERENCE_TYPES, normalizeReferenceType } = require('../../config/referenceTypes');
+const { REFERENCE_TYPES, CANONICAL_REFERENCE_TYPES, normalizeReferenceType } = require('../../config/referenceTypes');
+const { normalizeIsbn, lookupIsbn } = require('../../utils/isbnLookup');
 const { notifyUsersByRole, createNotification } = require('../../services/notifyService');
 
 /**
@@ -125,10 +126,123 @@ exports.getLibraryHealth = async (_req, res, next) => {
   }
 };
 
+// ---- duplicates, ISBN lookup and bulk import (ported from the Submissions module, composition branch v2)
+const cleanText = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+// same title and authors (case and spacing ignored), or the same ISBN (an ISBN-10 compared as its ISBN-13)
+const duplicateKey = (title, authors) => `${cleanText(title).toLowerCase()}|${cleanText(authors).toLowerCase()}`;
+const isbnKey = (isbn) => {
+  const digits = cleanText(isbn).replace(/[ -]/g, '').toUpperCase();
+  if (digits.length !== 10 || !normalizeIsbn(digits)) return digits;
+  const body = `978${digits.slice(0, 9)}`;
+  const sum = [...body].reduce((acc, c, i) => acc + Number(c) * (i % 2 ? 3 : 1), 0);
+  return `${body}${(10 - (sum % 10)) % 10}`;
+};
+const storedForDuplicates = () => db.Reference.findAll({ attributes: ['reference_id', 'title', 'author', 'isbn', 'archived'], raw: true });
+const findDuplicate = (values, stored, except = null) => {
+  const key = duplicateKey(values.title, values.author);
+  const isbn = isbnKey(values.isbn);
+  return stored.find((row) => Number(row.reference_id) !== Number(except)
+    && (duplicateKey(row.title, row.author) === key || (isbn !== '' && isbnKey(row.isbn) === isbn))) || null;
+};
+const duplicateReply = (existing) => ({
+  error: existing.archived
+    ? 'This reference already exists in the library and is archived. Restore it instead of adding it again.'
+    : 'This reference already exists in the library (same title and authors, or the same ISBN).',
+  code: 'DUPLICATE_REFERENCE',
+  existing: { reference_id: existing.reference_id, title: existing.title, archived: Boolean(existing.archived) },
+});
+
+// GET /api/references/isbn/:isbn — title, authors, publisher and year from Open Library, to fill the form.
+exports.lookupIsbn = async (req, res, next) => {
+  try {
+    const isbn = normalizeIsbn(req.params.isbn);
+    if (!isbn) return res.status(400).json({ error: 'This is not a valid ISBN-10 or ISBN-13. Check the digits.' });
+    const book = await lookupIsbn(isbn);
+    if (!book) return res.status(404).json({ error: 'No book with this ISBN was found in Open Library.' });
+    return res.json(book);
+  } catch (err) {
+    return res.status(502).json({ error: 'The book lookup is not available right now. Type the details in.' });
+  }
+};
+
+// One import row checked: { ok, errors, values } with References columns as values.
+const checkImportRow = (raw) => {
+  const row = raw && typeof raw === 'object' ? raw : {};
+  const errors = {};
+  const type = normalizeReferenceType(row.type);
+  if (!CANONICAL_REFERENCE_TYPES.includes(type)) errors.type = 'Unknown reference type.';
+  const title = cleanText(row.title);
+  if (!title) errors.title = 'Title is required.';
+  else if (title.length > 500) errors.title = 'Title must be at most 500 characters.';
+  const author = cleanText(row.authors ?? row.author);
+  const isbn = cleanText(row.isbn);
+  if (isbn && !normalizeIsbn(isbn.replace(/[ -]/g, ''))) errors.isbn = 'This ISBN is not valid: its check digit does not match.';
+  const year = cleanText(row.year ?? row.publication_year).slice(0, 4);
+  if (year && !(/^\d{4}$/.test(year) && Number(year) >= 1900 && Number(year) <= new Date().getFullYear() + 1)) {
+    errors.year = 'Publication year must be a 4-digit year from 1900.';
+  }
+  const link = cleanText(row.link ?? row.url);
+  if (link) {
+    try { if (!['http:', 'https:'].includes(new URL(link).protocol)) errors.link = 'Enter a valid http(s) link.'; } catch { errors.link = 'Enter a valid http(s) link.'; }
+  }
+  if (type !== 'Textbook' && !link && !errors.type) errors.link = 'A link is required for this type.';
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return {
+    ok: true,
+    values: {
+      type, title, author: author || null, isbn: isbn || null, link: link || null,
+      publisher: cleanText(row.publisher) || null,
+      publication_year: year ? new Date(Date.UTC(Number(year), 0, 1)) : null,
+      status: 'available',
+    },
+  };
+};
+
+// POST /api/references/import  { rows: [{ type, title, authors, isbn, year, link, publisher }], dryRun }
+// Every row is checked; dryRun only reports. Otherwise the valid, non-duplicate rows are created together.
+exports.importReferences = async (req, res, next) => {
+  try {
+    const rows = req.body?.rows;
+    const dryRun = req.body?.dryRun === true;
+    if (!Array.isArray(rows) || rows.length === 0) return res.status(400).json({ error: 'rows must be a non-empty array.' });
+    if (rows.length > 1000) return res.status(400).json({ error: 'At most 1000 rows per import.' });
+    const known = await storedForDuplicates();
+    const seen = new Set(known.map((r) => duplicateKey(r.title, r.author)));
+    const seenIsbn = new Set(known.map((r) => isbnKey(r.isbn)).filter(Boolean));
+    const report = [];
+    const toCreate = [];
+    rows.forEach((row, index) => {
+      const result = checkImportRow(row);
+      if (!result.ok) return report.push({ row: index + 1, status: 'invalid', errors: result.errors });
+      const key = duplicateKey(result.values.title, result.values.author);
+      const isbn = isbnKey(result.values.isbn);
+      if (seen.has(key) || (isbn && seenIsbn.has(isbn))) return report.push({ row: index + 1, status: 'duplicate', reason: seen.has(key) ? 'title' : 'isbn' });
+      seen.add(key);
+      if (isbn) seenIsbn.add(isbn);
+      toCreate.push({ index, values: result.values });
+      return report.push({ row: index + 1, status: 'ok' });
+    });
+    if (!dryRun && toCreate.length) {
+      const created = await db.sequelize.transaction((t) => Promise.all(toCreate.map(({ values }) =>
+        db.Reference.create({ ...values, archived: false, created_by: req.user?.user_id || null }, { transaction: t }))));
+      created.forEach((ref, i) => { report[toCreate[i].index].status = 'created'; report[toCreate[i].index].referenceId = ref.reference_id; });
+    }
+    const count = (status) => report.filter((r) => r.status === status).length;
+    return res.status(dryRun ? 200 : 201).json({
+      dryRun, total: rows.length, created: count('created'), valid: count('ok') + count('created'),
+      duplicates: count('duplicate'), invalid: count('invalid'), rows: report,
+    });
+  } catch (err) {
+    return next(err);
+  }
+};
+
 exports.createReference = async (req, res, next) => {
   try {
     const title = String(req.body?.title || '').trim();
     if (!title) return res.status(400).json({ error: 'Reference title is required.' });
+    const duplicate = findDuplicate({ title, author: req.body?.author || req.body?.authors, isbn: req.body?.isbn }, await storedForDuplicates());
+    if (duplicate) return res.status(409).json(duplicateReply(duplicate));
 
     const type = normalizeReferenceType(req.body?.type || req.body?.reference_type || 'Textbook');
     let pubDate = null;

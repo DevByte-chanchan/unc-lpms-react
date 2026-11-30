@@ -275,54 +275,8 @@ async function adaptedRequest(endpoint, opts = {}) {
     return found;
   }
 
-  // 6. Course-References tree & by-reference adaptation
-  if (path === '/api/course-references/tree' && method === 'GET') {
-    const [crRes, coursesRes] = await Promise.all([
-      rawFetchJson('/api/course-references', opts).catch(() => ({ courseReferences: [] })),
-      rawFetchJson('/api/courses', opts).catch(() => []),
-    ]);
-    const links = Array.isArray(crRes) ? crRes : (crRes?.courseReferences || crRes?.rows || []);
-    const courses = Array.isArray(coursesRes) ? coursesRes : (coursesRes?.courses || coursesRes?.data || []);
-    const byCourse = new Map();
-    courses.forEach((c) => {
-      const cid = Number(c.course_id ?? c.id);
-      byCourse.set(cid, {
-        course_id: cid,
-        course_no: c.course_no || c.code || '',
-        course_title: c.course_title || c.title || '',
-        references: [],
-      });
-    });
-    links.forEach((lk) => {
-      const cid = Number(lk.course_id);
-      if (!byCourse.has(cid)) {
-        byCourse.set(cid, {
-          course_id: cid,
-          course_no: lk.course?.course_no || '',
-          course_title: lk.course?.course_title || '',
-          references: [],
-        });
-      }
-      if (lk.reference) byCourse.get(cid).references.push(lk.reference);
-    });
-    return { courses: [...byCourse.values()] };
-  }
-  const crByRef = /^\/api\/course-references\/by-reference\/(\d+)$/.exec(path);
-  if (crByRef && method === 'GET') {
-    const crRes = await rawFetchJson(`/api/course-references?reference_id=${crByRef[1]}`, opts);
-    const links = Array.isArray(crRes) ? crRes : (crRes?.courseReferences || crRes?.rows || []);
-    return { courses: links.map((l) => l.course || { course_id: l.course_id }) };
-  }
-  const crPostCourse = /^\/api\/course-references\/(\d+)$/.exec(path);
-  if (crPostCourse && method === 'POST') {
-    const body = parseJsonBody(opts.body);
-    return rawFetchJson('/api/course-references', {
-      ...opts,
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-      body: JSON.stringify({ ...body, course_id: Number(crPostCourse[1]) }),
-    });
-  }
+  // 6. Course references: the server answers /api/course-references/tree, /by-reference/:id and /:courseId itself
+  // (controllers/submissions/courseReferencesController.js).
 
   // 7. Title Requests decision route: PUT /api/title-requests/:id/:decision
   // The Reference Library sends /added or /declined; the server takes { status: 'added' | 'declined' }.
