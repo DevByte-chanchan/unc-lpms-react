@@ -36,36 +36,18 @@ const {
   readSubjectOfferingsPdf, parseSubjectOfferingsMatrix, extractProgramAssignments, leftOutCourses,
 } = require('../../../utils/m1/teachingAssignmentParser');
 const { programCoursePrefixes, programKeyFromPrefixes, matchesPrefixes } = require('../../../utils/m1/courseCodeRules');
-const { matchFacultyName } = require('../../../utils/m1/officialMatch');
+const { findFaculty, nameMatches } = require('../../../services/facultyMatch');
 const { displayName } = require('../../../utils/m1/nameCase');
 const { uploadTerm, headProgramFor, headPrograms } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch } = require('../importController');
 
-const normalizeName = (name) => String(name || '').toLowerCase()
-  .replace(/\b(dr|prof|professor|engr|engineer|atty|mr|mrs|ms|sir|maam|ma'?am)\.?\s+/g, '')
-  .replace(/[^a-z0-9]+/g, ' ').trim();
 const codeKey = (s) => String(s || '').trim().toUpperCase();
 const leadOf = (r) => (r && r.faculty_id ? { faculty_id: r.faculty_id, faculty_name: r.faculty_name } : null);
 const peopleKey = (list) => JSON.stringify((list || []).map((c) => Number(c.faculty_id) || String(c.faculty_name || '').toLowerCase()).sort());
 
-/** The faculty list as lookups: exact, honorifics stripped, then any name order / initials. */
+/** The faculty list as a lookup, with the one shared matcher (services/facultyMatch.js). */
 function facultyLists(faculty) {
-  const byName = new Map();
-  const byNorm = new Map();
-  for (const f of faculty) {
-    byName.set(String(f.name).trim().toLowerCase(), f);
-    byNorm.set(normalizeName(f.name), f);
-  }
-  const list = faculty.map((f) => ({ id: f.faculty_id, name: f.name, row: f }));
-  return {
-    find(name) {
-      if (!name) return null;
-      const hit = byName.get(String(name).trim().toLowerCase()) || byNorm.get(normalizeName(name));
-      if (hit) return hit;
-      const m = matchFacultyName(name, list);
-      return m ? m.row : null;
-    },
-  };
+  return { find: (name) => findFaculty(name, faculty) };
 }
 
 /** This term's offerings of the program, by course code. */
@@ -218,8 +200,8 @@ exports.uploadAssignments = async (req, res, next) => {
         const f = lists.find(n);
         if (!f) {
           const nm = displayName(n);
-          if (unlistedLead && nm.toLowerCase() === unlistedLead.toLowerCase()) continue;
-          if (contributors.some((c) => !c.faculty_id && c.faculty_name.toLowerCase() === nm.toLowerCase())) continue;
+          if (unlistedLead && nameMatches(nm, unlistedLead)) continue;
+          if (contributors.some((c) => !c.faculty_id && nameMatches(c.faculty_name, nm))) continue;
           issues.push({ field: 'Contributors', message: `${nm} is not in the faculty list: kept and labelled "Not in faculty list".` });
           contributors.push({ faculty_id: null, faculty_name: nm, not_listed: true });
           continue;
@@ -263,7 +245,7 @@ exports.uploadAssignments = async (req, res, next) => {
         const leadName = r.lead ? displayName(r.lead.name) : (r.unlistedLead || null);
         if (old) {
           const leadSame = Number(old.faculty_id || 0) === Number(r.lead ? r.lead.faculty_id : 0)
-            && (r.lead || String(old.faculty_name || '').toLowerCase() === String(leadName || '').toLowerCase());
+            && (r.lead || (!old.faculty_name && !leadName) || nameMatches(old.faculty_name, leadName));
           const contribSame = peopleKey(old.contributors) === peopleKey(r.contributors);
           const carry = old.carried_over && !old.carry_confirmed_at;
           if (leadSame && contribSame && old.status === status && !carry) {
@@ -379,9 +361,11 @@ exports.revalidate = async (req, res, next) => {
       const keepUnlisted = !leadOk && !row.faculty_id && row.faculty_name && !lead;
       const contributors = [];
       for (const c of (Array.isArray(row.contributors) ? row.contributors : [])) {
-        const f = c && c.faculty_id ? faculty.find((x) => x.faculty_id === Number(c.faculty_id)) : lists.find(c && (c.faculty_name || c));
+        // Older rows store a Contributor as a plain name.
+        const cName = typeof c === 'string' ? c : c && c.faculty_name;
+        const f = c && c.faculty_id ? faculty.find((x) => x.faculty_id === Number(c.faculty_id)) : lists.find(cName);
         if (f && f.status === 'Active') contributors.push({ faculty_id: f.faculty_id, faculty_name: displayName(f.name) });
-        else if (!f && c && !c.faculty_id && c.faculty_name) contributors.push({ faculty_id: null, faculty_name: c.faculty_name, not_listed: true });
+        else if (!f && cName && !(c && c.faculty_id)) contributors.push({ faculty_id: null, faculty_name: cName, not_listed: true });
       }
       const next = {
         status: leadOk ? 'Active' : 'Unassigned',
@@ -401,6 +385,13 @@ exports.revalidate = async (req, res, next) => {
         const before = { lead: leadOf(row), contributors: row.contributors || [] };
         await row.update(next);
         updated += 1;
+        // A newly linked Lead also becomes the course's instructor in Composition and Submissions.
+        if (next.faculty_id && Number(next.faculty_id) !== Number((before.lead && before.lead.faculty_id) || 0)) {
+          await syncOfferingForAssignment({
+            courseId: row.course_id, courseCode: row.course_code, programId: row.program_id, academicPeriodId: row.academic_period_id,
+            facultyId: next.faculty_id, facultyName: next.faculty_name, actorUser: req.user,
+          });
+        }
         await db.CourseAssignmentHistory.create({
           academic_period_id: row.academic_period_id, program_id: row.program_id || 0, course_code: row.course_code, course_name: row.course_name,
           action: 'revalidated', lead_before: before.lead, lead_after: leadOf(row), contributors_before: before.contributors, contributors_after: contributors,

@@ -16,11 +16,11 @@
  * faculty list uploaded after the assignments) without anybody changing.
  */
 
-const normName = (s) => String(s || '')
-  .toLowerCase()
-  .replace(/\b(dr|prof|professor|engr|engineer|atty|mr|mrs|ms|sir|maam|ma'?am)\.?\s+/g, '')
-  .replace(/[^a-z0-9]+/g, ' ')
-  .trim();
+// The name's words as the shared faculty matcher cleans them (services/facultyMatch.js),
+// in any order: "LAIT, EDRIAN" and "Dr. Edrian Lait" are the same person here too.
+const { nameWords } = require('../../services/facultyMatch.js');
+
+const normName = (s) => nameWords(s).sort().join(' ');
 
 const programKey = (programId) => Number(programId) || 0;
 const codeKey = (code) => String(code || '').trim().toLowerCase();

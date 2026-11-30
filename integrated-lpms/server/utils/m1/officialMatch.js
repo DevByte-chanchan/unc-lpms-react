@@ -23,55 +23,9 @@
  *   not_offered  pre-assigned, but not in the official list
  *   new          in the official list, not pre-assigned
  */
-const { samePerson } = require('./schoolEmail.js');
+// The name matching is the one shared faculty matcher (services/facultyMatch.js).
+const { nameMatches, matchFacultyName } = require('../../services/facultyMatch.js');
 const { displayName } = require('./nameCase.js');
-
-const HONORIFICS = new Set(['dr', 'engr', 'mr', 'ms', 'mrs', 'prof', 'atty', 'sir', 'maam']);
-const cleanWord = (w) => String(w).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
-const wordsOf = (name) => String(name || '').trim().split(/[\s,]+/).map(cleanWord).filter((w) => w && !HONORIFICS.has(w));
-
-function looseParts(name) {
-  const ws = wordsOf(name);
-  return { full: ws.filter((w) => w.length > 1), initials: ws.filter((w) => w.length === 1) };
-}
-
-/** `a`'s full words all appear in `b`, and each extra word of `b` matches one of `a`'s initials. */
-function coveredWithInitials(a, b) {
-  if (a.full.length < 2) return false;
-  const bSet = new Set(b.full);
-  if (!a.full.every((w) => bSet.has(w))) return false;
-  const aSet = new Set(a.full);
-  const extra = b.full.filter((w) => !aSet.has(w));
-  if (extra.length > a.initials.length) return false;
-  const pool = [...a.initials];
-  return extra.every((w) => {
-    const i = pool.indexOf(w[0]);
-    if (i === -1) return false;
-    pool.splice(i, 1);
-    return true;
-  });
-}
-
-/** Same person, whatever the word order or middle-initial style. */
-function nameMatches(a, b) {
-  if (!a || !b) return false;
-  if (samePerson(a, b)) return true;
-  const pa = looseParts(a);
-  const pb = looseParts(b);
-  if (pa.full.length < 2 || pb.full.length < 2) return false;
-  const sa = [...pa.full].sort().join(' ');
-  const sb = [...pb.full].sort().join(' ');
-  if (sa === sb) return true;
-  return coveredWithInitials(pa, pb) || coveredWithInitials(pb, pa);
-}
-
-/** The one faculty row (of `list`, { id, name }) this registrar name means, or null. */
-function matchFacultyName(name, list) {
-  const hits = (list || []).filter((f) => nameMatches(f.name, name));
-  if (hits.length === 1) return hits[0];
-  const strict = hits.filter((f) => samePerson(f.name, name));
-  return strict.length === 1 ? strict[0] : null;
-}
 
 const codeKey = (c) => String(c || '').trim().toUpperCase();
 

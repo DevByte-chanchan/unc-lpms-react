@@ -24,7 +24,7 @@ const { removeUploads } = require('../../../middleware/upload');
 const { pick } = require('../../../utils/m1/excelParser');
 const { isPreviewRequest, PreviewRows, previewResponse } = require('../../../utils/m1/importPreview');
 const { displayName } = require('../../../utils/m1/nameCase');
-const { samePerson } = require('../../../utils/m1/schoolEmail');
+const { nameMatches } = require('../../../services/facultyMatch');
 const { readListSheet, handleUploadError, text, lower } = require('../../../utils/m1/listUpload');
 const { uploadTerm, headProgramFor } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch, sendAfterFor } = require('../importController');
@@ -97,7 +97,7 @@ exports.uploadConsultants = async (req, res, next) => {
       }
       seenEmail.set(email, rowNum);
       if (warnings.length) preview.warning(rowNum, cells, warnings); else preview.ok(rowNum, cells);
-      const target = existing.find((c) => c.email && lower(c.email) === email) || existing.find((c) => !c.email && samePerson(c.name, name)) || null;
+      const target = existing.find((c) => c.email && lower(c.email) === email) || existing.find((c) => !c.email && nameMatches(c.name, name)) || null;
       records.push({ target, name, email, status, linked });
     }
 

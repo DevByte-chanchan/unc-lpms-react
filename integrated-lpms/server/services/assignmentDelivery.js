@@ -23,6 +23,7 @@ const db = require('../models');
 const { sendMail } = require('./mailer');
 const { createNotification } = require('./notifyService');
 const { normalizeEmail } = require('../utils/roles');
+const { findFaculty } = require('./facultyMatch');
 
 const COUNTED = ['Active'];
 const appUrl = () => String(process.env.APP_BASE_URL || 'http://localhost:5173').replace(/\/+$/, '');
@@ -40,7 +41,9 @@ async function accountForFaculty(fac) {
 
 async function facultyFor(person) {
   if (person.faculty_id) return db.Faculty.findByPk(person.faculty_id);
-  return person.faculty_name ? db.Faculty.findOne({ where: { name: person.faculty_name, status: 'Active' } }) : null;
+  if (!person.faculty_name) return null;
+  // Not linked yet: the one Active faculty member with that name (the shared matcher).
+  return findFaculty(person.faculty_name, await db.Faculty.findAll({ where: { status: 'Active' } }), { activeOnly: true });
 }
 
 /** Tell one person on the row about their course: in the app, and by email. */

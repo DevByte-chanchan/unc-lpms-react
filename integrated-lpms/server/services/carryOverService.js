@@ -30,6 +30,7 @@ const { Op } = require('sequelize');
 const db = require('../models');
 const { syncOfferingForAssignment, ensureAssignmentInitialLogAndNotify } = require('./offeringSyncService');
 const { sendMail } = require('./mailer');
+const { findFaculty } = require('./facultyMatch');
 
 /** '1st Semester' / '1' / '1st Sem' → '1'; '2nd …' → '2'; 'Summer' → 'summer'. */
 function semesterKey(semester) {
@@ -68,16 +69,11 @@ async function pastTermsOfSameSemester(period) {
 const contributorName = (c) => (typeof c === 'string' ? c : c?.faculty_name || c?.name || '');
 const contributorId = (c) => (c && typeof c === 'object' ? c.faculty_id || null : null);
 
-/** Is this person an Active faculty member? Looked up by id first, else by exact name. */
+/** Is this person an Active faculty member? Looked up by id first, else by name (the shared matcher). */
 function activeLookup(facultyRows) {
   const byId = new Map(facultyRows.map((f) => [f.faculty_id, f]));
-  const byName = new Map();
-  for (const f of facultyRows) {
-    const key = String(f.name || '').trim().toLowerCase();
-    if (!byName.has(key) || f.status === 'Active') byName.set(key, f);
-  }
   return (id, name) => {
-    const f = (id && byId.get(Number(id))) || byName.get(String(name || '').trim().toLowerCase());
+    const f = (id && byId.get(Number(id))) || findFaculty(name, facultyRows, { activeOnly: true });
     return f && f.status === 'Active' ? f : null;
   };
 }
