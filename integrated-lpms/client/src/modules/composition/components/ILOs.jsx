@@ -271,7 +271,11 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
                                     (sum, w) => sum + getTotalBadgeCount(w.week_id),
                                     0
                                 );
-                                const targetWeekId = co.weeks?.[0]?.week_id || co.gridIlos[0]?.id || co.co_id;
+                                // With comments, open the first week that has one; otherwise the CO's first week.
+                                const firstCommentedWeek = status === 'returned'
+                                    ? (co.weeks || []).find(w => getTotalBadgeCount(w.week_id) > 0)
+                                    : null;
+                                const targetWeekId = firstCommentedWeek?.week_id || co.weeks?.[0]?.week_id || co.gridIlos[0]?.id || co.co_id;
 
                                 return (
                                     <React.Fragment key={'grid-frag-' + co.co_id}>

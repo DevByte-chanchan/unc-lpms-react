@@ -495,7 +495,7 @@ const CoursesTable = () => {
         <div className={styles['courses-table']}>
             <div className={styles.header} style={{ marginBottom: 0 }}>
                 <div className={styles.headerLeft}>
-                    <h1 className={titleClass}>Assigned Course Offerings</h1>
+                    <h1 className={titleClass}>Assigned Learning Plans</h1>
                 </div>
 
                 <div className={styles.headerRight}>

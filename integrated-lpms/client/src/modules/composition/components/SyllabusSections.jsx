@@ -657,10 +657,20 @@ const SyllabusSections = () => {
 
                     {/* Done Phase */}
                     {submitPhase === 'DONE' && (
-                        <div className={styles.submitModal}>
-                            <div className={styles.waitingBodyCenter}>
-                                <div className={styles.successIcon}>✓</div>
-                                <div className={styles.waitingTextSmall}>Successfully Submitted!</div>
+                        <div className={styles.submitModal} role="alertdialog" aria-labelledby="lp-submit-done-title" aria-describedby="lp-submit-done-text">
+                            <div className={styles.successBody}>
+                                <div className={styles.successIconRing} aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                                        <polyline points="5 12.5 10 17.5 19 7" />
+                                    </svg>
+                                </div>
+                                <h3 id="lp-submit-done-title" className={styles.successTitle}>Learning plan submitted</h3>
+                                <p id="lp-submit-done-text" className={styles.successText}>
+                                    It has been sent for review. You'll be notified when it is approved or returned.
+                                </p>
+                                <button type="button" className={styles.successPrimaryBtn} onClick={() => navigate('/')} autoFocus>
+                                    Back to Assigned Learning Plans
+                                </button>
                             </div>
                         </div>
                     )}

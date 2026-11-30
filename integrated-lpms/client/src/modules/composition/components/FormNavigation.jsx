@@ -243,11 +243,6 @@ const FormNavigation = ({
                                             <span className={styles.notepadBinding} />
                                             <span className={styles.weekSmallTag}>WEEK</span>
                                             <span className={styles.weekNumText}>{weekNum}</span>
-                                            {hasComments && (
-                                                <span className={styles.weekCommentBadge} title={`${weekUnresolved} unresolved comment(s)`}>
-                                                    {weekUnresolved}
-                                                </span>
-                                            )}
                                         </button>
                                     );
                                 })
@@ -285,18 +280,14 @@ const FormNavigation = ({
                                         className={`${styles.contentTabBtn} ${isPinned ? styles.activeContentTab : ""} ${badgeCount > 0 ? styles.contentTabHasComment : ""} ${isBlockedShake ? styles.contentTabBlocked : ""}`}
                                         onClick={() => handleContentBtnClick(idx)}
                                         title={
-                                            isOnlyPinned
+                                            (isOnlyPinned
                                                 ? `At least one content column must remain pinned`
-                                                : (isPinned ? `Click to unpin ${stepLabel}` : `Click to pin ${stepLabel}`)
+                                                : (isPinned ? `Click to unpin ${stepLabel}` : `Click to pin ${stepLabel}`))
+                                            + (badgeCount > 0 ? ` — has open comments` : '')
                                         }
                                     >
                                         {getContentIcon(idx)}
                                         <span>{stepLabel}</span>
-                                        {badgeCount > 0 && (
-                                            <span className={styles.contentCommentBadge}>
-                                                {badgeCount}
-                                            </span>
-                                        )}
                                         {isPinned && (
                                             <span className={styles.pinCornerBadge} aria-hidden="true">
                                                 <PushPinIcon />
