@@ -655,13 +655,18 @@ const ProgramHeadCourses = () => {
     if (!text) return join;
     // Title lookup for last-semester (cross-period) prereqs that don't resolve
     // to a current-term course but DO appear in the prerequisite options.
-    const optByCode = new Map(prereqOptions.map((o) => [String(o.course_no).trim().toLowerCase(), o]));
-    return text.split(/[,;|/\n]+/).map((s) => s.trim()).filter(Boolean).map((code) => {
-      const lc = code.toLowerCase();
-      const m = join.find((p) => p.course_no && p.course_no.toLowerCase() === lc);
+    // Codes are compared without spaces, dashes or dots and in any case, so
+    // "BIT 111L", "bit-111l" and "BIT111L" all find the same course.
+    const key = (v) => String(v || '').toLowerCase().replace(/[\s.\-_]+/g, '');
+    const optByCode = new Map(prereqOptions.map((o) => [key(o.course_no), o]));
+    return text.split(/[,;|/\n]+/).map((s) => s.trim()).filter(Boolean)
+      .filter((code) => !/^(none|n\/?a|-+)$/i.test(code))
+      .map((code) => {
+      const lc = key(code);
+      const m = join.find((p) => p.course_no && key(p.course_no) === lc);
       if (m) return { course_id: m.course_id ?? m.id ?? null, course_no: m.course_no, course_title: m.course_title };
       // Not linked, but a known course (e.g. last semester's): still open it.
-      const o = optByCode.get(lc) || courses.find((c) => String(c.course_no || '').trim().toLowerCase() === lc);
+      const o = optByCode.get(lc) || courses.find((c) => key(c.course_no) === lc);
       return { course_id: o ? (o.course_id ?? o.id ?? null) : null, course_no: code, course_title: o ? o.course_title : null };
     });
   }, [detail, prereqOptions, courses]);
@@ -1015,14 +1020,17 @@ const ProgramHeadCourses = () => {
                 <button
                   key={p.course_id ?? p.course_no}
                   onClick={clickable ? () => { setSelectedId(Number(p.course_id)); window.scrollTo({ top: 0, behavior: 'smooth' }); } : undefined}
-                  title={clickable ? ('View ' + p.course_title) : (p.course_no + ' — not in this term’s catalog')}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 9999, background: SLATE1, border: '1px solid ' + SLATE2, color: SLATE9, fontSize: 13, fontWeight: 600, cursor: clickable ? 'pointer' : 'default', transition: 'border-color 0.15s ease, background 0.15s ease' }}
+                  title={clickable ? ('Open ' + p.course_no + (p.course_title ? ' — ' + p.course_title : '')) : (p.course_no + ' isn’t in the system yet. Upload the semester that offers it to link it.')}
+                  type="button"
+                  disabled={!clickable}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 9999, background: clickable ? SLATE1 : '#FFFFFF', border: '1px ' + (clickable ? 'solid ' : 'dashed ') + SLATE2, color: SLATE9, fontSize: 13, fontWeight: 600, cursor: clickable ? 'pointer' : 'not-allowed', opacity: clickable ? 1 : 0.75, transition: 'border-color 0.15s ease, background 0.15s ease' }}
                   onMouseEnter={clickable ? (e) => { e.currentTarget.style.borderColor = ACCENT; e.currentTarget.style.background = '#FFFFFF'; } : undefined}
                   onMouseLeave={clickable ? (e) => { e.currentTarget.style.borderColor = SLATE2; e.currentTarget.style.background = SLATE1; } : undefined}
                 >
                   <Link2 size={14} color={SLATE5} />
                   <span style={{ color: SLATE5, fontWeight: 600 }}>{p.course_no}</span>
                   {p.course_title && <><span style={{ color: SLATE3 }}>·</span>{p.course_title}</>}
+                  {!clickable && <span style={{ color: SLATE5, fontWeight: 500, fontSize: 12 }}>· not in the system yet</span>}
                 </button>
               );
             })}
