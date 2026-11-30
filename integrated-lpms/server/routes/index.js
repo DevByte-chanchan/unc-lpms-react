@@ -401,8 +401,8 @@ router.post('/term-deadlines', requireAuth, requireRole('VPAA', 'Dean', 'Program
 router.put('/term-deadlines', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.saveTermDeadline);
 router.delete('/term-deadlines/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.deleteTermDeadline);
 router.get('/missing-submissions', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.listMissingSubmissions);
-router.post('/reminders/:pcId/toggle-pause', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.toggleReminderPause);
-router.post('/reminders/:pcId/send-now', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.sendReminderNow);
+router.post('/reminders/:pcId/toggle-pause', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), requireOfferingAccess, deadlineConsultCtrl.toggleReminderPause);
+router.post('/reminders/:pcId/send-now', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), requireOfferingAccess, deadlineConsultCtrl.sendReminderNow);
 
 // Industry Consultant Signoffs on Approved Plans
 router.get('/course-consultants', requireAuth, deadlineConsultCtrl.listCourseConsultants);

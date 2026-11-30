@@ -27,6 +27,12 @@ exports.listTermDeadlines = async (req, res, next) => {
   }
 };
 
+// May this person set or remove a program's due date? Its Program Head, its department's Dean, the VPAA.
+const ownsProgram = async (user, programId) => {
+  const program = await db.Program.findByPk(programId, { attributes: ['program_id', 'dept_id'], raw: true });
+  return Boolean(program) && inScope(await reviewScope(user), program);
+};
+
 exports.saveTermDeadline = async (req, res, next) => {
   try {
     const program_id = Number(req.body?.program_id || 1);
@@ -34,6 +40,7 @@ exports.saveTermDeadline = async (req, res, next) => {
     const semester = normalizeSemesterForDb(req.body?.semester || '1st Semester');
     const syllabus_due = req.body?.syllabus_due;
     if (!syllabus_due) return res.status(400).json({ error: 'syllabus_due date is required.' });
+    if (!(await ownsProgram(req.user, program_id))) return res.status(403).json({ error: 'You can set due dates only for your own programs.' });
     // A real YYYY-MM-DD date; the optional start date (when instructors are told to start) is on or before the due date.
     const realDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
       && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === String(v);
@@ -77,6 +84,7 @@ exports.deleteTermDeadline = async (req, res, next) => {
     const id = Number(req.params.id);
     const row = await db.TermDeadline.findByPk(id);
     if (!row) return res.status(404).json({ error: 'Term deadline not found.' });
+    if (!(await ownsProgram(req.user, row.program_id))) return res.status(403).json({ error: 'You can remove due dates only for your own programs.' });
     await row.destroy();
     return res.json({ ok: true, id });
   } catch (err) {
