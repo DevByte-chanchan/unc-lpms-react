@@ -63,11 +63,75 @@ const lockedProblem = async (p) => {
   return null;
 };
 
-const parsedOf = (row) => {
-  if (row.parsed_json) { try { return JSON.parse(row.parsed_json); } catch { return null; } }
+// Rows saved as JSON (the seed, or POST /course-documents from the Composition sync) hold the sync's own shape
+// ({ course_outcomes } / { alignments }); the page and the exports read the uploaded-sheet shape, so turn one into
+// the other. COAEP: { cos: [{ statement, ilos: [{ outcome, assessments, performanceTarget }] }] }, without the
+// orientation ILO. CO-PO: { cos: [{ description, poMappings }] }, PO columns in the program's PO order.
+const stripCo = (text) => String(text || '').replace(/^(CO\s*\d+\s*:\s*)+/i, '').trim();
+const fromSyncJson = async (row, json) => {
+  if (row.kind === 'coaep') {
+    const cos = (json.course_outcomes || json.courseOutcomes || json.cos || []).map((co) => ({
+      statement: stripCo(co.description || co.statement || co.co_description),
+      ilos: (co.ilos || []).filter((i) => !i.is_orientation).map((i) => ({
+        outcome: String(i.description || i.outcome || '').trim(),
+        assessments: i.assessment_tool ? String(i.assessment_tool).split(/[\n;]+/).map((name) => ({ name: name.trim() })).filter((a) => a.name) : (i.assessments || []),
+        performanceTarget: i.performanceTarget || '',
+      })),
+    })).filter((co) => co.statement || co.ilos.length);
+    return cos.length ? { cos } : null;
+  }
+  // CO-PO: the course outcomes come from the plan, the PO numbers from the program's outcomes in order
+  const offering = await db.ProgramCourseOffering.findByPk(row.pc_offering_id, { attributes: ['program_id'], raw: true });
+  const [planCos, pos] = await Promise.all([
+    db.CourseOutcome.findAll({ where: { pc_offering_id: row.pc_offering_id }, order: [['co_id', 'ASC']], raw: true }),
+    db.ProgramOutcome.findAll({ where: { program_id: offering?.program_id || 0 }, order: [['po_id', 'ASC']], attributes: ['po_id'], raw: true }),
+  ]);
+  const poNumber = new Map(pos.map((po, i) => [Number(po.po_id), i + 1]));
+  const width = Math.max(pos.length, 1);
+  const marks = planCos.map(() => Array(width).fill(''));
+  const put = (coIdx, poId, level) => {
+    const n = poNumber.get(Number(poId)) || Number(poId);
+    const lvl = String(level || '').trim().toUpperCase().charAt(0);
+    if (marks[coIdx] && n >= 1 && n <= width && ['I', 'E', 'D'].includes(lvl)) marks[coIdx][n - 1] = lvl;
+  };
+  for (const [i, item] of (json.alignments || []).entries()) {
+    if (Array.isArray(item)) item.forEach((cell) => put(i, cell.po_id, cell.level || cell.attainment_level));
+    else put(Number(item.coIdx ?? item.co_index ?? 0), item.po_id, item.attainment_level || item.level);
+  }
+  const cos = planCos.map((co, i) => ({ description: `CO${i + 1}: ${stripCo(co.co_description)}`, poMappings: marks[i] }));
+  return cos.length ? { cos } : null;
+};
+
+const parsedOf = async (row) => {
+  if (row.parsed_json) {
+    let json;
+    try { json = JSON.parse(row.parsed_json); } catch { return null; }
+    return Array.isArray(json?.cos) ? json : fromSyncJson(row, json);
+  }
   if (row.content_type === 'application/pdf' || !row.data) return null;
   const parsed = parseCourseSheet(row.kind, Buffer.from(row.data));
   return parsed && !parsed.error ? parsed : null;
+};
+
+// The Excel file for a JSON row: the official COAEP workbook, or the CO-PO template filled in.
+const jsonRowWorkbook = async (p, parsed) => {
+  if (p.kind === 'coaep') {
+    const { buildCoaepWorkbook } = require('../../utils/coaepWorkbook');
+    const offering = await db.ProgramCourseOffering.findByPk(p.pcId, { include: [{ model: db.Course, as: 'course' }] });
+    return buildCoaepWorkbook({
+      header: { course: [offering?.course?.course_no, offering?.course?.course_title].filter(Boolean).join(' - '), schoolYear: offering?.school_year || '', semester: offering?.semester || '' },
+      cos: parsed.cos, approved: true,
+    });
+  }
+  const ExcelJS = require('exceljs');
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await require('../../utils/programFormTemplates').coPoTemplate());
+  const ws = book.getWorksheet('CO-PO');
+  parsed.cos.forEach((co, i) => {
+    ws.getCell(4 + i, 1).value = co.description;
+    co.poMappings.slice(0, 10).forEach((mark, j) => { ws.getCell(4 + i, 2 + j).value = mark || null; });
+  });
+  return Buffer.from(await book.xlsx.writeBuffer());
 };
 
 const store = (req, p, bytes, contentType, fileName) => db.sequelize.transaction(async (transaction) => {
@@ -86,7 +150,9 @@ exports.info = async (req, res, next) => {
     out.locked = await assignedToInstructor(asInt(req.params.pcId));
     for (const r of rows) {
       if (!KINDS.includes(r.kind)) continue;
-      out[r.kind] = { fileName: r.file_name, contentType: r.content_type, updatedAt: r.updatedAt, parsed: parsedOf(r) };
+      const json = r.content_type === 'application/json';
+      // a JSON row is shown and downloaded as the form's Excel file
+      out[r.kind] = { fileName: json ? String(r.file_name || r.kind).replace(/\.json$/i, '.xlsx') : r.file_name, contentType: json ? XLSX_TYPE : r.content_type, updatedAt: r.updatedAt, parsed: await parsedOf(r) };
     }
     return res.json(out);
   } catch (err) { return next(err); }
@@ -98,6 +164,15 @@ exports.download = async (req, res, next) => {
     if (!p) return undefined;
     const row = await db.CourseDocument.findOne({ where: { pc_offering_id: p.pcId, kind: p.kind }, raw: true });
     if (!row) return res.status(404).json({ error: 'No file uploaded.' });
+    // A JSON row is not a file anyone uploaded: build the form's Excel from it (the COAEP in the official workbook).
+    if (row.content_type === 'application/json') {
+      const parsed = await parsedOf(row);
+      if (!parsed) return res.status(404).json({ error: 'This document has no content to download.' });
+      const name = String(row.file_name || p.kind).replace(/\.json$/i, '').replace(/[^\w.\- ]/g, '_');
+      res.set('Content-Type', XLSX_TYPE);
+      res.set('Content-Disposition', `attachment; filename="${name}.xlsx"`);
+      return res.send(await jsonRowWorkbook(p, parsed));
+    }
     res.set('Content-Type', row.content_type || 'application/octet-stream');
     res.set('Content-Disposition', `attachment; filename="${String(row.file_name || p.kind).replace(/[^\w.\- ]/g, '_')}"`);
     return res.send(Buffer.from(row.data || ''));
