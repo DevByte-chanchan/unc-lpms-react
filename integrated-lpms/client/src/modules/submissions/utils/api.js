@@ -411,8 +411,9 @@ async function adaptedRequest(endpoint, opts = {}) {
   // 9. Course Documents & COAEP
   const coaepByCode = /^\/api\/coaep\/([^/]+)$/.exec(path);
   if (coaepByCode && method === 'GET') {
+    // The COAEP built from the plan (server: controllers/submissions/coaepController.getCoaep).
     const pcId = searchParams.get('pcId') || searchParams.get('pc_offering_id') || coaepByCode[1];
-    return rawFetchJson(`/api/course-documents/${encodeURIComponent(pcId)}/coaep`, opts);
+    return rawFetchJson(`/api/coaep/${encodeURIComponent(pcId)}`, opts);
   }
   const cdGet = /^\/api\/course-documents\/(\d+)$/.exec(path);
   if (cdGet && method === 'GET') {

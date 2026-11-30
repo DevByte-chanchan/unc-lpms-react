@@ -21,7 +21,8 @@ function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
 
-// Client-side Excel template/COAEP builder using xlsx so Template & Export Excel buttons work cleanly without extra server routes.
+// Client-side Excel templates (xlsx). The COAEP export is not built here: the server fills the official COAEP
+// workbook (POST /api/course-documents/export/coaep, utils/coaepWorkbook.js).
 function buildClientWorkbook(path, body) {
   const wb = XLSX.utils.book_new();
   if (path.includes('/template/coaep')) {
@@ -42,31 +43,6 @@ function buildClientWorkbook(path, body) {
       ['PO1', 'Sample Program Outcome 1', '1,2', '1,3'],
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'PO-PEO Alignment');
-  } else if (path.includes('/export/coaep') && body?.record) {
-    const rec = body.record;
-    const rows = [
-      ['Course Code', rec.courseCode || ''],
-      ['Course Title', rec.courseName || ''],
-      ['Document Control No.', rec.docControlNo || ''],
-      [],
-      ['Course Outcome', 'ILO', 'Assessment Task', 'Target / Criteria'],
-    ];
-    (rec.courseOutcomes || rec.cos || []).forEach((co, idx) => {
-      const ilos = co.ilos || co.outcomes || [];
-      if (!ilos.length) {
-        rows.push([`CO${idx + 1}: ${co.description || co.statement || ''}`, '', '', '']);
-      } else {
-        ilos.forEach((ilo) => {
-          rows.push([
-            `CO${idx + 1}: ${co.description || co.statement || ''}`,
-            ilo.statement || ilo.description || '',
-            ilo.assessment || ilo.assessmentTask || '',
-            ilo.target || ilo.criteria || '',
-          ]);
-        });
-      }
-    });
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'COAEP');
   } else {
     return null;
   }

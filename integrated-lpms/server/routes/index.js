@@ -62,6 +62,7 @@ const workflowCtrl = require('../controllers/submissions/assignmentWorkflowContr
 const commentCtrl = require('../controllers/submissions/commentController');
 const refLibCtrl = require('../controllers/submissions/referenceLibraryController');
 const progDocCtrl = require('../controllers/submissions/programDocumentsController');
+const coaepCtrl = require('../controllers/submissions/coaepController');
 const deadlineConsultCtrl = require('../controllers/submissions/deadlinesAndConsultantsController');
 
 /* ============================================================================
@@ -338,6 +339,9 @@ router.delete('/programs/:programId/front-page', requireAuth, requireRole('Progr
 
 router.get('/course-documents', requireAuth, progDocCtrl.listCourseDocuments);
 router.post('/course-documents', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), progDocCtrl.saveCourseDocument);
+// before /course-documents/:pcId/coaep, which would read 'export' as an offering id
+router.post('/course-documents/export/coaep', requireAuth, coaepCtrl.exportCoaep);
+router.get('/coaep/:pcId', requireAuth, requireOfferingAccess, coaepCtrl.getCoaep);
 router.post('/course-documents/:pcId/coaep', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), (req, res, next) => {
   req.body = { ...req.body, pc_offering_id: req.params.pcId, kind: 'coaep' };
   return progDocCtrl.saveCourseDocument(req, res, next);
