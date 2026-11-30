@@ -717,6 +717,7 @@ async function seedIntegratedMaster() {
       {
         id: 1,
         recipient_user_id: 2,
+        recipient_role: 'Instructor',
         academic_period_id: 2,
         type: 'assignment',
         title: 'Course Assigned: BIT313L',

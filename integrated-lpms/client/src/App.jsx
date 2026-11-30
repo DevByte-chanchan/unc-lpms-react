@@ -420,11 +420,13 @@ export default function App() {
             }
           />
 
-          {/* ======= INSTRUCTOR / MODULE 2 COMPOSITION (100% PRESERVED) ======= */}
+          {/* ======= INSTRUCTOR / MODULE 2 COMPOSITION (100% PRESERVED) =======
+              Composing a learning plan is the Instructor's job only. Program Heads,
+              Deans and the Library review plans on Learning Plan Approval. */}
           <Route
             path="/instructor/dashboard"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompDashboard />
               </RequireRole>
             }
@@ -432,7 +434,7 @@ export default function App() {
           <Route
             path="/dashboard"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompDashboard />
               </RequireRole>
             }
@@ -440,7 +442,7 @@ export default function App() {
           <Route
             path="/instructor/assigned-courses"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompAssignedCourses />
               </RequireRole>
             }
@@ -448,7 +450,7 @@ export default function App() {
           <Route
             path="/assigned-courses"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompAssignedCourses />
               </RequireRole>
             }
@@ -456,7 +458,7 @@ export default function App() {
           <Route
             path="/courses"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompAssignedCourses />
               </RequireRole>
             }
@@ -464,7 +466,7 @@ export default function App() {
           <Route
             path="/courses/:pcId/:revNum/:status"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompSyllabus />
               </RequireRole>
             }
@@ -472,7 +474,7 @@ export default function App() {
           <Route
             path="/composition/course/:pcId/:revNum/:section"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompositionDeepLinkRedirect />
               </RequireRole>
             }
@@ -480,7 +482,7 @@ export default function App() {
           <Route
             path="/topics/form/:iloId/:status"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompTopicForm />
               </RequireRole>
             }
@@ -488,7 +490,7 @@ export default function App() {
           <Route
             path="/tlas/form/:iloId/:status"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompositionScopeWrap>
                   <CompTLAForm />
                 </CompositionScopeWrap>
@@ -498,7 +500,7 @@ export default function App() {
           <Route
             path="/references/form/:iloId/:status"
             element={
-              <RequireRole>
+              <RequireRole allowedRoles={['Instructor']}>
                 <CompositionScopeWrap>
                   <CompReferenceForm />
                 </CompositionScopeWrap>

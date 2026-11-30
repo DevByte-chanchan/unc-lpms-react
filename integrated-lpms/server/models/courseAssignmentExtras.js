@@ -2,6 +2,12 @@
 
 module.exports = (sequelize, DataTypes) => {
   // 25. Notifications (Unified M1 + M3)
+  const INSTRUCTOR_TYPES = new Set(['assignment', 'returned', 'comment', 'approved', 'reminder']);
+  const defaultRecipientRole = (n) => {
+    if (n.getDataValue('recipient_role') == null && INSTRUCTOR_TYPES.has(String(n.getDataValue('type') || ''))) {
+      n.setDataValue('recipient_role', 'Instructor');
+    }
+  };
   const Notification = sequelize.define('Notification', {
     id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
     recipient_user_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
@@ -26,6 +32,13 @@ module.exports = (sequelize, DataTypes) => {
   }, {
     tableName: 'Notifications',
     timestamps: false,
+    hooks: {
+      // Notices about a person's own course are for them as Instructor, however
+      // they're created (services, seeders): a Program Head or Dean who also
+      // teaches doesn't see them in those roles.
+      beforeCreate: (n) => { defaultRecipientRole(n); },
+      beforeBulkCreate: (rows) => { rows.forEach(defaultRecipientRole); },
+    },
     getterMethods: {
       user_account_id() { return this.getDataValue('recipient_user_id'); },
       kind() { return this.getDataValue('type'); },
