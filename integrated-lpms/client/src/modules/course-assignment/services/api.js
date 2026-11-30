@@ -519,7 +519,7 @@ export const CourseOfferingAssignmentsAPI = {
       return n ? ['', '1st', '2nd', '3rd', '4th'][n] + ' Year' : String(v || '');
     };
     const allSections = (r) => [...new Set((r.sections || []).flatMap((s) => (typeof s === 'string' ? [s] : (s && s.sections) || [])))];
-    const lead = (r) => (!r.faculty_name ? 'No lead yet' : r.faculty_id ? r.faculty_name : `${r.faculty_name} (not in faculty list)`);
+    const lead = (r) => (!r.faculty_name ? 'No lead yet' : r.lead_in_faculty_list === false ? `${r.faculty_name} (not in faculty list)` : r.faculty_name);
     const notified = (r) => {
       const d = r.delivery && r.delivery.lead;
       if (!r.faculty_name) return '';

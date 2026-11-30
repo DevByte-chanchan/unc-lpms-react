@@ -29,6 +29,7 @@ const { removeUploads } = require('../../../middleware/upload');
 const { pick } = require('../../../utils/m1/excelParser');
 const { isPreviewRequest, PreviewRows, previewResponse } = require('../../../utils/m1/importPreview');
 const { schoolEmail, samePerson } = require('../../../utils/m1/schoolEmail');
+const { linkAssignmentsSafely } = require('../../../services/facultyLinkService');
 const { displayName } = require('../../../utils/m1/nameCase');
 const { readListSheet, handleUploadError, text, lower } = require('../../../utils/m1/listUpload');
 const { uploadTerm, deanDepartmentId } = require('../../../utils/m1/uploadScope');
@@ -227,6 +228,8 @@ exports.uploadFaculty = async (req, res, next) => {
       .map((f) => ({ id: f.faculty_id, name: displayName(f.name), faculty_no: f.faculty_no, role: f.role, status: f.status }));
 
     await completeImportBatch(batch, { inserted, updated });
+    // Anyone on a current-term course assignment who matches a new or changed faculty member is linked now.
+    await linkAssignmentsSafely({ actor: req.user });
     const access = await accessByUserId([...userIds.values()]);
     return res.status(201).json({
       inserted,

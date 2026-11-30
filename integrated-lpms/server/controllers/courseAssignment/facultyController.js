@@ -12,6 +12,7 @@ const {
   mailNotice,
 } = require('../../services/accountService');
 const { facultyStatusProblem, unassignLeadInCurrentTerm } = require('../../services/facultyStatusService');
+const { linkAssignmentsSafely } = require('../../services/facultyLinkService');
 
 /**
  * After a status change: a faculty member who stopped being Active is taken
@@ -165,6 +166,8 @@ exports.createFaculty = async (req, res, next) => {
       body.account = { created: account.created, roleAdded: account.roleAdded, mail: account.mail };
       body.message = mailNotice(account, name);
     }
+    // Anyone on a current-term course assignment who matches this person is linked now.
+    await linkAssignmentsSafely({ actor: req.user });
     return res.status(201).json(body);
   } catch (err) {
     return next(err);
@@ -233,6 +236,8 @@ exports.updateFaculty = async (req, res, next) => {
     const body = fac.toJSON();
     const message = [note, emailNote].filter(Boolean).join(' ');
     if (message) body.message = message;
+    // Anyone on a current-term course assignment who matches this person is linked now.
+    await linkAssignmentsSafely({ actor: req.user });
     return res.json(body);
   } catch (err) {
     return next(err);
@@ -251,6 +256,8 @@ exports.inactivateFaculty = async (req, res, next) => {
     const note = await afterStatusChange(fac, before, req.user);
     const body = fac.toJSON();
     if (note) body.message = note;
+    // Anyone on a current-term course assignment who matches this person is linked now.
+    await linkAssignmentsSafely({ actor: req.user });
     return res.json(body);
   } catch (err) {
     return next(err);

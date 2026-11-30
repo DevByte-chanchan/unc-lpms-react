@@ -11,7 +11,8 @@ const { assignmentStatusProblem } = require('../../services/facultyStatusService
 const { pastTermProblem } = require('../../services/termGuard');
 const carryOver = require('../../services/carryOverService');
 const { deliveryFor } = require('../../services/assignmentDelivery');
-const { resolvePerson, resolveContributors, samePeopleList } = require('../../services/facultyMatch');
+const { resolvePerson, resolveContributors, samePeopleList, annotateRow } = require('../../services/facultyMatch');
+const { linkAssignmentsSafely } = require('../../services/facultyLinkService');
 
 /** True when `user` is the Program Head of `programId` (by account or by faculty row). */
 async function headsProgram(user, programId) {
@@ -61,6 +62,16 @@ exports.listAssignments = async (req, res, next) => {
       ];
     }
 
+    // Self-healing: anyone on these rows who isn't linked yet but is on the
+    // Faculty list gets linked now (current term only; services/facultyLinkService.js).
+    if (where.academic_period_id) {
+      await linkAssignmentsSafely({
+        periodId: where.academic_period_id,
+        programIds: where.program_id ? [where.program_id] : null,
+        actor: req.user,
+      });
+    }
+
     const rows = await db.CourseOfferingAssignment.findAll({
       where,
       include: [
@@ -80,8 +91,12 @@ exports.listAssignments = async (req, res, next) => {
       order: [['co_assign_id', 'DESC']],
     });
 
+    // Is each Lead / Contributor on the Faculty page's list? The page shows
+    // "Not in faculty list" from these fields only (annotateRow).
+    const facultyRows = await db.Faculty.findAll({ attributes: ['faculty_id', 'name', 'status'] });
+
     const formatted = rows.map((row) => {
-      const json = row.toJSON();
+      const json = annotateRow(row.toJSON(), facultyRows);
       const wf = computeWorkflowState(row.logs || [], row.offering);
       json.workflowStage = wf.stage;
       json.overallStatus = wf.compositionStatus;

@@ -186,7 +186,7 @@ exports.uploadAssignments = async (req, res, next) => {
       let unlistedLead = null;
       if (row.lead_name && !lead) {
         unlistedLead = displayName(row.lead_name);
-        issues.push({ field: 'Lead Faculty', message: `${unlistedLead} is not in the faculty list: kept as Lead and labelled "Not in faculty list". Add them on the Faculty page, then Re-validate, to send them the assignment.` });
+        issues.push({ field: 'Lead Faculty', message: `${unlistedLead} is not in the faculty list: kept as Lead and labelled "Not in faculty list". Add them on the Faculty page and the course links to them automatically.` });
       }
       else if (lead && lead.status !== 'Active') issues.push({ field: 'Lead Faculty', message: `${displayName(lead.name)} is ${lead.status}: only Active faculty are assigned, so the course is imported Unassigned.` });
       else if (lead) leadFaculty = lead;
