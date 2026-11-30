@@ -20,7 +20,7 @@ export const DEMO_PASSWORD = '';
 export const ROLES = [
   { key: 'instructor', label: 'Instructor', home: '/instructor/dashboard' },
   { key: 'program-head', label: 'Program Head', home: '/program-head/learning-plans' },
-  { key: 'director-of-libraries', label: 'Director of Libraries', home: '/library/dashboard' },
+  { key: 'director-of-libraries', label: 'Director of Libraries', home: '/library/references' },
   { key: 'industry-consultant', label: 'Industry Consultant', home: '/consultant/learning-plans' },
   { key: 'dean', label: 'Dean', home: '/dean/learning-plans' },
   { key: 'vpaa', label: 'VPAA', home: '/vpaa/approved-plans' },

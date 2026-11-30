@@ -13,7 +13,7 @@ const HEADERS = {
   author: 'authors', authors: 'authors', 'author(s)': 'authors',
   isbn: 'isbn',
   year: 'year', 'publication year': 'year',
-  link: 'link', url: 'link', 'subscription link': 'link',
+  link: 'link', url: 'link',
   publisher: 'publisher', provider: 'publisher', 'provider / platform': 'publisher'
 }
 

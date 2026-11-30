@@ -1323,7 +1323,7 @@ function resolveValidatedPrimaryTextbook(rawPrimaryRef, topicTitle, subtopicTitl
 }
 
 /**
- * Validates optional `supporting_references` strictly against verified/manual OER/OR/Subscription refs.
+ * Validates optional `supporting_references` strictly against verified/manual OER/OR refs.
  * Strips any reference_id not present in the verified supporting set.
  */
 function resolveValidatedSupportingRefs(rawSupporting, verifiedSupportingMap) {

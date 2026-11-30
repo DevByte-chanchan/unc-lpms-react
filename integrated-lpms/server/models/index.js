@@ -17,12 +17,14 @@ const coreOrg = require('./coreOrg')(sequelize, DataTypes);
 const syllabusCore = require('./syllabusCore')(sequelize, DataTypes);
 const courseAssignmentExtras = require('./courseAssignmentExtras')(sequelize, DataTypes);
 const submissionsExtras = require('./submissionsExtras')(sequelize, DataTypes);
+const tosExtras = require('./tosExtras')(sequelize, DataTypes);
 
 const db = {
   ...coreOrg,
   ...syllabusCore,
   ...courseAssignmentExtras,
   ...submissionsExtras,
+  ...tosExtras,
   sequelize,
   Sequelize,
 };
@@ -152,5 +154,33 @@ db.CourseConsultant.belongsTo(db.User, { foreignKey: 'consultant_user_id', as: '
 
 db.TitleRequest.belongsTo(db.User, { foreignKey: 'requested_by', as: 'requester', constraints: false });
 db.TitleRequest.belongsTo(db.Reference, { foreignKey: 'reference_id', as: 'fulfilledReference', constraints: false });
+
+// TOS Composition (Module 4 — Additive, keyed by pc_offering_id + exam_period)
+db.ProgramCourseOffering.hasMany(db.TosStatus, { foreignKey: 'pc_offering_id', as: 'tosStatuses' });
+db.TosStatus.belongsTo(db.ProgramCourseOffering, { foreignKey: 'pc_offering_id', as: 'offering' });
+
+db.ProgramCourseOffering.hasMany(db.TosOutcomeConfig, { foreignKey: 'pc_offering_id', as: 'tosOutcomeConfigs' });
+db.TosOutcomeConfig.belongsTo(db.ProgramCourseOffering, { foreignKey: 'pc_offering_id', as: 'offering' });
+db.TosOutcomeConfig.belongsTo(db.CourseOutcome, { foreignKey: 'co_id', as: 'courseOutcome' });
+
+db.ProgramCourseOffering.hasMany(db.TosIloConfig, { foreignKey: 'pc_offering_id', as: 'tosIloConfigs' });
+db.TosIloConfig.belongsTo(db.ProgramCourseOffering, { foreignKey: 'pc_offering_id', as: 'offering' });
+db.TosIloConfig.belongsTo(db.IntendedLearningOutcome, { foreignKey: 'ilo_id', as: 'ilo' });
+
+db.ProgramCourseOffering.hasMany(db.TosIloAttachment, { foreignKey: 'pc_offering_id', as: 'tosAttachments' });
+db.TosIloAttachment.belongsTo(db.ProgramCourseOffering, { foreignKey: 'pc_offering_id', as: 'offering' });
+db.TosIloAttachment.belongsTo(db.IntendedLearningOutcome, { foreignKey: 'ilo_id', as: 'ilo' });
+
+db.ProgramCourseOffering.hasMany(db.TosAssessmentItem, { foreignKey: 'pc_offering_id', as: 'tosAssessmentItems' });
+db.TosAssessmentItem.belongsTo(db.ProgramCourseOffering, { foreignKey: 'pc_offering_id', as: 'offering' });
+db.TosAssessmentItem.belongsTo(db.IntendedLearningOutcome, { foreignKey: 'ilo_id', as: 'iloItem', constraints: false });
+db.TosAssessmentItem.belongsTo(db.TosIloAttachment, { foreignKey: 'attachment_id', as: 'attachment', onDelete: 'CASCADE', constraints: false });
+db.TosIloAttachment.hasMany(db.TosAssessmentItem, { foreignKey: 'attachment_id', as: 'pointRows', onDelete: 'CASCADE', constraints: false });
+
+db.ProgramCourseOffering.hasMany(db.TosComment, { foreignKey: 'pc_offering_id', as: 'tosComments' });
+db.TosComment.belongsTo(db.ProgramCourseOffering, { foreignKey: 'pc_offering_id', as: 'offering' });
+
+db.ProgramCourseOffering.hasMany(db.TosAlignmentResult, { foreignKey: 'pc_offering_id', as: 'tosAlignmentResults' });
+db.TosAlignmentResult.belongsTo(db.ProgramCourseOffering, { foreignKey: 'pc_offering_id', as: 'offering' });
 
 module.exports = db;

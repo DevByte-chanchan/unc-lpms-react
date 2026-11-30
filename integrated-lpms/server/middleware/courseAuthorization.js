@@ -49,6 +49,12 @@ async function requireOfferingAccess(req, res, next) {
       if (!offering.approved_at) {
         return res.status(403).json({ error: 'Industry Consultants can only view Dean-approved learning plans.' });
       }
+      // only the courses the Program Head assigned to this consultant (CourseConsultants, active)
+      const assigned = await db.CourseConsultant.findOne({
+        where: { course_id: offering.course_id, consultant_user_id: user.id, is_active: true },
+        attributes: ['course_consultant_id'],
+      });
+      if (!assigned) return res.status(403).json({ error: 'This course is not assigned to you.' });
       return next();
     }
 

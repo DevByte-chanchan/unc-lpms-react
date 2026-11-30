@@ -852,6 +852,13 @@ ${suggestionLine}` : text,
 
   const startApprove = async () => {
     if (!reviewRecordAvailable) return
+    // An approval cannot be taken back from this screen, so ask first (the Dean's is final and locks the plan).
+    const isDean = roleKey === 'dean'
+    const confirmed = await confirmDialog(isDean
+      ? `This gives ${codeToUse} its final approval. The plan is locked for editing and goes to the VPAA and the course's industry consultant.`
+      : `Your approval of ${codeToUse} is recorded with your name. Once the Director of Libraries and the Program Head have both approved, it goes to the Dean.`,
+      { title: isDean ? 'Give final approval?' : 'Approve this learning plan?', confirmLabel: isDean ? 'Give final approval' : 'Approve' })
+    if (!confirmed) return
     setApprovePhase('SUBMITTING')
     const ok = await handleApprove()
     if (ok) {

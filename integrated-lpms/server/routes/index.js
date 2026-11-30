@@ -67,6 +67,14 @@ const courseRefCtrl = require('../controllers/submissions/courseReferencesContro
 const courseDocCtrl = require('../controllers/submissions/courseDocumentsController');
 const deadlineConsultCtrl = require('../controllers/submissions/deadlinesAndConsultantsController');
 
+// M4 Table of Specifications (TOS) Composition & Approval Controllers (Additive)
+const { tosLockGuard } = require('../middleware/tosLockGuard');
+const tosCourseCtrl = require('../controllers/tos/tosCourseController');
+const tosItemsCtrl = require('../controllers/tos/tosItemsController');
+const tosAttachmentsCtrl = require('../controllers/tos/tosAttachmentsController');
+const tosWorkflowCtrl = require('../controllers/tos/tosWorkflowController');
+const tosAiRoutes = require('./tosAiRoutes');
+
 /* ============================================================================
  * 1. AUTHENTICATION, PROFILE, USER ACCOUNTS & NOTIFICATIONS
  * ============================================================================ */
@@ -316,7 +324,7 @@ router.get('/comments/filter/:weekId/:type', requireAuth, commentCtrl.getComment
 router.get('/comments/offering/:pcId', requireAuth, requireOfferingAccess, commentCtrl.getCommentsByOffering);
 router.get('/comments/course/:courseCode', requireAuth, commentCtrl.getCommentsByCourseCode);
 router.get('/comments/suggestions/:pcId', requireAuth, requireOfferingAccess, commentCtrl.listSuggestions);
-router.post('/comments/suggestions/:pcId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.createSuggestion);
+router.post('/comments/suggestions/:pcId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), requireOfferingAccess, commentCtrl.createSuggestion);
 router.put('/comments/suggestions/item/:commentId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.updateSuggestion);
 router.delete('/comments/suggestions/item/:commentId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.deleteComment);
 router.put('/comments/update-resolution', requireAuth, commentCtrl.updateResolution);
@@ -367,7 +375,12 @@ router.post('/programs/:programId/front-page', requireAuth, requireRole('Program
 router.get('/programs/:programId/front-page', requireAuth, progDocCtrl.getFrontPagePdf);
 router.delete('/programs/:programId/front-page', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), progDocCtrl.deleteFrontPage);
 
-router.get('/course-documents', requireAuth, progDocCtrl.listCourseDocuments);
+// one offering's documents, under the plan access rules (?pc_offering_id= is required)
+router.get('/course-documents', requireAuth, (req, res, next) => {
+  if (!req.query.pc_offering_id) return res.status(400).json({ error: 'pc_offering_id is required.' });
+  req.query.pcId = req.query.pc_offering_id;
+  return next();
+}, requireOfferingAccess, progDocCtrl.listCourseDocuments);
 router.post('/course-documents', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), progDocCtrl.saveCourseDocument);
 // before /course-documents/:pcId/coaep, which would read 'export' as an offering id
 router.post('/course-documents/export/coaep', requireAuth, coaepCtrl.exportCoaep);
@@ -385,7 +398,7 @@ router.post('/course-documents/:pcId/coaep', requireAuth, requireRole('Program H
   req.body = { ...req.body, pc_offering_id: req.params.pcId, kind: 'coaep' };
   return progDocCtrl.saveCourseDocument(req, res, next);
 });
-router.get('/course-documents/:pcId/coaep', requireAuth, progDocCtrl.getCoaepByOffering);
+router.get('/course-documents/:pcId/coaep', requireAuth, requireOfferingAccess, progDocCtrl.getCoaepByOffering);
 
 router.get('/form-settings', requireAuth, progDocCtrl.listFormSettings);
 router.put('/form-settings/:formKey', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), progDocCtrl.updateFormSetting);
@@ -395,9 +408,9 @@ router.get('/term-deadlines', requireAuth, deadlineConsultCtrl.listTermDeadlines
 router.post('/term-deadlines', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.saveTermDeadline);
 router.put('/term-deadlines', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.saveTermDeadline);
 router.delete('/term-deadlines/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.deleteTermDeadline);
-router.get('/missing-submissions', requireAuth, deadlineConsultCtrl.listMissingSubmissions);
-router.post('/reminders/:pcId/toggle-pause', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.toggleReminderPause);
-router.post('/reminders/:pcId/send-now', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.sendReminderNow);
+router.get('/missing-submissions', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.listMissingSubmissions);
+router.post('/reminders/:pcId/toggle-pause', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), requireOfferingAccess, deadlineConsultCtrl.toggleReminderPause);
+router.post('/reminders/:pcId/send-now', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), requireOfferingAccess, deadlineConsultCtrl.sendReminderNow);
 
 // Industry Consultant Signoffs on Approved Plans
 router.get('/course-consultants', requireAuth, deadlineConsultCtrl.listCourseConsultants);
@@ -407,6 +420,37 @@ router.get('/course-consultants/candidates', requireAuth, requireRole('Program H
 router.get('/course-consultants/course/:courseId', requireAuth, courseConsultCtrl.forCourse);
 router.post('/course-consultants', requireAuth, requireRole('Program Head'), courseConsultCtrl.assign);
 router.put('/course-consultants/:id/deactivate', requireAuth, requireRole('Program Head'), courseConsultCtrl.deactivate);
-router.post('/course-consultants/signoff/:pcId', requireAuth, requireRole('Industry Consultant'), deadlineConsultCtrl.signoffApprovedPlan);
+router.post('/course-consultants/signoff/:pcId', requireAuth, requireRole('Industry Consultant'), requireOfferingAccess, deadlineConsultCtrl.signoffApprovedPlan);
+
+/* ============================================================================
+ * 5. MODULE 4: TABLE OF SPECIFICATIONS (TOS) COMPOSITION & APPROVAL (ADDITIVE)
+ * ============================================================================ */
+router.get('/tos/courses', requireAuth, tosCourseCtrl.listCourses);
+router.get('/tos/courses/:pcOfferingId', requireAuth, tosCourseCtrl.getCourse);
+router.put('/tos/courses/:pcOfferingId', requireAuth, tosLockGuard, tosCourseCtrl.updateCourse);
+
+router.get('/tos/courses/:pcOfferingId/:period/outcomes', requireAuth, tosCourseCtrl.getOutcomes);
+router.put('/tos/courses/:pcOfferingId/:period/outcomes', requireAuth, tosLockGuard, tosCourseCtrl.updateOutcomes);
+router.get('/tos/courses/:pcOfferingId/outcomes', requireAuth, tosCourseCtrl.getOutcomes);
+router.put('/tos/courses/:pcOfferingId/outcomes', requireAuth, tosLockGuard, tosCourseCtrl.updateOutcomes);
+
+router.get('/tos/courses/:pcOfferingId/:period/items', requireAuth, tosItemsCtrl.listItems);
+router.put('/tos/courses/:pcOfferingId/:period/items', requireAuth, tosLockGuard, tosItemsCtrl.saveItems);
+
+router.get('/tos/courses/:pcOfferingId/:period/attachments', requireAuth, tosAttachmentsCtrl.listAttachments);
+router.post('/tos/courses/:pcOfferingId/:period/attachments', requireAuth, tosLockGuard, tosAttachmentsCtrl.handleTosUpload, tosAttachmentsCtrl.uploadAttachment);
+router.put('/tos/courses/:pcOfferingId/:period/attachments/:id', requireAuth, tosLockGuard, tosAttachmentsCtrl.handleTosUpload, tosAttachmentsCtrl.replaceAttachment);
+router.delete('/tos/courses/:pcOfferingId/:period/attachments/:id', requireAuth, tosLockGuard, tosAttachmentsCtrl.deleteAttachment);
+router.get('/tos/attachments/download/:filename', requireAuth, tosAttachmentsCtrl.downloadAttachment);
+
+router.get('/tos/courses/:pcOfferingId/:period/status', requireAuth, tosWorkflowCtrl.getStatus);
+router.put('/tos/courses/:pcOfferingId/:period/status', requireAuth, tosLockGuard, tosWorkflowCtrl.updateStatus);
+
+router.get('/tos/courses/:pcOfferingId/:period/comments', requireAuth, tosWorkflowCtrl.listComments);
+router.post('/tos/courses/:pcOfferingId/:period/comments', requireAuth, tosLockGuard, tosWorkflowCtrl.createComment);
+router.patch('/tos/courses/:pcOfferingId/:period/comments/:id', requireAuth, tosLockGuard, tosWorkflowCtrl.resolveComment);
+router.delete('/tos/courses/:pcOfferingId/:period/comments/:id', requireAuth, tosLockGuard, tosWorkflowCtrl.deleteComment);
+
+router.use('/tos/ai', requireAuth, tosAiRoutes);
 
 module.exports = router;

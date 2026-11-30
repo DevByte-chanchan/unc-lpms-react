@@ -89,7 +89,6 @@ export function computeCurrentWeekTopicsFingerprint(weekId, isOrientation, curre
 function getShortSupportingTypeLabel(type) {
     const lower = String(type || '').toLowerCase();
     if (lower.includes('open educational') || lower.includes('oer')) return 'OER';
-    if (lower.includes('subscription')) return 'Subscription';
     if (lower.includes('online')) return 'Online Resource';
     return type || 'Supporting Ref';
 }

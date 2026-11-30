@@ -35,13 +35,20 @@ import CompReferenceForm from './modules/composition/pages/ReferenceForm.jsx';
 import SubmissionsQueuePage from './modules/submissions/SubmissionsQueuePage.jsx';
 import LearningPlanReviewPage from './modules/submissions/LearningPlanReviewPage.jsx';
 import ReferenceRepositoryPage from './modules/submissions/ReferenceRepositoryPage.jsx';
-import LibraryDashboardPage from './modules/submissions/LibraryDashboardPage.jsx';
 import ProgramDocumentsPage from './modules/submissions/ProgramDocumentsPage.jsx';
 import SubApprovalCourses from './modules/submissions/pages/ApprovalCourses.jsx';
 import SubAddReference from './modules/submissions/pages/lpsm/DirectorOfLibraries/AddReference.jsx';
 import SubViewReference from './modules/submissions/pages/lpsm/DirectorOfLibraries/ViewReference.jsx';
 import ResizeVeil from './modules/submissions/components/ResizeVeil.jsx';
 import OverflowTooltip from './modules/submissions/components/OverflowTooltip.jsx';
+
+// Module 4: Table of Specifications (TOS) Composition & Approval (Isolated)
+import TosAssignedPage from './modules/tos-composition/pages/AssignedTOS.jsx';
+import TosWorkspacePage from './modules/tos-composition/pages/TOS.jsx';
+import TosProgramHeadPage from './modules/tos-composition/pages/ProgramHeadTOS.jsx';
+import TosDeanPage from './modules/tos-composition/pages/DeanTOS.jsx';
+import TosVpaaApprovedPage from './modules/tos-composition/pages/VpaaApprovedTosPage.jsx';
+import TosAttachmentViewerPage from './modules/tos-composition/pages/AttachmentViewerPage.jsx';
 
 function RoleHomeRedirect() {
   const { isAuthenticated, activeRole, loading } = useAuth();
@@ -130,6 +137,14 @@ export default function App() {
             element={
               <RequireRole allowedRoles={['VPAA']}>
                 <SubmissionsQueuePage mode="approved-only" />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/vpaa/approved-tos"
+            element={
+              <RequireRole allowedRoles={['VPAA']}>
+                <TosVpaaApprovedPage />
               </RequireRole>
             }
           />
@@ -247,11 +262,7 @@ export default function App() {
           {/* =============== DIRECTOR OF LIBRARIES ROUTES ================ */}
           <Route
             path="/library/dashboard"
-            element={
-              <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <LibraryDashboardPage />
-              </RequireRole>
-            }
+            element={<Navigate to="/library/references" replace />}
           />
           <Route
             path="/library/references"
@@ -293,11 +304,7 @@ export default function App() {
           {/* ==== VERBATIM SUBMISSIONS INTERNAL /role/* SUB-ROUTES ==== */}
           <Route
             path="/role/director-of-libraries/dashboard"
-            element={
-              <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <LibraryDashboardPage />
-              </RequireRole>
-            }
+            element={<Navigate to="/library/references" replace />}
           />
           <Route
             path="/role/director-of-libraries/reference-library"
@@ -504,6 +511,64 @@ export default function App() {
                 <CompositionScopeWrap>
                   <CompReferenceForm />
                 </CompositionScopeWrap>
+              </RequireRole>
+            }
+          />
+
+          {/* ========== MODULE 4: TABLE OF SPECIFICATIONS (TOS) ========== */}
+          <Route
+            path="/instructor/assigned-tos"
+            element={
+              <RequireRole allowedRoles={['Instructor']}>
+                <TosAssignedPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/instructor/tos/:pcOfferingId"
+            element={
+              <RequireRole allowedRoles={['Instructor']}>
+                <TosWorkspacePage role="instructor" />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/program-head/tos"
+            element={
+              <RequireRole allowedRoles={['Program Head']}>
+                <TosProgramHeadPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/program-head/tos/:pcOfferingId"
+            element={
+              <RequireRole allowedRoles={['Program Head']}>
+                <TosWorkspacePage role="program-head" />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/dean/tos"
+            element={
+              <RequireRole allowedRoles={['Dean']}>
+                <TosDeanPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/dean/tos/:pcOfferingId"
+            element={
+              <RequireRole allowedRoles={['Dean']}>
+                <TosWorkspacePage role="dean" />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/tos/preview-attachment"
+            element={
+              <RequireRole>
+                <TosAttachmentViewerPage />
               </RequireRole>
             }
           />

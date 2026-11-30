@@ -9,7 +9,7 @@ const { notifyUsersByRole, createNotification } = require('../../services/notify
 /**
  * Unified Reference Repository & Library Management Controller
  * Serves:
- *  - M3 Director of Libraries Reference Repository (Textbooks, OER, Online Resources, Online Subscriptions)
+ *  - M3 Director of Libraries Reference Repository (Textbooks, OER, Online Resourcess)
  *  - M2 Composition Reference Picker (reads directly from this unified repository!) + Copy-on-Write updates
  *  - CourseReferences filing, CatalogSettings recency policy, and TitleRequests workflow
  */
@@ -185,7 +185,11 @@ const checkImportRow = (raw) => {
   if (link) {
     try { if (!['http:', 'https:'].includes(new URL(link).protocol)) errors.link = 'Enter a valid http(s) link.'; } catch { errors.link = 'Enter a valid http(s) link.'; }
   }
-  if (type !== 'Textbook' && !link && !errors.type) errors.link = 'A link is required for this type.';
+  // the same required fields as the Add form (config/referenceTypes.js)
+  if (!errors.type) {
+    const missing = missingRequiredFields(type, { title, authors: author, isbn, year, link });
+    for (const [key, message] of Object.entries(missing)) if (!errors[key]) errors[key] = message;
+  }
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,
@@ -460,7 +464,8 @@ const TITLE_REQUEST_SQL = `SELECT r.request_id AS id, r.title, r.authors, r.note
 
 exports.listTitleRequests = async (req, res, next) => {
   try {
-    const mine = req.user?.activeRole === 'Instructor';
+    // the Director (who answers them) and the VPAA see every request; anyone else sees only their own
+    const mine = !['Director of Libraries', 'VPAA'].includes(req.user?.activeRole);
     const status = req.query?.status ? String(req.query.status) : null;
     const where = [mine ? 'r.requested_by = :me' : null, status ? 'r.status = :status' : null].filter(Boolean);
     const rows = await db.sequelize.query(

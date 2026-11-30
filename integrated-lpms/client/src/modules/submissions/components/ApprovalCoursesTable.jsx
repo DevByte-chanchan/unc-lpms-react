@@ -370,12 +370,12 @@ const ApprovalCoursesTable = ({
     // cannot be middle-clicked or copied.
     const rowActions = (row) => (
         <div className={dt.rowActions}>
-            <Link className={`${dt.btn} ${dt.btnOutline}`} to={getCourseLink(row)} style={{ textDecoration: 'none' }}>
+            <Link className={`${dt.btn} ${dt.btnOutline}`} to={getCourseLink(row)} style={{ textDecoration: 'none', borderRadius: 20 }}>
                 <Eye size={14} aria-hidden="true" /> View
             </Link>
 
             {(selectedStatus === 'APPROVED' || canExportRow(row)) && EXPORT_ROLES.includes(role) &&
-                <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={exporting}
+                <button type="button" className={`${dt.btn} ${dt.btnOutline}`} style={{ borderRadius: 20 }} disabled={exporting}
                       onClick={() => !exporting && handleExport(row)}>
                     <Download size={14} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export'}
                 </button>
@@ -556,7 +556,7 @@ const ApprovalCoursesTable = ({
                                             exportButton={(selectedStatus === 'APPROVED' || canExportRow(row)) && EXPORT_ROLES.includes(role) && (
                                                 <button type="button" className={styles.gridExportBtn} disabled={exporting}
                                                     onClick={() => !exporting && handleExport(row)}>
-                                                    {exporting ? 'Exporting…' : 'Export'} <Download size={14} />
+                                                    {exporting ? 'Exporting…' : 'Export'} <Download size={16} />
                                                 </button>
                                             )}
                                         />

@@ -2366,3 +2366,103 @@ button.filterToggle.filterToggle {
   line-height: 1.45;
 }
 button.emptyAction.emptyAction { margin-top: 12px; }
+
+/* ── Calmer layout (all widths): the table has the page to itself. The filters drop down under the Filters button,
+   and a reference opens as a card centred against the right edge of the screen. Both slide in and out. ── */
+.discoveryLayout.discoveryLayout.discoveryLayout { grid-template-columns: minmax(0, 1fr); position: relative; }
+.noticeStrip.noticeStrip { grid-column: 1; }
+.facetRail.facetRail.facetRail { display: none; }
+button.filterToggle.filterToggle.filterToggle { display: inline-flex; }
+
+/* the filter dropdown: under the toolbar, at the right where the Filters button is */
+.facetRail.facetRail.filterDrawer.filterDrawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: auto;
+  z-index: 3201;
+  display: block;
+  width: min(320px, calc(100vw - 32px));
+  height: auto;
+  max-height: min(70vh, 560px);
+  padding: 12px 14px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(15, 35, 42, .16);
+  transform-origin: top right;
+  animation: referenceDropIn .16s ease-out;
+}
+.facetRail.facetRail.filterDrawer.filterDrawer.closing { animation: referenceDropOut .18s ease-in forwards; }
+.filterDrawer .facetHeader { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.filterDrawer .drawerClose { display: inline-flex; }
+/* a click outside closes the dropdown; the page is not dimmed */
+.filterBackdrop.filterBackdrop.filterBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: block;
+  border: 0;
+  background: transparent;
+}
+
+/* the reference card: centred on the right side, its own height */
+.previewPane.previewPane.previewPane { display: none; }
+.previewPane.previewPane.previewSheet.previewSheet {
+  position: fixed;
+  top: 50%;
+  right: 20px;
+  bottom: auto;
+  z-index: 3201;
+  display: block;
+  width: min(420px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100dvh - 48px);
+  padding: 22px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 20px 48px rgba(15, 35, 42, .22);
+  transform: translateY(-50%);
+  animation: referenceCardIn .2s ease-out;
+}
+.previewPane.previewPane.previewSheet.previewSheet.closing { animation: referenceCardOut .18s ease-in forwards; }
+.previewSheet button.previewClose.previewClose { display: inline-flex; }
+.previewBackdrop.previewBackdrop.previewBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: block;
+  border: 0;
+  background: rgba(14, 30, 36, .22);
+  animation: referenceFade .2s ease-out;
+}
+@keyframes referenceCardIn { from { transform: translate(32px, -50%); opacity: 0; } to { transform: translate(0, -50%); opacity: 1; } }
+@keyframes referenceCardOut { from { transform: translate(0, -50%); opacity: 1; } to { transform: translate(32px, -50%); opacity: 0; } }
+@keyframes referenceDropIn { from { transform: translateY(-6px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes referenceDropOut { from { transform: none; opacity: 1; } to { transform: translateY(-6px) scale(.98); opacity: 0; } }
+@keyframes referenceFade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .previewPane.previewSheet, .previewPane.previewSheet.closing, .facetRail.filterDrawer, .facetRail.filterDrawer.closing, .previewBackdrop { animation: none; }
+}
+
+/* the backdrops are full-screen buttons: no press shrink (it made the dimmed page "bounce"), and the card's backdrop
+   fades out with the card */
+button.previewBackdrop.previewBackdrop.previewBackdrop:active,
+button.filterBackdrop.filterBackdrop.filterBackdrop:active { transform: none; }
+button.previewBackdrop.previewBackdrop.previewBackdrop.closing { animation: referenceFadeOut .18s ease-in forwards; }
+@keyframes referenceFadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+/* the dropdown's close button stays at the top while its list scrolls */
+.facetRail.filterDrawer .facetHeader {
+  position: sticky;
+  top: -12px;
+  z-index: 2;
+  margin: -12px -14px 4px;
+  padding: 8px 10px 4px;
+  background: #fff;
+}

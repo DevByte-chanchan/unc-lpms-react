@@ -28,6 +28,7 @@ const DEMO_CREDENTIAL_HINTS = {
   'roberto.cruz@unc.edu.ph': 'Consultant@2026',
   // Edrian Lait is Dean and Instructor (one account).
   'edrian.lait@unc.edu.ph': '12345678',
+  'juan.delacruz@unc.edu.ph': '12345678',
   'carlos.garcia@unc.edu.ph': 'Vpaa@2026',
   // System account: User Accounts, audit logs and (development only) Wipe & Reseed.
   'superuser@unc.edu.ph': 'Superuser@2026',

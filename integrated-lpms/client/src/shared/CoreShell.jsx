@@ -27,7 +27,9 @@ export default function CoreShell({
       ? 'lpms-ca-scope'
       : scope === 'submissions'
         ? 'lpms-submissions-scope'
-        : '';
+        : scope === 'tos'
+          ? 'lpms-tos-scope'
+          : '';
 
   const content = padded ? (
     // The page margin comes from the shell (CoreSkeleton); this only lays out the title row.

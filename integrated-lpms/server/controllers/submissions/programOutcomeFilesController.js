@@ -47,11 +47,14 @@ const parseProgramOutcomes = (matrices) => {
   let poSheet = null;
   for (const matrix of matrices) {
     if (!peoSheet) {
-      const h = headerIn(matrix, (cells) => cells.includes('statement') || cells.some((c) => c.startsWith('programeducationalobjective')));
+      // a header has several cells (a title bar above it is one merged cell)
+      const h = headerIn(matrix, (cells) => cells.filter(Boolean).length > 1 && (cells.includes('statement') || cells.some((c) => c.startsWith('programeducationalobjective'))));
       if (h) { peoSheet = { matrix, ...h }; continue; }
     }
     if (!poSheet) {
-      const h = headerIn(matrix, (cells) => cells.includes('description') || cells.some((c) => c.startsWith('programoutcome')));
+      // the PO header names the PEO columns (PEO1, PEO2...), which tells it from the title and group rows above it
+      const h = headerIn(matrix, (cells) => cells.some((c) => /^peo\d+$/.test(c))
+        && (cells.includes('description') || cells.some((c) => c.startsWith('programoutcome') || c.startsWith('bythetimeofgraduation'))));
       if (h) poSheet = { matrix, ...h };
     }
   }
@@ -60,9 +63,10 @@ const parseProgramOutcomes = (matrices) => {
   const statementCol = col(peoSheet.cells, (c) => c === 'statement' || c.startsWith('programeducationalobjective'));
   const missionCol = col(peoSheet.cells, (c) => c.includes('mission'));
   const peos = peoSheet.matrix.slice(peoSheet.index + 1)
-    .map((r) => ({ statement: clean((r || [])[statementCol]), missionAligned: missionCol < 0 ? true : ticked((r || [])[missionCol]) }))
+    // "1. statement" on the form: the number is not part of the statement (a row with only "2." is empty)
+    .map((r) => ({ statement: clean((r || [])[statementCol]).replace(/^\d+[.)]\s*/, ''), missionAligned: missionCol < 0 ? true : ticked((r || [])[missionCol]) }))
     .filter((p) => p.statement);
-  const descCol = col(poSheet.cells, (c) => c === 'description' || c.startsWith('programoutcome'));
+  const descCol = col(poSheet.cells, (c) => c === 'description' || c.startsWith('programoutcome') || c.startsWith('bythetimeofgraduation'));
   const peoCols = poSheet.cells.map((c, i) => ({ i, n: Number((c.match(/^peo(\d+)$/) || [])[1]) })).filter((x) => x.n);
   const gaCols = GRADUATE_ATTRIBUTES.map((ga, k) => ({ i: poSheet.cells.indexOf(ga.toLowerCase()), n: k + 1 })).filter((x) => x.i >= 0);
   const outcomes = poSheet.matrix.slice(poSheet.index + 1)
@@ -81,7 +85,16 @@ const allSheets = (bytes) => {
   return workbook.SheetNames.map((name) => xlsx.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '', blankrows: false }));
 };
 
-exports.template = (_req, res) => {
+exports.template = async (_req, res, next) => {
+  try {
+    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.set('Content-Disposition', 'attachment; filename="PO-PEO-template.xlsx"');
+    return res.send(await require('../../utils/programFormTemplates').poPeoTemplate());
+  } catch (err) { return next(err); }
+};
+
+// (the plain two-sheet layout, kept for reference; the download above is the form-styled one)
+exports.plainTemplate = (_req, res) => {
   const book = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([
     ['PEO', 'Statement', 'UNC Mission'],

@@ -2,7 +2,7 @@
 
 const { Op } = require('sequelize');
 const db = require('../../models');
-const { computeWorkflowState, validateWorkflowTransition } = require('../../utils/workflowRules');
+const { computeWorkflowState, validateWorkflowTransition, sortLogsChronologically, normalizeAction } = require('../../utils/workflowRules');
 const { evaluateAndIncrementRevisionOnApproval, formatTermFromDate } = require('../../utils/versionHelper');
 const { createNotification, notifyUsersByRole, notifyResponsible } = require('../../services/notifyService');
 const { reviewScope, inScope, headedProgramIds } = require('../../utils/reviewScope');
@@ -111,7 +111,8 @@ exports.listAssignments = async (req, res, next) => {
     // If explicitly filtered by stakeholder, OR if active role is Instructor (and not asking for all/approver view)
     if (req.query.stakeholder) {
       where.stakeholder_id = Number(req.query.stakeholder);
-    } else if (req.user?.activeRole === 'Instructor' && scope !== 'all') {
+    } else if (req.user?.activeRole === 'Instructor') {
+      // an instructor lists only their own plans (scope=all is for approvers)
       where[Op.or] = [
         { stakeholder_id: req.user.user_id },
         ...(req.user.facultyId ? [{ faculty_id: req.user.facultyId }] : []),
@@ -601,6 +602,10 @@ exports.performWorkflowAction = async (req, res, next) => {
     if (req.user?.activeRole === 'Dean' && Number(offering.dept_id) !== Number(req.user.departmentId)) {
       return res.status(403).json({ error: 'This learning plan belongs to another department.' });
     }
+    // A Program Head acts only on the plans of the programs they head (utils/reviewScope.js).
+    if (req.user?.activeRole === 'Program Head' && !inScope(await reviewScope(req.user), offering)) {
+      return res.status(403).json({ error: 'This learning plan belongs to another program.' });
+    }
 
     const assignment = await db.CourseOfferingAssignment.findOne({
       where: { pc_offering_id: pcOfferingId },
@@ -623,6 +628,27 @@ exports.performWorkflowAction = async (req, res, next) => {
 
     const actionType = check.normalizedAction;
     const actorWorkflowRole = req.user.workflowRole;
+
+    // An instructor submits only a plan assigned to them.
+    if (actorWorkflowRole === 'INSTRUCTOR') {
+      const own = Number(assignment.stakeholder_id) === Number(req.user.user_id)
+        || (req.user.facultyId && Number(assignment.faculty_id) === Number(req.user.facultyId));
+      if (!own) return res.status(403).json({ error: 'This learning plan is not assigned to you.' });
+    }
+    const sorted = sortLogsChronologically(assignment.logs || []);
+    // One approval per reviewer per review round: the round starts at the latest submission, by log order (timestamps
+    // are whole seconds, so an old approval can carry the same time as the resubmission).
+    let roundStart = -1;
+    sorted.forEach((l, i) => { if (normalizeAction(l.action_type) === 'SUBMITTED') roundStart = i; });
+    if (actionType === 'ACCEPTED' && sorted.some((l, i) => i > roundStart && String(l.actor_role).toUpperCase() === actorWorkflowRole
+      && normalizeAction(l.action_type) === 'ACCEPTED')) {
+      return res.status(409).json({ error: 'You have already approved this learning plan.' });
+    }
+    // A return says what to change: the reviewer needs an open comment of their own on the plan (as v2 required).
+    if (actionType === 'RETURNED' && ['LIBRARY_DIRECTOR', 'PROGRAM_HEAD', 'DEAN'].includes(actorWorkflowRole)) {
+      const open = await db.Comment.count({ where: { co_assign_id: assignment.co_assign_id, resolved_status: false, commenter_role: actorWorkflowRole } });
+      if (!open) return res.status(400).json({ error: 'Add at least one comment saying what to change before returning the plan.' });
+    }
 
     // Prevent Instructor from resubmitting while actionable reviewer comments remain unresolved
     if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
@@ -759,6 +785,21 @@ exports.performWorkflowAction = async (req, res, next) => {
         actorRole: 'DEAN',
         sentByAccountId: req.user.user_id,
       });
+      // The course's own industry consultants (and only them) are told the plan is ready for their review.
+      const consultants = await db.CourseConsultant.findAll({ where: { course_id: offering.course_id, is_active: true }, attributes: ['consultant_user_id'], raw: true });
+      for (const { consultant_user_id: consultantId } of consultants) {
+        await createNotification({
+          recipientUserId: consultantId,
+          recipientRole: 'Industry Consultant',
+          type: 'approved',
+          title: `Ready for your review: ${offering.course?.course_no || ''}`,
+          message: `${courseLabel} was approved by the Dean. You can add suggestions and sign it as reviewed.`,
+          link: `/submissions/review/${offering.pc_offering_id}`,
+          offeringId: offering.pc_offering_id,
+          actorRole: 'DEAN',
+          sentByAccountId: req.user.user_id,
+        });
+      }
     } else if (result.nextWf.stage === 'dean_review') {
       const isCountered = actorWorkflowRole === 'PROGRAM_HEAD' && actionType === 'COUNTERED';
       await notifyResponsible('Dean', offering, {

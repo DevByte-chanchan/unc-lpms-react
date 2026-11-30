@@ -36,6 +36,7 @@ import { Bone } from '../../../components/LoadingSkeleton.jsx';
 import { typeLabel, unavailableReason, getCatalogSettings, refreshCatalogSettings } from '../../../utils/referenceCatalog.js';
 import { healthSummary } from '../../../utils/referenceHealth.js';
 import { csvRecordToRow } from '../../../utils/referenceImportRows.js';
+import ReferenceUploadDialog from '../../../components/ReferenceUploadDialog.jsx';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
 import { alertDialog } from '../../../utils/appDialog.jsx';
 import { toast } from '../../../utils/toast.jsx';
@@ -58,7 +59,7 @@ const CURRENT_YEAR = new Date().getFullYear();
 
 // The record ID is not a column (it is in the preview header); the list is sorted by title by default.
 // Title grows; author, type and year keep the shared column-type widths.
-// Type is a chip column (its badges, up to "Online Subscription", get the chip width).
+// Type is a chip column (its badges, up to "Online Resource", get the chip width).
 const COLUMN_TYPE = { title: 'cMain', authors: 'cHead', type: 'cAccess', year: 'cNum' };
 const COLUMN_WIDTH = { title: 'colTitle', authors: 'colAuthors', type: 'colType', year: 'colYear' };
 const columnClass = key => `${dt[COLUMN_TYPE[key]]} ${styles[COLUMN_WIDTH[key]]}`;
@@ -79,6 +80,40 @@ const SWITCH_BTN = { width: 30, height: 28, padding: 0 };
 
 // The badge in a narrow column: the abbreviation when the name ends in one, "Open Educational Resource (OER)" -> "OER".
 const shortTypeLabel = type => { const label = typeLabel(type); return label.match(/\(([^)]+)\)\s*$/)?.[1] || label; };
+
+// The Add button's two choices, in a small menu under it. Escape or a click elsewhere closes it.
+const AddChoice = ({ onOne, onMany }) => {
+  const [open, setOpen] = useState(false);
+  const boxRef = React.useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (event) => { if (boxRef.current && !boxRef.current.contains(event.target)) setOpen(false); };
+    const key = (event) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); };
+  }, [open]);
+  const item = { display: 'flex', gap: 10, alignItems: 'flex-start', width: '100%', padding: '10px 12px', border: 0, background: 'none', color: '#111827', textAlign: 'left', cursor: 'pointer', borderRadius: 8, font: 'inherit' };
+  const pick = (fn) => () => { setOpen(false); fn(); };
+  return (
+    <div ref={boxRef} style={{ position: 'relative' }}>
+      <HeaderButton variant="primary" onClick={() => setOpen(o => !o)} icon={<Plus />} title="Add references" aria-label="Add references"
+        aria-haspopup="menu" aria-expanded={open}><span className="btn-label">Add</span></HeaderButton>
+      {open && (
+        <div role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, width: 260, background: '#fff', border: '1px solid #E5E7EB', borderRadius: 10, boxShadow: '0 12px 28px rgba(0,0,0,.12)', padding: 6 }}>
+          <button type="button" role="menuitem" style={item} onClick={pick(onOne)}>
+            <Plus size={16} style={{ marginTop: 2 }} />
+            <span><strong style={{ display: 'block', fontWeight: 600 }}>One reference</strong><span style={{ fontSize: 12, color: '#6B7280' }}>Fill in the form</span></span>
+          </button>
+          <button type="button" role="menuitem" style={item} onClick={pick(onMany)}>
+            <Upload size={16} style={{ marginTop: 2 }} />
+            <span><strong style={{ display: 'block', fontWeight: 600 }}>Several at once</strong><span style={{ fontSize: 12, color: '#6B7280' }}>Upload a CSV file (bulk upload)</span></span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const ReferenceLibrary = () => {
   const [references, setReferencesState] = useState([]);
@@ -203,28 +238,28 @@ const ReferenceLibrary = () => {
   }, []);
 
   /* ── CSV bulk upload: parse here, check and import on the server ───── */
-  const handleBulkUpload = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      if (file.size > MAX_CSV_BYTES) throw new Error('CSV file is larger than 2 MB.');
-      const rows = parseReferenceCsv(await file.text()).map(csvRecordToRow);
-      if (rows.length === 0) throw new Error('The CSV file has no rows.');
-      setImportSource({ title: `Import ${file.name}`, rows, kind: 'csv' });
-    } catch (err) {
-      showPageToast(apiErrorMessage(err, 'The CSV file could not be read. Check its format.'), 'error');
-    }
+  // From the upload window: read the CSV and open the import check. A problem is thrown back to the window.
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const handleBulkUpload = async (file) => {
+    if (file.size > MAX_CSV_BYTES) throw new Error('The CSV file is larger than 2 MB.');
+    let rows;
+    try { rows = parseReferenceCsv(await file.text()).map(csvRecordToRow); } catch (err) { throw new Error(apiErrorMessage(err, 'The CSV file could not be read. Check its format.')); }
+    if (rows.length === 0) throw new Error('The CSV file has no rows.');
+    setImportSource({ title: `Import ${file.name}`, rows, kind: 'csv' });
   };
 
+  // After an upload the list shows just the titles it added, so the Director can open and touch up each one
+  // (Edit as usual). "Show all references" goes back to the whole library.
+  const [justImported, setJustImported] = useState(null); // Set of reference ids, or null
   const handleImported = (result) => {
     reload();
-    showPageToast(`Imported ${result.created} of ${result.total} row(s).`);
+    const ids = (result?.rows || []).filter(r => r.status === 'created' && r.referenceId).map(r => Number(r.referenceId));
+    if (ids.length) { setJustImported(new Set(ids)); setPage(1); }
+    showPageToast(`Imported ${result.created} of ${result.total} row(s).${ids.length ? ' They are listed below to check and edit.' : ''}`);
   };
 
   /* ── Modal states ───────────────────────────────────────────────────── */
   const [viewRef, setViewRef] = useState(null);
-  const fileInputRef = useRef(null);
 
   /* ── Discovery model ───────────────────────────────────────────────── */
   const facetSource = useMemo(() => filterReferenceRecords(references, {
@@ -252,10 +287,11 @@ const ReferenceLibrary = () => {
   }), [query, searchField, filterDepartment, filterType, filterYear, tab, recentOnly]);
   const recordIds = (record) => (record.sourceIds?.length ? record.sourceIds : [serverId(record.id)]).map(Number);
   const filtered = useMemo(() => {
+    if (justImported) return references.filter(record => recordIds(record).some(id => justImported.has(id)));
     const rows = filterReferenceRecords(references, criteria);
     if (!filterCourse || !courseRefIds) return rows;
     return rows.filter(record => recordIds(record).some(id => courseRefIds.has(id)));
-  }, [references, criteria, filterCourse, courseRefIds]);
+  }, [references, criteria, filterCourse, courseRefIds, justImported]);
   const sortedReferences = useMemo(
     () => sortRows(filtered, REFERENCE_LIBRARY_COLUMNS, sort.sortKey, sort.sortDir),
     [filtered, sort]
@@ -264,18 +300,8 @@ const ReferenceLibrary = () => {
     () => paginateReferenceRecords(sortedReferences, page, pageSize),
     [sortedReferences, page, pageSize]
   );
-  // Wider than 1600px the preview pane is always on screen (styles/ReferenceLibrary.module.scss), showing the first row
-  // until one is picked. Narrower, it opens only for a clicked row, so no row should look picked before that.
-  // (1600, not 1400: below it the filter panel, table and preview do not fit side by side.)
-  const PANE_QUERY = '(min-width: 1601px)';
-  const [paneShown, setPaneShown] = useState(() => (typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia(PANE_QUERY).matches));
-  useEffect(() => {
-    const media = window.matchMedia?.(PANE_QUERY);
-    if (!media) return undefined;
-    const sync = () => setPaneShown(media.matches);
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
+  // The preview is a drawer at every width now (styles: "Calmer layout"): it opens for a clicked row only.
+  const paneShown = false;
   const previewReference = useMemo(
     () => getReferencePreview(viewRef, sortedReferences),
     [viewRef, sortedReferences]
@@ -283,11 +309,26 @@ const ReferenceLibrary = () => {
   const appliedFilterCount = [filterDepartment, filterType, filterYear, filterCourse].filter(Boolean).length;
   const hasDiscoveryCriteria = Boolean(query || filterDepartment || filterType || filterYear || filterCourse || recentOnly || tab !== 'active');
 
+  // The reference card and the filter dropdown play a short closing animation before they go (CSS: "closing").
+  const CLOSE_MS = 180;
+  const [previewClosing, setPreviewClosing] = useState(false);
+  const [filtersClosing, setFiltersClosing] = useState(false);
+  const closeFilters = () => {
+    setFiltersClosing(true);
+    setTimeout(() => { setFiltersOpen(false); setFiltersClosing(false); }, CLOSE_MS);
+  };
+  const closePreview = () => {
+    setPreviewClosing(true);
+    setTimeout(() => { setViewRef(null); setPreviewClosing(false); }, CLOSE_MS);
+  };
+  const closers = useRef({});
+  closers.current = { closeFilters, closePreview };
+
   useEffect(() => {
     const closePanels = (event) => {
       if (event.key !== 'Escape') return;
-      setFiltersOpen(false);
-      setViewRef(null);
+      closers.current.closeFilters();
+      closers.current.closePreview();
     };
     window.addEventListener('keydown', closePanels);
     return () => window.removeEventListener('keydown', closePanels);
@@ -348,9 +389,7 @@ const ReferenceLibrary = () => {
     }
   };
 
-  const handleClose = () => {
-    setViewRef(null);
-  };
+  const handleClose = () => closePreview();
 
   const resetDiscovery = () => {
     setQuery('');
@@ -452,10 +491,11 @@ const ReferenceLibrary = () => {
               <h1 className={titleClass}>Reference Library</h1>
             </div>
             <div className={styles.headerActions} data-collapsible-buttons>
-              <HeaderButton variant="primary" onClick={() => { setEditRef(null); setAddRefOpen(true); }} icon={<Plus />}
-                title="Add a reference" aria-label="Add a reference"><span className="btn-label">Add</span></HeaderButton>
-              <HeaderButton onClick={() => fileInputRef.current?.click()} icon={<Upload />}
-                title="Bulk upload references from a CSV file" aria-label="Bulk upload references from a CSV file">Bulk Upload</HeaderButton>
+              {/* One Add: a single reference, or many from a CSV file (the old Bulk Upload). */}
+              <AddChoice
+                onOne={() => { setEditRef(null); setAddRefOpen(true); }}
+                onMany={() => setUploadOpen(true)}
+              />
               <HeaderButton onClick={() => setRequestsOpen(true)} title="Titles instructors asked the library for" icon={<BookOpen />}>
                 Requests{pendingRequests ? ` (${pendingRequests})` : ''}
               </HeaderButton>
@@ -470,13 +510,14 @@ const ReferenceLibrary = () => {
 
           {loadState.error && <div role="alert" style={{ color: 'var(--danger)', margin: '8px 0' }}>{loadState.error}</div>}
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            style={{ display: 'none' }}
-            onChange={handleBulkUpload}
-          />
+          <ReferenceUploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} onReview={handleBulkUpload} />
+
+          {justImported && (
+            <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', margin: '8px 0', padding: '10px 14px', borderRadius: 10, background: '#EFF6FF', border: '1px solid #BFDBFE', color: '#1E3A8A', fontSize: 13 }}>
+              <span>Showing the <strong>{justImported.size}</strong> reference{justImported.size === 1 ? '' : 's'} you just uploaded. Open any of them to check or edit it.</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setJustImported(null); setPage(1); }}>Show all references</button>
+            </div>
+          )}
 
           <div className={styles.toolbarRow}>
           <form className={styles.searchForm} role="search" onSubmit={(event) => event.preventDefault()}>
@@ -502,7 +543,7 @@ const ReferenceLibrary = () => {
               {layoutMode !== 'courses' && (
                 <>
                   {hasDiscoveryCriteria && <button className={`${styles.resetButton} ${styles.narrowOnly}`} type="button" onClick={resetDiscovery}><RotateCcw size={12} /> Reset</button>}
-                  <button className={`btn btn-secondary ${styles.filterToggle}`} type="button" onClick={() => setFiltersOpen(open => !open)}
+                  <button className={`btn btn-secondary ${styles.filterToggle}`} type="button" onClick={() => (filtersOpen ? closeFilters() : setFiltersOpen(true))}
                     aria-expanded={filtersOpen} aria-label="Show/hide filters" title="Show/hide filters">
                     <Filter size={16} /> Filters{appliedFilterCount > 0 ? ` (${appliedFilterCount})` : ''}
                   </button>
@@ -517,8 +558,8 @@ const ReferenceLibrary = () => {
           </div>
         </div>
 
-      {filtersOpen && <button type="button" className={styles.filterBackdrop} onClick={() => setFiltersOpen(false)} aria-label="Close filters" />}
-      {viewRef && <button type="button" className={styles.previewBackdrop} onClick={handleClose} aria-label="Close reference preview" />}
+      {filtersOpen && <button type="button" className={styles.filterBackdrop} onClick={closeFilters} aria-label="Close filters" />}
+      {viewRef && <button type="button" className={`${styles.previewBackdrop} ${previewClosing ? styles.closing : ''}`} onClick={handleClose} aria-label="Close reference preview" />}
 
         <div className={`${styles.discoveryLayout} ${layoutMode === 'courses' ? styles.coursesMode : ''}`}>
         {/* Row 1 of the grid, over the table column only (its edges line up with the table's); the filter panel and
@@ -563,9 +604,9 @@ const ReferenceLibrary = () => {
             )}
           </div>
         )}
-        <aside data-focus-inset className={`${styles.facetRail} ${filtersOpen ? styles.filterDrawer : ''}`} aria-label="Reference filters">
+        <aside data-focus-inset className={`${styles.facetRail} ${filtersOpen ? styles.filterDrawer : ''} ${filtersClosing ? styles.closing : ''}`} aria-label="Reference filters">
           <div className={styles.facetHeader}>
-            {filtersOpen && <button className={`${styles.drawerClose} app-icon-close`} type="button" onClick={() => setFiltersOpen(false)} aria-label="Close filters"><X size={16} /></button>}
+            {filtersOpen && <button className={`${styles.drawerClose} app-icon-close`} type="button" onClick={closeFilters} aria-label="Close filters"><X size={16} /></button>}
           </div>
 
           <div className={styles.facetGroup}>
@@ -674,7 +715,7 @@ const ReferenceLibrary = () => {
                       <div className={styles.emptyBlock}>
                         <BookOpen size={24} strokeWidth={1.6} aria-hidden="true" className={styles.emptyIcon} />
                         <div className={styles.emptyTitle}>{hasDiscoveryCriteria ? 'No references match this search' : tab === 'archived' ? 'Nothing has been archived' : loadState.loading ? 'Loading the library…' : 'No references in the library yet'}</div>
-                        <div className={styles.emptyHint}>{hasDiscoveryCriteria ? 'Change the search or the filters.' : tab === 'archived' ? 'References you archive are kept here and can be restored later.' : 'Add a reference or use Bulk Upload to start the catalog.'}</div>
+                        <div className={styles.emptyHint}>{hasDiscoveryCriteria ? 'Change the search or the filters.' : tab === 'archived' ? 'References you archive are kept here and can be restored later.' : 'Use Add to enter one reference, or many at once from a CSV file.'}</div>
                         {(appliedFilterCount > 0 || recentOnly) && (
                           <button type="button" className={`btn btn-secondary ${styles.emptyAction}`} onClick={resetDiscovery}>Reset filters</button>
                         )}
@@ -713,7 +754,7 @@ const ReferenceLibrary = () => {
           </>)}
         </section>
 
-        <aside className={`${styles.previewPane} ${viewRef ? styles.previewSheet : ''}`} aria-label="Reference preview">
+        <aside className={`${styles.previewPane} ${viewRef ? styles.previewSheet : ''} ${previewClosing ? styles.closing : ''}`} aria-label="Reference preview">
           {previewReference ? (
             <>
               <div className={styles.previewHeader}><div className={styles.previewHeading}><h2 className={styles.previewTitle} title={previewReference.title}>{previewReference.title}</h2><div className={styles.previewId}><span className={styles.statusChip}>{previewReference.archived ? 'Archived' : 'Active'}</span></div></div><button className={`${styles.previewClose} app-icon-close`} type="button" onClick={handleClose} aria-label="Close reference preview"><X size={16} /></button></div>
