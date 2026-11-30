@@ -45,23 +45,12 @@ const SLATE2 = '#E2E8F0';
 const SLATE1 = '#F1F5F9';
 const SLATE05 = '#F8FAFC';
 
-// Classification → a subtle colour chip. Matched case-insensitively; anything
-// unrecognised falls back to neutral gray.
-const classificationColor = (raw) => {
-  const s = String(raw || '').toLowerCase().trim();
-  if (s.includes('core'))                          return { bg: '#EFF6FF', text: '#1D4ED8' }; // blue
-  if (s.includes('professional'))                  return { bg: '#EEF2FF', text: '#4338CA' }; // indigo
-  if (s.includes('elective'))                      return { bg: '#FFFBEB', text: '#B45309' }; // amber
-  if (s.startsWith('ge') || s.includes('general')) return { bg: '#F0FDFA', text: '#0F766E' }; // teal
-  return { bg: '#F3F4F6', text: '#374151' };                                                  // gray
-};
 
 // Sort options for the year-detail card grid. `short` is what the Sort button
 // surfaces ("Sort: Code ↑"); `get` pulls the comparable value off a course.
 const SORT_FIELDS = [
   { key: 'code',           label: 'Course Code',    short: 'Code',  get: (c) => c.course_no },
   { key: 'title',          label: 'Title',          short: 'Title', get: (c) => c.course_title },
-  { key: 'classification', label: 'Classification', short: 'Class', get: (c) => c.classification },
 ];
 
 // The catalog stores year as a label string ("THIRD YEAR"); the two-level
@@ -161,16 +150,8 @@ const CourseCard = ({ course, onOpen }) => {
         transition: 'border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease',
       }}
     >
-      {course.classification && (() => {
-        const cc = classificationColor(course.classification);
-        return (
-          <div style={{ position: 'absolute', top: 16, right: 16, background: cc.bg, color: cc.text, border: 'none', borderRadius: 9999, padding: '4px 11px', fontSize: 12, fontWeight: 600 }}>
-            {course.classification}
-          </div>
-        );
-      })()}
       <div>
-        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: '#374151', textTransform: 'uppercase', marginBottom: 16, paddingRight: 90 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: '#374151', textTransform: 'uppercase', marginBottom: 16 }}>
           {course.course_no}
         </div>
         <div style={{ fontSize: 16, fontWeight: 600, color: SLATE9, lineHeight: 1.35, letterSpacing: '-0.01em', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', minHeight: '2.7em' }} title={course.course_title}>
@@ -655,7 +636,7 @@ const ProgramHeadCourses = () => {
   const visibleCourses = React.useMemo(() => {
     let rows = termCourses.filter((c) => (yearLevelNum(c.year_lvl) ?? 0) === selectedYear);
     const q = searchQuery.trim().toLowerCase();
-    if (q) rows = rows.filter((c) => [c.course_no, c.course_title, c.classification].filter((v) => v != null).some((v) => String(v).toLowerCase().includes(q)));
+    if (q) rows = rows.filter((c) => [c.course_no, c.course_title].filter((v) => v != null).some((v) => String(v).toLowerCase().includes(q)));
     const field = SORT_FIELDS.find((f) => f.key === sortField) || SORT_FIELDS[0];
     rows = rows.slice().sort((a, b) => {
       const cmp = String(field.get(a) || '').localeCompare(String(field.get(b) || ''), undefined, { numeric: true, sensitivity: 'base' });
@@ -678,11 +659,12 @@ const ProgramHeadCourses = () => {
     return text.split(/[,;|/\n]+/).map((s) => s.trim()).filter(Boolean).map((code) => {
       const lc = code.toLowerCase();
       const m = join.find((p) => p.course_no && p.course_no.toLowerCase() === lc);
-      if (m) return { course_id: m.course_id, course_no: m.course_no, course_title: m.course_title };
-      const o = optByCode.get(lc);
-      return { course_id: null, course_no: code, course_title: o ? o.course_title : null };
+      if (m) return { course_id: m.course_id ?? m.id ?? null, course_no: m.course_no, course_title: m.course_title };
+      // Not linked, but a known course (e.g. last semester's): still open it.
+      const o = optByCode.get(lc) || courses.find((c) => String(c.course_no || '').trim().toLowerCase() === lc);
+      return { course_id: o ? (o.course_id ?? o.id ?? null) : null, course_no: code, course_title: o ? o.course_title : null };
     });
-  }, [detail, prereqOptions]);
+  }, [detail, prereqOptions, courses]);
   // Every program that offers this course — one offering per program, each with
   // its own description. A course with none is simply not offered by anyone yet.
   const offerings = (detail && Array.isArray(detail.offerings))
@@ -982,7 +964,6 @@ const ProgramHeadCourses = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 18, marginTop: 20 }}>
           <MetaLabel label="Credit" value={headerCourse.credit} />
           <MetaLabel label="Contact Hrs" value={headerCourse.contact_hrs} />
-          <MetaLabel label="Classification" value={headerCourse.classification} />
           <MetaLabel label="CMO" value={headerCourse.cmo} />
           <MetaLabel label="Year Level" value={headerCourse.year_lvl} />
           <MetaLabel label="Term" value={headerCourse.term} />
@@ -1033,7 +1014,7 @@ const ProgramHeadCourses = () => {
               return (
                 <button
                   key={p.course_id ?? p.course_no}
-                  onClick={clickable ? () => setSelectedId(p.course_id) : undefined}
+                  onClick={clickable ? () => { setSelectedId(Number(p.course_id)); window.scrollTo({ top: 0, behavior: 'smooth' }); } : undefined}
                   title={clickable ? ('View ' + p.course_title) : (p.course_no + ' — not in this term’s catalog')}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 9999, background: SLATE1, border: '1px solid ' + SLATE2, color: SLATE9, fontSize: 13, fontWeight: 600, cursor: clickable ? 'pointer' : 'default', transition: 'border-color 0.15s ease, background 0.15s ease' }}
                   onMouseEnter={clickable ? (e) => { e.currentTarget.style.borderColor = ACCENT; e.currentTarget.style.background = '#FFFFFF'; } : undefined}
@@ -1119,7 +1100,7 @@ const ProgramHeadCourses = () => {
                   <strong>Program of Study PDF</strong> (recommended): select all the registrar’s files (1st–2nd Year, 3rd–4th Year). Only this term’s semester is imported.
                 </div>
                 <div style={{ fontSize: 12, color: SLATE5, lineHeight: 1.5, background: SLATE05, border: '1px solid ' + SLATE2, borderRadius: 8, padding: '10px 12px' }}>
-                  <strong>Spreadsheet:</strong> needs a <strong>Course No.</strong> and <strong>Course Title</strong> column. Optional: Units, Contact Hours, Classification, CMO, Year Level, Prerequisites. Existing courses are updated.
+                  <strong>Spreadsheet:</strong> needs a <strong>Course No.</strong> and <strong>Course Title</strong> column. Optional: Units, Contact Hours, CMO, Year Level, Prerequisites. Existing courses are updated.
                 </div>
                 {uploadError && <div style={{ color: '#B91C1C', fontSize: 13 }}>{uploadError}</div>}
                 <div style={{ display: 'flex', gap: 12 }}>
@@ -1456,7 +1437,6 @@ const ProgramHeadCourses = () => {
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                           <span style={{ fontSize: 11.5, color: SLATE5, background: SLATE05, border: '1px solid ' + SLATE2, borderRadius: 9999, padding: '2px 8px' }}>{yl}</span>
-                          {c.classification && <span style={{ fontSize: 11.5, color: SLATE5, background: SLATE05, border: '1px solid ' + SLATE2, borderRadius: 9999, padding: '2px 8px' }}>{c.classification}</span>}
                         </div>
                       </div>
                       <button

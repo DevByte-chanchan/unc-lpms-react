@@ -146,6 +146,8 @@ const normCourse = (c) => {
   const prereqs = Array.isArray(c.prerequisites)
     ? c.prerequisites.map((pr) => ({
         id: pr.prerequisiteCourse?.course_id ?? pr.prerequisite_course_id ?? pr.id,
+        // The page opens a prerequisite by course_id; without it no chip was clickable.
+        course_id: pr.prerequisiteCourse?.course_id ?? pr.prerequisite_course_id ?? pr.course_id ?? pr.id,
         course_no: pr.prerequisiteCourse?.course_no || pr.course_no || '',
         course_title: pr.prerequisiteCourse?.course_title || pr.course_title || '',
       }))
