@@ -190,6 +190,14 @@ async function adaptedRequest(endpoint, opts = {}) {
     }
   }
 
+  // Start a revision of an approved plan: the v2 call /api/offerings/:id/start-revision is the server's
+  // /api/assignments/:pcId/start-revision; the page opens the new copy by its offeringId.
+  const startRev = /^\/api\/offerings\/(\d+)\/start-revision$/.exec(path);
+  if (startRev && method === 'POST') {
+    const res = await rawFetchJson(`/api/assignments/${startRev[1]}/start-revision`, { ...opts, method: 'POST' });
+    return { ...res, offeringId: res?.offering?.pc_offering_id ?? res?.offeringId ?? null };
+  }
+
   // 2b. Workflow action normalization (POST /api/assignments/action)
   if (path === '/api/assignments/action' && method === 'POST') {
     const body = parseJsonBody(opts.body);
