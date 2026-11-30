@@ -450,25 +450,14 @@ export const ConsultantsAPI = {
     normConsultant(await request('/industry-consultants', { method: 'POST', body: { ...data, academic_period_id: periodId } })),
   update: async (id, patch) =>
     normConsultant(await request(`/industry-consultants/${id}`, { method: 'PUT', body: patch })),
-  assign: async (id, payload) => {
-    const courses = await CoursesAPI.list();
-    const codes = Array.isArray(payload?.course_codes)
-      ? payload.course_codes
-      : payload?.assigned_course_code
-        ? [payload.assigned_course_code]
-        : [];
-    const courseIds = Array.isArray(payload?.course_ids)
-      ? payload.course_ids
-      : payload?.course_id
-        ? [payload.course_id]
-        : codes
-            .map((code) => courses.find((c) => String(c.course_no).toUpperCase() === String(code).toUpperCase())?.id)
-            .filter(Boolean);
-
-    for (const cid of courseIds) {
-      await request(`/industry-consultants/${id}/assign-course`, { method: 'POST', body: { course_id: cid } });
-    }
-    return ConsultantsAPI.get(id);
+  // Set the consultant's courses (the full list) and, optionally, their status, in one save.
+  assign: async (id, payload = {}) => {
+    const codes = Array.isArray(payload.assigned_course_codes) ? payload.assigned_course_codes
+      : Array.isArray(payload.course_codes) ? payload.course_codes
+        : payload.assigned_course_code ? [payload.assigned_course_code] : [];
+    const body = { assigned_course_codes: codes };
+    if (payload.status) body.status = payload.status;
+    return normConsultant(await request(`/industry-consultants/${id}`, { method: 'PUT', body }));
   },
   remove: (id) => request(`/industry-consultants/${id}`, { method: 'DELETE' }),
   upload: (file, periodId) => uploadFile('/industry-consultants/upload', file, periodId),

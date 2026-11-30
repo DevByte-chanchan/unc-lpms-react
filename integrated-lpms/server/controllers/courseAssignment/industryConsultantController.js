@@ -46,6 +46,62 @@ exports.listConsultants = async (req, res, next) => {
   }
 };
 
+/**
+ * Make a consultant's assigned courses exactly `codes` (course numbers, e.g.
+ * ["BIT313L", "BIT411L"]): adds the missing links, removes the ones no longer
+ * picked, and keeps the consultant's account links (CourseConsultants, which
+ * decide what they can review) in step. Codes are matched to the course in the
+ * consultant's term first, else any course with that number.
+ * Returns the codes that didn't match a course.
+ */
+async function syncConsultantCourses(consultant, codes, actor, transaction = null) {
+  const opt = transaction ? { transaction } : {};
+  const wanted = [...new Set((Array.isArray(codes) ? codes : []).map((c) => String(c || '').trim().toUpperCase()).filter(Boolean))];
+  const courses = wanted.length
+    ? await db.Course.findAll({ where: { course_no: wanted }, ...opt })
+    : [];
+  const pick = (code) => {
+    const same = courses.filter((c) => String(c.course_no).toUpperCase() === code);
+    return same.find((c) => Number(c.academic_period_id) === Number(consultant.academic_period_id)) || same[0] || null;
+  };
+  const chosen = wanted.map((code) => ({ code, course: pick(code) }));
+  const missing = chosen.filter((x) => !x.course).map((x) => x.code);
+  const keepIds = new Set(chosen.filter((x) => x.course).map((x) => Number(x.course.course_id)));
+
+  const existing = await db.ConsultantCourse.findAll({ where: { industry_consultant_id: consultant.industry_consultant_id }, ...opt });
+  for (const row of existing) {
+    if (!keepIds.has(Number(row.course_id))) await row.destroy(opt);
+  }
+  const have = new Set(existing.map((r) => Number(r.course_id)));
+  for (const { course } of chosen) {
+    if (course && !have.has(Number(course.course_id))) {
+      await db.ConsultantCourse.create({ industry_consultant_id: consultant.industry_consultant_id, course_id: course.course_id, course_code: course.course_no }, opt);
+    }
+  }
+
+  if (consultant.user_id) {
+    const links = await db.CourseConsultant.findAll({ where: { consultant_user_id: consultant.user_id, is_active: true }, ...opt });
+    for (const l of links) {
+      if (!keepIds.has(Number(l.course_id))) await l.update({ is_active: false, deactivated_at: new Date(), deactivated_by_user_id: actor?.user_id || null }, opt);
+    }
+    for (const id of keepIds) {
+      await db.CourseConsultant.findOrCreate({
+        where: { course_id: id, consultant_user_id: consultant.user_id, is_active: true },
+        defaults: { assigned_by_user_id: actor?.user_id || null, is_active: true },
+        ...opt,
+      });
+    }
+  }
+
+  // The legacy single-course columns mirror the first course (older screens read them).
+  const first = chosen.find((x) => x.course);
+  await consultant.update({
+    assigned_course_id: first ? first.course.course_id : null,
+    assigned_course_code: first ? first.course.course_no : null,
+  }, opt);
+  return missing;
+}
+
 exports.createConsultant = async (req, res, next) => {
   try {
     const name = String(req.body?.name || '').trim();
@@ -106,6 +162,12 @@ exports.createConsultant = async (req, res, next) => {
       message = mailNotice(account, name);
     }
 
+    // The courses picked in the Add form ("Assigned Course Offering").
+    if (Array.isArray(req.body?.assigned_course_codes)) {
+      const missing = await syncConsultantCourses(created, req.body.assigned_course_codes, req.user);
+      if (missing.length) message = [message, `Not assigned (no such course): ${missing.join(', ')}.`].filter(Boolean).join(' ');
+    }
+
     const body = created.toJSON();
     if (message) body.message = message;
     return res.status(201).json(body);
@@ -151,7 +213,19 @@ exports.updateConsultant = async (req, res, next) => {
     }
     if (updates.email) updates.email = normalizeEmail(updates.email);
     await row.update(updates);
-    return res.json(row);
+    // Edit / Manage send the full list of picked courses; Unavailable clears them.
+    let message = null;
+    if (Array.isArray(req.body?.assigned_course_codes) || updates.status === 'Unavailable') {
+      const codes = updates.status === 'Unavailable' ? [] : req.body.assigned_course_codes;
+      const missing = await syncConsultantCourses(row, codes, req.user);
+      if (missing.length) message = `Not assigned (no such course): ${missing.join(', ')}.`;
+    }
+    const fresh = await db.IndustryConsultant.findByPk(row.industry_consultant_id, {
+      include: [{ model: db.ConsultantCourse, as: 'consultantCourses', include: [{ model: db.Course, as: 'course', attributes: ['course_id', 'course_no', 'course_title'], required: false }], required: false }],
+    });
+    const body = fresh.toJSON();
+    if (message) body.message = message;
+    return res.json(body);
   } catch (err) {
     return next(err);
   }
