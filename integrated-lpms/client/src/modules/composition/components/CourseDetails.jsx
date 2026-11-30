@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
 
 const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFetchJson, isReadOnly = false }) => {
@@ -211,7 +212,7 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
                 </table>
             </div>
 
-            {showConfirm && (
+            {showConfirm && createPortal(
                 <div className="matrix-modal-overlay">
                     <div className="matrix-modal-content">
                         <div className="matrix-modal-title">Confirm Changes</div>
@@ -225,7 +226,8 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

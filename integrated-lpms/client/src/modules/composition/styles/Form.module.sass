@@ -1124,9 +1124,8 @@
   display: flex
   justify-content: space-between
   align-items: center
-  padding: 16px
-  border-bottom: 1px solid #e5e7eb
-  background: #f8fafc
+  padding: 16px 18px 10px
+  background: #FFFFFF
 
 .closeCollapse
   background: transparent
@@ -1161,14 +1160,17 @@
   background: #FFFFFF
 
 // ---- Review Feedback (instructor): filters, then one card per comment ----
+// Header, then: All / Open / Resolved across the width, the role and return
+// dropdowns side by side, a rule, and one card per comment with sticky-note tags.
 .fbFilters
   display: flex
   flex-direction: column
-  gap: 8px
+  gap: 10px
   flex-shrink: 0
-
-.fbReturnRow
-  width: 100%
+  // The rule under the filters runs edge to edge (the wrapper pads 12px).
+  margin: 0 -12px
+  padding: 0 12px 14px
+  border-bottom: 1px solid #E5E7EB
 
 .fbFilterRow
   display: flex
@@ -1176,35 +1178,43 @@
   gap: 8px
 
 .fbRoleSlot
-  flex: 1 1 auto
+  flex: 1 1 0
   min-width: 0
 
   .roleFilterTrigger
-    padding: 6px 10px
-    font-size: 12.5px
+    height: 36px
+    padding: 0 12px
+    border-color: #D1D5DB
+    border-radius: 8px
+    font-size: 13px
 
-// All / Open / Resolved: a segmented control; the chosen one is raised.
+  .roleFilterTriggerLabel
+    font-weight: 600
+
+// All / Open / Resolved: a segmented control across the width; the chosen one is raised.
 .fbSegmented
-  display: inline-flex
-  flex: 0 0 auto
-  padding: 3px
+  display: flex
+  width: 100%
+  padding: 4px
   gap: 2px
-  border-radius: 8px
+  border-radius: 10px
   background: #F1F5F9
-  border: 1px solid #E2E8F0
+  border: 1px solid #DCE3EC
+  box-sizing: border-box
 
 .fbSegment
+  flex: 1 1 0
   display: inline-flex
   align-items: center
-  gap: 5px
-  height: 26px
-  padding: 0 9px
+  justify-content: center
+  height: 30px
+  padding: 0 10px
   border: 0
-  border-radius: 6px
+  border-radius: 7px
   background: transparent
   color: #64748B
   font-family: inherit
-  font-size: 12px
+  font-size: 13px
   font-weight: 600
   cursor: pointer
   transition: background .15s ease, color .15s ease, box-shadow .15s ease
@@ -1215,36 +1225,19 @@
 .fbSegmentOn
   background: #FFFFFF
   color: #0F172A
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .12), 0 0 0 1px rgba(15, 23, 42, .04)
-
-.fbCount
-  display: inline-flex
-  align-items: center
-  justify-content: center
-  min-width: 18px
-  height: 16px
-  padding: 0 5px
-  border-radius: 999px
-  background: #E2E8F0
-  color: #475569
-  font-size: 10.5px
   font-weight: 700
-  line-height: 1
-
-.fbCountOpen
-  background: #EF4444
-  color: #FFFFFF
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .14), 0 0 0 1px rgba(15, 23, 42, .04)
 
 .fbList
   display: flex
   flex-direction: column
   gap: 14px
-  padding: 4px 0 8px
+  padding: 6px 0 8px
 
-// One comment: same look as the approver side's comment card.
+// One comment: tags pinned over the top-left corner, then who / status, what it is about, the message, the actions.
 .fbCard
-  padding: 12px 14px
-  border: 1px solid #E2E8F0
+  padding: 12px 14px 12px
+  border: 1px solid #DDE3EA
   border-radius: 10px
   background: #FFFFFF
   color: #334155
@@ -1260,19 +1253,20 @@
   display: flex
   align-items: center
   gap: 10px
-  margin-bottom: 8px
+  margin-bottom: 12px
 
 .fbAvatar
   display: inline-flex
   flex: 0 0 auto
   align-items: center
   justify-content: center
-  width: 28px
-  height: 28px
+  width: 32px
+  height: 32px
   border-radius: 50%
-  background: #E6ECEF
-  color: #19282C
-  font-size: 11px
+  background: #F1F5F9
+  border: 1px solid #E2E8F0
+  color: #1E293B
+  font-size: 12px
   font-weight: 600
 
 .fbAuthor
@@ -1284,83 +1278,46 @@
 
   strong
     overflow: hidden
-    color: #1E293B
-    font-size: 13px
+    color: #111827
+    font-size: 14px
     font-weight: 600
     white-space: nowrap
     text-overflow: ellipsis
 
   small
-    color: #64748B
-    font-size: 11px
+    color: #6B7280
+    font-size: 12px
 
-// Open / Resolved toggle at the card's top-right.
-.fbResolve
+// "● Open" / "● Resolved" at the card's top-right: a status, not a control.
+.fbStatus
   display: inline-flex
   flex: 0 0 auto
   align-items: center
   gap: 6px
-  padding: 3px 8px 3px 6px
-  border: 1px solid #E2E8F0
-  border-radius: 999px
-  color: #B45309
-  font-size: 11px
-  font-weight: 600
-  cursor: pointer
-  user-select: none
+  align-self: flex-start
+  margin-top: 2px
+  color: #D97706
+  font-size: 12.5px
+  font-weight: 500
 
-  &:hover
-    border-color: #CBD5E1
-    background: #F8FAFC
+  i
+    width: 7px
+    height: 7px
+    border-radius: 50%
+    background: currentColor
 
-  input
-    position: absolute
-    width: 0
-    height: 0
-    opacity: 0
-
-  input:focus-visible + .fbResolveBox
-    outline: 2px solid #3182CE
-    outline-offset: 1px
-
-.fbResolveBox
-  position: relative
-  width: 14px
-  height: 14px
-  border: 1.5px solid #CBD5E1
-  border-radius: 4px
-  background: #FFFFFF
-  box-sizing: border-box
-
-.fbResolveOn
-  color: #15803D
-  border-color: #BBF7D0
-  background: #F0FDF4
-
-  .fbResolveBox
-    border-color: #16A34A
-    background: #16A34A
-
-    &::after
-      content: ''
-      position: absolute
-      left: 3.5px
-      top: 0.5px
-      width: 3px
-      height: 7px
-      border: solid #FFFFFF
-      border-width: 0 2px 2px 0
-      transform: rotate(45deg)
+.fbStatusResolved
+  color: #16A34A
 
 // What in the plan the comment is about.
 .fbAbout
-  margin: 0 0 8px
+  margin: 0 0 10px
   padding: 0
   list-style: none
-  color: #1E293B
-  font-size: 12px
-  font-weight: 500
-  line-height: 1.45
+  color: #334155
+  font-size: 13px
+  font-weight: 400
+  line-height: 1.5
 
   > li + li
     margin-top: 4px
@@ -1376,35 +1333,52 @@
     list-style: disc
 
 .fbMessage
-  margin: 0 0 10px
-  color: #263746
-  font-size: 13.5px
+  margin: 0 0 14px
+  color: #111827
+  font-size: 14px
   line-height: 1.55
   overflow-wrap: anywhere
   white-space: pre-wrap
 
 .fbMeta
   display: flex
-  justify-content: flex-end
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+
+.fbTime
+  color: #6B7280
+  font-size: 12px
+
+.fbActions
+  display: flex
+  align-items: center
+  gap: 6px
+  margin-left: auto
 
 .fbJump
   display: inline-flex
   align-items: center
-  gap: 4px
-  min-height: 26px
-  padding: 3px 10px
-  border: 1px solid #E2E8F0
+  gap: 5px
+  height: 30px
+  padding: 0 10px
+  border: 1px solid #D1D5DB
   border-radius: 6px
   background: #FFFFFF
   color: #1E293B
   font-family: inherit
-  font-size: 12px
+  font-size: 12.5px
   font-weight: 500
+  white-space: nowrap
   cursor: pointer
 
   &:hover
     border-color: #94A3B8
     background: #F8FAFC
+
+  &:focus-visible
+    outline: 2px solid #3182CE
+    outline-offset: 1px
 
 // "Show in plan": the item flashes, then fades back over ~3 s.
 .planFlash

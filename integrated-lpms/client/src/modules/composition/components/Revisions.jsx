@@ -129,7 +129,7 @@ const Revisions = ({ isOpen, onClose, pcId: propPcId, revNum: propRevNum }) => {
                             </div>
                         </div>
 
-                        <div className={styles['dynamic-sections']}>
+                        <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`}>
                             {selectedSection === 'Course Details' && (
                                 <CourseDetails isReadOnly={true} offeringID={activePcId} revisionNum={selectedRevNum} stylesB={stylesB} fetchJson={fetchJson} />
                             )}

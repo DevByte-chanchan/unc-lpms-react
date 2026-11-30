@@ -8,7 +8,7 @@ import TopicSelector from "../components/TopicSelector.jsx";
 import AiTopicSuggestModal from "../components/AiTopicSuggestModal.jsx";
 import ImportPreviousModal from "../components/ImportPreviousModal.jsx";
 import { checkSpelling, subscribeWhitelist } from "../utils/spellChecker.js";
-import { X, CheckCircle, MessageSquare, ChevronsRight, ChevronDown, Crosshair } from 'react-feather';
+import { X, CheckCircle, MessageSquare, ChevronsRight, ChevronDown, Crosshair, Check, RotateCcw } from 'react-feather';
 import { fetchJson } from "../utils/api.js";
 import { resolveCommentType } from "../../../shared/comments/commentTypes.js";
 import { PinnedTags, CommentText, pinnedHostClass } from "../../../shared/comments/CommentTags.jsx";
@@ -1635,7 +1635,7 @@ const TopicForm = () => {
         const inReturn = visibleComments.filter(x => x.details.returnNumber === activeReturn);
 
         // Approver filter (counts are for the selected return).
-        const roleOptionsMap = new Map([['ALL', 'All approvers']]);
+        const roleOptionsMap = new Map([['ALL', 'All Roles']]);
         ['PROGRAM_HEAD', 'LIBRARY_DIRECTOR', 'DEAN', 'INDUSTRY_CONSULTANT'].forEach(r => roleOptionsMap.set(r, formatApproverRoleLabel(r)));
         inReturn.forEach(({ comment }) => {
             if (comment.commenter_role && !roleOptionsMap.has(comment.commenter_role)) {
@@ -1678,40 +1678,37 @@ const TopicForm = () => {
         return (
             <div className={styles.checklistWrapper}>
                 <div className={styles.fbFilters}>
-                    {returnOptions.length > 0 && (
-                        <div className={styles.fbReturnRow}>
-                            <RoleFilterDropdown
-                                options={returnOptions}
-                                value={activeReturn}
-                                onChange={setSelectedReturn}
-                            />
-                        </div>
-                    )}
+                    <div className={styles.fbSegmented} role="group" aria-label="Show comments">
+                        {[['all', 'All'], ['open', 'Open'], ['resolved', 'Resolved']].map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                aria-pressed={commentStatusFilter === key}
+                                className={`${styles.fbSegment} ${commentStatusFilter === key ? styles.fbSegmentOn : ''}`}
+                                onClick={() => setCommentStatusFilter(key)}
+                                title={`${statusCounts[key]} ${label.toLowerCase()}`}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
                     <div className={styles.fbFilterRow}>
-                        <div className={styles.fbSegmented} role="group" aria-label="Show comments">
-                            {[['all', 'All'], ['open', 'Open'], ['resolved', 'Resolved']].map(([key, label]) => (
-                                <button
-                                    key={key}
-                                    type="button"
-                                    aria-pressed={commentStatusFilter === key}
-                                    className={`${styles.fbSegment} ${commentStatusFilter === key ? styles.fbSegmentOn : ''}`}
-                                    onClick={() => setCommentStatusFilter(key)}
-                                >
-                                    <span>{label}</span>
-                                    {statusCounts[key] > 0 && (
-                                        <span className={`${styles.fbCount} ${key === 'open' ? styles.fbCountOpen : ''}`}>{statusCounts[key]}</span>
-                                    )}
-                                </button>
-                            ))}
-                        </div>
                         <div className={styles.fbRoleSlot}>
                             <RoleFilterDropdown
                                 options={roleOptions}
                                 value={selectedRoleFilter}
                                 onChange={setSelectedRoleFilter}
-                                showTriggerBadge={false}
                             />
                         </div>
+                        {returnOptions.length > 0 && (
+                            <div className={styles.fbRoleSlot}>
+                                <RoleFilterDropdown
+                                    options={returnOptions}
+                                    value={activeReturn}
+                                    onChange={setSelectedReturn}
+                                />
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -1743,26 +1740,17 @@ const TopicForm = () => {
                                     key={`${stepIdx}-${comment.comment_id}`}
                                     className={`${pinnedHostClass} ${styles.fbCard} ${resolved ? styles.fbCardResolved : ''}`}
                                 >
-                                    <PinnedTags type={type} contentLabel={showContent ? contentLabel : null} />
+                                    <PinnedTags type={type} contentLabel={showContent ? contentLabel : null} variant="dot" />
 
                                     <header className={styles.fbWho}>
                                         <span className={styles.fbAvatar} aria-hidden="true">{initialsOf(details.commenterName)}</span>
                                         <div className={styles.fbAuthor}>
                                             <strong>{details.commenterName}</strong>
-                                            <small>
-                                                {details.commenterRoleLabel}
-                                                {timeText && <> · <time dateTime={timestamp}>{timeText}</time></>}
-                                            </small>
+                                            <small>{details.commenterRoleLabel}</small>
                                         </div>
-                                        <label className={`${styles.fbResolve} ${resolved ? styles.fbResolveOn : ''}`} title={resolved ? 'Mark as open again' : 'Mark as resolved'}>
-                                            <input
-                                                type="checkbox"
-                                                checked={resolved}
-                                                onChange={() => ref?.toggleComment && ref.toggleComment(comment.comment_id)}
-                                            />
-                                            <span className={styles.fbResolveBox} aria-hidden="true" />
-                                            <span>{resolved ? 'Resolved' : 'Open'}</span>
-                                        </label>
+                                        <span className={`${styles.fbStatus} ${resolved ? styles.fbStatusResolved : ''}`}>
+                                            <i aria-hidden="true" />{resolved ? 'Resolved' : 'Open'}
+                                        </span>
                                     </header>
 
                                     {stepIdx === 0 && topicGroups.length > 0 ? (
@@ -1783,9 +1771,21 @@ const TopicForm = () => {
                                     <CommentText text={text} className={styles.fbMessage} />
 
                                     <footer className={styles.fbMeta}>
-                                        <button type="button" className={styles.fbJump} onClick={() => handleShowInPlan(comment, stepIdx)}>
-                                            <Crosshair size={13} aria-hidden="true" /> Show in plan
-                                        </button>
+                                        {timeText ? <time className={styles.fbTime} dateTime={timestamp}>{timeText}</time> : <span />}
+                                        <div className={styles.fbActions}>
+                                            <button
+                                                type="button"
+                                                className={styles.fbJump}
+                                                onClick={() => ref?.toggleComment && ref.toggleComment(comment.comment_id)}
+                                                title={resolved ? 'Mark as open again' : 'Mark as resolved'}
+                                            >
+                                                {resolved ? <RotateCcw size={13} aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
+                                                {resolved ? 'Reopen' : 'Resolve'}
+                                            </button>
+                                            <button type="button" className={styles.fbJump} onClick={() => handleShowInPlan(comment, stepIdx)}>
+                                                <Crosshair size={13} aria-hidden="true" /> Show in plan
+                                            </button>
+                                        </div>
                                     </footer>
                                 </article>
                             );
@@ -1972,7 +1972,7 @@ const TopicForm = () => {
                                         <div className={styles.checklistHeaderCollapsible}>
                                             <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
                                                 <MessageSquare size={18} className={styles.headerIcon} />
-                                                <h3 style={{fontSize: '14px', margin: 0, fontWeight: 500}}>Review Feedback</h3>
+                                                <h3 style={{fontSize: '15px', margin: 0, fontWeight: 500}}>Review Feedback</h3>
                                             </div>
                                             <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
                                                 <button onClick={() => setIsCommentsOpen(false)} className={styles.closeCollapse}>

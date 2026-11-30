@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
 import { Inbox } from "react-feather";
 
@@ -196,7 +197,7 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
                 </div>
             </div>
 
-            {showConfirm && (
+            {showConfirm && createPortal(
                 <div className="matrix-modal-overlay">
                     <div className="matrix-modal-content">
                         <div className="matrix-modal-title">Confirm Changes</div>
@@ -212,7 +213,8 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </React.Fragment>
     );
