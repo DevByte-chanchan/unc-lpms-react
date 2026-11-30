@@ -241,6 +241,8 @@ exports.importReferences = async (req, res, next) => {
   }
 };
 
+const LIBRARY_ROLES = new Set(['Director of Libraries', 'VPAA'].map((r) => require('../../utils/roles').toCanonicalRole(r)));
+
 exports.createReference = async (req, res, next) => {
   try {
     const title = String(req.body?.title || '').trim();
@@ -312,6 +314,13 @@ exports.updateReference = async (req, res, next) => {
     const id = Number(req.params.id);
     const ref = await db.Reference.findByPk(id);
     if (!ref) return res.status(404).json({ error: 'Reference not found.' });
+    // The library's own records are the Director of Libraries' (and the VPAA's). Anyone else (an instructor
+    // writing a plan) may only correct a title they added themselves, and never archive it or set its stock.
+    const librarian = (req.user?.roles || []).some((r) => LIBRARY_ROLES.has(r));
+    if (!librarian) {
+      if (String(ref.created_by || '') !== String(req.user?.user_id || '')) return res.status(403).json({ error: 'Only the Director of Libraries can change this reference.' });
+      for (const key of ['archived', 'status', 'copies', 'category']) delete req.body?.[key];
+    }
 
     const updates = {};
     if (req.body?.title !== undefined) updates.title = String(req.body.title).trim();
