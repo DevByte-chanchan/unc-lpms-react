@@ -1829,7 +1829,7 @@ const TopicForm = () => {
     } : null;
 
     return (
-        <Skeleton
+        <Skeleton bleed
             header={<Header role={'Instructor'} name={'NORTON, MONICA'} />}
             content={
                 <div className={styles.container}>

@@ -985,7 +985,7 @@ const AcademicTerms = () => {
   return (
     // The page scrolls here: SkeletonA's content slot clips its overflow, so a
     // card taller than the slot would otherwise be cut off with no way to reach it.
-    <div style={{ padding: 20, boxSizing: 'border-box', background: '#FFFFFF', height: '100%', overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ boxSizing: 'border-box', background: '#FFFFFF', height: '100%', overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
         <div>
           <h1 className={titleClass}>Dashboard</h1>

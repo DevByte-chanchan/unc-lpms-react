@@ -717,7 +717,7 @@ const ProgramHeadCourses = () => {
 
   const pageHeader = (
     <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 16 }}>
         {/* Program identity — LINE 1 "BSIT: Course Offerings", LINE 2 full name. */}
         <div style={{ minWidth: 0, display: 'flex', gap: 12 }}>
           <div style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: '#18191A', flexShrink: 0 }} />
@@ -882,7 +882,7 @@ const ProgramHeadCourses = () => {
       {!periodId ? emptyState
         : noProgramAssigned ? blockedState
         : termCourses.length === 0 ? emptyState : (
-        <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingTop: 8, paddingBottom: 4 }}>
+        <div data-focus-inset style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingTop: 8, paddingBottom: 4 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(max(200px, (100% - 48px) / 4), 1fr))', gap: 16 }}>
             {yearTiles.map((y) => (
               <YearCard key={y.n} label={y.label} count={byYear[y.n].length} summary={summarizeYear(byYear[y.n])} onOpen={() => openYear(y.n)} />
@@ -901,7 +901,7 @@ const ProgramHeadCourses = () => {
       {controlsBar}
 
       {visibleCourses.length > 0 ? (
-        <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingTop: 8, paddingBottom: 4 }}>
+        <div data-focus-inset style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingTop: 8, paddingBottom: 4 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(max(230px, (100% - 48px) / 4), 1fr))', gap: 16, alignItems: 'start' }}>
             {visibleCourses.map((c) => <CourseCard key={c.course_id} course={c} onOpen={setSelectedId} />)}
           </div>
@@ -936,7 +936,7 @@ const ProgramHeadCourses = () => {
      Course Offerings (revisions) sit behind a reveal button so the page stays
      focused on the course info until the user asks for the revision history. */
   const detailView = headerCourse && (
-    <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingBottom: 8 }}>
+    <div data-focus-inset style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingBottom: 8 }}>
       {/* Back */}
       <button
         onClick={() => setSelectedId(null)}
@@ -1070,7 +1070,7 @@ const ProgramHeadCourses = () => {
   );
 
   const content = (
-    <div style={{ padding: 20, background: '#FFFFFF', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ background: '#FFFFFF', height: '100%', display: 'flex', flexDirection: 'column' }}>
       {/* Full-width body so the card grids use all available horizontal space
           (the search input is independently capped, so it won't stretch). */}
       <div style={{ width: '100%', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>

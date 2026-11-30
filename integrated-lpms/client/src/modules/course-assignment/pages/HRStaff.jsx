@@ -22,6 +22,7 @@ import syllabusStyles from '../styles/SyllabusSections.module.sass';
 import { DepartmentsAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
 import { STATUS_OPTIONS, partitionByArchive } from '../services/statusPolicy.js';
+import { emailFromName } from '../../../shared/emailFromName.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 
@@ -30,9 +31,10 @@ const DEPT_FIELDS = [
   { key: 'name', label: 'Name', required: true, placeholder: 'e.g. School of Computer and Information Sciences' },
   { key: 'code', label: 'Code', required: true, placeholder: 'e.g. SCIS' },
   { key: 'dean', label: 'Dean', placeholder: 'e.g. Dr. Maria Santos' },
-  { key: 'dean_email', label: 'Dean Email', placeholder: 'e.g. maria.santos@unc.edu.ph' },
-  { key: 'status', label: 'Status', type: 'select', options: STATUS_OPTIONS.department },
+  // Filled from the Dean name as firstname.surname@unc.edu.ph (titles dropped); can be edited.
+  { key: 'dean_email', label: 'Dean Email', placeholder: 'e.g. maria.santos@unc.edu.ph', deriveFrom: 'dean', derive: (name) => emailFromName(name) },
 ];
+// A new department is Active; its status is changed later in Edit or the row's ⋯ menu.
 
 const HRStaff = () => {
   const { currentPeriod, isCurrentTermActive } = usePeriod();
@@ -134,7 +136,7 @@ const HRStaff = () => {
   };
 
   const onAddDepartment = async (record) => {
-    const created = await DepartmentsAPI.create(record, periodId);
+    const created = await DepartmentsAPI.create({ ...record, status: 'Active' }, periodId);
     if (created && created.message) setNotice({ text: created.message, tone: 'ok' });
     await refresh();
     setUploadCount((n) => n + 1);   // a manual add is undoable too
@@ -189,7 +191,7 @@ const HRStaff = () => {
   }, [departments, searchQuery]);
 
   return (
-    <div style={{ padding: 20, background: '#FFFFFF', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ background: '#FFFFFF', height: '100%', display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
             <h1 className={titleClass}>Departments</h1>
             <HeaderActions>

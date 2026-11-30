@@ -8,7 +8,8 @@
   height: 100%
   min-height: 200px
   gap: 10px
-  padding: 20px 30px
+  // No outer padding: the page margin comes from the shell (CoreSkeleton).
+  padding: 0
   background: white
 
 // ONE OUTER EDGE. The page heading, the filters, the tabs and the table's grey band and rows all start and
@@ -23,7 +24,9 @@ $cell-inset: 18px
   height: auto
   min-height: 40px
   flex-wrap: wrap
-  align-items: center
+  // The title sits at the top of the row (the same height on every page); the 40px controls on
+  // the right are centred on the title's 30px line and reach 5px above and below it.
+  align-items: flex-start
   justify-content: space-between
   gap: 15px
   margin-bottom: 20px
@@ -45,6 +48,8 @@ $cell-inset: 18px
   display: flex
   align-items: center
   gap: 15px
+  margin-top: -5px
+  margin-bottom: -5px
   flex-wrap: wrap
 
 .filterA
@@ -664,3 +669,8 @@ $cell-inset: 18px
       flex-basis: 100%
     button.termExport.termExport
       margin-right: auto
+
+// A Learning Plans list's page header: 6px below it plus the list's 10px gap puts the
+// Current Term hairline 16px under the title, as on every page.
+.listHeader.listHeader
+  margin-bottom: 6px

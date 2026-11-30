@@ -4,8 +4,9 @@ import CoreShell from '../../../shared/CoreShell.jsx';
 /**
  * Unified Shell Adapter for verbatim Submissions Management detail/review pages.
  */
-const Skeleton = ({ content, children }) => (
-  <CoreShell scope="submissions">
+// `bleed`: a page with its own full-screen layout (the plan review) skips the shell's page margin.
+const Skeleton = ({ content, children, bleed = false }) => (
+  <CoreShell scope="submissions" bleed={bleed}>
     {content !== undefined ? content : children}
   </CoreShell>
 );

@@ -37,7 +37,7 @@ const ApprovalSyllabus = () => {
   const decodedCourse = code ? decodeURIComponent(code) : '';
 
   return (
-    <Skeleton
+    <Skeleton bleed
       header={<Header role={formattedRole} />}
       content={(
         <div className={pageStyles.page}>

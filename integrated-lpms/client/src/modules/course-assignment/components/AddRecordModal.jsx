@@ -32,7 +32,22 @@ const AddRecordModal = ({ title, fields, initial, onSubmit, onClose }) => {
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState(null);
 
-  const setField = (key, v) => setValues((prev) => ({ ...prev, [key]: v }));
+  // Fields filled from another one (e.g. the Dean Email from the Dean name): a field with
+  // { deriveFrom: 'dean', derive: (name) => email } follows its source while the user
+  // hasn't typed in it; once they edit it themselves, it stays theirs (clearing it hands
+  // it back to the source). Same rule as EditEntityModal.
+  const typedRef = React.useRef({});
+  const setField = (key, v) => {
+    const derivedFrom = fields.filter((f) => f && f.deriveFrom === key && typeof f.derive === 'function');
+    if (fields.some((f) => f && f.key === key && f.deriveFrom)) typedRef.current[key] = String(v || '').trim() !== '';
+    setValues((prev) => {
+      const next = { ...prev, [key]: v };
+      for (const f of derivedFrom) {
+        if (!typedRef.current[f.key]) next[f.key] = f.derive(v, next) || '';
+      }
+      return next;
+    });
+  };
 
   const submit = async () => {
     for (const f of fields) {

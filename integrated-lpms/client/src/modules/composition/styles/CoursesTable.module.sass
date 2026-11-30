@@ -5,7 +5,8 @@
   height: 100%
   min-height: 200px
   gap: 10px
-  padding: 20px 30px
+  // No outer padding: the page margin comes from the shell (CoreSkeleton).
+  padding: 0
   background: white
 
 .header
@@ -13,7 +14,9 @@
   width: 100%
   flex-direction: row
   flex-wrap: wrap
-  align-items: center
+  // The title sits at the top of the row (the same height on every page); the 36px controls on
+  // the right are centred on the title's 30px line and reach 3px above and below it.
+  align-items: flex-start
   justify-content: space-between
   gap: 15px
   margin-bottom: 20px
@@ -34,6 +37,8 @@
   align-items: center
   gap: 15px
   flex-wrap: wrap
+  margin-top: -3px
+  margin-bottom: -3px
 
 .filterA
   display: flex
@@ -430,3 +435,8 @@
 .pendingText
   color: #f59e0b
   font-style: italic
+
+// A Learning Plans list's page header: 6px below it plus the list's 10px gap puts the
+// Current Term hairline 16px under the title, as on every page.
+.listHeader.listHeader
+  margin-bottom: 6px

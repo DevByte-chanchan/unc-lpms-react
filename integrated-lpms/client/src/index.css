@@ -578,6 +578,14 @@ input.dashDateInput:focus-visible {
   outline-offset: 2px;
 }
 
+/* Inside a scroll area whose items sit flush with its edges (card grids, filter lists, result
+   panes; marked data-focus-inset), the same ring is drawn inside the item, so the scroll area
+   can't cut it off. Same colour and width as above; the layout doesn't move. */
+[data-focus-inset] :focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.28);
+  outline-offset: -3px;
+}
+
 /* Search bars: no highlight when clicked (the focus outline above, or a ring), on every page. */
 input[type="search"]:focus,
 input[type="search"]:focus-visible,

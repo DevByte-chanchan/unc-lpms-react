@@ -230,7 +230,7 @@ const DeanPrograms = () => {
   }, [programsList, searchQuery]);
 
   return (
-    <div style={{ padding: 20, background: '#FFFFFF', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ background: '#FFFFFF', height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <h1 className={titleClass}>Programs</h1>
         <HeaderActions>
@@ -302,7 +302,7 @@ const DeanPrograms = () => {
             { key: 'name', label: 'Name', required: true, placeholder: 'e.g. Bachelor of Science in Information Technology' },
             { key: 'program_head', label: 'Program Head', type: 'searchable-select',
               options: facultyOptions, placeholder: 'Search active faculty…' },
-            { key: 'status', label: 'Status', type: 'select', options: STATUS_OPTIONS.program },
+            // No Status: a new program is Active (onAddProgram sends it); Edit changes it.
           ]}
           onSubmit={onAddProgram}
           onClose={() => setShowAddModal(false)}

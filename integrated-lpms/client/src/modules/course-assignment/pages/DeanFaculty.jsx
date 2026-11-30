@@ -134,7 +134,7 @@ const DeanFaculty = () => {
   };
 
   const onAddFaculty = async (record) => {
-    const created = await FacultyAPI.create(record, periodId);
+    const created = await FacultyAPI.create({ ...record, status: 'Active' }, periodId);
     if (!String(record.email || '').trim()) {
       setNotice({ text: `${record.name} was added without an email address, so no LPMS account was made and nothing was emailed. Add their email in Edit, then use Create account.`, tone: 'warn' });
     } else if (created && created.message) {
@@ -224,7 +224,7 @@ const DeanFaculty = () => {
       : { background: '#F0FDF4', border: '1px solid #BBF7D0', color: '#166534' };
 
   return (
-    <div style={{ padding: 20, background: '#FFFFFF', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ background: '#FFFFFF', height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <h1 className={titleClass}>Faculty</h1>
         <HeaderActions>
@@ -335,8 +335,9 @@ const DeanFaculty = () => {
           fields={[
             { key: 'name', label: 'Name', required: true, placeholder: 'e.g. Maria Santos', colSpan: 1 },
             { key: 'faculty_no', label: 'Faculty ID', required: true, placeholder: 'Official Faculty ID', colSpan: 1 },
-            { key: 'role', label: 'Role', required: true, type: 'select', options: ['Dean', 'Program Head', 'Professor', 'Associate Professor', 'Assistant Professor', 'Instructor'], colSpan: 1 },
-            { key: 'status', label: 'Status', type: 'select', options: STATUS_OPTIONS.faculty, colSpan: 1 },
+            // A new faculty member is Active (no Status here; Edit and the row menu change it).
+            // Role takes the full row it used to share with Status, so no cell is left empty.
+            { key: 'role', label: 'Role', required: true, type: 'select', options: ['Dean', 'Program Head', 'Professor', 'Associate Professor', 'Assistant Professor', 'Instructor'], colSpan: 2 },
             { key: 'sex', label: 'Sex', type: 'segmented', options: ['Female', 'Male'], colSpan: 1 },
             { key: 'birthdate', label: 'Birthdate', type: 'date', colSpan: 1 },
             // Filled from the name as firstname.surname@unc.edu.ph; can be edited.

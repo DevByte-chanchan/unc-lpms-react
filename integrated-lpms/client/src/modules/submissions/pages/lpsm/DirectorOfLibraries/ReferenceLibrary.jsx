@@ -563,7 +563,7 @@ const ReferenceLibrary = () => {
             )}
           </div>
         )}
-        <aside className={`${styles.facetRail} ${filtersOpen ? styles.filterDrawer : ''}`} aria-label="Reference filters">
+        <aside data-focus-inset className={`${styles.facetRail} ${filtersOpen ? styles.filterDrawer : ''}`} aria-label="Reference filters">
           <div className={styles.facetHeader}>
             {filtersOpen && <button className={`${styles.drawerClose} app-icon-close`} type="button" onClick={() => setFiltersOpen(false)} aria-label="Close filters"><X size={16} /></button>}
           </div>
@@ -617,7 +617,7 @@ const ReferenceLibrary = () => {
           </div>
         </aside>
 
-        <section className={styles.resultsPane} aria-label="Reference results">
+        <section data-focus-inset className={styles.resultsPane} aria-label="Reference results">
           {layoutMode === 'courses' ? (
             gridPrograms.length === 0 ? <p style={{ color: 'var(--ink-muted)' }}>{query.trim() ? 'No course matches the search.' : 'No course has a learning plan yet.'}</p> : (
               <div className={styles.courseSections}>

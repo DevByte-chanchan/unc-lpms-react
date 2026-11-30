@@ -5,7 +5,7 @@ import SyllabusSections from "../components/SyllabusSections.jsx";
 
 const Syllabus = () => {
     return (
-        <Skeleton
+        <Skeleton bleed
             header={<Header role="Instructor"  />}
             content={<SyllabusSections />}
 

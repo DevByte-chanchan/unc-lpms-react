@@ -457,7 +457,7 @@ const ApprovalCoursesTable = ({
             style={embedded ? { padding: 0, background: 'transparent' } : undefined}
         >
             {!embedded && (
-                <div className={`${styles.header} ${styleHooks.header || ''}`.trim()} style={{ marginBottom: 0 }}>
+                <div className={`${styles.header} ${styles.listHeader} ${styleHooks.header || ''}`.trim()}>
                     <h1 className={titleClass}>{role === 'vpaa' ? 'Approved Learning Plans' : 'Learning Plan Approval'}</h1>
 
                     <div className={styles.fill}></div>

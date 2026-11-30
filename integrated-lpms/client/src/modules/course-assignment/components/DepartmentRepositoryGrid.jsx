@@ -215,7 +215,7 @@ const DepartmentRepositoryGrid = ({
   }
 
   return (
-    <div style={{
+    <div data-focus-inset style={{
       flex: 1,
       minHeight: 0,
       overflowY: 'auto',

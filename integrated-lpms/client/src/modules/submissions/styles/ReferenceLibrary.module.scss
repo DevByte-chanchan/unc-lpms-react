@@ -10,10 +10,13 @@
   min-width: 0;
   min-height: 200px;
   gap: 0;
-  padding: 20px 30px;
+  /* No outer padding: the page margin comes from the shell (CoreSkeleton). */
+  padding: 0;
   background: #fff;
   font-family: 'Poppins', sans-serif;
-  overflow-y: auto;
+  /* Not a scroll box of its own: the shell's content area scrolls, so the header buttons and
+     focus rings at the page's edge are not cut off. */
+  overflow: visible;
 }
 
 .discoveryWorkbench {
@@ -22,7 +25,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
   border: 0;
   border-radius: 0;
   background: #fff;
@@ -1545,7 +1548,7 @@ button.previewClose.previewClose {
 
 @media (max-width: 1024px) {
   .container {
-    padding: 18px;
+    padding: 0; /* the shell sets the page margin (16px here) */
   }
 
   .discoveryWorkbench {
@@ -1574,7 +1577,7 @@ button.previewClose.previewClose {
 
 @media (max-width: 720px) {
   .container {
-    padding: 14px;
+    padding: 0;
   }
 
   .previewSheet {
@@ -1866,13 +1869,17 @@ button.previewClose.previewClose {
 }
 
 .pageHeader.pageHeader {
-  align-items: center;
+  /* The title sits at the top of the row (the same height on every page); the 40px buttons are
+     centred on the title's 30px line and reach 5px above and below it. */
+  align-items: flex-start;
   min-height: 40px;
 }
 
 .headerActions.headerActions {
   gap: 8px;
   flex-wrap: nowrap;
+  margin-top: -5px;
+  margin-bottom: -5px;
 
   > button { height: 40px; min-height: 40px; }
 }

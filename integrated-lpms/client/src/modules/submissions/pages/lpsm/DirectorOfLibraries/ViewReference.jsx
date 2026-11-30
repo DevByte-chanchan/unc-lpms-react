@@ -28,7 +28,7 @@ const ViewReference = () => {
     return (
       <SkeletonA
         header={<HeaderA role="Director of Libraries" />}
-        content={<div style={{ padding: 30, background: 'white', height: '100%' }}>{state === 'loading' ? 'Loading…' : 'Reference not found.'}</div>}
+        content={<div style={{ background: 'white', height: '100%' }}>{state === 'loading' ? 'Loading…' : 'Reference not found.'}</div>}
       />
     );
   }

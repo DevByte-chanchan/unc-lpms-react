@@ -13,17 +13,22 @@ const DOMAIN = String(import.meta.env?.VITE_ALLOWED_EMAIL_DOMAIN || 'unc.edu.ph'
 const PARTICLES = new Set(['san', 'santa', 'santo', 'sta', 'sto', 'de', 'del', 'dela', 'delos', 'della', 'di', 'da', 'do', 'dos', 'das', 'du', 'la', 'las', 'los', 'le', 'van', 'von', 'der', 'den', 'ter', 'y']);
 const TITLE = /^(dr|engr|atty|prof|mr|mrs|ms|sir|fr|rev|arch)\.?$/i;
 const SUFFIX = /^(jr|sr|ii|iii|iv|v)\.?$/i;
+// Degrees and licences after a name ("Ana Reyes, PhD", "Juan Cruz, Ph.D., MIT") are dropped like Jr.
+const DEGREE = /^(phd|edd|dit|dba|dpa|mit|msit|mscs|mba|mpa|maed|lpt|cpa|rn|md)$/i;
+const isSuffix = (w) => SUFFIX.test(String(w).replace(/,$/, '')) || DEGREE.test(String(w).replace(/[.,]/g, ''));
 
 const plain = (w) => w.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 
 export function emailFromName(name, domain = DOMAIN) {
   const raw = String(name || '').trim();
   if (!raw) return '';
-  const words = (s) => s.split(/\s+/).filter((w) => w && !TITLE.test(w) && !SUFFIX.test(w.replace(/,$/, '')) && plain(w));
+  const words = (s) => s.split(/\s+/).filter((w) => w && !TITLE.test(w) && !isSuffix(w) && plain(w));
   let given;
   let surname;
   if (raw.includes(',')) {
-    const [family, rest = ''] = raw.split(',', 2).map((p) => p.trim());
+    // Comma parts that are only suffixes / degrees ("Jr.", "PhD", "Ph.D.") are not a first name.
+    const [family, ...restParts] = raw.split(',').map((p) => p.trim());
+    const rest = restParts.filter((p) => p && !p.split(/\s+/).every(isSuffix)).join(' ');
     // "Juan Dela Cruz, Jr." is a suffix, not "Surname, First".
     if (!rest || SUFFIX.test(rest.replace(/\.$/, '') + '.') || SUFFIX.test(rest)) {
       const all = words(family);

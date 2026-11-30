@@ -19,6 +19,7 @@ export default function CoreShell({
   title = '',
   subtitle = '',
   actions = null,
+  bleed = false,
   children,
 }) {
   const scopeClass =
@@ -29,7 +30,8 @@ export default function CoreShell({
         : '';
 
   const content = padded ? (
-    <div style={{ padding: '20px 30px', maxWidth: 1440, margin: '0 auto', width: '100%' }}>
+    // The page margin comes from the shell (CoreSkeleton); this only lays out the title row.
+    <div style={{ width: '100%' }}>
       {(title || actions) && (
         <div
           style={{
@@ -62,6 +64,7 @@ export default function CoreShell({
       nav={<CoreSideNavigation />}
       header={<CoreHeader department={department} />}
       content={content}
+      bleed={bleed}
     />
   );
 }

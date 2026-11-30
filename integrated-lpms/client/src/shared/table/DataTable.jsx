@@ -69,16 +69,93 @@ export const SearchBox = ({ value, onChange, placeholder = 'Search', label, ...r
  *   options: [{ value, label }]
  */
 export const PillFilter = ({ icon, label, value, onChange, options = [] }) => {
+  // A custom menu (not the browser's native list, which ignored the app's look):
+  // white card under the pill, the current option ticked, hover and keyboard support.
   const current = options.find((o) => String(o.value) === String(value)) || options[0];
+  const [open, setOpen] = React.useState(false);
+  const [active, setActive] = React.useState(-1);
+  const wrapRef = React.useRef(null);
+  const listId = React.useId();
+
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  const openMenu = () => {
+    setActive(Math.max(0, options.findIndex((o) => String(o.value) === String(value))));
+    setOpen(true);
+  };
+  const choose = (o) => { onChange(o.value); setOpen(false); };
+  const onKeyDown = (e) => {
+    if (!open && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openMenu(); return; }
+    if (!open) return;
+    if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(options.length - 1, i + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (options[active]) choose(options[active]); }
+    else if (e.key === 'Tab') setOpen(false);
+  };
+
   return (
-    <span className={dt.pill}>
-      {icon}
-      <span className={dt.pillLabel}>{label}:</span>
-      <span className={dt.pillValue}>{current ? current.label : ''}</span>
-      <ChevronDown size={16} className={dt.pillChevron} aria-hidden="true" />
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-        {options.map((o) => <option key={String(o.value)} value={o.value}>{o.label}</option>)}
-      </select>
+    <span ref={wrapRef} style={{ position: 'relative', display: 'inline-flex' }}>
+      <button
+        type="button"
+        className={dt.pill}
+        onClick={() => (open ? setOpen(false) : openMenu())}
+        onKeyDown={onKeyDown}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-label={`${label}: ${current ? current.label : ''}`}
+        style={{ cursor: 'pointer', fontFamily: 'inherit' }}
+      >
+        {icon}
+        <span className={dt.pillLabel}>{label}:</span>
+        <span className={dt.pillValue}>{current ? current.label : ''}</span>
+        <ChevronDown size={16} className={dt.pillChevron} aria-hidden="true"
+          style={{ transform: open ? 'translateY(-50%) rotate(180deg)' : 'translateY(-50%)', transition: 'transform 0.15s ease' }} />
+      </button>
+      {open && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={label}
+          style={{
+            position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 50, minWidth: '100%', maxWidth: 380, maxHeight: 300,
+            overflowY: 'auto', margin: 0, padding: 6, listStyle: 'none', background: '#FFFFFF',
+            border: '1px solid #E5E7EB', borderRadius: 10, boxShadow: '0 10px 28px rgba(15,23,42,0.12), 0 2px 6px rgba(15,23,42,0.06)',
+          }}
+        >
+          {options.map((o, i) => {
+            const selected = String(o.value) === String(value);
+            return (
+              <li
+                key={String(o.value)}
+                role="option"
+                aria-selected={selected}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => { e.preventDefault(); choose(o); }}
+                style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                  minHeight: 36, padding: '8px 10px', borderRadius: 6, cursor: 'pointer',
+                  fontSize: 13.5, color: '#111827', fontWeight: selected ? 600 : 400,
+                  background: i === active ? '#F3F4F6' : 'transparent', whiteSpace: 'normal', lineHeight: 1.35,
+                }}
+              >
+                <span>{o.label}</span>
+                {selected && (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111827" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </span>
   );
 };

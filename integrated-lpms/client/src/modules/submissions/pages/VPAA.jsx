@@ -176,7 +176,6 @@ const VPAAApprovedPlansRepository = () => {
 
   return (
     <div style={{
-      padding: '24px 30px',
       background: '#FFFFFF',
       height: '100%',
       overflow: 'hidden',

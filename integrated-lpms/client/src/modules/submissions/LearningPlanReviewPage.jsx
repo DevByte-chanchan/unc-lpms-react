@@ -60,7 +60,7 @@ export default function LearningPlanReviewPage() {
 
   if (meta.loading) {
     return (
-      <Skeleton
+      <Skeleton bleed
         content={
           <div style={{ padding: 32, color: '#6b7280', fontSize: 14 }}>
             Loading learning plan review…
@@ -71,7 +71,7 @@ export default function LearningPlanReviewPage() {
   }
 
   return (
-    <Skeleton
+    <Skeleton bleed
       content={
         <div className={pageStyles.page}>
           <ApprovalSyllabusSections

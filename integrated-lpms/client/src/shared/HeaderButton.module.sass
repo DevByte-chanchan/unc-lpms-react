@@ -74,6 +74,9 @@
   padding: 0
 
 // A header row of buttons: 8px apart, centred with the title, on one line.
+// Centred on the title's 30px line (24px × 1.25), not on the title + subtitle block:
+// it starts at the title's top and the 40px buttons reach 5px above and below it,
+// so the title sits at the same height on every page, with or without buttons.
 .actions
   display: flex
   align-items: center
@@ -82,3 +85,6 @@
   flex-wrap: nowrap
   flex-shrink: 0
   margin-left: auto
+  align-self: flex-start
+  margin-top: -5px
+  margin-bottom: -5px

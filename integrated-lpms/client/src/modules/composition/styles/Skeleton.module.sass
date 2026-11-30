@@ -36,7 +36,24 @@
   overflow: hidden
   display: flex
   flex-direction: column
-  //background: white
+  // The one page margin, the same as the shared shell (shared/shell/CoreSkeleton.module.sass):
+  // 24px top, 30px left/right, 24px bottom; 16px under 1024px. The learning plan editor
+  // pages keep their own full-screen layout (`bleed`, data-bleed on this element).
+  box-sizing: border-box
+  padding: 24px 30px 24px
+  background: white
+
+  &[data-bleed='true']
+    padding: 0
+    background: transparent
+
+@media (max-width: 1024px)
+  // The same 6px nav gap as the shared shell at this width.
+  .main-layout
+    gap: 6px
+
+  .down:not([data-bleed='true'])
+    padding: 16px
 
 //.popup
 //  display: flex
