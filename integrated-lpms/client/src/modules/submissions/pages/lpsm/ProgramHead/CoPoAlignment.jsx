@@ -1,6 +1,6 @@
 import Select from '../../../components/Select.jsx'
 import { useEffect, useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
+import { ChevronDown, Download } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import { Loading, TableSkeleton, BarSkeleton, Bone } from '../../../components/LoadingSkeleton.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
@@ -161,9 +161,10 @@ const CoPoAlignment = ({ tabs = null }) => {
 
       {programOutcomes.length > 0 && (
         <details className={styles.legendList}>
-          <summary>Program outcomes ({programOutcomes.length})</summary>
+          <summary>Program outcomes <span className={styles.count}>{programOutcomes.length}</span><ChevronDown size={16} className={styles.chevron} aria-hidden="true" /></summary>
           <ul>
-            {programOutcomes.map(po => <li key={po.key}><strong>{po.key}</strong> {po.description}</li>)}
+            {/* the description often repeats its code ("BSIT-PO1: ..."): shown once, in the chip */}
+            {programOutcomes.map(po => <li key={po.key}><span className={styles.code}>{po.key}</span><span>{String(po.description || '').replace(/^\s*[A-Z]*-?PO\s*\d+\s*:\s*/i, '')}</span></li>)}
           </ul>
         </details>
       )}
