@@ -15,11 +15,14 @@ import pageStyles from '../styles/ProgramHeadWorkspace.module.sass'
 
 // The bar every Program Documents tab uses: what is uploaded, then its buttons (Template, Upload, View, Remove).
 export const DocumentBar = ({ label, status, error, children }) => (
-  <div className={pageStyles.contextBar} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-    <FileText size={16} aria-hidden="true" />
-    <span style={{ flex: '1 1 240px', minWidth: 0 }}><strong>{label}:</strong> {status}</span>
+  <div className={pageStyles.docBar}>
+    <span className={pageStyles.docBarIcon} aria-hidden="true"><FileText size={18} /></span>
+    <span className={pageStyles.docBarText}>
+      <span className={pageStyles.docBarLabel}>{label}</span>
+      <span className={pageStyles.docBarStatus}>{status}</span>
+    </span>
     {/* Buttons sit at the right edge on every tab, wherever the sentence ends. */}
-    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', marginLeft: 'auto' }}>{children}</div>
+    <div className={pageStyles.docBarActions}>{children}</div>
     {error && <span role="alert" style={{ color: 'var(--danger)', flexBasis: '100%' }}>{error}</span>}
   </div>
 )

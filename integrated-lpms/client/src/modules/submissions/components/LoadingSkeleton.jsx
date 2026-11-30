@@ -88,7 +88,7 @@ export const CardGridSkeleton = ({ count = 6, className }) => (
 // The Program Documents bar (what is uploaded, then its buttons) while it is unknown.
 export const BarSkeleton = ({ buttons = 2 }) => (
   <div className={styles.bar} aria-hidden="true">
-    <Bone w={16} h={16} /><Bone w={260} h={13} />
+    <Bone w={36} h={36} /><span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><Bone w={120} h={13} /><Bone w={220} h={11} /></span>
     <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>{Array.from({ length: buttons }, (_, i) => <Bone key={i} w={i ? 72 : 104} h={32} />)}</span>
   </div>
 )
