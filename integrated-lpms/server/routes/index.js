@@ -284,6 +284,7 @@ router.post('/assignments/action', requireAuth, workflowCtrl.performWorkflowActi
 router.get('/assignments', requireAuth, workflowCtrl.listAssignments);
 router.get('/assignments/:pcId/workflow', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingWorkflow);
 router.get('/assignments/:pcId/checks', requireAuth, requireOfferingAccess, workflowCtrl.getPlanChecks);
+router.get('/assignments/:pcId/submit-check', requireAuth, requireOfferingAccess, workflowCtrl.getSubmitCheck);
 router.get('/assignments/:pcId/review-record', requireAuth, requireOfferingAccess, workflowCtrl.getReviewRecord);
 router.get('/assignments/:pcId/signatures', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingSignatures);
 router.post('/assignments/:pcId/start-revision', requireAuth, requireRole('Program Head', 'Dean', 'VPAA', 'Instructor'), deadlineConsultCtrl.startRevision);

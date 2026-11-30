@@ -6,6 +6,7 @@ const { computeWorkflowState, validateWorkflowTransition } = require('../../util
 const { evaluateAndIncrementRevisionOnApproval, formatTermFromDate } = require('../../utils/versionHelper');
 const { createNotification, notifyUsersByRole } = require('../../services/notifyService');
 const { pastTermProblem } = require('../../services/termGuard');
+const { checkSubmission, planSubmissionBlockers, lateSubmission } = require('../../utils/planSubmission');
 
 /**
  * Unified Assignments & Approval Workflow Controller (M2 Composition + M3 Submissions)
@@ -337,6 +338,18 @@ exports.getOfferingWorkflow = async (req, res, next) => {
   }
 };
 
+// GET /api/assignments/:pcId/submit-check — what the instructor sees before confirming a submit:
+// { blockers: [...], late, daysLate, dueDate }. The submit routes refuse on the same rules.
+exports.getSubmitCheck = async (req, res, next) => {
+  try {
+    const pcId = Number(req.params.pcId);
+    const [blockers, late] = await Promise.all([planSubmissionBlockers(pcId), lateSubmission(pcId)]);
+    return res.json({ blockers, ...late });
+  } catch (err) {
+    return next(err);
+  }
+};
+
 exports.getPlanChecks = async (req, res, next) => {
   try {
     const pcId = Number(req.params.pcId);
@@ -601,6 +614,15 @@ exports.performWorkflowAction = async (req, res, next) => {
         });
       }
     }
+    // The same plan checks as POST /submit-learning-plan (utils/planSubmission.js).
+    let submittedNote = note;
+    if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
+      const submission = await checkSubmission(offering.pc_offering_id, req.body?.late_reason);
+      if (submission.refusal) return res.status(400).json(submission.refusal);
+      if (submission.late.late) {
+        submittedNote = `Submitted late (${submission.late.daysLate} day${submission.late.daysLate === 1 ? '' : 's'} after ${submission.late.dueDate}): ${submission.note}`;
+      }
+    }
 
     const result = await db.sequelize.transaction(async (t) => {
       const log = await db.AssignmentWorkflowLog.create({
@@ -610,7 +632,7 @@ exports.performWorkflowAction = async (req, res, next) => {
         actor_name: req.user.name,
         actor_role: actorWorkflowRole,
         action_type: actionType,
-        note,
+        note: submittedNote,
         is_viewed: false,
       }, { transaction: t });
 
