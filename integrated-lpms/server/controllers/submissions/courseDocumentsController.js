@@ -156,6 +156,6 @@ exports.template = async (req, res, next) => {
     if (!KINDS.includes(kind)) return res.status(404).json({ error: 'Unknown template.' });
     res.set('Content-Type', XLSX_TYPE);
     res.set('Content-Disposition', `attachment; filename="${kind === 'coaep' ? 'COAEP' : 'CO-PO'}-template.xlsx"`);
-    return res.send(kind === 'coaep' ? await blankCoaepTemplate() : templateBook(kind));
+    return res.send(kind === 'coaep' ? await blankCoaepTemplate() : await require('../../utils/programFormTemplates').coPoTemplate());
   } catch (err) { return next(err); }
 };
