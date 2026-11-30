@@ -1,3 +1,5 @@
+@use '../../../shared/syllabus/syllabusSkin' as skin
+
 
 .container
   width: 100%
@@ -755,3 +757,8 @@
 
   .dynamic-sections
     min-width: 0
+
+// The plan's section tables in the app's list-table look; only inside the element that
+// carries this class (plan editor, approver review, Preview). See shared/syllabus/_syllabusSkin.sass.
+.syllabusSkin
+  +skin.tables

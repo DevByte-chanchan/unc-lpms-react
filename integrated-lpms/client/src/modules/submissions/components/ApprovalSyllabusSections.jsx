@@ -1131,7 +1131,7 @@ ${suggestionLine}` : text,
 
       <div className={styles['review-workspace']}>
         <div className={styles['plan-pane']}>
-          <div className={styles['dynamic-sections']} ref={containerRef}>
+          <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`} ref={containerRef}>
             {initialLoading ? (
               <Spinner label="Loading learning plan…" minHeight={320} />
             ) : (
