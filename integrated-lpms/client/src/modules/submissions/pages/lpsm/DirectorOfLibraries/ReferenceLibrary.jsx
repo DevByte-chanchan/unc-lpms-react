@@ -80,6 +80,40 @@ const SWITCH_BTN = { width: 30, height: 28, padding: 0 };
 // The badge in a narrow column: the abbreviation when the name ends in one, "Open Educational Resource (OER)" -> "OER".
 const shortTypeLabel = type => { const label = typeLabel(type); return label.match(/\(([^)]+)\)\s*$/)?.[1] || label; };
 
+// The Add button's two choices, in a small menu under it. Escape or a click elsewhere closes it.
+const AddChoice = ({ onOne, onMany }) => {
+  const [open, setOpen] = useState(false);
+  const boxRef = React.useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (event) => { if (boxRef.current && !boxRef.current.contains(event.target)) setOpen(false); };
+    const key = (event) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); };
+  }, [open]);
+  const item = { display: 'flex', gap: 10, alignItems: 'flex-start', width: '100%', padding: '10px 12px', border: 0, background: 'none', color: '#111827', textAlign: 'left', cursor: 'pointer', borderRadius: 8, font: 'inherit' };
+  const pick = (fn) => () => { setOpen(false); fn(); };
+  return (
+    <div ref={boxRef} style={{ position: 'relative' }}>
+      <HeaderButton variant="primary" onClick={() => setOpen(o => !o)} icon={<Plus />} title="Add references" aria-label="Add references"
+        aria-haspopup="menu" aria-expanded={open}><span className="btn-label">Add</span></HeaderButton>
+      {open && (
+        <div role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, width: 260, background: '#fff', border: '1px solid #E5E7EB', borderRadius: 10, boxShadow: '0 12px 28px rgba(0,0,0,.12)', padding: 6 }}>
+          <button type="button" role="menuitem" style={item} onClick={pick(onOne)}>
+            <Plus size={16} style={{ marginTop: 2 }} />
+            <span><strong style={{ display: 'block', fontWeight: 600 }}>One reference</strong><span style={{ fontSize: 12, color: '#6B7280' }}>Fill in the form</span></span>
+          </button>
+          <button type="button" role="menuitem" style={item} onClick={pick(onMany)}>
+            <Upload size={16} style={{ marginTop: 2 }} />
+            <span><strong style={{ display: 'block', fontWeight: 600 }}>Several at once</strong><span style={{ fontSize: 12, color: '#6B7280' }}>Upload a CSV file (bulk upload)</span></span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const ReferenceLibrary = () => {
   const [references, setReferencesState] = useState([]);
   const [loadState, setLoadState] = useState({ loading: true, error: '' });
@@ -452,10 +486,11 @@ const ReferenceLibrary = () => {
               <h1 className={titleClass}>Reference Library</h1>
             </div>
             <div className={styles.headerActions} data-collapsible-buttons>
-              <HeaderButton variant="primary" onClick={() => { setEditRef(null); setAddRefOpen(true); }} icon={<Plus />}
-                title="Add a reference" aria-label="Add a reference"><span className="btn-label">Add</span></HeaderButton>
-              <HeaderButton onClick={() => fileInputRef.current?.click()} icon={<Upload />}
-                title="Bulk upload references from a CSV file" aria-label="Bulk upload references from a CSV file">Bulk Upload</HeaderButton>
+              {/* One Add: a single reference, or many from a CSV file (the old Bulk Upload). */}
+              <AddChoice
+                onOne={() => { setEditRef(null); setAddRefOpen(true); }}
+                onMany={() => fileInputRef.current?.click()}
+              />
               <HeaderButton onClick={() => setRequestsOpen(true)} title="Titles instructors asked the library for" icon={<BookOpen />}>
                 Requests{pendingRequests ? ` (${pendingRequests})` : ''}
               </HeaderButton>
@@ -674,7 +709,7 @@ const ReferenceLibrary = () => {
                       <div className={styles.emptyBlock}>
                         <BookOpen size={24} strokeWidth={1.6} aria-hidden="true" className={styles.emptyIcon} />
                         <div className={styles.emptyTitle}>{hasDiscoveryCriteria ? 'No references match this search' : tab === 'archived' ? 'Nothing has been archived' : loadState.loading ? 'Loading the library…' : 'No references in the library yet'}</div>
-                        <div className={styles.emptyHint}>{hasDiscoveryCriteria ? 'Change the search or the filters.' : tab === 'archived' ? 'References you archive are kept here and can be restored later.' : 'Add a reference or use Bulk Upload to start the catalog.'}</div>
+                        <div className={styles.emptyHint}>{hasDiscoveryCriteria ? 'Change the search or the filters.' : tab === 'archived' ? 'References you archive are kept here and can be restored later.' : 'Use Add to enter one reference, or many at once from a CSV file.'}</div>
                         {(appliedFilterCount > 0 || recentOnly) && (
                           <button type="button" className={`btn btn-secondary ${styles.emptyAction}`} onClick={resetDiscovery}>Reset filters</button>
                         )}
