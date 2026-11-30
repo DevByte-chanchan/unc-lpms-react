@@ -522,7 +522,9 @@ exports.getCommentsByCourseCode = async (req, res, next) => {
     if (!latestOffering) return res.json({ comments: [] });
 
     req.params.pcId = latestOffering.pc_offering_id;
-    return exports.getCommentsByOffering(req, res, next);
+    // the same access check as /comments/offering/:pcId
+    const { requireOfferingAccess } = require('../../middleware/courseAuthorization');
+    return requireOfferingAccess(req, res, () => exports.getCommentsByOffering(req, res, next));
   } catch (err) {
     return next(err);
   }
@@ -562,6 +564,16 @@ exports.createComment = async (req, res, next) => {
     }
 
     const offeringId = assignment.pc_offering_id;
+    // Review comments: the plan's reviewers only (a Program Head for their programs, a Dean for their department),
+    // and not on an approved plan (consultants use /comments/suggestions).
+    const reviewOffering = await db.ProgramCourseOffering.findByPk(offeringId, { attributes: ['program_id', 'dept_id', 'approved_at'] });
+    const { reviewScope, inScope } = require('../../utils/reviewScope');
+    if (!inScope(await reviewScope(req.user), reviewOffering)) {
+      return res.status(403).json({ error: 'You do not have access to this course.' });
+    }
+    if (reviewOffering?.approved_at) {
+      return res.status(409).json({ error: 'This learning plan is approved; it takes no new review comments.' });
+    }
     const rawFor = String(req.body?.comment_for || req.body?.section || 'general').trim().toLowerCase();
     const commentFor = rawFor.includes('topic')
       ? 'topics'
@@ -706,6 +718,28 @@ exports.createComment = async (req, res, next) => {
   }
 };
 
+// Why this person may not mark the comment resolved, or null. The plan's instructor and its reviewers may (a Program
+// Head for the programs they head, a Dean for their department, the Director, the VPAA); others may not.
+const commentAccessProblem = async (user, commentId) => {
+  const row = await db.Comment.findByPk(commentId, { attributes: ['comment_id', 'co_assign_id'], raw: true });
+  if (!row) return { status: 404, error: `Comment ${commentId} was not found.` };
+  const assignment = await db.CourseOfferingAssignment.findByPk(row.co_assign_id, {
+    include: [{ model: db.ProgramCourseOffering, as: 'offering', attributes: ['program_id', 'dept_id'] }],
+  });
+  if (!assignment) return { status: 404, error: 'The learning plan of this comment was not found.' };
+  const role = user?.activeRole;
+  if (role === 'Instructor') {
+    const own = Number(assignment.stakeholder_id) === Number(user.user_id) || (user.facultyId && Number(assignment.faculty_id) === Number(user.facultyId));
+    return own ? null : { status: 403, error: 'You do not have access to this course.' };
+  }
+  if (role === 'Director of Libraries' || role === 'VPAA') return null;
+  if (role === 'Program Head' || role === 'Dean') {
+    const { reviewScope, inScope } = require('../../utils/reviewScope');
+    return inScope(await reviewScope(user), assignment.offering) ? null : { status: 403, error: 'You do not have access to this course.' };
+  }
+  return { status: 403, error: 'You do not have access to this course.' };
+};
+
 exports.updateResolution = async (req, res, next) => {
   try {
     const updates = [];
@@ -726,6 +760,12 @@ exports.updateResolution = async (req, res, next) => {
 
     if (updates.length === 0) {
       return res.status(400).json({ error: 'No comment IDs provided for resolution update.' });
+    }
+    if (updates.length > 100) return res.status(400).json({ error: 'At most 100 resolution updates may be sent at once.' });
+    // Each comment must be on a plan this person may work on (its instructor or one of its reviewers).
+    for (const u of updates) {
+      const problem = await commentAccessProblem(req.user, u.id);
+      if (problem) return res.status(problem.status).json({ error: problem.error });
     }
 
     const now = new Date();
@@ -926,6 +966,10 @@ exports.deleteComment = async (req, res, next) => {
     const id = Number(req.params.commentId || req.params.id);
     const row = await db.Comment.findByPk(id);
     if (!row) return res.status(404).json({ error: 'Comment not found.' });
+    // Only the person who wrote a comment can take it back.
+    if (Number(row.commenter_user_id) !== Number(req.user?.user_id)) {
+      return res.status(403).json({ error: 'You can remove only your own comments.' });
+    }
     await row.destroy();
     return res.json({ ok: true, id });
   } catch (err) {

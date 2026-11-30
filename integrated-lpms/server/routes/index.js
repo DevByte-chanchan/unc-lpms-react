@@ -310,17 +310,17 @@ router.get('/assignments/:pcId/export-bundle', requireAuth, requireOfferingAcces
 router.get('/assignments/:pcId', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingWorkflow);
 
 // Review Comments & Industry Consultant Suggestions (Unified M2 + M3)
-router.get('/comments/unresolved-counts/:pcId/:revNum', requireAuth, commentCtrl.getUnresolvedCounts);
-router.get('/comments/unresolved-counts/:pcId', requireAuth, commentCtrl.getUnresolvedCounts);
+router.get('/comments/unresolved-counts/:pcId/:revNum', requireAuth, requireOfferingAccess, commentCtrl.getUnresolvedCounts);
+router.get('/comments/unresolved-counts/:pcId', requireAuth, requireOfferingAccess, commentCtrl.getUnresolvedCounts);
 router.get('/comments/filter/:weekId/:type', requireAuth, commentCtrl.getCommentsByWeekAndType);
-router.get('/comments/offering/:pcId', requireAuth, commentCtrl.getCommentsByOffering);
+router.get('/comments/offering/:pcId', requireAuth, requireOfferingAccess, commentCtrl.getCommentsByOffering);
 router.get('/comments/course/:courseCode', requireAuth, commentCtrl.getCommentsByCourseCode);
-router.get('/comments/suggestions/:pcId', requireAuth, commentCtrl.listSuggestions);
+router.get('/comments/suggestions/:pcId', requireAuth, requireOfferingAccess, commentCtrl.listSuggestions);
 router.post('/comments/suggestions/:pcId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.createSuggestion);
 router.put('/comments/suggestions/item/:commentId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.updateSuggestion);
 router.delete('/comments/suggestions/item/:commentId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.deleteComment);
 router.put('/comments/update-resolution', requireAuth, commentCtrl.updateResolution);
-router.post('/comments', requireAuth, commentCtrl.createComment);
+router.post('/comments', requireAuth, requireRole('Director of Libraries', 'Program Head', 'Dean'), commentCtrl.createComment);
 router.delete('/comments/:commentId', requireAuth, commentCtrl.deleteComment);
 
 // Reference Library & Catalog (Director of Libraries + Composition Picker)
