@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { offeringKey } from '../utils/offeringKey.js'
-import { BookOpen } from 'lucide-react';
+import { BookOpen, ChevronDown, ExternalLink } from 'lucide-react';
 import { unresolvedCountsByReference } from '../utils/referenceComments.js';
 import EmptyState from './EmptyState.jsx';
 import TableScrollRegion from './TableScrollRegion.jsx';
@@ -17,6 +17,7 @@ const REFERENCE_VIEWS = [
 
 const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, styles, stylesB, fetchJson }) => {
     const [viewType, setViewType] = useState('Textbook');
+    const [selectOpen, setSelectOpen] = useState(false);
     const [referenceData, setReferenceData] = useState(null);
     const [isReferencesLoading, setIsReferencesLoading] = useState(false);
     // The catch below logged to the console and stopped there, so the screen
@@ -117,16 +118,22 @@ const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, st
     return (
         <div className={stylesB.refContainer}>
             <div className={stylesB.refHeaderBar}>
+                <span className={stylesB.refSelectWrap} data-open={selectOpen ? 'true' : 'false'}>
                 <select
                   aria-label="Reference category"
                   value={viewType}
-                  onChange={(event) => setViewType(event.target.value)}
+                  onChange={(event) => { setViewType(event.target.value); setSelectOpen(false); }}
+                    onMouseDown={() => setSelectOpen(o => !o)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ' || (e.altKey && e.key === 'ArrowDown')) setSelectOpen(true); if (e.key === 'Escape' || e.key === 'Tab') setSelectOpen(false); }}
+                    onBlur={() => setSelectOpen(false)}
                   className={stylesB.refSelect}
                 >
                     {REFERENCE_VIEWS.map(view => (
                         <option key={view.value} value={view.value}>{view.label}</option>
                     ))}
                 </select>
+                <ChevronDown className={stylesB.refChevron} aria-hidden="true" />
+                </span>
             </div>
 
             {referenceData && summary.tone !== 'none' && (
@@ -171,7 +178,7 @@ const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, st
                                     <td>{ref.authors}</td>
                                     <td>{isTextbook
                                         ? (ref.isbn || '-')
-                                        : (sanitizeUrl(ref.link) ? <a href={sanitizeUrl(ref.link)} target="_blank" rel="noreferrer">Open Resource</a> : '-')}</td>
+                                        : (sanitizeUrl(ref.link) ? <a className={stylesB.refLinkBtn} href={sanitizeUrl(ref.link)} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open Resource</a> : '-')}</td>
                                     <td>{ref.year || '-'}</td>
                                     <td>{issues.length === 0 ? <span style={{ color: '#6B7280' }}>None</span> : issues.map(issue => <div key={issue} style={{ color: 'var(--warn)' }}>{issue}</div>)}</td>
                                 </tr>

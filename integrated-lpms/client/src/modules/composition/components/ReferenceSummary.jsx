@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { ChevronDown, ExternalLink } from 'react-feather';
 
 const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, styles, stylesB, fetchJson }) => {
     const [viewType, setViewType] = useState('Textbook');
+    const [selectOpen, setSelectOpen] = useState(false);
     const [referenceData, setReferenceData] = useState(null);
     const [isReferencesLoading, setIsReferencesLoading] = useState(false);
     const [referenceCommentCounts, setReferenceCommentCounts] = useState({});
@@ -107,15 +109,22 @@ const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, st
     return (
         <div className={stylesB.refContainer}>
             <div className={stylesB.refHeaderBar}>
+                <span className={stylesB.refSelectWrap} data-open={selectOpen ? 'true' : 'false'}>
                 <select
+                    aria-label="Reference category"
                     value={viewType}
-                    onChange={(e) => setViewType(e.target.value)}
+                    onChange={(e) => { setViewType(e.target.value); setSelectOpen(false); }}
+                    onMouseDown={() => setSelectOpen(o => !o)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ' || (e.altKey && e.key === 'ArrowDown')) setSelectOpen(true); if (e.key === 'Escape' || e.key === 'Tab') setSelectOpen(false); }}
+                    onBlur={() => setSelectOpen(false)}
                     className={stylesB.refSelect}
                 >
                     <option value="Textbook">TEXTBOOKS</option>
                     <option value="Open Educational Resources">OPEN EDUCATIONAL RESOURCES</option>
                     <option value="Online Resources">ONLINE RESOURCES</option>
                 </select>
+                <ChevronDown className={stylesB.refChevron} aria-hidden="true" />
+                </span>
             </div>
 
             <div className={stylesB.refScrollWrapper}>
@@ -174,7 +183,7 @@ const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, st
                                         </div>
                                     </td>
                                     <td>{ref.authors}</td>
-                                    <td><a href={ref.link} target="_blank" rel="noreferrer">Open Resource</a></td>
+                                    <td><a className={stylesB.refLinkBtn} href={ref.link} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open Resource</a></td>
                                     <td>{ref.year || '-'}</td>
                                 </tr>
                             );
@@ -206,7 +215,7 @@ const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, st
                                         </div>
                                     </td>
                                     <td>{ref.authors}</td>
-                                    <td><a href={ref.link} target="_blank" rel="noreferrer">Visit</a></td>
+                                    <td><a className={stylesB.refLinkBtn} href={ref.link} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Visit</a></td>
                                     <td>{ref.year || '-'}</td>
                                 </tr>
                             );

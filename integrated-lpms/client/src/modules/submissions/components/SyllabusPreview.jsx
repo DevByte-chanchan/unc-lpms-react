@@ -48,7 +48,7 @@ const SyllabusPreview = ({ isOpen, onClose, pcId: propPcId, revNum: propRevNum }
                 </div>
 
                 {/* Dynamic Display Rendering Panel */}
-                <div className={styles['dynamic-sections']} style={{ overflowY: 'auto', maxHeight: '60vh' }}>
+                <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`} style={{ overflowY: 'auto', maxHeight: '60vh' }}>
 
                     {/* ---------------- COURSE DETAILS ---------------- */}
                     {selectedSection === 'Course Details' && (

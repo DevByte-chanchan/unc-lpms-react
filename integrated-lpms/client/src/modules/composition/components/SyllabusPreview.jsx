@@ -71,7 +71,7 @@ const SyllabusPreview = ({ isOpen, onClose, pcId: propPcId, revNum: propRevNum, 
                 </div>
 
                 {/* Dynamic Display Rendering Panel */}
-                <div className={styles['dynamic-sections']}>
+                <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`}>
 
                     {/* ---------------- COURSE DETAILS ---------------- */}
                     {selectedSection === 'Course Details' && (

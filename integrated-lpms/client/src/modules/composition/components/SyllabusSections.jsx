@@ -383,7 +383,7 @@ const SyllabusSections = () => {
 
             </div>
 
-            <div className={styles['dynamic-sections']}>
+            <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`}>
                 {isLoading ? (
                     <div className={styles.loadingContainer}>
                         <div className={styles.spinner}></div>

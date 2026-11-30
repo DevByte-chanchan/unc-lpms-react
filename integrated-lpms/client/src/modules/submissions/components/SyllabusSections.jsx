@@ -324,7 +324,7 @@ const SyllabusSections = () => {
             </div>
 
             <div className={styles['plan-with-comments']}>
-            <div className={styles['dynamic-sections']}>
+            <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`}>
                 {isLoading ? (
                     <Spinner label="Loading the learning plan…" minHeight={320} />
                 ) : (
