@@ -20,7 +20,8 @@ $bar: #D9D9D9
 // ---------- page ----------
 
 .page
-  padding: 20px
+  // No outer padding: the page margin comes from the shell (CoreSkeleton).
+  padding: 0
   background: #FFFFFF
   height: 100%
   overflow: auto
@@ -34,6 +35,15 @@ $bar: #D9D9D9
   align-items: center
   gap: 12px
   flex-wrap: wrap
+  // .page is a fixed-height scrolling column: without this the header row is
+  // squeezed and its buttons get cut off.
+  flex-shrink: 0
+  padding-top: 2px
+  overflow: visible
+
+// Nothing in the page column shrinks below its content; the page scrolls instead.
+.page > *
+  flex-shrink: 0
 
 .pageTitle
   margin: 0
