@@ -636,10 +636,12 @@ exports.performWorkflowAction = async (req, res, next) => {
       if (!own) return res.status(403).json({ error: 'This learning plan is not assigned to you.' });
     }
     const sorted = sortLogsChronologically(assignment.logs || []);
-    const lastSubmitAt = [...sorted].reverse().find((l) => normalizeAction(l.action_type) === 'SUBMITTED')?.createdAt || null;
-    // One approval per reviewer per review round.
-    if (actionType === 'ACCEPTED' && sorted.some((l) => String(l.actor_role).toUpperCase() === actorWorkflowRole
-      && normalizeAction(l.action_type) === 'ACCEPTED' && (!lastSubmitAt || new Date(l.createdAt) >= new Date(lastSubmitAt)))) {
+    // One approval per reviewer per review round: the round starts at the latest submission, by log order (timestamps
+    // are whole seconds, so an old approval can carry the same time as the resubmission).
+    let roundStart = -1;
+    sorted.forEach((l, i) => { if (normalizeAction(l.action_type) === 'SUBMITTED') roundStart = i; });
+    if (actionType === 'ACCEPTED' && sorted.some((l, i) => i > roundStart && String(l.actor_role).toUpperCase() === actorWorkflowRole
+      && normalizeAction(l.action_type) === 'ACCEPTED')) {
       return res.status(409).json({ error: 'You have already approved this learning plan.' });
     }
     // A return says what to change: the reviewer needs an open comment of their own on the plan (as v2 required).
