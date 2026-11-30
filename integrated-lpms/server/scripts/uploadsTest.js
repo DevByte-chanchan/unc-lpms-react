@@ -417,7 +417,7 @@ async function part7(t, ctx) {
 
   const bad = await upload('/api/course-assignments/upload', t.ph, sheet([
     ['Course Code', 'Course Name', 'Lead Faculty', 'Contributors'],
-    ['XYZ999', 'Not Offered', 'Kristine San Lorenzo', ''],
+    ['BIT999L', 'Not Offered', 'Kristine San Lorenzo', ''],
     ['BIT111L', 'Intro', 'Gregorio P. Santos', 'Nobody Known'],
     ['BIT111L', 'Intro again', 'Kristine San Lorenzo', ''],
   ]), { preview: true, fields: { program_id: bsit.program_id } });
