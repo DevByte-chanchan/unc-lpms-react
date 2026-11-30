@@ -385,6 +385,14 @@ export const termWords = (terms = []) =>
 
 // options.checkCapitals: also check capitalised words in mid-sentence. Off for prose, where they are mostly names;
 // on for a title, where every word is capitalised and would otherwise never be checked.
+// Not a word in English, Filipino or Bikol: no vowel at all ("sdfg"), or five consonants in a row ("Dssfdsffd").
+// All-capital words are left alone: they are acronyms and codes (CMO, BSIT, HTML).
+export const looksLikeMash = (word = '') => {
+    if (word.length < 4 || word === word.toUpperCase()) return false
+    const w = word.toLowerCase()
+    return !/[aeiouy]/.test(w) || /[bcdfghjklmnpqrstvwxz]{5,}/.test(w)
+}
+
 export const findIssues = (text = '', { checkCapitals = false } = {}) => {
     // No dictionary, no opinion. Returning [] here is what makes `isReady()`
     // the component's business rather than this function's.
@@ -413,8 +421,13 @@ export const findIssues = (text = '', { checkCapitals = false } = {}) => {
         if (!checkCapitals && !KNOWN_BAD.has(key) && isMidSentenceCapital(source, m.index, word)) continue
 
         const suggestions = cachedSuggest(key).map(s => matchCase(word, s))
-        // THE CONSERVATIVE RULE: no near neighbour, no complaint.
-        if (!suggestions.length) continue
+        // THE CONSERVATIVE RULE: no near neighbour, no complaint (a Filipino or Bikol word missing from the lists
+        // must not be marked). The one exception is keyboard mash ("Dssfdsffd"), which no language here writes.
+        if (!suggestions.length) {
+            if (!looksLikeMash(word)) continue
+            issues.push({ offset: m.index, length: word.length, word, suggestions: [], message: `“${word}” does not look like a word.`, source: 'local' })
+            continue
+        }
 
         issues.push({
             offset: m.index,
