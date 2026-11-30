@@ -908,7 +908,8 @@ ${suggestionLine}` : text,
             <MessageSquare strokeWidth={2} size={14} /> Consultant suggestions
           </button>
         )}
-        {roleKey === 'program-head' && approved && (
+        {/* every course needs a consultant before its plan can be submitted, so this is on any plan */}
+        {roleKey === 'program-head' && (
           <button type="button" onClick={(e) => { e.stopPropagation(); setIsOpen(false); setIsConsultantOpen(true); }}>
             <UserPlus strokeWidth={2} size={14} /> Industry consultant
           </button>

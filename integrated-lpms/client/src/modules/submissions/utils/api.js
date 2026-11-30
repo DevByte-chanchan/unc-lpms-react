@@ -62,6 +62,7 @@ function normalizeProgramOutcomesResponse(raw) {
     outcomes,
     programOutcomes: rawOutcomes,
     frontPage: raw.frontPage || null,
+    canEdit: Boolean(raw.canEdit),
   };
 }
 
@@ -190,6 +191,14 @@ async function adaptedRequest(endpoint, opts = {}) {
     }
   }
 
+  // Start a revision of an approved plan: the v2 call /api/offerings/:id/start-revision is the server's
+  // /api/assignments/:pcId/start-revision; the page opens the new copy by its offeringId.
+  const startRev = /^\/api\/offerings\/(\d+)\/start-revision$/.exec(path);
+  if (startRev && method === 'POST') {
+    const res = await rawFetchJson(`/api/assignments/${startRev[1]}/start-revision`, { ...opts, method: 'POST' });
+    return { ...res, offeringId: res?.offering?.pc_offering_id ?? res?.offeringId ?? null };
+  }
+
   // 2b. Workflow action normalization (POST /api/assignments/action)
   if (path === '/api/assignments/action' && method === 'POST') {
     const body = parseJsonBody(opts.body);
@@ -275,64 +284,20 @@ async function adaptedRequest(endpoint, opts = {}) {
     return found;
   }
 
-  // 6. Course-References tree & by-reference adaptation
-  if (path === '/api/course-references/tree' && method === 'GET') {
-    const [crRes, coursesRes] = await Promise.all([
-      rawFetchJson('/api/course-references', opts).catch(() => ({ courseReferences: [] })),
-      rawFetchJson('/api/courses', opts).catch(() => []),
-    ]);
-    const links = Array.isArray(crRes) ? crRes : (crRes?.courseReferences || crRes?.rows || []);
-    const courses = Array.isArray(coursesRes) ? coursesRes : (coursesRes?.courses || coursesRes?.data || []);
-    const byCourse = new Map();
-    courses.forEach((c) => {
-      const cid = Number(c.course_id ?? c.id);
-      byCourse.set(cid, {
-        course_id: cid,
-        course_no: c.course_no || c.code || '',
-        course_title: c.course_title || c.title || '',
-        references: [],
-      });
-    });
-    links.forEach((lk) => {
-      const cid = Number(lk.course_id);
-      if (!byCourse.has(cid)) {
-        byCourse.set(cid, {
-          course_id: cid,
-          course_no: lk.course?.course_no || '',
-          course_title: lk.course?.course_title || '',
-          references: [],
-        });
-      }
-      if (lk.reference) byCourse.get(cid).references.push(lk.reference);
-    });
-    return { courses: [...byCourse.values()] };
-  }
-  const crByRef = /^\/api\/course-references\/by-reference\/(\d+)$/.exec(path);
-  if (crByRef && method === 'GET') {
-    const crRes = await rawFetchJson(`/api/course-references?reference_id=${crByRef[1]}`, opts);
-    const links = Array.isArray(crRes) ? crRes : (crRes?.courseReferences || crRes?.rows || []);
-    return { courses: links.map((l) => l.course || { course_id: l.course_id }) };
-  }
-  const crPostCourse = /^\/api\/course-references\/(\d+)$/.exec(path);
-  if (crPostCourse && method === 'POST') {
-    const body = parseJsonBody(opts.body);
-    return rawFetchJson('/api/course-references', {
-      ...opts,
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-      body: JSON.stringify({ ...body, course_id: Number(crPostCourse[1]) }),
-    });
-  }
+  // 6. Course references: the server answers /api/course-references/tree, /by-reference/:id and /:courseId itself
+  // (controllers/submissions/courseReferencesController.js).
 
   // 7. Title Requests decision route: PUT /api/title-requests/:id/:decision
-  const trDecision = /^\/api\/title-requests\/(\d+)\/(approved|declined|fulfilled|rejected)$/.exec(path);
+  // The Reference Library sends /added or /declined; the server takes { status: 'added' | 'declined' }.
+  const trDecision = /^\/api\/title-requests\/(\d+)\/(added|declined|approved|fulfilled|rejected)$/.exec(path);
   if (trDecision && method === 'PUT') {
     const body = parseJsonBody(opts.body);
+    const status = ['declined', 'rejected'].includes(trDecision[2]) ? 'declined' : 'added';
     return rawFetchJson(`/api/title-requests/${trDecision[1]}`, {
       ...opts,
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-      body: JSON.stringify({ ...body, status: trDecision[2] }),
+      body: JSON.stringify({ ...body, status }),
     });
   }
 
@@ -409,34 +374,12 @@ async function adaptedRequest(endpoint, opts = {}) {
   // 9. Course Documents & COAEP
   const coaepByCode = /^\/api\/coaep\/([^/]+)$/.exec(path);
   if (coaepByCode && method === 'GET') {
+    // The COAEP built from the plan (server: controllers/submissions/coaepController.getCoaep).
     const pcId = searchParams.get('pcId') || searchParams.get('pc_offering_id') || coaepByCode[1];
-    return rawFetchJson(`/api/course-documents/${encodeURIComponent(pcId)}/coaep`, opts);
+    return rawFetchJson(`/api/coaep/${encodeURIComponent(pcId)}`, opts);
   }
-  const cdGet = /^\/api\/course-documents\/(\d+)$/.exec(path);
-  if (cdGet && method === 'GET') {
-    const res = await rawFetchJson(`/api/course-documents?pc_offering_id=${cdGet[1]}`, opts);
-    const docs = res?.documents || [];
-    const out = {};
-    docs.forEach((d) => {
-      out[d.kind] = {
-        fileName: d.file_name,
-        contentType: d.content_type,
-        updatedAt: d.updatedAt,
-        parsed: d.parsed || null,
-      };
-    });
-    return out;
-  }
-  const cdKind = /^\/api\/course-documents\/(\d+)\/(co-po|coaep)$/.exec(path);
-  if (cdKind && (method === 'PUT' || method === 'POST')) {
-    const fd = new FormData();
-    const rawFileName = decodeURIComponent(opts.headers?.['X-File-Name'] || opts.headers?.['x-file-name'] || `${cdKind[2]}_${cdKind[1]}`);
-    const fileObj = opts.body instanceof File ? opts.body : new File([opts.body], rawFileName);
-    fd.append('file', fileObj);
-    fd.append('pc_offering_id', cdKind[1]);
-    fd.append('kind', cdKind[2]);
-    return rawFetchJson('/api/course-documents', { ...opts, method: 'POST', body: fd });
-  }
+  // The course's uploaded COAEP / CO-PO: the server answers /api/course-documents/:pcId[/:kind] itself
+  // (controllers/submissions/courseDocumentsController.js).
 
   // 10. Missing Submissions, Reminders & Deadlines
   const toShortSemester = (sem) => {
@@ -522,19 +465,7 @@ async function adaptedRequest(endpoint, opts = {}) {
   }
 
   // 11. Course Consultants & Signoffs
-  if (path === '/api/course-consultants/candidates' && method === 'GET') {
-    const res = await rawFetchJson('/api/industry-consultants', opts);
-    const arr = Array.isArray(res) ? res : (res?.consultants || res?.data || []);
-    return {
-      candidates: arr.map((c) => ({
-        id: c.user_id ?? c.consultant_id ?? c.id,
-        user_id: c.user_id ?? c.consultant_id ?? c.id,
-        name: c.name || c.full_name || c.email || '',
-        email: c.email || '',
-        organization: c.organization || c.company || '',
-      })),
-    };
-  }
+  // /api/course-consultants/candidates is answered by the server itself (courseConsultantsController).
   const signoffsMatch = /^\/api\/course-consultants\/signoffs\/(\d+)$/.exec(path);
   if (signoffsMatch) {
     const meId = Number(getSession()?.user_id ?? getSession()?.id ?? 0);

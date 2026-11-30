@@ -72,3 +72,95 @@
   font-weight: 600
   line-height: 1.5
   vertical-align: baseline
+
+// ---- "dot" variant (instructor Review Feedback): small uppercase sticky notes with a colour dot ----
+.pinnedDot
+  gap: 3px
+
+.dotNote
+  --note-bg: #E2E8F0
+  --note-ink: #334155
+  --note-line: #CBD5E1
+  --note-dot: #64748B
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  padding: 2px 8px 2px 6px
+  border: 1px solid var(--note-line)
+  border-radius: 3px
+  background: var(--note-bg)
+  color: var(--note-ink)
+  font-size: 9.5px
+  font-weight: 700
+  line-height: 1.4
+  letter-spacing: .06em
+  text-transform: uppercase
+  white-space: nowrap
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .12), 0 3px 6px rgba(15, 23, 42, .06)
+  transform: rotate(-1.5deg)
+
+  i
+    flex: 0 0 auto
+    width: 5px
+    height: 5px
+    border-radius: 50%
+    background: var(--note-dot)
+
+  & + &
+    transform: rotate(1deg)
+
+// What it is about
+.dotContent_reference
+  --note-bg: #DCFCE7
+  --note-ink: #166534
+  --note-line: #86EFAC
+  --note-dot: #16A34A
+
+.dotContent_topic
+  --note-bg: #DBEAFE
+  --note-ink: #1E40AF
+  --note-line: #93C5FD
+  --note-dot: #2563EB
+
+.dotContent_tla
+  --note-bg: #CCFBF1
+  --note-ink: #115E59
+  --note-line: #5EEAD4
+  --note-dot: #0D9488
+
+// Why the approver commented
+.dotType_clarification
+  --note-bg: #E0E7FF
+  --note-ink: #3730A3
+  --note-line: #A5B4FC
+  --note-dot: #6366F1
+
+.dotType_revision
+  --note-bg: #FEE2E2
+  --note-ink: #991B1B
+  --note-line: #FCA5A5
+  --note-dot: #DC2626
+
+.dotType_suggestion
+  --note-bg: #FEF3C7
+  --note-ink: #92400E
+  --note-line: #FCD34D
+  --note-dot: #D97706
+
+.dotType_missing_info
+  --note-bg: #FFEDD5
+  --note-ink: #9A3412
+  --note-line: #FDBA74
+  --note-dot: #EA580C
+
+.dotType_alignment
+  --note-bg: #F3E8FF
+  --note-ink: #6B21A8
+  --note-line: #D8B4FE
+  --note-dot: #9333EA
+
+.dotType_reference_issue
+  --note-bg: #FFE4E6
+  --note-ink: #9F1239
+  --note-line: #FDA4AF
+  --note-dot: #E11D48

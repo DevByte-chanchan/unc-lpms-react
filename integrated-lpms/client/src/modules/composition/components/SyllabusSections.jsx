@@ -229,11 +229,19 @@ const SyllabusSections = () => {
     }, [isOpen]);
 
     // --- Submission Logic (direct submit on confirm, no 5s waiting animation) ---
-    const handleInitialSubmitClick = () => {
+    // Before the confirm dialog: the server's submit rules (an industry consultant, grading weights that total 100%
+    // per term) and whether the plan is late, which needs the instructor's reason (GET /assignments/:pcId/submit-check).
+    const [submitCheck, setSubmitCheck] = useState(null);
+    const [lateReason, setLateReason] = useState('');
+    const handleInitialSubmitClick = async () => {
         if (isSubmitDisabled) return;
         setSubmitTooltipPos(null);
+        setLateReason('');
+        setSubmitCheck(await fetchJson(`/api/assignments/${offeringID}/submit-check`).catch(() => null));
         setSubmitPhase('CONFIRM');
     };
+    const blockers = submitCheck?.blockers || [];
+    const lateReasonShort = Boolean(submitCheck?.late) && lateReason.trim().length < 5;
 
     const cancelSubmission = () => {
         setSubmitPhase('IDLE');
@@ -244,7 +252,8 @@ const SyllabusSections = () => {
         try {
             await fetchJson(`/api/submit-learning-plan/${offeringID}/${revisionNum}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' }
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(submitCheck?.late ? { late_reason: lateReason } : {})
             });
 
             setSubmitPhase('DONE');
@@ -635,12 +644,33 @@ const SyllabusSections = () => {
                             <div className={styles.submitModalHeader}>
                                 Submit Learning Plan
                             </div>
-                            <div className={styles.submitModalBody}>
-                                Are you sure you want to finalize and submit this learning plan for review? You will no longer be able to edit it unless it is returned.
-                            </div>
+                            {blockers.length > 0 ? (
+                                <div className={styles.submitModalBody}>
+                                    This learning plan cannot be submitted yet:
+                                    <ul style={{ margin: '8px 0 0', paddingLeft: 18, color: '#b91c1c' }}>
+                                        {blockers.map((b) => <li key={b} style={{ marginBottom: 4 }}>{b}</li>)}
+                                    </ul>
+                                </div>
+                            ) : (
+                                <div className={styles.submitModalBody}>
+                                    Are you sure you want to finalize and submit this learning plan for review? You will no longer be able to edit it unless it is returned.
+                                    {submitCheck?.late && (
+                                        <label style={{ display: 'block', marginTop: 12 }}>
+                                            <span style={{ display: 'block', color: '#b91c1c', fontWeight: 500, marginBottom: 6 }}>
+                                                This plan is {submitCheck.daysLate} day{submitCheck.daysLate === 1 ? '' : 's'} late (due {submitCheck.dueDate}). Why is it late? The Program Head and the Dean will read it.
+                                            </span>
+                                            <textarea value={lateReason} onChange={(e) => setLateReason(e.target.value)} rows={3} maxLength={1000}
+                                                style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #d1d5db', font: 'inherit' }} />
+                                        </label>
+                                    )}
+                                </div>
+                            )}
                             <div className={styles.submitModalActions}>
-                                <button type="button" className={styles.btnCancelPlain} onClick={() => setSubmitPhase('IDLE')}>Cancel</button>
-                                <button type="button" className={styles.btnConfirmDark} onClick={confirmSubmission}>Yes, Submit</button>
+                                <button type="button" className={styles.btnCancelPlain} onClick={() => setSubmitPhase('IDLE')}>{blockers.length ? 'Close' : 'Cancel'}</button>
+                                {blockers.length === 0 && (
+                                    <button type="button" className={styles.btnConfirmDark} onClick={confirmSubmission} disabled={lateReasonShort}
+                                        title={lateReasonShort ? 'Say why the plan is late (a few words).' : undefined}>Yes, Submit</button>
+                                )}
                             </div>
                         </div>
                     )}

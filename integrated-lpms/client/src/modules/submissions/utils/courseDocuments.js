@@ -21,52 +21,16 @@ function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
 
-// Client-side Excel template/COAEP builder using xlsx so Template & Export Excel buttons work cleanly without extra server routes.
+// Client-side Excel template for PO-PEO (xlsx). The COAEP / CO-PO templates come from the server, in the layout its
+// reader accepts (utils/courseDocumentSheets.js), and the COAEP export fills the official workbook (utils/coaepWorkbook.js).
 function buildClientWorkbook(path, body) {
   const wb = XLSX.utils.book_new();
-  if (path.includes('/template/coaep')) {
-    const rows = [
-      ['CO #', 'Course Outcome Description', 'ILO / Intended Learning Outcome', 'Assessment Task', 'Prelim %', 'Midterm %', 'Semi-Final %', 'Final %'],
-      ['CO1', 'Sample Course Outcome 1', 'Sample ILO 1.1', 'Quiz / Lab Exercise', 25, 0, 0, 0],
-    ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'COAEP');
-  } else if (path.includes('/template/co-po')) {
-    const rows = [
-      ['CO #', 'Course Outcome Description', 'PO1', 'PO2', 'PO3', 'PO4', 'PO5'],
-      ['CO1', 'Sample Course Outcome 1', 'I', 'E', '', '', ''],
-    ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'CO-PO Alignment');
-  } else if (path.includes('/template/po-peo')) {
+  if (path.includes('/template/po-peo')) {
     const rows = [
       ['PO #', 'Program Outcome Statement', 'Aligned PEOs (comma-separated)', 'Aligned Graduate Attributes (comma-separated)'],
       ['PO1', 'Sample Program Outcome 1', '1,2', '1,3'],
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'PO-PEO Alignment');
-  } else if (path.includes('/export/coaep') && body?.record) {
-    const rec = body.record;
-    const rows = [
-      ['Course Code', rec.courseCode || ''],
-      ['Course Title', rec.courseName || ''],
-      ['Document Control No.', rec.docControlNo || ''],
-      [],
-      ['Course Outcome', 'ILO', 'Assessment Task', 'Target / Criteria'],
-    ];
-    (rec.courseOutcomes || rec.cos || []).forEach((co, idx) => {
-      const ilos = co.ilos || co.outcomes || [];
-      if (!ilos.length) {
-        rows.push([`CO${idx + 1}: ${co.description || co.statement || ''}`, '', '', '']);
-      } else {
-        ilos.forEach((ilo) => {
-          rows.push([
-            `CO${idx + 1}: ${co.description || co.statement || ''}`,
-            ilo.statement || ilo.description || '',
-            ilo.assessment || ilo.assessmentTask || '',
-            ilo.target || ilo.criteria || '',
-          ]);
-        });
-      }
-    });
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'COAEP');
   } else {
     return null;
   }
@@ -89,16 +53,12 @@ export const downloadFromApi = async (path, name, body) => {
   triggerBlobDownload(await res.blob(), name);
 };
 
+// The uploaded file itself (GET /api/course-documents/:pcId/:kind/file).
 export const openCourseDocument = async (pcId, kind, doc) => {
-  const res = await fetch(`${API_BASE}/api/course-documents?pc_offering_id=${encodeURIComponent(pcId)}&kind=${encodeURIComponent(kind)}`, {
+  const res = await fetch(`${API_BASE}/api/course-documents/${encodeURIComponent(pcId)}/${encodeURIComponent(kind)}/file`, {
     credentials: 'include',
     headers: authHeaders(),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const payload = await res.json();
-  const first = (payload?.documents || [])[0];
-  if (!first) throw new Error('Document not found');
-  const content = first.parsed ? JSON.stringify(first.parsed, null, 2) : (first.parsed_json || '');
-  const blob = new Blob([content], { type: 'application/json' });
-  triggerBlobDownload(blob, doc?.fileName || first.file_name || `${kind}_${pcId}.json`);
+  triggerBlobDownload(await res.blob(), doc?.fileName || `${kind}_${pcId}`);
 };

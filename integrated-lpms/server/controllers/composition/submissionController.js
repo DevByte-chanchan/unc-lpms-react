@@ -3,7 +3,8 @@
 const db = require('../../models');
 const { findOfferingByPcIdAndRev } = require('../../utils/versionHelper');
 const { computeWorkflowState } = require('../../utils/workflowRules');
-const { notifyUsersByRole } = require('../../services/notifyService');
+const { notifyUsersByRole, notifyResponsible } = require('../../services/notifyService');
+const { checkSubmission } = require('../../utils/planSubmission');
 
 /**
  * POST /api/submit-learning-plan/:pcId/:revNum
@@ -68,6 +69,10 @@ async function submitLearningPlan(req, res, next) {
       }
     }
 
+    // Course outcomes with I/E/D ILOs, 20/30/50 weights, an industry consultant, and a reason when late.
+    const submission = await checkSubmission(offering.pc_offering_id, req.body?.late_reason);
+    if (submission.refusal) return res.status(400).json(submission.refusal);
+
     const now = new Date();
     const actorUserId = req.user?.user_id || assignment.stakeholder_id || 1;
     const actorName = req.user?.name || assignment.faculty_name || 'Instructor';
@@ -82,16 +87,15 @@ async function submitLearningPlan(req, res, next) {
         actor_name: actorName,
         actor_role: 'INSTRUCTOR',
         action_type: 'SUBMITTED',
-        note: wf.stage === 'returned' ? 'Addressed review comments and resubmitted learning plan.' : 'Submitted learning plan for review.',
+        note: submission.late.late
+          ? `Submitted late (${submission.late.daysLate} day${submission.late.daysLate === 1 ? '' : 's'} after ${submission.late.dueDate}): ${submission.note}`
+          : (wf.stage === 'returned' ? 'Addressed review comments and resubmitted learning plan.' : 'Submitted learning plan for review.'),
         is_viewed: true,
         createdAt: now,
         updatedAt: now,
       }, { transaction: t });
 
-      // Clear return snapshot once resubmitted
-      if (db.PlanReturnSnapshot) {
-        await db.PlanReturnSnapshot.destroy({ where: { offering_id: offering.pc_offering_id }, transaction: t });
-      }
+      // The return snapshot is kept: the approvers compare the resubmitted plan with it (utils/planChanges.js).
     });
 
     const courseCode = offering.course?.course_no || assignment.course_code || `Offering #${offering.pc_offering_id}`;
@@ -109,7 +113,7 @@ async function submitLearningPlan(req, res, next) {
     };
     await Promise.all([
       notifyUsersByRole('Director of Libraries', notifPayload),
-      notifyUsersByRole('Program Head', notifPayload),
+      notifyResponsible('Program Head', offering, notifPayload),
     ]);
 
     return res.status(200).json({

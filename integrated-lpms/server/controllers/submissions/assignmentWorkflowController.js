@@ -4,8 +4,11 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 const { computeWorkflowState, validateWorkflowTransition } = require('../../utils/workflowRules');
 const { evaluateAndIncrementRevisionOnApproval, formatTermFromDate } = require('../../utils/versionHelper');
-const { createNotification, notifyUsersByRole } = require('../../services/notifyService');
+const { createNotification, notifyUsersByRole, notifyResponsible } = require('../../services/notifyService');
+const { reviewScope, inScope, headedProgramIds } = require('../../utils/reviewScope');
 const { pastTermProblem } = require('../../services/termGuard');
+const { checkSubmission, planSubmissionBlockers, lateSubmission } = require('../../utils/planSubmission');
+const { snapshotOnReturn, planChanges } = require('../../utils/planChanges');
 
 /**
  * Unified Assignments & Approval Workflow Controller (M2 Composition + M3 Submissions)
@@ -93,6 +96,11 @@ exports.listAssignments = async (req, res, next) => {
     const deanScoped = req.user?.activeRole === 'Dean';
     if (deanScoped && !req.user.departmentId) return res.json({ count: 0, total: 0, page: 1, limit: 0, rows: [], data: [] });
     const deptId = deanScoped ? Number(req.user.departmentId) : (req.query.dept_id ? Number(req.query.dept_id) : null);
+    // A Program Head sees only the programs they head (utils/reviewScope.js), whatever the query asks for.
+    const headPrograms = req.user?.activeRole === 'Program Head' ? await headedProgramIds(req.user.user_id) : null;
+    const programWhere = headPrograms
+      ? { program_id: programId ? (headPrograms.includes(programId) ? programId : -1) : { [Op.in]: headPrograms.length ? headPrograms : [-1] } }
+      : (programId ? { program_id: programId } : {});
     const periodId = req.query.academic_period_id ? Number(req.query.academic_period_id) : null;
     const yearFilter = req.query.year ? String(req.query.year).trim() : null;
     const semFilter = req.query.semester ? String(req.query.semester).trim().toLowerCase() : null;
@@ -120,7 +128,7 @@ exports.listAssignments = async (req, res, next) => {
           as: 'offering',
           required: true,
           where: {
-            ...(programId ? { program_id: programId } : {}),
+            ...programWhere,
             ...(courseId ? { course_id: courseId } : {}),
             ...(deptId ? { dept_id: deptId } : {}),
           },
@@ -258,10 +266,13 @@ exports.getWaitingOnMe = async (req, res, next) => {
       activePeriod = currentPeriod;
     }
 
+    // A Program Head is waited on only for the programs they head, a Dean for their department (utils/reviewScope.js).
+    const scope = await reviewScope(req.user);
     const seen = new Set();
     const items = [];
     for (const a of rows) {
       if (seen.has(a.pc_offering_id)) continue;
+      if (!inScope(scope, a.offering)) continue;
       seen.add(a.pc_offering_id);
       const item = await buildEnrichedAssignment(a);
 
@@ -332,6 +343,33 @@ exports.getOfferingWorkflow = async (req, res, next) => {
       comments: assignment?.comments || [],
       consultantSignoffs: signoffs,
     });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+// GET /api/assignments/:pcId/submit-check — what the instructor sees before confirming a submit:
+// { blockers: [...], late, daysLate, dueDate }. The submit routes refuse on the same rules.
+// GET /api/plan-changes/:pcId — what changed since the plan was returned (the Director sees the references only).
+exports.getPlanChanges = async (req, res, next) => {
+  try {
+    const pcId = Number(req.params.pcId);
+    const assignment = await db.CourseOfferingAssignment.findOne({ where: { pc_offering_id: pcId }, attributes: ['co_assign_id'], order: [['co_assign_id', 'DESC']], raw: true });
+    if (!assignment) return res.json({ since: null, changes: [] });
+    return res.json(await planChanges({
+      offeringId: pcId, coAssignId: assignment.co_assign_id, userId: req.user.user_id,
+      onlyReferences: req.user.activeRole === 'Director of Libraries',
+    }));
+  } catch (err) {
+    return next(err);
+  }
+};
+
+exports.getSubmitCheck = async (req, res, next) => {
+  try {
+    const pcId = Number(req.params.pcId);
+    const [blockers, late] = await Promise.all([planSubmissionBlockers(pcId), lateSubmission(pcId)]);
+    return res.json({ blockers, ...late });
   } catch (err) {
     return next(err);
   }
@@ -601,6 +639,15 @@ exports.performWorkflowAction = async (req, res, next) => {
         });
       }
     }
+    // The same plan checks as POST /submit-learning-plan (utils/planSubmission.js).
+    let submittedNote = note;
+    if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
+      const submission = await checkSubmission(offering.pc_offering_id, req.body?.late_reason);
+      if (submission.refusal) return res.status(400).json(submission.refusal);
+      if (submission.late.late) {
+        submittedNote = `Submitted late (${submission.late.daysLate} day${submission.late.daysLate === 1 ? '' : 's'} after ${submission.late.dueDate}): ${submission.note}`;
+      }
+    }
 
     const result = await db.sequelize.transaction(async (t) => {
       const log = await db.AssignmentWorkflowLog.create({
@@ -610,7 +657,7 @@ exports.performWorkflowAction = async (req, res, next) => {
         actor_name: req.user.name,
         actor_role: actorWorkflowRole,
         action_type: actionType,
-        note,
+        note: submittedNote,
         is_viewed: false,
       }, { transaction: t });
 
@@ -657,20 +704,13 @@ exports.performWorkflowAction = async (req, res, next) => {
         }, { transaction: t });
       }
 
-      // Return to Instructor -> save return snapshot
+      // Return to Instructor -> copy the plan as it was, so the approvers see what changed when it comes back
+      // (utils/planChanges.js, GET /plan-changes/:pcId).
       if (
         (actionType === 'RETURNED' && (actorWorkflowRole === 'LIBRARY_DIRECTOR' || actorWorkflowRole === 'PROGRAM_HEAD')) ||
         (actionType === 'FORWARDED' && actorWorkflowRole === 'PROGRAM_HEAD')
       ) {
-        await db.PlanReturnSnapshot.upsert({
-          offering_id: offering.pc_offering_id,
-          payload: JSON.stringify({
-            returned_at: new Date().toISOString(),
-            returned_by: req.user.name,
-            returned_role: actorWorkflowRole,
-            note,
-          }),
-        }, { transaction: t });
+        await snapshotOnReturn(offering.pc_offering_id, assignment.co_assign_id, t);
       }
 
       return { log, nextWf, revisionEvaluation };
@@ -679,7 +719,7 @@ exports.performWorkflowAction = async (req, res, next) => {
     // Fire cross-module notifications outside transaction
     const courseLabel = `${offering.course?.course_no || assignment.course_code || ''} — ${offering.course?.course_title || assignment.course_name || ''}`;
     if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
-      await notifyUsersByRole('Program Head', {
+      await notifyResponsible('Program Head', offering, {
         type: 'submitted',
         title: `Learning Plan Submitted: ${offering.course?.course_no || ''}`,
         message: `${req.user.name} submitted ${courseLabel} for review.`,
@@ -721,7 +761,7 @@ exports.performWorkflowAction = async (req, res, next) => {
       });
     } else if (result.nextWf.stage === 'dean_review') {
       const isCountered = actorWorkflowRole === 'PROGRAM_HEAD' && actionType === 'COUNTERED';
-      await notifyUsersByRole('Dean', {
+      await notifyResponsible('Dean', offering, {
         type: 'dean_review',
         title: isCountered
           ? `Program Head Sent Back Plan: ${offering.course?.course_no || ''}`
@@ -735,7 +775,7 @@ exports.performWorkflowAction = async (req, res, next) => {
         sentByAccountId: req.user.user_id,
       });
     } else if (result.nextWf.stage === 'with_program_head') {
-      await notifyUsersByRole('Program Head', {
+      await notifyResponsible('Program Head', offering, {
         type: 'dean_returned',
         title: `Dean Returned Learning Plan: ${offering.course?.course_no || ''}`,
         message: `Dean ${req.user.name} returned ${courseLabel} to you for triage.${note ? ` Note: ${note}` : ''}`,

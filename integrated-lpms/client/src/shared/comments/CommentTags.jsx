@@ -6,8 +6,30 @@ import { splitBracketLabels } from './commentTypes.js'
 // type (why) and, when given, what it is about (Topic / TLA / Reference).
 // The item that holds them needs `position: relative` and some top padding
 // (see `.pinnedHost` in CommentTags.module.sass).
-export const PinnedTags = ({ type, contentLabel }) => {
+export const PinnedTags = ({ type, contentLabel, variant }) => {
     if (!type && !contentLabel) return null
+
+    if (variant === 'dot') {
+        const contentKey = String(contentLabel || '').toLowerCase()
+        return (
+            <div className={`${styles.pinned} ${styles.pinnedDot}`} aria-label="Comment tags">
+                {contentLabel && (
+                    <span className={`${styles.dotNote} ${styles[`dotContent_${contentKey}`] || ''}`}>
+                        <i aria-hidden="true" />{contentLabel}
+                    </span>
+                )}
+                {type && (
+                    <span
+                        className={`${styles.dotNote} ${styles[`dotType_${String(type.key).replace(/-/g, '_')}`] || ''}`}
+                        title={type.hint}
+                    >
+                        <i aria-hidden="true" />{type.label}
+                    </span>
+                )}
+            </div>
+        )
+    }
+
     return (
         <div className={styles.pinned} aria-label="Comment tags">
             {type && (

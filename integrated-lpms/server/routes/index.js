@@ -62,6 +62,9 @@ const workflowCtrl = require('../controllers/submissions/assignmentWorkflowContr
 const commentCtrl = require('../controllers/submissions/commentController');
 const refLibCtrl = require('../controllers/submissions/referenceLibraryController');
 const progDocCtrl = require('../controllers/submissions/programDocumentsController');
+const coaepCtrl = require('../controllers/submissions/coaepController');
+const courseRefCtrl = require('../controllers/submissions/courseReferencesController');
+const courseDocCtrl = require('../controllers/submissions/courseDocumentsController');
 const deadlineConsultCtrl = require('../controllers/submissions/deadlinesAndConsultantsController');
 
 /* ============================================================================
@@ -284,6 +287,21 @@ router.post('/assignments/action', requireAuth, workflowCtrl.performWorkflowActi
 router.get('/assignments', requireAuth, workflowCtrl.listAssignments);
 router.get('/assignments/:pcId/workflow', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingWorkflow);
 router.get('/assignments/:pcId/checks', requireAuth, requireOfferingAccess, workflowCtrl.getPlanChecks);
+router.get('/assignments/:pcId/submit-check', requireAuth, requireOfferingAccess, workflowCtrl.getSubmitCheck);
+router.get('/plan-changes/:pcId', requireAuth, requireOfferingAccess, workflowCtrl.getPlanChanges);
+// POST /api/export/pdf — the signed-in user's export page (HTML) as a PDF, by headless Chrome (utils/pdfRenderer.js)
+router.post('/export/pdf', requireAuth, express.text({ type: () => true, limit: '15mb' }), async (req, res) => {
+  const html = typeof req.body === 'string' ? req.body : '';
+  if (!/^\s*<!doctype html|^\s*<html/i.test(html)) return res.status(400).json({ error: 'Send the export page as HTML.' });
+  try {
+    const pdf = await require('../utils/pdfRenderer').htmlToPdf(html);
+    res.set('Content-Type', 'application/pdf');
+    return res.send(Buffer.from(pdf));
+  } catch (err) {
+    console.error('PDF export failed:', err && err.message);
+    return res.status(503).json({ error: 'The PDF could not be made on the server.' });
+  }
+});
 router.get('/assignments/:pcId/review-record', requireAuth, requireOfferingAccess, workflowCtrl.getReviewRecord);
 router.get('/assignments/:pcId/signatures', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingSignatures);
 router.post('/assignments/:pcId/start-revision', requireAuth, requireRole('Program Head', 'Dean', 'VPAA', 'Instructor'), deadlineConsultCtrl.startRevision);
@@ -292,21 +310,23 @@ router.get('/assignments/:pcId/export-bundle', requireAuth, requireOfferingAcces
 router.get('/assignments/:pcId', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingWorkflow);
 
 // Review Comments & Industry Consultant Suggestions (Unified M2 + M3)
-router.get('/comments/unresolved-counts/:pcId/:revNum', requireAuth, commentCtrl.getUnresolvedCounts);
-router.get('/comments/unresolved-counts/:pcId', requireAuth, commentCtrl.getUnresolvedCounts);
+router.get('/comments/unresolved-counts/:pcId/:revNum', requireAuth, requireOfferingAccess, commentCtrl.getUnresolvedCounts);
+router.get('/comments/unresolved-counts/:pcId', requireAuth, requireOfferingAccess, commentCtrl.getUnresolvedCounts);
 router.get('/comments/filter/:weekId/:type', requireAuth, commentCtrl.getCommentsByWeekAndType);
-router.get('/comments/offering/:pcId', requireAuth, commentCtrl.getCommentsByOffering);
+router.get('/comments/offering/:pcId', requireAuth, requireOfferingAccess, commentCtrl.getCommentsByOffering);
 router.get('/comments/course/:courseCode', requireAuth, commentCtrl.getCommentsByCourseCode);
-router.get('/comments/suggestions/:pcId', requireAuth, commentCtrl.listSuggestions);
+router.get('/comments/suggestions/:pcId', requireAuth, requireOfferingAccess, commentCtrl.listSuggestions);
 router.post('/comments/suggestions/:pcId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.createSuggestion);
 router.put('/comments/suggestions/item/:commentId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.updateSuggestion);
 router.delete('/comments/suggestions/item/:commentId', requireAuth, requireRole('Industry Consultant', 'Program Head', 'Dean', 'VPAA'), commentCtrl.deleteComment);
 router.put('/comments/update-resolution', requireAuth, commentCtrl.updateResolution);
-router.post('/comments', requireAuth, commentCtrl.createComment);
+router.post('/comments', requireAuth, requireRole('Director of Libraries', 'Program Head', 'Dean'), commentCtrl.createComment);
 router.delete('/comments/:commentId', requireAuth, commentCtrl.deleteComment);
 
 // Reference Library & Catalog (Director of Libraries + Composition Picker)
 router.get('/references/types', refLibCtrl.getReferenceTypes);
+router.get('/references/isbn/:isbn', requireAuth, refLibCtrl.lookupIsbn);
+router.post('/references/import', requireAuth, requireRole('Director of Libraries', 'VPAA'), refLibCtrl.importReferences);
 router.get('/references/health', requireAuth, refLibCtrl.getLibraryHealth);
 router.post('/references/resolve-tocs', requireAuth, referenceTocCtrl.resolveCourseTocs);
 router.get('/references', requireAuth, refLibCtrl.listReferences);
@@ -318,6 +338,11 @@ router.patch('/references/:id/archive', requireAuth, requireRole('Director of Li
 router.delete('/references/:id', requireAuth, requireRole('Director of Libraries', 'VPAA'), refLibCtrl.deleteReference);
 
 router.get('/course-references', requireAuth, refLibCtrl.listCourseReferences);
+router.get('/course-references/tree', requireAuth, courseRefCtrl.tree);
+router.get('/course-references/by-reference/:referenceId', requireAuth, courseRefCtrl.byReference);
+router.get('/course-references/:courseId', requireAuth, courseRefCtrl.list);
+router.post('/course-references/:courseId', requireAuth, requireRole('Director of Libraries'), courseRefCtrl.add);
+router.delete('/course-references/:courseId/:referenceId', requireAuth, requireRole('Director of Libraries'), courseRefCtrl.remove);
 router.post('/course-references', requireAuth, requireRole('Director of Libraries', 'Program Head', 'Instructor'), refLibCtrl.fileCourseReference);
 
 router.get('/catalog-settings', requireAuth, refLibCtrl.getCatalogSettings);
@@ -328,6 +353,13 @@ router.post('/title-requests', requireAuth, refLibCtrl.createTitleRequest);
 router.put('/title-requests/:id', requireAuth, requireRole('Director of Libraries', 'VPAA'), refLibCtrl.decideTitleRequest);
 
 // Program Documents, Front Pages, PO-PEO, Course Documents (COAEP/CO-PO) & Form Settings
+// The PO / PEO table read from a spreadsheet or a scan, and the front pages checked (programOutcomeFilesController)
+const poFilesCtrl = require('../controllers/submissions/programOutcomeFilesController');
+router.get('/program-outcomes/template.xlsx', requireAuth, poFilesCtrl.template);
+router.post('/program-outcomes/:programId/import', requireAuth, requireRole('Program Head'), express.raw({ type: () => true, limit: '6mb' }), poFilesCtrl.importProgramOutcomes);
+router.post('/program-outcomes/:programId/scan', requireAuth, requireRole('Program Head'), express.raw({ type: () => true, limit: '13mb' }), poFilesCtrl.scanProgramOutcomes);
+router.get('/program-outcomes/:programId/front-pages', requireAuth, poFilesCtrl.getFrontPages);
+router.post('/program-outcomes/:programId/front-pages/check', requireAuth, requireRole('Program Head'), poFilesCtrl.checkFrontPages);
 router.get('/program-outcomes', requireAuth, progDocCtrl.getProgramOutcomes);
 router.put('/program-outcomes', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), progDocCtrl.saveProgramOutcomes);
 
@@ -337,6 +369,18 @@ router.delete('/programs/:programId/front-page', requireAuth, requireRole('Progr
 
 router.get('/course-documents', requireAuth, progDocCtrl.listCourseDocuments);
 router.post('/course-documents', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), progDocCtrl.saveCourseDocument);
+// before /course-documents/:pcId/coaep, which would read 'export' as an offering id
+router.post('/course-documents/export/coaep', requireAuth, coaepCtrl.exportCoaep);
+router.get('/coaep/:pcId', requireAuth, requireOfferingAccess, coaepCtrl.getCoaep);
+// A course's uploaded COAEP / CO-PO file: Excel read into the table, PDF kept, picture or PDF scanned (courseDocumentsController)
+const rawFile = express.raw({ type: () => true, limit: '11mb' });
+router.get('/course-documents/template/:kind', requireAuth, courseDocCtrl.template);
+router.get('/course-documents/:pcId', requireAuth, requireOfferingAccess, courseDocCtrl.info);
+router.get('/course-documents/:pcId/:kind/file', requireAuth, requireOfferingAccess, courseDocCtrl.download);
+router.put('/course-documents/:pcId/:kind', requireAuth, requireRole('Program Head'), rawFile, courseDocCtrl.upload);
+router.delete('/course-documents/:pcId/:kind', requireAuth, requireRole('Program Head'), courseDocCtrl.remove);
+router.post('/course-documents/:pcId/:kind/scan', requireAuth, requireRole('Program Head'), rawFile, courseDocCtrl.scan);
+router.put('/course-documents/:pcId/:kind/scanned', requireAuth, requireRole('Program Head'), courseDocCtrl.saveScanned);
 router.post('/course-documents/:pcId/coaep', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), (req, res, next) => {
   req.body = { ...req.body, pc_offering_id: req.params.pcId, kind: 'coaep' };
   return progDocCtrl.saveCourseDocument(req, res, next);
@@ -357,6 +401,12 @@ router.post('/reminders/:pcId/send-now', requireAuth, requireRole('Program Head'
 
 // Industry Consultant Signoffs on Approved Plans
 router.get('/course-consultants', requireAuth, deadlineConsultCtrl.listCourseConsultants);
+// The Program Head's "Industry consultant" window on a plan (controllers/submissions/courseConsultantsController.js)
+const courseConsultCtrl = require('../controllers/submissions/courseConsultantsController');
+router.get('/course-consultants/candidates', requireAuth, requireRole('Program Head'), courseConsultCtrl.candidates);
+router.get('/course-consultants/course/:courseId', requireAuth, courseConsultCtrl.forCourse);
+router.post('/course-consultants', requireAuth, requireRole('Program Head'), courseConsultCtrl.assign);
+router.put('/course-consultants/:id/deactivate', requireAuth, requireRole('Program Head'), courseConsultCtrl.deactivate);
 router.post('/course-consultants/signoff/:pcId', requireAuth, requireRole('Industry Consultant'), deadlineConsultCtrl.signoffApprovedPlan);
 
 module.exports = router;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
 
 const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, fetchJson = defaultFetchJson, isReadOnly = false }) => {
@@ -261,7 +262,7 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
                 </table>
             </div>
 
-            {showConfirm && (
+            {showConfirm && createPortal(
                 <div className="matrix-modal-overlay">
                     <div className="matrix-modal-content">
                         <div className="matrix-modal-title">Confirm Changes</div>
@@ -277,7 +278,8 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

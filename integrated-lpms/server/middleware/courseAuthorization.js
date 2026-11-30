@@ -33,7 +33,15 @@ async function requireOfferingAccess(req, res, next) {
       }
       return next();
     }
-    if (role === 'vpaa' || role === 'director-of-libraries' || role === 'program-head') {
+    // A Program Head opens only the plans of the programs they head (utils/reviewScope.js).
+    if (role === 'program-head') {
+      const { headedProgramIds } = require('../utils/reviewScope');
+      if (!(await headedProgramIds(user.id)).includes(Number(offering.program_id))) {
+        return res.status(403).json({ error: 'This learning plan belongs to another program.' });
+      }
+      return next();
+    }
+    if (role === 'vpaa' || role === 'director-of-libraries') {
       return next();
     }
 

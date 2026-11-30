@@ -8,6 +8,17 @@ const { syncCoaepToOffering, syncCoPoToOffering } = require('../../services/coae
  * Wired via coaepSyncService so COAEP & CO-PO uploads immediately propagate into Composition!
  */
 
+// Who may change a program's PEOs, POs and front pages: its own Program Head, the Dean of its department, the VPAA.
+const mayEditProgram = async (user, programId) => {
+  if (!user) return false;
+  if (user.activeRole === 'VPAA') return true;
+  const program = await db.Program.findByPk(programId, { attributes: ['program_id', 'dept_id', 'program_head_id', 'stakeholder_id'], raw: true });
+  if (!program) return false;
+  if (user.activeRole === 'Program Head') return [program.program_head_id, program.stakeholder_id].map(Number).includes(Number(user.user_id));
+  if (user.activeRole === 'Dean') return Number(program.dept_id) === Number(user.departmentId);
+  return false;
+};
+
 exports.getProgramOutcomes = async (req, res, next) => {
   try {
     const programId = Number(req.query?.program_id || req.params?.programId || 1);
@@ -27,6 +38,8 @@ exports.getProgramOutcomes = async (req, res, next) => {
       })),
       peos,
       frontPage: frontPage || null,
+      // the page shows Edit and the front-page upload only to who may change them
+      canEdit: await mayEditProgram(req.user, programId),
     });
   } catch (err) {
     return next(err);
@@ -46,6 +59,7 @@ function safeParseArray(val) {
 exports.saveProgramOutcomes = async (req, res, next) => {
   try {
     const programId = Number(req.body?.program_id || req.params?.programId || 1);
+    if (!(await mayEditProgram(req.user, programId))) return res.status(403).json({ error: 'Only the Program Head of this program, its Dean or the VPAA can change it.' });
     const { programOutcomes = [], peos = [] } = req.body || {};
 
     await db.sequelize.transaction(async (t) => {
@@ -84,7 +98,7 @@ exports.saveProgramOutcomes = async (req, res, next) => {
       }
     });
 
-    return exports.getProgramOutcomes({ query: { program_id: programId } }, res, next);
+    return exports.getProgramOutcomes({ query: { program_id: programId }, user: req.user }, res, next);
   } catch (err) {
     return next(err);
   }
@@ -93,6 +107,7 @@ exports.saveProgramOutcomes = async (req, res, next) => {
 exports.uploadFrontPage = async (req, res, next) => {
   try {
     const programId = Number(req.params.programId || req.body?.program_id || 1);
+    if (!(await mayEditProgram(req.user, programId))) return res.status(403).json({ error: 'Only the Program Head of this program, its Dean or the VPAA can change it.' });
     if (!req.file || !req.file.buffer) {
       return res.status(400).json({ error: 'PDF file upload is required.' });
     }
@@ -125,6 +140,7 @@ exports.getFrontPagePdf = async (req, res, next) => {
 exports.deleteFrontPage = async (req, res, next) => {
   try {
     const programId = Number(req.params.programId || 1);
+    if (!(await mayEditProgram(req.user, programId))) return res.status(403).json({ error: 'Only the Program Head of this program, its Dean or the VPAA can change it.' });
     await db.ProgramFrontPage.destroy({ where: { program_id: programId } });
     return res.json({ ok: true });
   } catch (err) {

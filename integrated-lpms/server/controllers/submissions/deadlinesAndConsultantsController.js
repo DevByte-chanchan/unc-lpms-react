@@ -1,6 +1,7 @@
 'use strict';
 
 const db = require('../../models');
+const { reviewScope, inScope } = require('../../utils/reviewScope');
 const { computeWorkflowState } = require('../../utils/workflowRules');
 const { cloneOfferingContent } = require('../../services/offeringService');
 const { createNotification } = require('../../services/notifyService');
@@ -33,6 +34,13 @@ exports.saveTermDeadline = async (req, res, next) => {
     const semester = normalizeSemesterForDb(req.body?.semester || '1st Semester');
     const syllabus_due = req.body?.syllabus_due;
     if (!syllabus_due) return res.status(400).json({ error: 'syllabus_due date is required.' });
+    // A real YYYY-MM-DD date; the optional start date (when instructors are told to start) is on or before the due date.
+    const realDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+      && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === String(v);
+    if (!realDay(syllabus_due)) return res.status(400).json({ error: 'The due date is not a valid date.' });
+    const start_date = req.body?.start_date ? String(req.body.start_date) : null;
+    if (start_date && !realDay(start_date)) return res.status(400).json({ error: 'The start date is not a valid date.' });
+    if (start_date && start_date > String(syllabus_due)) return res.status(400).json({ error: 'The start date must be on or before the due date.' });
 
     const candidates = await db.TermDeadline.findAll({ where: { program_id, school_year } });
     const existing = candidates.find((d) => normalizeSemesterForDb(d.semester) === semester) || null;
@@ -40,6 +48,7 @@ exports.saveTermDeadline = async (req, res, next) => {
       await existing.update({
         semester,
         syllabus_due,
+        start_date,
         remind_before: req.body?.remind_before ?? existing.remind_before,
         overdue_every: req.body?.overdue_every != null ? Number(req.body.overdue_every) : existing.overdue_every,
         set_by: req.user?.user_id || existing.set_by,
@@ -52,6 +61,7 @@ exports.saveTermDeadline = async (req, res, next) => {
       school_year,
       semester,
       syllabus_due,
+      start_date,
       remind_before: req.body?.remind_before || '7,3,1,0',
       overdue_every: req.body?.overdue_every != null ? Number(req.body.overdue_every) : 3,
       set_by: req.user?.user_id || null,
@@ -75,7 +85,7 @@ exports.deleteTermDeadline = async (req, res, next) => {
 };
 
 // Missing Submissions Monitoring
-exports.listMissingSubmissions = async (_req, res, next) => {
+exports.listMissingSubmissions = async (req, res, next) => {
   try {
     const [deadlines, pauses, reminderNotifs, assigns] = await Promise.all([
       db.TermDeadline.findAll(),
@@ -105,6 +115,9 @@ exports.listMissingSubmissions = async (_req, res, next) => {
     ]);
 
     const pausedSet = new Set(pauses.map((p) => Number(p.offering_id)));
+    // Every course needs an industry consultant before its plan can be submitted (utils/planSubmission.js).
+    const withConsultant = new Set((await db.CourseConsultant.findAll({ where: { is_active: true }, attributes: ['course_id'], raw: true }))
+      .map((c) => Number(c.course_id)));
     const lastReminderByOffering = new Map();
     for (const n of reminderNotifs) {
       const offId = Number(n.offering_id);
@@ -113,11 +126,14 @@ exports.listMissingSubmissions = async (_req, res, next) => {
       }
     }
 
+    // A Program Head sees the programs they head, a Dean their department (utils/reviewScope.js).
+    const scope = await reviewScope(req.user);
     const seenOfferings = new Set();
     const missing = [];
     for (const a of assigns) {
       if (!a.pc_offering_id || seenOfferings.has(a.pc_offering_id)) continue;
       seenOfferings.add(a.pc_offering_id);
+      if (!inScope(scope, a.offering)) continue;
 
       const wf = computeWorkflowState(a.logs || [], a.offering);
       // "Not submitted" strictly tracks offerings still in unsubmitted draft state.
@@ -142,6 +158,7 @@ exports.listMissingSubmissions = async (_req, res, next) => {
         co_assign_id: a.co_assign_id,
         course_no: a.offering.course?.course_no || a.course_code || '',
         course_title: a.offering.course?.course_title || a.course_name || '',
+        noConsultant: !withConsultant.has(Number(a.offering.course_id)),
         program_id: Number(a.offering.program_id || a.program_id || 0),
         program_name: a.offering.program?.name || '',
         school_year: offYear,
