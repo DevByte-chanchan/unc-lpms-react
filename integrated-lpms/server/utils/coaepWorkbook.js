@@ -79,6 +79,12 @@ const fillTemplate = async (r) => {
         mark.value = 'DRAFT – NOT APPROVED. This plan has not been fully approved; this COAEP is not final.';
         mark.font = { name: FONT, bold: true, color: { argb: 'FFB45309' } };
     }
+    // The old "Effectivity Date: November 8, 2021" on the PO plan and PO report sheets is taken out (the rest of
+    // the footer, revision and page, stays).
+    for (const name of ['1_PO Assess Plan Template', '5_PO Assess Report Template']) {
+      const cell = book.getWorksheet(name)?.getCell('B22');
+      if (cell && typeof cell.value === 'string') cell.value = cell.value.replace(/Effectivity Date:\s*November\s+8,\s*2021/, '');
+    }
     // The other sheets copy the plan sheet by formula; their saved results are the template's, so Excel recalculates.
     book.calcProperties = { ...(book.calcProperties || {}), fullCalcOnLoad: true };
     return Buffer.from(await book.xlsx.writeBuffer());
