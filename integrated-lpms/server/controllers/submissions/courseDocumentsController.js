@@ -18,6 +18,7 @@
 const db = require('../../models');
 const { parseCourseSheet, templateBook, bookFromData } = require('../../utils/courseDocumentSheets');
 const { scanDocument, courseDocumentProblem, ScanError } = require('../../utils/documentScan');
+const { blankCoaepTemplate } = require('../../utils/coaepWorkbook');
 
 const KINDS = ['co-po', 'coaep'];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -148,10 +149,13 @@ exports.saveScanned = async (req, res, next) => {
   } catch (err) { return next(err); }
 };
 
-exports.template = (req, res) => {
-  const kind = String(req.params.kind || '').replace(/\.xlsx$/, '');
-  if (!KINDS.includes(kind)) return res.status(404).json({ error: 'Unknown template.' });
-  res.set('Content-Type', XLSX_TYPE);
-  res.set('Content-Disposition', `attachment; filename="${kind === 'coaep' ? 'COAEP' : 'CO-PO'}-template.xlsx"`);
-  return res.send(templateBook(kind));
+// The COAEP template is the university's official workbook (assets/coaep-template.xlsx), blank; the reader takes it back.
+exports.template = async (req, res, next) => {
+  try {
+    const kind = String(req.params.kind || '').replace(/\.xlsx$/, '');
+    if (!KINDS.includes(kind)) return res.status(404).json({ error: 'Unknown template.' });
+    res.set('Content-Type', XLSX_TYPE);
+    res.set('Content-Disposition', `attachment; filename="${kind === 'coaep' ? 'COAEP' : 'CO-PO'}-template.xlsx"`);
+    return res.send(kind === 'coaep' ? await blankCoaepTemplate() : templateBook(kind));
+  } catch (err) { return next(err); }
 };

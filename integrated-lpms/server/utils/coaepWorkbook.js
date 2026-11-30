@@ -213,4 +213,8 @@ const buildDrawnWorkbook = async (r) => {
     return Buffer.from(await book.xlsx.writeBuffer());
 };
 
-module.exports = { buildCoaepWorkbook, cleanRecord };
+// The official workbook with nothing filled in (no sample names or dates, no draft mark): the COAEP template to
+// download, fill in Excel and upload back.
+const blankCoaepTemplate = () => fillTemplate(cleanRecord({ cos: [], approved: true }));
+
+module.exports = { buildCoaepWorkbook, cleanRecord, blankCoaepTemplate };
