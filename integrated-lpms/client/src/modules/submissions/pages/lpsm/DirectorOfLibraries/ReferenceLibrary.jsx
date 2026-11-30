@@ -36,6 +36,7 @@ import { Bone } from '../../../components/LoadingSkeleton.jsx';
 import { typeLabel, unavailableReason, getCatalogSettings, refreshCatalogSettings } from '../../../utils/referenceCatalog.js';
 import { healthSummary } from '../../../utils/referenceHealth.js';
 import { csvRecordToRow } from '../../../utils/referenceImportRows.js';
+import ReferenceUploadDialog from '../../../components/ReferenceUploadDialog.jsx';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
 import { alertDialog } from '../../../utils/appDialog.jsx';
 import { toast } from '../../../utils/toast.jsx';
@@ -237,18 +238,14 @@ const ReferenceLibrary = () => {
   }, []);
 
   /* ── CSV bulk upload: parse here, check and import on the server ───── */
-  const handleBulkUpload = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      if (file.size > MAX_CSV_BYTES) throw new Error('CSV file is larger than 2 MB.');
-      const rows = parseReferenceCsv(await file.text()).map(csvRecordToRow);
-      if (rows.length === 0) throw new Error('The CSV file has no rows.');
-      setImportSource({ title: `Import ${file.name}`, rows, kind: 'csv' });
-    } catch (err) {
-      showPageToast(apiErrorMessage(err, 'The CSV file could not be read. Check its format.'), 'error');
-    }
+  // From the upload window: read the CSV and open the import check. A problem is thrown back to the window.
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const handleBulkUpload = async (file) => {
+    if (file.size > MAX_CSV_BYTES) throw new Error('The CSV file is larger than 2 MB.');
+    let rows;
+    try { rows = parseReferenceCsv(await file.text()).map(csvRecordToRow); } catch (err) { throw new Error(apiErrorMessage(err, 'The CSV file could not be read. Check its format.')); }
+    if (rows.length === 0) throw new Error('The CSV file has no rows.');
+    setImportSource({ title: `Import ${file.name}`, rows, kind: 'csv' });
   };
 
   const handleImported = (result) => {
@@ -258,7 +255,6 @@ const ReferenceLibrary = () => {
 
   /* ── Modal states ───────────────────────────────────────────────────── */
   const [viewRef, setViewRef] = useState(null);
-  const fileInputRef = useRef(null);
 
   /* ── Discovery model ───────────────────────────────────────────────── */
   const facetSource = useMemo(() => filterReferenceRecords(references, {
@@ -489,7 +485,7 @@ const ReferenceLibrary = () => {
               {/* One Add: a single reference, or many from a CSV file (the old Bulk Upload). */}
               <AddChoice
                 onOne={() => { setEditRef(null); setAddRefOpen(true); }}
-                onMany={() => fileInputRef.current?.click()}
+                onMany={() => setUploadOpen(true)}
               />
               <HeaderButton onClick={() => setRequestsOpen(true)} title="Titles instructors asked the library for" icon={<BookOpen />}>
                 Requests{pendingRequests ? ` (${pendingRequests})` : ''}
@@ -505,13 +501,7 @@ const ReferenceLibrary = () => {
 
           {loadState.error && <div role="alert" style={{ color: 'var(--danger)', margin: '8px 0' }}>{loadState.error}</div>}
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            style={{ display: 'none' }}
-            onChange={handleBulkUpload}
-          />
+          <ReferenceUploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} onReview={handleBulkUpload} />
 
           <div className={styles.toolbarRow}>
           <form className={styles.searchForm} role="search" onSubmit={(event) => event.preventDefault()}>
