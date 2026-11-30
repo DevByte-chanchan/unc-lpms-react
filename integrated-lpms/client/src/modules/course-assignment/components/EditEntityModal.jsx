@@ -343,13 +343,17 @@ const EditEntityModal = ({ title, termLabel, record, fields = [], onSave, onClos
           )}
 
           {extraTabs.length > 0 && (
-            <div role="tablist" aria-label="Sections" style={{ display: 'flex', gap: 4, marginTop: created || notice ? 0 : 12 }}>
+            // Simple text tabs sitting on the body's top line; the selected one is dark
+            // with a straight 2px underline (radius 0 so it doesn't curve at the ends).
+            <div role="tablist" aria-label="Sections"
+              style={{ display: 'flex', gap: 20, marginTop: created || notice ? 4 : 12 }}>
               {[{ key: 'details', label: 'Details' }, ...extraTabs].map((t) => {
                 const on = t.key === tab;
                 return (
-                  <button key={t.key} role="tab" aria-selected={on} onClick={() => setTab(t.key)} disabled={busy}
-                    style={{ background: 'transparent', border: 'none', borderBottom: '2px solid ' + (on ? C.primary : 'transparent'),
-                      padding: '8px 10px', marginBottom: -1, fontSize: 13, fontWeight: on ? 600 : 500,
+                  <button key={t.key} type="button" role="tab" aria-selected={on} onClick={() => setTab(t.key)} disabled={busy}
+                    style={{ background: 'transparent', border: 'none', borderRadius: 0, boxShadow: 'none',
+                      borderBottom: '2px solid ' + (on ? C.text : 'transparent'),
+                      padding: '8px 0', marginBottom: -1, fontFamily: 'inherit', fontSize: 13.5, fontWeight: on ? 600 : 500,
                       color: on ? C.text : C.textMuted, cursor: busy ? 'not-allowed' : 'pointer' }}>
                     {t.label}
                   </button>
