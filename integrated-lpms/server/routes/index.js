@@ -339,6 +339,13 @@ router.post('/title-requests', requireAuth, refLibCtrl.createTitleRequest);
 router.put('/title-requests/:id', requireAuth, requireRole('Director of Libraries', 'VPAA'), refLibCtrl.decideTitleRequest);
 
 // Program Documents, Front Pages, PO-PEO, Course Documents (COAEP/CO-PO) & Form Settings
+// The PO / PEO table read from a spreadsheet or a scan, and the front pages checked (programOutcomeFilesController)
+const poFilesCtrl = require('../controllers/submissions/programOutcomeFilesController');
+router.get('/program-outcomes/template.xlsx', requireAuth, poFilesCtrl.template);
+router.post('/program-outcomes/:programId/import', requireAuth, requireRole('Program Head'), express.raw({ type: () => true, limit: '6mb' }), poFilesCtrl.importProgramOutcomes);
+router.post('/program-outcomes/:programId/scan', requireAuth, requireRole('Program Head'), express.raw({ type: () => true, limit: '13mb' }), poFilesCtrl.scanProgramOutcomes);
+router.get('/program-outcomes/:programId/front-pages', requireAuth, poFilesCtrl.getFrontPages);
+router.post('/program-outcomes/:programId/front-pages/check', requireAuth, requireRole('Program Head'), poFilesCtrl.checkFrontPages);
 router.get('/program-outcomes', requireAuth, progDocCtrl.getProgramOutcomes);
 router.put('/program-outcomes', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), progDocCtrl.saveProgramOutcomes);
 
