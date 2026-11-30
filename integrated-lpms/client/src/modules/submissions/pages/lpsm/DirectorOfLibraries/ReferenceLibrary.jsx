@@ -309,11 +309,26 @@ const ReferenceLibrary = () => {
   const appliedFilterCount = [filterDepartment, filterType, filterYear, filterCourse].filter(Boolean).length;
   const hasDiscoveryCriteria = Boolean(query || filterDepartment || filterType || filterYear || filterCourse || recentOnly || tab !== 'active');
 
+  // The reference card and the filter dropdown play a short closing animation before they go (CSS: "closing").
+  const CLOSE_MS = 180;
+  const [previewClosing, setPreviewClosing] = useState(false);
+  const [filtersClosing, setFiltersClosing] = useState(false);
+  const closeFilters = () => {
+    setFiltersClosing(true);
+    setTimeout(() => { setFiltersOpen(false); setFiltersClosing(false); }, CLOSE_MS);
+  };
+  const closePreview = () => {
+    setPreviewClosing(true);
+    setTimeout(() => { setViewRef(null); setPreviewClosing(false); }, CLOSE_MS);
+  };
+  const closers = useRef({});
+  closers.current = { closeFilters, closePreview };
+
   useEffect(() => {
     const closePanels = (event) => {
       if (event.key !== 'Escape') return;
-      setFiltersOpen(false);
-      setViewRef(null);
+      closers.current.closeFilters();
+      closers.current.closePreview();
     };
     window.addEventListener('keydown', closePanels);
     return () => window.removeEventListener('keydown', closePanels);
@@ -374,9 +389,7 @@ const ReferenceLibrary = () => {
     }
   };
 
-  const handleClose = () => {
-    setViewRef(null);
-  };
+  const handleClose = () => closePreview();
 
   const resetDiscovery = () => {
     setQuery('');
@@ -530,7 +543,7 @@ const ReferenceLibrary = () => {
               {layoutMode !== 'courses' && (
                 <>
                   {hasDiscoveryCriteria && <button className={`${styles.resetButton} ${styles.narrowOnly}`} type="button" onClick={resetDiscovery}><RotateCcw size={12} /> Reset</button>}
-                  <button className={`btn btn-secondary ${styles.filterToggle}`} type="button" onClick={() => setFiltersOpen(open => !open)}
+                  <button className={`btn btn-secondary ${styles.filterToggle}`} type="button" onClick={() => (filtersOpen ? closeFilters() : setFiltersOpen(true))}
                     aria-expanded={filtersOpen} aria-label="Show/hide filters" title="Show/hide filters">
                     <Filter size={16} /> Filters{appliedFilterCount > 0 ? ` (${appliedFilterCount})` : ''}
                   </button>
@@ -545,7 +558,7 @@ const ReferenceLibrary = () => {
           </div>
         </div>
 
-      {filtersOpen && <button type="button" className={styles.filterBackdrop} onClick={() => setFiltersOpen(false)} aria-label="Close filters" />}
+      {filtersOpen && <button type="button" className={styles.filterBackdrop} onClick={closeFilters} aria-label="Close filters" />}
       {viewRef && <button type="button" className={styles.previewBackdrop} onClick={handleClose} aria-label="Close reference preview" />}
 
         <div className={`${styles.discoveryLayout} ${layoutMode === 'courses' ? styles.coursesMode : ''}`}>
@@ -591,9 +604,9 @@ const ReferenceLibrary = () => {
             )}
           </div>
         )}
-        <aside className={`${styles.facetRail} ${filtersOpen ? styles.filterDrawer : ''}`} aria-label="Reference filters">
+        <aside className={`${styles.facetRail} ${filtersOpen ? styles.filterDrawer : ''} ${filtersClosing ? styles.closing : ''}`} aria-label="Reference filters">
           <div className={styles.facetHeader}>
-            {filtersOpen && <button className={`${styles.drawerClose} app-icon-close`} type="button" onClick={() => setFiltersOpen(false)} aria-label="Close filters"><X size={16} /></button>}
+            {filtersOpen && <button className={`${styles.drawerClose} app-icon-close`} type="button" onClick={closeFilters} aria-label="Close filters"><X size={16} /></button>}
           </div>
 
           <div className={styles.facetGroup}>
@@ -741,7 +754,7 @@ const ReferenceLibrary = () => {
           </>)}
         </section>
 
-        <aside className={`${styles.previewPane} ${viewRef ? styles.previewSheet : ''}`} aria-label="Reference preview">
+        <aside className={`${styles.previewPane} ${viewRef ? styles.previewSheet : ''} ${previewClosing ? styles.closing : ''}`} aria-label="Reference preview">
           {previewReference ? (
             <>
               <div className={styles.previewHeader}><div className={styles.previewHeading}><h2 className={styles.previewTitle} title={previewReference.title}>{previewReference.title}</h2><div className={styles.previewId}><span className={styles.statusChip}>{previewReference.archived ? 'Archived' : 'Active'}</span></div></div><button className={`${styles.previewClose} app-icon-close`} type="button" onClick={handleClose} aria-label="Close reference preview"><X size={16} /></button></div>

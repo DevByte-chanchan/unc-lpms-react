@@ -2360,59 +2360,70 @@ button.filterToggle.filterToggle {
 }
 button.emptyAction.emptyAction { margin-top: 12px; }
 
-/* ── Calmer layout (all widths): the table has the page to itself. The filters open from the Filters button as a
-   left drawer, and a reference opens in a full-height drawer on the right, like the other side panels in the app,
-   instead of a card floating below the header. ── */
-.discoveryLayout.discoveryLayout.discoveryLayout { grid-template-columns: minmax(0, 1fr); }
+/* ── Calmer layout (all widths): the table has the page to itself. The filters drop down under the Filters button,
+   and a reference opens as a card centred against the right edge of the screen. Both slide in and out. ── */
+.discoveryLayout.discoveryLayout.discoveryLayout { grid-template-columns: minmax(0, 1fr); position: relative; }
 .noticeStrip.noticeStrip { grid-column: 1; }
 .facetRail.facetRail.facetRail { display: none; }
+button.filterToggle.filterToggle.filterToggle { display: inline-flex; }
+
+/* the filter dropdown: under the toolbar, at the right where the Filters button is */
 .facetRail.facetRail.filterDrawer.filterDrawer {
-  position: fixed;
+  position: absolute;
   top: 0;
-  left: 0;
+  right: 0;
+  left: auto;
   z-index: 3201;
   display: block;
-  width: min(320px, calc(100vw - 42px));
-  height: 100dvh;
-  padding: 16px;
+  width: min(320px, calc(100vw - 32px));
+  height: auto;
+  max-height: min(70vh, 560px);
+  padding: 12px 14px;
   box-sizing: border-box;
   overflow-y: auto;
   background: #fff;
-  border-right: 1px solid var(--line);
-  box-shadow: 12px 0 30px rgba(15, 35, 42, .18);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(15, 35, 42, .16);
+  transform-origin: top right;
+  animation: referenceDropIn .16s ease-out;
 }
-.filterDrawer .facetHeader { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.facetRail.facetRail.filterDrawer.filterDrawer.closing { animation: referenceDropOut .18s ease-in forwards; }
+.filterDrawer .facetHeader { display: flex; justify-content: flex-end; margin-bottom: 4px; }
 .filterDrawer .drawerClose { display: inline-flex; }
-button.filterToggle.filterToggle.filterToggle { display: inline-flex; }
+/* a click outside closes the dropdown; the page is not dimmed */
 .filterBackdrop.filterBackdrop.filterBackdrop {
   position: fixed;
   inset: 0;
   z-index: 3200;
   display: block;
   border: 0;
-  background: rgba(14, 30, 36, .32);
+  background: transparent;
 }
 
+/* the reference card: centred on the right side, its own height */
 .previewPane.previewPane.previewPane { display: none; }
 .previewPane.previewPane.previewSheet.previewSheet {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  top: 50%;
+  right: 20px;
+  bottom: auto;
   z-index: 3201;
   display: block;
-  width: min(440px, 100vw);
-  height: 100dvh;
-  max-height: none;
-  padding: 24px;
+  width: min(420px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100dvh - 48px);
+  padding: 22px;
   box-sizing: border-box;
   overflow-y: auto;
-  border-radius: 0;
-  border-left: 1px solid var(--line);
+  border-radius: 14px;
+  border: 1px solid var(--line);
   background: #fff;
-  box-shadow: -12px 0 32px rgba(15, 35, 42, .18);
-  animation: referenceDrawerIn .18s ease-out;
+  box-shadow: 0 20px 48px rgba(15, 35, 42, .22);
+  transform: translateY(-50%);
+  animation: referenceCardIn .2s ease-out;
 }
+.previewPane.previewPane.previewSheet.previewSheet.closing { animation: referenceCardOut .18s ease-in forwards; }
 .previewSheet button.previewClose.previewClose { display: inline-flex; }
 .previewBackdrop.previewBackdrop.previewBackdrop {
   position: fixed;
@@ -2420,7 +2431,14 @@ button.filterToggle.filterToggle.filterToggle { display: inline-flex; }
   z-index: 3200;
   display: block;
   border: 0;
-  background: rgba(14, 30, 36, .32);
+  background: rgba(14, 30, 36, .22);
+  animation: referenceFade .2s ease-out;
 }
-@keyframes referenceDrawerIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .previewPane.previewSheet { animation: none; } }
+@keyframes referenceCardIn { from { transform: translate(32px, -50%); opacity: 0; } to { transform: translate(0, -50%); opacity: 1; } }
+@keyframes referenceCardOut { from { transform: translate(0, -50%); opacity: 1; } to { transform: translate(32px, -50%); opacity: 0; } }
+@keyframes referenceDropIn { from { transform: translateY(-6px) scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes referenceDropOut { from { transform: none; opacity: 1; } to { transform: translateY(-6px) scale(.98); opacity: 0; } }
+@keyframes referenceFade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .previewPane.previewSheet, .previewPane.previewSheet.closing, .facetRail.filterDrawer, .facetRail.filterDrawer.closing, .previewBackdrop { animation: none; }
+}
