@@ -64,6 +64,7 @@ const refLibCtrl = require('../controllers/submissions/referenceLibraryControlle
 const progDocCtrl = require('../controllers/submissions/programDocumentsController');
 const coaepCtrl = require('../controllers/submissions/coaepController');
 const courseRefCtrl = require('../controllers/submissions/courseReferencesController');
+const courseDocCtrl = require('../controllers/submissions/courseDocumentsController');
 const deadlineConsultCtrl = require('../controllers/submissions/deadlinesAndConsultantsController');
 
 /* ============================================================================
@@ -350,6 +351,15 @@ router.post('/course-documents', requireAuth, requireRole('Program Head', 'Dean'
 // before /course-documents/:pcId/coaep, which would read 'export' as an offering id
 router.post('/course-documents/export/coaep', requireAuth, coaepCtrl.exportCoaep);
 router.get('/coaep/:pcId', requireAuth, requireOfferingAccess, coaepCtrl.getCoaep);
+// A course's uploaded COAEP / CO-PO file: Excel read into the table, PDF kept, picture or PDF scanned (courseDocumentsController)
+const rawFile = express.raw({ type: () => true, limit: '11mb' });
+router.get('/course-documents/template/:kind', requireAuth, courseDocCtrl.template);
+router.get('/course-documents/:pcId', requireAuth, requireOfferingAccess, courseDocCtrl.info);
+router.get('/course-documents/:pcId/:kind/file', requireAuth, requireOfferingAccess, courseDocCtrl.download);
+router.put('/course-documents/:pcId/:kind', requireAuth, requireRole('Program Head'), rawFile, courseDocCtrl.upload);
+router.delete('/course-documents/:pcId/:kind', requireAuth, requireRole('Program Head'), courseDocCtrl.remove);
+router.post('/course-documents/:pcId/:kind/scan', requireAuth, requireRole('Program Head'), rawFile, courseDocCtrl.scan);
+router.put('/course-documents/:pcId/:kind/scanned', requireAuth, requireRole('Program Head'), courseDocCtrl.saveScanned);
 router.post('/course-documents/:pcId/coaep', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), (req, res, next) => {
   req.body = { ...req.body, pc_offering_id: req.params.pcId, kind: 'coaep' };
   return progDocCtrl.saveCourseDocument(req, res, next);

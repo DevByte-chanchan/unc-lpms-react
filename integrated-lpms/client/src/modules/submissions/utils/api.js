@@ -369,31 +369,8 @@ async function adaptedRequest(endpoint, opts = {}) {
     const pcId = searchParams.get('pcId') || searchParams.get('pc_offering_id') || coaepByCode[1];
     return rawFetchJson(`/api/coaep/${encodeURIComponent(pcId)}`, opts);
   }
-  const cdGet = /^\/api\/course-documents\/(\d+)$/.exec(path);
-  if (cdGet && method === 'GET') {
-    const res = await rawFetchJson(`/api/course-documents?pc_offering_id=${cdGet[1]}`, opts);
-    const docs = res?.documents || [];
-    const out = {};
-    docs.forEach((d) => {
-      out[d.kind] = {
-        fileName: d.file_name,
-        contentType: d.content_type,
-        updatedAt: d.updatedAt,
-        parsed: d.parsed || null,
-      };
-    });
-    return out;
-  }
-  const cdKind = /^\/api\/course-documents\/(\d+)\/(co-po|coaep)$/.exec(path);
-  if (cdKind && (method === 'PUT' || method === 'POST')) {
-    const fd = new FormData();
-    const rawFileName = decodeURIComponent(opts.headers?.['X-File-Name'] || opts.headers?.['x-file-name'] || `${cdKind[2]}_${cdKind[1]}`);
-    const fileObj = opts.body instanceof File ? opts.body : new File([opts.body], rawFileName);
-    fd.append('file', fileObj);
-    fd.append('pc_offering_id', cdKind[1]);
-    fd.append('kind', cdKind[2]);
-    return rawFetchJson('/api/course-documents', { ...opts, method: 'POST', body: fd });
-  }
+  // The course's uploaded COAEP / CO-PO: the server answers /api/course-documents/:pcId[/:kind] itself
+  // (controllers/submissions/courseDocumentsController.js).
 
   // 10. Missing Submissions, Reminders & Deadlines
   const toShortSemester = (sem) => {
