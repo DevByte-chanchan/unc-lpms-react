@@ -1,5 +1,6 @@
 import { API_BASE } from './api.js'
 import { actingRole } from './session.js'
+import { getStoredToken } from '../../../shared/api.js'
 
 // The export page as a real PDF, made by the server's headless Chrome (POST /api/export/pdf): sharp lines and
 // selectable text, unlike page pictures. The server page loads nothing from the network, so every image is
@@ -31,7 +32,7 @@ export const renderPdfOnServer = async (html) => {
   const res = await fetch(`${API_BASE}/api/export/pdf`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'text/html', ...(role ? { 'X-LPMS-Role': role } : {}) },
+    headers: { 'Content-Type': 'text/html', ...(role ? { 'X-LPMS-Role': role } : {}), ...(getStoredToken() ? { Authorization: `Bearer ${getStoredToken()}` } : {}) },
     body: await embedImages(html),
   })
   if (!res.ok) throw new Error(`PDF export failed (HTTP ${res.status})`)

@@ -95,10 +95,7 @@ async function submitLearningPlan(req, res, next) {
         updatedAt: now,
       }, { transaction: t });
 
-      // Clear return snapshot once resubmitted
-      if (db.PlanReturnSnapshot) {
-        await db.PlanReturnSnapshot.destroy({ where: { offering_id: offering.pc_offering_id }, transaction: t });
-      }
+      // The return snapshot is kept: the approvers compare the resubmitted plan with it (utils/planChanges.js).
     });
 
     const courseCode = offering.course?.course_no || assignment.course_code || `Offering #${offering.pc_offering_id}`;

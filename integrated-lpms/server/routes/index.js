@@ -288,6 +288,20 @@ router.get('/assignments', requireAuth, workflowCtrl.listAssignments);
 router.get('/assignments/:pcId/workflow', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingWorkflow);
 router.get('/assignments/:pcId/checks', requireAuth, requireOfferingAccess, workflowCtrl.getPlanChecks);
 router.get('/assignments/:pcId/submit-check', requireAuth, requireOfferingAccess, workflowCtrl.getSubmitCheck);
+router.get('/plan-changes/:pcId', requireAuth, requireOfferingAccess, workflowCtrl.getPlanChanges);
+// POST /api/export/pdf — the signed-in user's export page (HTML) as a PDF, by headless Chrome (utils/pdfRenderer.js)
+router.post('/export/pdf', requireAuth, express.text({ type: () => true, limit: '15mb' }), async (req, res) => {
+  const html = typeof req.body === 'string' ? req.body : '';
+  if (!/^\s*<!doctype html|^\s*<html/i.test(html)) return res.status(400).json({ error: 'Send the export page as HTML.' });
+  try {
+    const pdf = await require('../utils/pdfRenderer').htmlToPdf(html);
+    res.set('Content-Type', 'application/pdf');
+    return res.send(Buffer.from(pdf));
+  } catch (err) {
+    console.error('PDF export failed:', err && err.message);
+    return res.status(503).json({ error: 'The PDF could not be made on the server.' });
+  }
+});
 router.get('/assignments/:pcId/review-record', requireAuth, requireOfferingAccess, workflowCtrl.getReviewRecord);
 router.get('/assignments/:pcId/signatures', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingSignatures);
 router.post('/assignments/:pcId/start-revision', requireAuth, requireRole('Program Head', 'Dean', 'VPAA', 'Instructor'), deadlineConsultCtrl.startRevision);

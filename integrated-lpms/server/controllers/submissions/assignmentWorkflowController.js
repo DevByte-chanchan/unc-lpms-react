@@ -7,6 +7,7 @@ const { evaluateAndIncrementRevisionOnApproval, formatTermFromDate } = require('
 const { createNotification, notifyUsersByRole } = require('../../services/notifyService');
 const { pastTermProblem } = require('../../services/termGuard');
 const { checkSubmission, planSubmissionBlockers, lateSubmission } = require('../../utils/planSubmission');
+const { snapshotOnReturn, planChanges } = require('../../utils/planChanges');
 
 /**
  * Unified Assignments & Approval Workflow Controller (M2 Composition + M3 Submissions)
@@ -340,6 +341,21 @@ exports.getOfferingWorkflow = async (req, res, next) => {
 
 // GET /api/assignments/:pcId/submit-check — what the instructor sees before confirming a submit:
 // { blockers: [...], late, daysLate, dueDate }. The submit routes refuse on the same rules.
+// GET /api/plan-changes/:pcId — what changed since the plan was returned (the Director sees the references only).
+exports.getPlanChanges = async (req, res, next) => {
+  try {
+    const pcId = Number(req.params.pcId);
+    const assignment = await db.CourseOfferingAssignment.findOne({ where: { pc_offering_id: pcId }, attributes: ['co_assign_id'], order: [['co_assign_id', 'DESC']], raw: true });
+    if (!assignment) return res.json({ since: null, changes: [] });
+    return res.json(await planChanges({
+      offeringId: pcId, coAssignId: assignment.co_assign_id, userId: req.user.user_id,
+      onlyReferences: req.user.activeRole === 'Director of Libraries',
+    }));
+  } catch (err) {
+    return next(err);
+  }
+};
+
 exports.getSubmitCheck = async (req, res, next) => {
   try {
     const pcId = Number(req.params.pcId);
@@ -679,20 +695,13 @@ exports.performWorkflowAction = async (req, res, next) => {
         }, { transaction: t });
       }
 
-      // Return to Instructor -> save return snapshot
+      // Return to Instructor -> copy the plan as it was, so the approvers see what changed when it comes back
+      // (utils/planChanges.js, GET /plan-changes/:pcId).
       if (
         (actionType === 'RETURNED' && (actorWorkflowRole === 'LIBRARY_DIRECTOR' || actorWorkflowRole === 'PROGRAM_HEAD')) ||
         (actionType === 'FORWARDED' && actorWorkflowRole === 'PROGRAM_HEAD')
       ) {
-        await db.PlanReturnSnapshot.upsert({
-          offering_id: offering.pc_offering_id,
-          payload: JSON.stringify({
-            returned_at: new Date().toISOString(),
-            returned_by: req.user.name,
-            returned_role: actorWorkflowRole,
-            note,
-          }),
-        }, { transaction: t });
+        await snapshotOnReturn(offering.pc_offering_id, assignment.co_assign_id, t);
       }
 
       return { log, nextWf, revisionEvaluation };
