@@ -2,7 +2,7 @@
 
 const { Op } = require('sequelize');
 const db = require('../../models');
-const { REFERENCE_TYPES, CANONICAL_REFERENCE_TYPES, normalizeReferenceType } = require('../../config/referenceTypes');
+const { CANONICAL_REFERENCE_TYPES, normalizeReferenceType, describeReferenceTypes, missingRequiredFields } = require('../../config/referenceTypes');
 const { normalizeIsbn, lookupIsbn } = require('../../utils/isbnLookup');
 const { notifyUsersByRole, createNotification } = require('../../services/notifyService');
 
@@ -15,7 +15,7 @@ const { notifyUsersByRole, createNotification } = require('../../services/notify
  */
 
 exports.getReferenceTypes = (_req, res) => {
-  return res.json({ types: REFERENCE_TYPES });
+  return res.json({ types: describeReferenceTypes() });
 };
 
 exports.listReferences = async (req, res, next) => {
@@ -241,6 +241,11 @@ exports.createReference = async (req, res, next) => {
   try {
     const title = String(req.body?.title || '').trim();
     if (!title) return res.status(400).json({ error: 'Reference title is required.' });
+    const missing = missingRequiredFields(req.body?.type || req.body?.reference_type || 'Textbook', req.body || {});
+    if (Object.keys(missing).length) return res.status(400).json({ error: Object.values(missing)[0], errors: missing });
+    if (req.body?.isbn && !normalizeIsbn(String(req.body.isbn).replace(/[ -]/g, ''))) {
+      return res.status(400).json({ error: 'This ISBN is not valid: its check digit does not match. Check the digits.', errors: { isbn: 'This ISBN is not valid.' } });
+    }
     const duplicate = findDuplicate({ title, author: req.body?.author || req.body?.authors, isbn: req.body?.isbn }, await storedForDuplicates());
     if (duplicate) return res.status(409).json(duplicateReply(duplicate));
 
@@ -277,7 +282,7 @@ exports.createReference = async (req, res, next) => {
         copies: req.body?.copies != null ? Number(req.body.copies) : null,
         status: req.body?.status || 'available',
         category: req.body?.category || null,
-        date_received: req.body?.date_received || null,
+        date_received: req.body?.date_received || req.body?.received || null,
         archived: false,
         created_by: req.user?.user_id || null,
       }, { transaction: t });
@@ -317,6 +322,13 @@ exports.updateReference = async (req, res, next) => {
     if (req.body?.archived !== undefined) updates.archived = Boolean(req.body.archived);
     if (req.body?.course_id !== undefined) updates.course_id = req.body.course_id ? Number(req.body.course_id) : null;
     if (req.body?.course_no !== undefined) updates.course_no = req.body.course_no;
+    if (req.body?.date_received !== undefined || req.body?.received !== undefined) updates.date_received = (req.body.date_received ?? req.body.received) || null;
+    // An edit may not turn it into a copy of another title (same title and authors, or the same ISBN).
+    if (updates.title !== undefined || updates.author !== undefined || updates.isbn !== undefined) {
+      const after = { title: updates.title ?? ref.title, author: updates.author ?? ref.author, isbn: updates.isbn ?? ref.isbn };
+      const duplicate = findDuplicate(after, await storedForDuplicates(), id);
+      if (duplicate) return res.status(409).json(duplicateReply(duplicate));
+    }
 
     const rawYear = req.body?.publication_year ?? req.body?.year;
     if (rawYear !== undefined) {
