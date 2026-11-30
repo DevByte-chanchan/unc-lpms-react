@@ -21,7 +21,13 @@ const style = (cell, { bold = false, fill = null, center = false, size = 9, wrap
 };
 // The form's footer goes on the printed page, not in cells, so the readers never take it for a row.
 const footer = (ws) => {
-  ws.headerFooter = { oddFooter: '&L&8Effectivity: 06/01/2024&C&8Revision No.: 0&R&8Page No.: &P of &N' };
+  // room above the table for the four-line form header
+  ws.pageSetup.margins = { left: 0.5, right: 0.5, top: 1.15, bottom: 0.75, header: 0.3, footer: 0.3 };
+  ws.headerFooter = {
+    // the syllabus form's header on every printed page (UNC-FM-VPAA-01)
+    oddHeader: '&C&"Arial,Bold"&10UNIVERSITY OF NUEVA CACERES\n&"Arial,Regular"&9COURSE SYLLABUS\nForm\nOFFICE OF THE VICE PRESIDENT OF ACADEMIC AFFAIRS&R&8Doc. Control No.:\n&"Arial,Bold"UNC-FM-VPAA-01',
+    oddFooter: '&L&8Effectivity: 06/01/2024&C&8Revision No.: 0&R&8Page No.: &P of &N',
+  };
 };
 // A note under the title, above the header (the readers start at the header row).
 const note = (ws, row, lastCol, text) => {
@@ -61,16 +67,17 @@ const poPeoTemplate = async () => {
   const book = new ExcelJS.Workbook();
   const page = { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
 
+  // as on the form: PROGRAM EDUCATIONAL OBJECTIVES (PEOs) | UNC MISSION STATEMENT, numbered "1. ..."
   const peo = book.addWorksheet('PEOs', { pageSetup: page });
-  peo.columns = [{ width: 8 }, { width: 90 }, { width: 14 }];
-  peo.mergeCells('A1:C1');
-  peo.getCell('A1').value = 'PROGRAM EDUCATIONAL OBJECTIVES (PEOs) AND THE UNC MISSION';
+  peo.columns = [{ width: 100 }, { width: 28 }];
+  peo.mergeCells('A1:B1');
+  peo.getCell('A1').value = 'PROGRAM EDUCATIONAL OBJECTIVES (PEOS) AND ITS RELATIONSHIP TO THE UNC MISSION STATEMENT';
   style(peo.getCell('A1'), { bold: true, fill: GREY });
-  note(peo, 2, 3, 'Put ✓ under UNC Mission when the PEO is aligned with the UNC mission. Add rows for more PEOs.');
-  ['PEO', 'Statement', 'UNC Mission'].forEach((h, i) => { peo.getCell(3, i + 1).value = h; style(peo.getCell(3, i + 1), { bold: true, fill: LIGHT, center: true }); });
+  note(peo, 2, 2, 'Write each PEO as "1. statement"; put ✓ under UNC MISSION STATEMENT when it is aligned with the UNC mission. Add rows for more PEOs.');
+  ['PROGRAM EDUCATIONAL OBJECTIVES (PEOs)', 'UNC MISSION STATEMENT'].forEach((h, i) => { peo.getCell(3, i + 1).value = h; style(peo.getCell(3, i + 1), { bold: true, fill: LIGHT, center: true }); });
   for (let r = 4; r <= 6; r++) {
-    peo.getCell(r, 1).value = r - 3;
-    for (let c = 1; c <= 3; c++) style(peo.getCell(r, c), { center: c !== 2 });
+    peo.getCell(r, 1).value = `${r - 3}. `;
+    style(peo.getCell(r, 1)); style(peo.getCell(r, 2), { center: true });
     peo.getRow(r).height = 30;
   }
   footer(peo);

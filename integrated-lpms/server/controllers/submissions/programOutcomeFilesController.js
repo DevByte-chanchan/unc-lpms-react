@@ -63,7 +63,8 @@ const parseProgramOutcomes = (matrices) => {
   const statementCol = col(peoSheet.cells, (c) => c === 'statement' || c.startsWith('programeducationalobjective'));
   const missionCol = col(peoSheet.cells, (c) => c.includes('mission'));
   const peos = peoSheet.matrix.slice(peoSheet.index + 1)
-    .map((r) => ({ statement: clean((r || [])[statementCol]), missionAligned: missionCol < 0 ? true : ticked((r || [])[missionCol]) }))
+    // "1. statement" on the form: the number is not part of the statement (a row with only "2." is empty)
+    .map((r) => ({ statement: clean((r || [])[statementCol]).replace(/^\d+[.)]\s*/, ''), missionAligned: missionCol < 0 ? true : ticked((r || [])[missionCol]) }))
     .filter((p) => p.statement);
   const descCol = col(poSheet.cells, (c) => c === 'description' || c.startsWith('programoutcome') || c.startsWith('bythetimeofgraduation'));
   const peoCols = poSheet.cells.map((c, i) => ({ i, n: Number((c.match(/^peo(\d+)$/) || [])[1]) })).filter((x) => x.n);
