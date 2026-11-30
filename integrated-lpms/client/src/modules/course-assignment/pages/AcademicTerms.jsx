@@ -68,18 +68,47 @@ const SLATE_200 = '#E2E8F0';
 const SLATE_100 = '#F1F5F9';
 const SLATE_50  = '#F8FAFC';
 
+// Stored as '1' / '2' or as '1st Semester' / '2nd Semester' / 'Summer'.
 const semRank = (s) => {
-  const v = String(s || '').toLowerCase();
-  if (v === 'summer' || v === '3') return 3;
-  if (v === '2') return 2;
-  if (v === '1') return 1;
-  return Number(v) || 0;
+  const v = String(s || '').trim().toLowerCase();
+  if (v === 'summer' || v === 'midyear' || v === '3' || /^(summer|mid-?year)\b/.test(v)) return 3;
+  const m = v.match(/^(\d)/);
+  return m ? Number(m[1]) : 0;
 };
 const startYear = (sy) => {
   const m = String(sy || '').match(/(\d{4})/);
   return m ? Number(m[1]) : 0;
 };
 const rank = (p) => startYear(p.school_year) * 1000 + semRank(p.semester);
+
+// The Semester dropdown's choices, in term order. There is no Summer / Midyear
+// term in the form, so the term after the 2nd Semester is the next school
+// year's 1st Semester.
+const SEMESTER_CHOICES = [
+  { value: '1', label: '1st Semester' },
+  { value: '2', label: '2nd Semester' },
+];
+
+/**
+ * The term after `p` ({ school_year, semester }), as the New Term form's fields
+ * { year_from, year_to, semester }, or null when `p` has no school year.
+ *   1st Semester 2026-2027 → 2nd Semester 2026-2027
+ *   2nd Semester 2026-2027 → 1st Semester 2027-2028
+ *   Summer 2026-2027 (older data) → 1st Semester 2027-2028
+ */
+function nextTermAfter(p) {
+  const y = startYear(p && p.school_year);
+  if (!y) return null;
+  const i = SEMESTER_CHOICES.findIndex((c) => semRank(c.value) === semRank(p.semester));
+  if (i >= 0 && i < SEMESTER_CHOICES.length - 1) return { year_from: y, year_to: y + 1, semester: SEMESTER_CHOICES[i + 1].value };
+  return { year_from: y + 1, year_to: y + 2, semester: SEMESTER_CHOICES[0].value };
+}
+
+/** The school year running today (it starts in June): 2026-2027 from June 2026 to May 2027. */
+const currentSchoolYearStart = () => {
+  const d = new Date();
+  return d.getMonth() >= 5 ? d.getFullYear() : d.getFullYear() - 1;
+};
 
 // Formal public-document date format: "February 12, 2028".
 // Falls back to dash when the value is missing or unparseable.
@@ -756,6 +785,8 @@ const AcademicTerms = () => {
   // Dates filled from the uploaded school calendar ("from calendar" tags), per form.
   const [editFromCal,   setEditFromCal]   = React.useState(() => new Set());
   const [updateFromCal, setUpdateFromCal] = React.useState(() => new Set());
+  // Set when the New Term form opens pre-filled: SchoolCalendarFill scans that term's calendar once.
+  const [updateAutoScan, setUpdateAutoScan] = React.useState(null);
   const dropTag = (setTags) => (key) => setTags((s) => {
     if (!s.has(key)) return s;
     const n = new Set(s);
@@ -882,23 +913,29 @@ const AcademicTerms = () => {
   // mode='sem'  → Update Sem (next semester in the SAME school year as
   //               the current term; school-year selector hidden)
   // mode='term' → Start a New Term (pick a fresh school year + sem)
+  // The form opens on the term after the current one (nextTermAfter), skipping
+  // terms that already exist; with no current term, after the latest term; with
+  // no terms at all, the 1st Semester of the school year running today.
   const startUpdate = (mode = 'term') => {
-    let yFrom = thisYear, yTo = thisYear + 1, semester = '1';
-    if (currentTerm) {
-      yFrom = startYear(currentTerm.school_year) || thisYear;
-      yTo = yFrom + 1;
-      if (currentTerm.semester === '1') { semester = '2'; }
-      else if (currentTerm.semester === '2') {
-        // Advancing past 2nd sem rolls into the next year's 1st sem
-        // for a fresh "New Term"; for "Update Sem" we just default to 1st.
-        if (mode === 'term') { yFrom += 1; yTo += 1; }
-        semester = '1';
+    const latest = periods.length ? periods.reduce((best, p) => (rank(p) > rank(best) ? p : best), periods[0]) : null;
+    const base = currentTerm || latest;
+    const first = (base && nextTermAfter(base))
+      || { year_from: currentSchoolYearStart(), year_to: currentSchoolYearStart() + 1, semester: SEMESTER_CHOICES[0].value };
+    const exists = (t) => periods.some((p) => startYear(p.school_year) === t.year_from && semRank(p.semester) === semRank(t.semester));
+    let pick = first;
+    let taken = exists(first);
+    // "Start a New Term" moves on to the next free term; "Update Sem" stays in the current school year.
+    if (taken && mode === 'term') {
+      for (let t = nextTermAfter({ school_year: first.year_from + '-' + first.year_to, semester: first.semester });
+        t && YEARS.includes(t.year_to); t = nextTermAfter({ school_year: t.year_from + '-' + t.year_to, semester: t.semester })) {
+        if (!exists(t)) { pick = t; taken = false; break; }
       }
-      else { semester = '1'; }
     }
-    setUpdateBuf({ mode, year_from: yFrom, year_to: yTo, semester, ...BLANK_TERM_DATES });
+    setUpdateBuf({ mode, ...pick, ...BLANK_TERM_DATES });
     setUpdateFromCal(new Set());
-    setError(null);
+    setError(taken ? formatPeriodLabel({ school_year: pick.year_from + '-' + pick.year_to, semester: pick.semester }) + ' already exists.' : null);
+    // Scan the school calendar for the pre-filled term, as if it had been picked by hand.
+    setUpdateAutoScan(taken ? null : Date.now());
     setFocus('current-update');
   };
 
@@ -1395,7 +1432,7 @@ const AcademicTerms = () => {
                       <SelectField
                         label="School Year"
                         value={updateBuf.year_from}
-                        onChange={(v) => { setUpdateBuf((b) => ({ ...b, year_from: Number(v), year_to: Number(v) + 1, ...BLANK_TERM_DATES })); setUpdateFromCal(new Set()); }}
+                        onChange={(v) => { setUpdateBuf((b) => ({ ...b, year_from: Number(v), year_to: Number(v) + 1, ...BLANK_TERM_DATES })); setUpdateFromCal(new Set()); setUpdateAutoScan(null); }}
                         disabled={saving}
                       >
                         {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -1405,7 +1442,7 @@ const AcademicTerms = () => {
                         label="School Year"
                         hideLabel
                         value={updateBuf.year_to}
-                        onChange={(v) => { setUpdateBuf((b) => ({ ...b, year_to: Number(v), ...BLANK_TERM_DATES })); setUpdateFromCal(new Set()); }}
+                        onChange={(v) => { setUpdateBuf((b) => ({ ...b, year_to: Number(v), ...BLANK_TERM_DATES })); setUpdateFromCal(new Set()); setUpdateAutoScan(null); }}
                         disabled={saving}
                       >
                         {YEARS.filter((y) => y > updateBuf.year_from).map((y) => <option key={y} value={y}>{y}</option>)}
@@ -1418,7 +1455,7 @@ const AcademicTerms = () => {
                     label="Semester"
                     value={updateBuf.semester}
                     onChange={(v) => {
-                      if (v !== updateBuf.semester) setUpdateFromCal(new Set());
+                      if (v !== updateBuf.semester) { setUpdateFromCal(new Set()); setUpdateAutoScan(null); }
                       setUpdateBuf((b) => (
                         v === b.semester
                           ? b
@@ -1427,8 +1464,7 @@ const AcademicTerms = () => {
                     }}
                     disabled={saving}
                   >
-                    <option value="1">1st Semester</option>
-                    <option value="2">2nd Semester</option>
+                    {SEMESTER_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                   </SelectField>
 
                   {/* 2. Fill the dates from the uploaded school calendar (reviewed first) */}
@@ -1437,6 +1473,7 @@ const AcademicTerms = () => {
                     semester={updateBuf.semester}
                     purpose="create"
                     disabled={saving}
+                    autoScanKey={updateAutoScan}
                     onApply={applyCalendar(setUpdateBuf, setUpdateFromCal)} />
 
                   {/* 3. Start + End — strictly bounded by the school year window */}

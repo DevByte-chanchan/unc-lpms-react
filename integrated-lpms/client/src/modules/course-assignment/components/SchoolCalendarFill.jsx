@@ -74,7 +74,7 @@ const isPdf = (cal, file) => (file ? /\.pdf$/i.test(file.name) || file.type === 
 
 // ───────────────────────────── the button ─────────────────────────────
 
-export default function SchoolCalendarFill({ schoolYear, semester, purpose = 'create', disabled, onApply }) {
+export default function SchoolCalendarFill({ schoolYear, semester, purpose = 'create', disabled, onApply, autoScanKey = null }) {
   const inputRef = React.useRef(null);
   const [kept, setKept] = React.useState(null); // the year's kept calendar (summary)
   const [busy, setBusy] = React.useState(false);
@@ -142,13 +142,14 @@ export default function SchoolCalendarFill({ schoolYear, semester, purpose = 'cr
     }
   };
 
-  const fromKept = async () => {
+  // auto: started by the form (autoScanKey), not a click; never opens the file picker.
+  const fromKept = async (auto = false) => {
     setError(null);
     setBusy(true);
     try {
       const r = await SchoolCalendarsAPI.latest(schoolYear, { semester, purpose });
       if (!alive.current) return;
-      if (!r || !r.calendar) { setKept(null); inputRef.current && inputRef.current.click(); return; }
+      if (!r || !r.calendar) { setKept(null); if (!auto && inputRef.current) inputRef.current.click(); return; }
       show(r.calendar, null);
     } catch (err) {
       if (alive.current) setError(err.message || "Couldn't open the calendar.");
@@ -158,6 +159,17 @@ export default function SchoolCalendarFill({ schoolYear, semester, purpose = 'cr
   };
 
   const pick = () => { setError(null); if (inputRef.current) inputRef.current.click(); };
+
+  // The form opened pre-filled (a new autoScanKey): scan this school year's kept
+  // calendar once, exactly as the button does, so its review opens with the dates.
+  // No calendar for the year: nothing happens and the upload hint stays.
+  const autoDone = React.useRef(null);
+  React.useEffect(() => {
+    if (autoScanKey == null || autoDone.current === autoScanKey) return;
+    if (!kept || kept.school_year !== schoolYear || disabled || busy) return;
+    autoDone.current = autoScanKey;
+    fromKept(true);
+  }, [autoScanKey, kept, schoolYear, disabled, busy]); // eslint-disable-line react-hooks/exhaustive-deps
   const label = kept && kept.school_year ? 'Fill from the ' + kept.school_year + ' calendar' : 'Fill from school calendar';
 
   return (
@@ -165,7 +177,7 @@ export default function SchoolCalendarFill({ schoolYear, semester, purpose = 'cr
       <input ref={inputRef} type="file" accept={ACCEPT} onChange={onFile} style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
         <AiOutlineButton
-          onClick={kept ? fromKept : pick}
+          onClick={kept ? () => fromKept() : pick}
           disabled={disabled || busy}
           aria-busy={busy}
           icon={busy ? <Loader size={14} className="calSpin" aria-hidden="true" /> : (kept ? <Sparkle size={14} /> : <Upload size={14} aria-hidden="true" />)}
