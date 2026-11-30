@@ -232,7 +232,8 @@ function VpaaApprovedTosRepository() {
 
   return (
     <div style={{
-      padding: '24px 30px',
+      // No outer padding: the page margin comes from the shell (24px top, 30px sides).
+      padding: 0,
       background: '#FFFFFF',
       height: '100%',
       overflow: 'hidden',

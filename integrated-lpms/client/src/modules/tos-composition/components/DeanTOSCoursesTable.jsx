@@ -4,6 +4,7 @@ import styles from '../styles/CoursesTable.module.sass';
 import { ChevronRight, Download, AlertTriangle, Search, List, Grid } from 'react-feather';
 import { fetchCourses } from '../services/api.js';
 import PeriodSelector from '../../../shared/PeriodSelector.jsx';
+import { titleClass } from '../../../shared/PageTitle.jsx';
 import { usePeriod } from '../../../shared/period.jsx';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
@@ -195,7 +196,7 @@ const DeanTOSCoursesTable = () => {
 
             <div className={`${styles.header} ${styles.ctToolbar}`}>
                 <div className={styles.ctToolbarLeft}>
-                    <h2 className={styles.ctTitle}>TABLE OF SPECIFICATIONS REVIEW</h2>
+                    <h1 className={`${titleClass} ${styles.ctTitle}`}>Table of Specifications Review</h1>
                     <div className={`${styles.filterA} ${styles.ctSelectorsPill}`}>
                         <PeriodSelector prominent={false} />
                         <select className={styles['header-select']} value={examType} onChange={e => setExamType(e.target.value)} aria-label="Exam period">
