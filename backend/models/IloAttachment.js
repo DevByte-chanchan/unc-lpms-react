@@ -36,6 +36,11 @@ const IloAttachment = sequelize.define('IloAttachment', {
         allowNull: false,
         defaultValue: 'objective'
     },
+    role: {
+        type: DataTypes.STRING(32),
+        allowNull: false,
+        defaultValue: 'assessment'
+    },
     size: {
         type: DataTypes.INTEGER,
         allowNull: false,

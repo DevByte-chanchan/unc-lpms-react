@@ -16,9 +16,9 @@ const SideNavigation = ({ mode = 'instructor' }) => {
     if (mode === 'ovpaa') defaultPage = 'Dashboard';
     let selected = searchParams.get('page') || defaultPage;
 
-    if (location.pathname === '/assignedtos' || location.pathname.startsWith('/tos/') || location.pathname === '/role/program-head/tos') {
+    if (location.pathname === '/assignedtos' || location.pathname.startsWith('/tos/') || location.pathname === '/role/program-head/tos' || location.pathname === '/role/dean/tos') {
         selected = 'TOS';
-    } else if (location.pathname === '/dashboard' || location.pathname === '/role/program-head/dashboard') {
+    } else if (location.pathname === '/dashboard' || location.pathname === '/role/program-head/dashboard' || location.pathname === '/role/dean/dashboard') {
         selected = 'Dashboard';
     }
 
@@ -34,6 +34,8 @@ const SideNavigation = ({ mode = 'instructor' }) => {
         if (page === 'Dashboard') {
             if (mode === 'program-head') {
                 navigate('/role/program-head/dashboard');
+            } else if (mode === 'dean') {
+                navigate('/role/dean/dashboard');
             } else {
                 navigate('/dashboard');
             }
@@ -46,6 +48,8 @@ const SideNavigation = ({ mode = 'instructor' }) => {
         else if (page === 'TOS') {
             if (mode === 'program-head') {
                 navigate('/role/program-head/tos');
+            } else if (mode === 'dean') {
+                navigate('/role/dean/tos');
             } else {
                 navigate('/assignedtos');
             }
@@ -222,12 +226,22 @@ const SideNavigation = ({ mode = 'instructor' }) => {
 
                 {mode === 'dean' && (
                     <>
-                        <div className={`${styles.list} ${!isExpanded ? styles.collapsed : ''} ${styles.disabled}`}>
+                        <div
+                            onClick={() => handlePageChange('TOS')}
+                            className={`${styles.list} ${!isExpanded ? styles.collapsed : ''} ${selected === 'TOS' ? styles.selected : ''}`}
+                            title="TOS"
+                            aria-label="TOS"
+                        >
+                            <TableProperties size={20} strokeWidth={2} className={styles.navIcon} />
+                            {isExpanded && <span className={styles.listText}>TOS</span>}
+                        </div>
+
+                        <div className={`${styles.list} ${!isExpanded ? styles.collapsed : ''} ${styles.disabled}`} title="Faculty">
                             <Users size={20} strokeWidth={2} className={styles.navIcon} />
                             {isExpanded && <span className={styles.listText}>Faculty</span>}
                         </div>
 
-                        <div className={`${styles.list} ${!isExpanded ? styles.collapsed : ''} ${styles.disabled}`}>
+                        <div className={`${styles.list} ${!isExpanded ? styles.collapsed : ''} ${styles.disabled}`} title="Programs">
                             <BookOpen size={20} strokeWidth={2} className={styles.navIcon} />
                             {isExpanded && <span className={styles.listText}>Programs</span>}
                         </div>
@@ -271,7 +285,7 @@ const SideNavigation = ({ mode = 'instructor' }) => {
                             <button className={styles.popupItem} onClick={() => gotoRole('/role/program-head/dashboard')}>Program head</button>
                             <button className={`${styles.popupItem} ${styles.disabled}`}>Director of Libraries</button>
                             <button className={`${styles.popupItem} ${styles.disabled}`}>Industry Consultant</button>
-                            <button className={`${styles.popupItem} ${styles.disabled}`}>Dean</button>
+                            <button className={styles.popupItem} onClick={() => gotoRole('/role/dean/dashboard')}>Dean</button>
                             <button className={`${styles.popupItem} ${styles.disabled}`}>OIC-OVPAA</button>
                         </div>
                     )}

@@ -18,14 +18,15 @@ export const canPreviewFile = (filename = '') => {
     return /\.(pdf|docx|doc|xlsx|xls|csv|png|jpe?g|webp|gif|svg|txt|log|md)$/i.test(filename || '');
 };
 
-export const getNewTabUrl = (file) => {
+export const getNewTabUrl = (file, { allowDownload = true } = {}) => {
     if (!file) return '#';
     const filepath = file.filepath || '';
     const filename = file.filename || filepath;
-    return `/preview-attachment?filepath=${encodeURIComponent(filepath)}&filename=${encodeURIComponent(filename)}`;
+    const dlParam = allowDownload ? '' : '&download=0';
+    return `/preview-attachment?filepath=${encodeURIComponent(filepath)}&filename=${encodeURIComponent(filename)}${dlParam}`;
 };
 
-const DocumentViewer = ({ file, mode = 'modal', onClose }) => {
+const DocumentViewer = ({ file, mode = 'modal', onClose, allowDownload = true }) => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [sheetsData, setSheetsData] = useState(null);
@@ -170,9 +171,11 @@ const DocumentViewer = ({ file, mode = 'modal', onClose }) => {
                 <div className={styles.errorWrap}>
                     <AlertCircle size={36} color="#DC2626" />
                     <p>{error}</p>
-                    <a href={downloadUrl} download={filename} className={styles.actionBtn}>
-                        <Download size={14} /> Download File
-                    </a>
+                    {allowDownload && (
+                        <a href={downloadUrl} download={filename} className={styles.actionBtn}>
+                            <Download size={14} /> Download File
+                        </a>
+                    )}
                 </div>
             );
         }
@@ -180,7 +183,7 @@ const DocumentViewer = ({ file, mode = 'modal', onClose }) => {
         if (fileType === 'pdf') {
             return (
                 <iframe
-                    src={fileUrl}
+                    src={allowDownload ? fileUrl : `${fileUrl}#toolbar=0&navpanes=0`}
                     className={styles.iframe}
                     title={filename}
                 />
@@ -247,14 +250,16 @@ const DocumentViewer = ({ file, mode = 'modal', onClose }) => {
             <div className={styles.errorWrap}>
                 <FileText size={36} color="#6B7280" />
                 <p>Preview is not supported for this file format.</p>
-                <a href={downloadUrl} download={filename} className={styles.actionBtn}>
-                    <Download size={14} /> Download File
-                </a>
+                {allowDownload && (
+                    <a href={downloadUrl} download={filename} className={styles.actionBtn}>
+                        <Download size={14} /> Download File
+                    </a>
+                )}
             </div>
         );
     };
 
-    const newTabUrl = getNewTabUrl(file);
+    const newTabUrl = getNewTabUrl(file, { allowDownload });
 
     return (
         <div className={mode === 'page' ? styles.standalonePage : styles.modal}>
@@ -281,15 +286,17 @@ const DocumentViewer = ({ file, mode = 'modal', onClose }) => {
                             <span>New Tab</span>
                         </a>
                     )}
-                    <a
-                        href={downloadUrl}
-                        download={filename}
-                        className={styles.actionBtn}
-                        title="Download file"
-                    >
-                        <Download size={14} />
-                        <span>Download</span>
-                    </a>
+                    {allowDownload && (
+                        <a
+                            href={downloadUrl}
+                            download={filename}
+                            className={styles.actionBtn}
+                            title="Download file"
+                        >
+                            <Download size={14} />
+                            <span>Download</span>
+                        </a>
+                    )}
                     {onClose && (
                         <button
                             type="button"

@@ -1,14 +1,26 @@
 ﻿import { Router } from 'express';
-import { Course, TosStatus, sequelize } from '../models/index.js';
+import { Course, TosStatus, Comment, sequelize } from '../models/index.js';
 import { getSeasonConfig, isLocked, getCourseDeadline } from '../config/season.js';
 import { lockGuard } from '../middleware/lockGuard.js';
 
 const router = Router();
 
 router.get('/', async (req, res) => {
-    const courses = await Course.findAll({
-        include: [{ model: TosStatus, as: 'tosStatuses' }],
-        order: [['code', 'ASC']]
+    const [courses, openComments] = await Promise.all([
+        Course.findAll({
+            include: [{ model: TosStatus, as: 'tosStatuses' }],
+            order: [['code', 'ASC']]
+        }),
+        Comment.findAll({
+            where: { resolved: false },
+            attributes: ['courseCode', 'examPeriod']
+        })
+    ]);
+
+    const openCountMap = {};
+    openComments.forEach(c => {
+        const key = `${c.courseCode}|${c.examPeriod}`;
+        openCountMap[key] = (openCountMap[key] || 0) + 1;
     });
     
     const season = getSeasonConfig();
@@ -25,16 +37,24 @@ router.get('/', async (req, res) => {
         
         return {
             ...course.toJSON(),
+            reviewerRole: course.instructorIsProgramHead ? 'dean' : 'program-head',
             midtermLock,
             finalsLock,
             currentSeason: season,
             midtermTos: midtermStatus || null,
             finalsTos: finalsStatus || null,
+            midtermOpenComments: openCountMap[`${course.code}|Midterm`] || 0,
+            finalsOpenComments: openCountMap[`${course.code}|Finals`] || 0,
             midtermDeadline: getCourseDeadline(course.code, 'Midterm'),
             finalsDeadline: getCourseDeadline(course.code, 'Finals')
         };
     });
-    
+
+    const reviewerFilter = req.query?.reviewerRole;
+    if (reviewerFilter === 'dean' || reviewerFilter === 'program-head') {
+        return res.json(mapped.filter(c => c.reviewerRole === reviewerFilter));
+    }
+
     res.json(mapped);
 });
 
@@ -55,6 +75,7 @@ router.get('/:code', async (req, res) => {
     
     const payload = {
         ...course.toJSON(),
+        reviewerRole: course.instructorIsProgramHead ? 'dean' : 'program-head',
         midtermLock,
         finalsLock,
         currentSeason: season,
@@ -89,6 +110,7 @@ router.put('/:code', lockGuard, async (req, res) => {
     
     res.json({
         ...updated.toJSON(),
+        reviewerRole: updated.instructorIsProgramHead ? 'dean' : 'program-head',
         midtermLock: isLocked('Midterm', season, updated.learningPlanApproved, midtermApproved),
         finalsLock: isLocked('Finals', season, updated.learningPlanApproved, midtermApproved),
         currentSeason: season,

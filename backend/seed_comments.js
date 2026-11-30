@@ -1,6 +1,6 @@
 import { Comment, CourseOutcome, AssessmentItem, TosStatus, IloItem } from './models/index.js';
 
-const returnedCourses = ['BSCS214L', 'BSCS222L', 'BSCS324L', 'BSCS341L'];
+const returnedCourses = ['BSCS214L', 'BSCS222L', 'BSCS324L', 'BSCS341L', 'BSCS314L'];
 
 // Allowed Bloom's levels per ILO:
 //   ILO1 -> Remembering, Understanding
@@ -26,7 +26,7 @@ const commentsData = [
         ilo: 'ILO1',
         cognitiveLevel: 'Understanding',
         rowIndex: 1,
-        body: 'In Part II (Understanding), clarify whether students should compare time complexity growth rates graphically or algebraically.'
+        body: 'In the Understanding matching item, clarify whether students should compare time complexity growth rates graphically or algebraically.'
     },
     {
         courseCode: 'BSCS214L',
@@ -48,7 +48,7 @@ const commentsData = [
         ilo: 'ILO3',
         cognitiveLevel: 'Evaluating',
         rowIndex: 0,
-        body: 'Items 1-5 under Evaluating should require students to justify when recursion is preferable over iteration in terms of both time and call-stack space.'
+        body: 'Task 1 under Evaluating should require students to justify when recursion is preferable over iteration in terms of both time and call-stack space.'
     },
     {
         courseCode: 'BSCS214L',
@@ -78,7 +78,7 @@ const commentsData = [
         ilo: 'ILO2',
         cognitiveLevel: 'Applying',
         rowIndex: 0,
-        body: 'Items 1-5 should require handling edge cases (empty list, single-node tree, hash table resize) in the modular implementation.'
+        body: 'Task 1 (Applying) should require handling edge cases (empty list, single-node list, and head/tail boundaries) in the modular implementation.'
     },
     {
         courseCode: 'BSCS214L',
@@ -185,7 +185,7 @@ const commentsData = [
         ilo: 'ILO3',
         cognitiveLevel: 'Evaluating',
         rowIndex: 0,
-        body: 'Items 1-5 should require students to evaluate which graph model (directed, weighted, bipartite) best fits a real-world network scenario.',
+        body: 'Part I should require students to evaluate which graph model (directed, weighted, bipartite) best fits a real-world network scenario.',
         returnNumber: 1
     },
     {
@@ -212,7 +212,7 @@ const commentsData = [
         ilo: 'ILO2',
         cognitiveLevel: 'Applying',
         rowIndex: 0,
-        body: 'The updated truth-table item in Items 1-5 is well-structured, but please specify how partial credit is awarded when a row is omitted.',
+        body: 'The updated truth-table task in Part I is well-structured, but please specify how partial credit is awarded when a row is omitted.',
         returnNumber: 2
     },
     {
@@ -229,7 +229,7 @@ const commentsData = [
         co: 'CO1',
         ilo: 'ILO3',
         cognitiveLevel: 'Creating',
-        body: 'The proof-by-induction items under Creating are appropriate, but please include one divisibility or inequality induction option.',
+        body: 'The proof-by-induction task under Creating is appropriate, but please verify that the scoring breakdown covers base case, hypothesis, and algebraic closure.',
         returnNumber: 2
     },
     {
@@ -246,7 +246,7 @@ const commentsData = [
         ilo: 'ILO3',
         cognitiveLevel: 'Evaluating',
         rowIndex: 0,
-        body: 'Items 1-5 graph evaluation now covers directed vs. undirected graphs — add a 20% justification requirement for the chosen model.',
+        body: 'Part I graph evaluation now covers directed vs. undirected graphs — add a 20% justification requirement for the chosen model.',
         returnNumber: 2
     },
 
@@ -257,7 +257,7 @@ const commentsData = [
         ilo: 'ILO1',
         cognitiveLevel: 'Remembering',
         rowIndex: 0,
-        body: 'Items 1-5 should balance Agile ceremony definitions with software process metrics terminology.'
+        body: 'The Remembering question should balance Agile ceremony definitions with software process metrics terminology.'
     },
     {
         courseCode: 'BSCS324L',
@@ -265,7 +265,7 @@ const commentsData = [
         ilo: 'ILO1',
         cognitiveLevel: 'Understanding',
         rowIndex: 1,
-        body: 'In Part II, require students to explain the prioritization rationale (e.g., MoSCoW or WSJF) when organizing a sprint backlog.'
+        body: 'In the Understanding matching item, require students to distinguish prioritization rationale (MoSCoW vs. WSJF) when organizing a sprint backlog.'
     },
     {
         courseCode: 'BSCS324L',
@@ -279,14 +279,14 @@ const commentsData = [
         co: 'CO1',
         ilo: 'ILO2',
         cognitiveLevel: 'BSCS324L_Project_Rubric.pdf',
-        body: 'In BSCS324L_Project_Rubric.pdf, include teamsize, service discovery, and observability criteria for the microservices vs. monolith design task.'
+        body: 'In BSCS324L_Project_Rubric.pdf, include team size, service discovery, and observability criteria for the microservices vs. monolith design task.'
     },
     {
         courseCode: 'BSCS324L',
         co: 'CO1',
         ilo: 'ILO3',
         cognitiveLevel: 'Evaluating',
-        body: 'Consider adding an Evaluating-level task where students assess a codebase using static analysis findings and prioritize refactoring recommendations.'
+        body: 'Consider strengthening the Evaluating-level task so students assess a codebase using static analysis findings and prioritize refactoring recommendations.'
     },
     {
         courseCode: 'BSCS324L',
@@ -294,7 +294,7 @@ const commentsData = [
         ilo: 'ILO3',
         cognitiveLevel: 'Creating',
         rowIndex: 1,
-        body: 'In Part II (Creating), require students to cite established refactoring patterns (e.g., Fowler) when proposing an architectural redesign.'
+        body: 'In Task 2 (Creating), require students to cite established refactoring patterns (e.g., Fowler) when proposing an architectural redesign.'
     },
     {
         courseCode: 'BSCS324L',
@@ -302,7 +302,7 @@ const commentsData = [
         ilo: 'ILO1',
         cognitiveLevel: 'Remembering',
         rowIndex: 0,
-        body: 'Items 1-5 on CI/CD pipeline stages should distinguish between build, test, artifact staging, and deployment gates.'
+        body: 'Part I on CI/CD pipeline stages should distinguish between build, test, artifact staging, and deployment gates.'
     },
     {
         courseCode: 'BSCS324L',
@@ -318,7 +318,7 @@ const commentsData = [
         ilo: 'ILO2',
         cognitiveLevel: 'Applying',
         rowIndex: 0,
-        body: 'Items 1-5 CI/CD pipeline implementation should require handling pipeline failure and automated rollback scenarios.'
+        body: 'Part I CI/CD pipeline implementation should require handling pipeline failure and automated rollback scenarios.'
     },
     {
         courseCode: 'BSCS324L',
@@ -333,7 +333,7 @@ const commentsData = [
         ilo: 'ILO3',
         cognitiveLevel: 'Evaluating',
         rowIndex: 0,
-        body: 'In Items 1-5, ensure rolling-update vs. blue-green deployment trade-offs are evaluated against rollback speed and infrastructure cost.'
+        body: 'In Part I, ensure rolling-update vs. blue-green deployment trade-offs are evaluated against rollback speed and infrastructure cost.'
     },
     {
         courseCode: 'BSCS324L',
@@ -350,7 +350,7 @@ const commentsData = [
         ilo: 'ILO1',
         cognitiveLevel: 'Remembering',
         rowIndex: 0,
-        body: 'Items 1-5 on uninformed and informed search should explicitly distinguish completeness and optimality guarantees.',
+        body: 'Part I on uninformed and informed search should explicitly distinguish completeness and optimality guarantees.',
         returnNumber: 1
     },
     {
@@ -368,7 +368,7 @@ const commentsData = [
         ilo: 'ILO2',
         cognitiveLevel: 'Applying',
         rowIndex: 0,
-        body: 'Items 1-5 converting natural-language statements to first-order logic should include nested quantifiers and scope-ordering cases.',
+        body: 'Part I converting natural-language statements to first-order logic should include nested quantifiers and scope-ordering cases.',
         returnNumber: 1
     },
     {
@@ -385,7 +385,7 @@ const commentsData = [
         ilo: 'ILO3',
         cognitiveLevel: 'Evaluating',
         rowIndex: 0,
-        body: 'In Items 1-5, include criteria for evaluating variable-ordering (MRV) and value-ordering (LCV) heuristics in constraint satisfaction.',
+        body: 'In Part I, include criteria for evaluating variable-ordering (MRV) and value-ordering (LCV) heuristics in constraint satisfaction.',
         returnNumber: 1
     },
     {
@@ -402,7 +402,7 @@ const commentsData = [
         ilo: 'ILO2',
         cognitiveLevel: 'Applying',
         rowIndex: 0,
-        body: 'Items 1-5 on clustering should include selecting K using the elbow method from a provided SSE table and comparing Euclidean vs. Manhattan distance.',
+        body: 'Part I on clustering should include selecting K using the elbow method from a provided SSE table and comparing Euclidean vs. Manhattan distance.',
         returnNumber: 1
     },
     {
@@ -428,6 +428,53 @@ const commentsData = [
         cognitiveLevel: 'Creating',
         rowIndex: 1,
         body: 'In Part II, the end-to-end preprocessing pipeline design should require justification for feature scaling, missing-value imputation, and categorical encoding.',
+        returnNumber: 1
+    },
+
+    // ── BSCS314L – Data Communications (Return 1 – Resolved before Approval) ───
+    {
+        courseCode: 'BSCS314L',
+        co: 'CO1',
+        ilo: 'ILO1',
+        cognitiveLevel: 'Understanding',
+        rowIndex: 1,
+        body: 'Part II covers AM and FM modulation well but lacks phase modulation examples; add items distinguishing PSK and QAM constellations.',
+        returnNumber: 1
+    },
+    {
+        courseCode: 'BSCS314L',
+        co: 'CO1',
+        ilo: 'ILO2',
+        cognitiveLevel: 'Applying',
+        rowIndex: 0,
+        body: 'Include a worked CRC polynomial division and Hamming syndrome calculation problem alongside the TDM/CDMA comparison.',
+        returnNumber: 1
+    },
+    {
+        courseCode: 'BSCS314L',
+        co: 'CO1',
+        ilo: 'ILO3',
+        cognitiveLevel: 'Evaluating',
+        rowIndex: 0,
+        body: 'Expand the noisy-channel error-control rubric to evaluate ARQ retransmission overhead versus FEC bandwidth trade-offs.',
+        returnNumber: 1
+    },
+    {
+        courseCode: 'BSCS314L',
+        co: 'CO2',
+        ilo: 'ILO1',
+        cognitiveLevel: 'Understanding',
+        rowIndex: 1,
+        body: 'Clarify the comparison between OSPF link-state updates and BGP path-vector routing, and add a VLSM subnet mask question.',
+        returnNumber: 1
+    },
+    {
+        courseCode: 'BSCS314L',
+        co: 'CO2',
+        ilo: 'ILO3',
+        cognitiveLevel: 'Creating',
+        rowIndex: 1,
+        body: 'Add a lab-based remediation rubric criterion requiring students to diagnose packet loss directly from Wireshark TCP flow graphs.',
         returnNumber: 1
     }
 ];
@@ -460,6 +507,16 @@ export async function seedReturnedComments() {
     // Replace existing comments for the returned demo courses cleanly
     await Comment.destroy({ where: { courseCode: returnedCourses } });
 
+    const ROUND_TIMESTAMPS = {
+        'BSCS214L|1': new Date('2026-10-18T10:15:00+08:00'),
+        'BSCS222L|1': new Date('2026-10-12T14:20:00+08:00'),
+        'BSCS222L|2': new Date('2026-10-19T09:40:00+08:00'),
+        'BSCS324L|1': new Date('2026-10-19T11:05:00+08:00'),
+        'BSCS341L|1': new Date('2026-10-20T15:30:00+08:00'),
+        'BSCS314L|1': new Date('2026-10-12T09:05:00+08:00')
+    };
+    const roundOffsetCounter = {};
+
     for (const data of commentsData) {
         const coKey = data.courseCode + '|' + data.co;
         const key = data.courseCode + '|' + data.co + '|' + data.ilo;
@@ -473,7 +530,14 @@ export async function seedReturnedComments() {
             cogLevel = targetItem.cognitiveLevel || cogLevel;
         }
 
-        await Comment.create({
+        const roundNum = data.returnNumber || 1;
+        const tsKey = `${data.courseCode}|${roundNum}`;
+        const offsetMin = (roundOffsetCounter[tsKey] || 0) * 3;
+        roundOffsetCounter[tsKey] = (roundOffsetCounter[tsKey] || 0) + 1;
+        const baseTs = ROUND_TIMESTAMPS[tsKey] || new Date('2026-10-18T10:00:00+08:00');
+        const commentDate = new Date(baseTs.getTime() + offsetMin * 60000);
+
+        const created = await Comment.create({
             courseCode: data.courseCode,
             examPeriod: 'Midterm',
             co: data.co || '',
@@ -484,9 +548,13 @@ export async function seedReturnedComments() {
             body: data.body,
             courseOutcomeId: coMap[coKey] || null,
             assessmentItemId,
-            returnNumber: data.returnNumber || 1,
+            returnNumber: roundNum,
             resolved: false
         });
+        await Comment.sequelize.query(
+            'UPDATE comments SET created_at = ?, updated_at = ? WHERE id = ?',
+            { replacements: [commentDate, commentDate, created.id] }
+        );
     }
     console.log(`Seeded ${commentsData.length} comments for returned courses: ${returnedCourses.join(', ')}`);
 
@@ -498,13 +566,14 @@ export async function seedReturnedComments() {
     const resolvedCount = await Comment.count({ where: { courseCode: 'BSCS222L', returnNumber: 1, resolved: true } });
     console.log(`Marked ${resolvedCount} BSCS222L Return 1 comments as resolved`);
 
-    // Mark BSCS341L Return 1 comments as resolved (pending — instructor already submitted)
+    // Mark BSCS341L & BSCS314L Return 1 comments as resolved (resubmitted / approved)
     await Comment.update(
         { resolved: true },
-        { where: { courseCode: 'BSCS341L', returnNumber: 1 } }
+        { where: { courseCode: ['BSCS341L', 'BSCS314L'], returnNumber: 1 } }
     );
     const bscs341lResolved = await Comment.count({ where: { courseCode: 'BSCS341L', returnNumber: 1, resolved: true } });
-    console.log(`Marked ${bscs341lResolved} BSCS341L Return 1 comments as resolved`);
+    const bscs314lResolved = await Comment.count({ where: { courseCode: 'BSCS314L', returnNumber: 1, resolved: true } });
+    console.log(`Marked ${bscs341lResolved} BSCS341L and ${bscs314lResolved} BSCS314L Return 1 comments as resolved`);
 
     // update TosStatus for returned courses so returnCount reflects the actual cycle
     const statuses = await TosStatus.findAll({ where: { courseCode: returnedCourses } });

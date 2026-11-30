@@ -6,26 +6,32 @@ import { fetchCourses } from '../services/api.js';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
 
-const OverdueBadge = () => (
-    <span
-        style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 4,
-            padding: '2px 8px',
-            fontSize: 11,
-            fontWeight: 600,
-            color: '#DC2626',
-            background: 'transparent',
-            border: '1px solid #DC2626',
-            borderRadius: 9999,
-            whiteSpace: 'nowrap'
-        }}
-    >
-        <AlertTriangle size={11} color="#DC2626" aria-hidden="true" />
-        Overdue
-    </span>
-);
+const OverdueBadge = ({ deadline }) => {
+    const dueLabel = deadline
+        ? new Date(deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : '';
+    return (
+        <span
+            title={dueLabel ? `Due ${dueLabel}` : 'Past due date'}
+            style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '2px 8px',
+                fontSize: 11,
+                fontWeight: 600,
+                color: '#DC2626',
+                background: '#FEF2F2',
+                border: '1px solid #FECACA',
+                borderRadius: 9999,
+                whiteSpace: 'nowrap'
+            }}
+        >
+            <AlertTriangle size={11} color="#DC2626" aria-hidden="true" />
+            {dueLabel ? `Overdue · Due ${dueLabel}` : 'Overdue'}
+        </span>
+    );
+};
 
 const ProgramHeadTOSCoursesTable = () => {
     const currentYear = new Date().getFullYear();
@@ -55,7 +61,8 @@ const ProgramHeadTOSCoursesTable = () => {
         const navUpdate = location.state?.tosStatusUpdate;
         fetchCourses()
             .then(data => {
-                let result = data;
+                // Escalation rule: Program Head reviews courses of non-Program Head instructors only (PH-taught courses go to Dean)
+                let result = (data || []).filter(c => c.reviewerRole !== 'dean' && !c.instructorIsProgramHead);
                 
                 if (navUpdate) {
                     result = result.map(c => {
@@ -95,7 +102,16 @@ const ProgramHeadTOSCoursesTable = () => {
         .map(row => {
             const tos = examType === 'Midterm' ? row.midtermTos : row.finalsTos;
             const deadline = examType === 'Midterm' ? row.midtermDeadline : row.finalsDeadline;
-            const isOverdue = tos ? (tos.status !== 'approved' && deadline && new Date(deadline) < new Date()) : (deadline && new Date(deadline) < new Date());
+            const openComments = examType === 'Midterm' ? (row.midtermOpenComments || 0) : (row.finalsOpenComments || 0);
+            const returnCount = tos?.returnCount || 0;
+            const status = tos ? tos.status : 'draft';
+            const isOverdue = (() => {
+                if (!deadline || status === 'approved') return false;
+                if (status === 'pending') {
+                    return Boolean(tos?.submittedAt && new Date(tos.submittedAt) > new Date(deadline));
+                }
+                return new Date(deadline) < new Date();
+            })();
             const fmt = (ts) => {
                 if (!ts) return '';
                 const d = new Date(ts);
@@ -103,7 +119,10 @@ const ProgramHeadTOSCoursesTable = () => {
             };
             return {
                 ...row,
-                status: tos ? tos.status : 'draft',
+                status,
+                deadline,
+                openComments,
+                returnCount,
                 isOverdue,
                 dateSubmitted: tos ? fmt(tos.submittedAt) : '',
                 dateStatus: tos ? fmt(tos.status === 'approved' ? tos.approvedAt : tos.returnedAt) : ''
@@ -134,10 +153,12 @@ const ProgramHeadTOSCoursesTable = () => {
                 row,
                 courseCode: code,
                 courseName: name,
-                period: examType || 'Final',
-                semester: semester || '2nd Semester',
-                schoolYear: schoolYear || '2024-2025',
+                period: examType || 'Midterm',
+                semester: semester || '1st Semester',
+                schoolYear: schoolYear,
                 instructorName: row?.instructor,
+                submittedAt: row?.dateSubmitted,
+                approvedAt: row?.dateStatus,
             });
             setDocFile(file);
         } catch (err) {
@@ -164,7 +185,7 @@ const ProgramHeadTOSCoursesTable = () => {
 
             <div className={`${styles.header} ${styles.ctToolbar}`}>
                 <div className={styles.ctToolbarLeft}>
-                    <h2 className={styles.ctTitle}>ASSIGNED TABLE OF SPECIFICATIONS</h2>
+                    <h2 className={styles.ctTitle}>TABLE OF SPECIFICATIONS REVIEW</h2>
                     <div className={`${styles.filterA} ${styles.ctSelectorsPill}`}>
                         <select className={styles['header-select']} value={schoolYear} onChange={e => setSchoolYear(e.target.value)}>
                             {yearOptions}
@@ -258,6 +279,60 @@ const ProgramHeadTOSCoursesTable = () => {
                                     {row.instructor && (
                                         <p className={styles.ctCardMeta}>{row.instructor}</p>
                                     )}
+                                    {selectedStatus === 'pending' && row.returnCount >= 1 && (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                                            <span
+                                                title={`Resubmitted after ${row.returnCount} ${row.returnCount === 1 ? 'return' : 'returns'}`}
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    padding: '2px 8px',
+                                                    borderRadius: 9999,
+                                                    fontSize: 11,
+                                                    fontWeight: 600,
+                                                    background: '#EEF2FF',
+                                                    border: '1px solid #C7D2FE',
+                                                    color: '#4338CA'
+                                                }}
+                                            >
+                                                Resubmitted
+                                            </span>
+                                        </div>
+                                    )}
+                                    {selectedStatus === 'returned' && (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                                            <span style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                padding: '2px 8px',
+                                                borderRadius: 9999,
+                                                fontSize: 11,
+                                                fontWeight: 600,
+                                                background: row.openComments > 0 ? '#FEF2F2' : '#ECFDF5',
+                                                border: `1px solid ${row.openComments > 0 ? '#FECACA' : '#A7F3D0'}`,
+                                                color: row.openComments > 0 ? '#DC2626' : '#059669'
+                                            }}>
+                                                {row.openComments > 0
+                                                    ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
+                                                    : 'All comments resolved'}
+                                            </span>
+                                            {row.returnCount >= 2 && (
+                                                <span style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    padding: '2px 8px',
+                                                    borderRadius: 9999,
+                                                    fontSize: 11,
+                                                    fontWeight: 600,
+                                                    background: '#F1F5F9',
+                                                    border: '1px solid #E2E8F0',
+                                                    color: '#475569'
+                                                }}>
+                                                    Return {row.returnCount}
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                                 <div className={styles.ctCardFooter}>
                                     <div className={styles.ctCardActions}>
@@ -282,7 +357,7 @@ const ProgramHeadTOSCoursesTable = () => {
                                             </span>
                                         )}
                                     </div>
-                                    {row.isOverdue && <OverdueBadge />}
+                                    {row.isOverdue && <OverdueBadge deadline={row.deadline} />}
                                 </div>
                             </div>
                         );
@@ -292,10 +367,10 @@ const ProgramHeadTOSCoursesTable = () => {
                 <table>
                     <thead>
                     <tr>
-                        <th width={200}>{statusHeader}</th>
-                        <th width={130}>CODE</th>
-                        <th width={300}>COURSE NAME</th>
-                        <th width={200}>INSTRUCTOR</th>
+                        <th width={130}>{statusHeader}</th>
+                        <th width={105}>CODE</th>
+                        <th width={260}>COURSE NAME</th>
+                        <th width={155}>INSTRUCTOR</th>
                         <th className={styles.fill}></th>
                     </tr>
                     </thead>
@@ -304,12 +379,30 @@ const ProgramHeadTOSCoursesTable = () => {
                     {filteredCourses
                         .map((row, index) => (
                             <tr key={index}>
-                                <td width={200}>{selectedStatus === 'pending' ? row.dateSubmitted : row.dateStatus}</td>
-                                <td width={130}>{row.code}</td>
-                                <td width={300}>{row.name}</td>
-                                <td width={200}>{row.instructor}</td>
-                                <td className={styles.fill} style={{ gap: 20 }}>
-                                    {row.isOverdue && <OverdueBadge />}
+                                <td width={130}>{selectedStatus === 'pending' ? row.dateSubmitted : row.dateStatus}</td>
+                                <td width={105}>{row.code}</td>
+                                <td width={260}>{row.name}</td>
+                                <td width={155}>{row.instructor}</td>
+                                <td className={styles.fill} style={{ gap: 12 }}>
+                                    {selectedStatus === 'pending' && row.returnCount >= 1 && (
+                                        <span
+                                            title={`Resubmitted after ${row.returnCount} ${row.returnCount === 1 ? 'return' : 'returns'}`}
+                                            style={{ padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: '#EEF2FF', border: '1px solid #C7D2FE', color: '#4338CA', whiteSpace: 'nowrap' }}
+                                        >
+                                            Resubmitted
+                                        </span>
+                                    )}
+                                    {selectedStatus === 'returned' && row.returnCount >= 2 && (
+                                        <span style={{ padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: '#F1F5F9', border: '1px solid #E2E8F0', color: '#475569', whiteSpace: 'nowrap' }}>
+                                            Return {row.returnCount}
+                                        </span>
+                                    )}
+                                    {selectedStatus === 'returned' && (
+                                        <span style={{ padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: row.openComments > 0 ? '#FEF2F2' : '#ECFDF5', border: `1px solid ${row.openComments > 0 ? '#FECACA' : '#A7F3D0'}`, color: row.openComments > 0 ? '#DC2626' : '#059669', whiteSpace: 'nowrap' }}>
+                                            {row.openComments > 0 ? `${row.openComments} open` : 'All resolved'}
+                                        </span>
+                                    )}
+                                    {row.isOverdue && <OverdueBadge deadline={row.deadline} />}
                                     {selectedStatus === 'approved' && (
                                         <button className={styles.exportBtn} onClick={() => handleExportDemoPdf(row)}>
                                             Export <Download size={16} />

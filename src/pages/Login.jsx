@@ -11,7 +11,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, AlertCircle, ChevronRight } from 'react-feather';
 import unclogo from '../assets/unclogo.png';
-import { INSTRUCTOR, PROGRAM_HEAD } from '../constants/users.js';
+import { INSTRUCTOR, PROGRAM_HEAD, DEAN } from '../constants/users.js';
 import styles from '../styles/Login.module.sass';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
@@ -22,11 +22,13 @@ const DOMAIN_MESSAGE = `Use your @${ALLOWED_EMAIL_DOMAIN} email address.`;
 const ROLE_HOMES = {
   'Instructor': '/dashboard',
   'Program Head': '/role/program-head/dashboard',
+  'Dean': '/role/dean/dashboard',
 };
 
 const ROLE_DESCRIPTIONS = {
   'Instructor': 'Write syllabi and TOS for the courses assigned to you.',
   'Program Head': 'Manage your program’s courses, assignments and TOS reviews.',
+  'Dean': 'Review and approve TOS submitted by Program Heads in SCIS.',
 };
 
 const DEMO_ACCOUNTS = [
@@ -41,6 +43,12 @@ const DEMO_ACCOUNTS = [
     name: PROGRAM_HEAD.display,
     email: 'jake.peralta@unc.edu.ph',
     home: ROLE_HOMES['Program Head'],
+  },
+  {
+    role: 'Dean',
+    name: DEAN.display,
+    email: 'sophia.sterling@unc.edu.ph',
+    home: ROLE_HOMES['Dean'],
   },
 ];
 
@@ -66,7 +74,10 @@ function resolveRolesForEmail(email) {
   if (local.includes('jake') || local.includes('peralta') || local.includes('vance') || local === 'programhead' || local === 'program.head') {
     return ['Program Head'];
   }
-  return ['Instructor', 'Program Head'];
+  if (local.includes('sophia') || local.includes('sterling') || local === 'dean') {
+    return ['Dean'];
+  }
+  return ['Instructor', 'Program Head', 'Dean'];
 }
 
 export const Brand = () => (

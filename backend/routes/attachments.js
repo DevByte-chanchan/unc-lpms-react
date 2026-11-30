@@ -1,9 +1,10 @@
 import { Router } from 'express';
+import { Op } from 'sequelize';
 import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { IloAttachment } from '../models/index.js';
+import { IloAttachment, AlignmentResult, AssessmentItem, Comment } from '../models/index.js';
 import { lockGuard } from '../middleware/lockGuard.js';
 
 const router = Router();
@@ -49,12 +50,13 @@ const handleUpload = (req, res, next) => {
 router.post('/:code/:period/attachments', lockGuard, handleUpload, async (req, res) => {
     try {
         const { code, period } = req.params;
-        const { iloId, type } = req.body;
+        const { iloId, type, role } = req.body;
         
         if (!req.file) {
             return res.status(400).json({ error: 'No file uploaded' });
         }
 
+        const safeRole = ['assessment', 'task_instructions', 'task_rubric'].includes(role) ? role : 'assessment';
         const attachment = await IloAttachment.create({
             courseCode: code,
             examPeriod: period,
@@ -62,6 +64,7 @@ router.post('/:code/:period/attachments', lockGuard, handleUpload, async (req, r
             filename: req.file.originalname,
             filepath: req.file.filename,
             type: type || 'objective',
+            role: safeRole,
             size: req.file.size
         });
 
@@ -111,6 +114,9 @@ router.put('/:code/:period/attachments/:id', lockGuard, handleUpload, async (req
         attachment.filepath = req.file.filename;
         attachment.size = req.file.size;
         await attachment.save();
+        await AlignmentResult.destroy({
+            where: { courseCode: code, examPeriod: period, attachmentId: attachment.id }
+        }).catch(() => {});
 
         // Remove the previous file from disk only after the DB update succeeded
         const oldPath = path.join(uploadDir, oldFilepath);
@@ -139,6 +145,23 @@ router.delete('/:code/:period/attachments/:id', lockGuard, async (req, res) => {
             const filePath = path.join(uploadDir, attachment.filepath);
             if (fs.existsSync(filePath)) {
                 fs.unlinkSync(filePath);
+            }
+            await AlignmentResult.destroy({
+                where: { courseCode: code, examPeriod: period, attachmentId: attachment.id }
+            }).catch(() => {});
+            const linkedRows = await AssessmentItem.findAll({
+                where: { courseCode: code, examPeriod: period, attachmentId: attachment.id, source: 'file' },
+                attributes: ['id']
+            }).catch(() => []);
+            const linkedIds = linkedRows.map(r => r.id);
+            if (linkedIds.length > 0) {
+                await Comment.update(
+                    { assessmentItemId: null },
+                    { where: { assessmentItemId: { [Op.in]: linkedIds } } }
+                ).catch(() => {});
+                await AssessmentItem.destroy({
+                    where: { id: { [Op.in]: linkedIds } }
+                }).catch(() => {});
             }
             await attachment.destroy();
         }

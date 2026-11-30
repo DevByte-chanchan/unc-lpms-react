@@ -99,20 +99,61 @@ const PROGRAM_HEAD_NOTIFICATIONS = [
         id: 104,
         type: 'resubmitted',
         tag: 'RESUBMITTED',
-        title: 'Revised TOS Resubmitted: BSCS214L',
-        body: 'Monica Norton addressed your remarks and resubmitted the Table of Specifications for BSCS214L.',
-        time: 'Jun 27, 2026',
+        title: 'Revised TOS Resubmitted: BSCS341L',
+        body: 'Monica Norton addressed your remarks and resubmitted the Table of Specifications for BSCS341L.',
+        time: 'Oct 24, 2026',
         actionText: 'Review Revision >',
-        actionPath: '/tos/BSCS214L',
+        actionPath: '/tos/BSCS341L',
         tosStatus: 'pending',
+        isUnread: false
+    }
+];
+
+const DEAN_NOTIFICATIONS = [
+    {
+        id: 201,
+        type: 'submitted',
+        tag: 'SUBMITTED',
+        title: 'Program Head TOS Submitted: BSCS312L',
+        body: 'Jake Peralta (Program Head) submitted the Table of Specifications for BSCS312L - Information Management for Dean review.',
+        time: '20m ago',
+        actionText: 'Review TOS >',
+        actionPath: '/tos/BSCS312L',
+        tosStatus: 'pending',
+        isUnread: true
+    },
+    {
+        id: 202,
+        type: 'tos-returned',
+        tag: 'RETURNED',
+        title: 'TOS Returned to Program Head: BSCS324L',
+        body: 'You returned the Table of Specifications for BSCS324L - Advanced Software Engineering to Jake Peralta with remarks.',
+        time: 'Oct 19, 2026',
+        actionText: 'View Remarks >',
+        actionPath: '/tos/BSCS324L',
+        tosStatus: 'returned',
+        isUnread: false
+    },
+    {
+        id: 203,
+        type: 'tos-approved',
+        tag: 'APPROVED',
+        title: 'TOS Approved: BSCS332L',
+        body: 'You approved the Table of Specifications for BSCS332L - Network Security submitted by Jake Peralta.',
+        time: 'Oct 16, 2026',
+        actionText: 'View TOS >',
+        actionPath: '/tos/BSCS332L',
+        tosStatus: 'approved',
         isUnread: false
     }
 ];
 
 const HeaderA = ({ department, name, role }) => {
     const navigate = useNavigate();
-    const isProgramHead = (role || '').toLowerCase().includes('program head');
-    const getInitialList = () => isProgramHead ? PROGRAM_HEAD_NOTIFICATIONS : INSTRUCTOR_NOTIFICATIONS;
+    const roleLower = (role || '').toLowerCase();
+    const isDean = roleLower.includes('dean');
+    const isProgramHead = roleLower.includes('program head');
+    const getInitialList = () => isDean ? DEAN_NOTIFICATIONS : isProgramHead ? PROGRAM_HEAD_NOTIFICATIONS : INSTRUCTOR_NOTIFICATIONS;
 
     const [isOpen, setIsOpen] = useState(false);
     const [activeTab, setActiveTab] = useState('all');
@@ -120,7 +161,12 @@ const HeaderA = ({ department, name, role }) => {
     const popoverRef = useRef(null);
 
     useEffect(() => {
-        const list = (role || '').toLowerCase().includes('program head') ? PROGRAM_HEAD_NOTIFICATIONS : INSTRUCTOR_NOTIFICATIONS;
+        const lower = (role || '').toLowerCase();
+        const list = lower.includes('dean')
+            ? DEAN_NOTIFICATIONS
+            : lower.includes('program head')
+                ? PROGRAM_HEAD_NOTIFICATIONS
+                : INSTRUCTOR_NOTIFICATIONS;
         setNotifications(list);
     }, [role]);
 
@@ -150,7 +196,11 @@ const HeaderA = ({ department, name, role }) => {
         setNotifications(prev => prev.map(n => n.id === item.id ? { ...n, isUnread: false } : n));
         if (item.actionPath) {
             setIsOpen(false);
-            if (isProgramHead) {
+            if (isDean) {
+                navigate(item.actionPath, {
+                    state: { role: 'dean', tosStatus: item.tosStatus }
+                });
+            } else if (isProgramHead) {
                 navigate(item.actionPath, {
                     state: { role: 'program-head', tosStatus: item.tosStatus }
                 });

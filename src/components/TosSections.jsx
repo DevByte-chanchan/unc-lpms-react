@@ -1,5 +1,5 @@
 import styles from '../styles/SyllabusSections.module.sass'
-import {ChevronLeft, ChevronRight, ChevronUp, Loader, Trash2, CheckCircle, RotateCcw, Download, Clock, AlertTriangle, Send, MessageSquare, Plus, Eye, X, Check} from 'react-feather';
+import {ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Loader, Trash2, CheckCircle, RotateCcw, Download, Clock, AlertTriangle, Send, MessageSquare, Plus, Eye, X, Check} from 'react-feather';
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import {useNavigate, useSearchParams, useLocation, useParams} from "react-router-dom";
 import layout from "../styles/TosSections.module.sass";
@@ -11,8 +11,10 @@ import AssessmentOutput from "./AssessmentOutput.jsx";
 import DocumentViewerModal from "./DocumentViewerModal.jsx";
 import ConfirmModal from "./ConfirmModal.jsx";
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
+import { getAllowedCognitiveLevels } from '../utils/assessmentTool.js';
+import { isBuilderItemComplete, validateBuilderItem, trimBlankMcChoices } from '../utils/localAlignment.js';
 import { fetchOutcomes, fetchItems, saveOutcomes, saveItems, fetchCourse, updateCourse, updateStatus, fetchStatus, fetchComments, createComment, deleteComment, resolveComment, fetchAttachments, ACTIVE_PERIOD } from '../services/api.js';
-import { PROGRAM_HEAD, INSTRUCTOR } from '../constants/users.js';
+import { PROGRAM_HEAD, DEAN, INSTRUCTOR } from '../constants/users.js';
 
 const BLOOM_LEVELS = [
     'Remembering', 'Understanding', 'Applying',
@@ -42,7 +44,9 @@ const TosSections = ({role = 'instructor'}) => {
     const [navTargetScope, setNavTargetScope] = useState(null);
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
-    const isProgramHead = role === 'program-head';
+    const isDean = role === 'dean';
+    const isProgramHead = role === 'program-head' || role === 'dean';
+    const reviewerBasePath = isDean ? '/role/dean/tos' : '/role/program-head/tos';
     const [phSection, setPhSection] = useState('Table of Specifications Report');
     const location = useLocation();
     const { code: courseCode } = useParams();
@@ -51,7 +55,6 @@ const TosSections = ({role = 'instructor'}) => {
     const readOnly = !isProgramHead && (effectiveStatus === 'pending' || effectiveStatus === 'approved');
     const isReturnedView = isProgramHead && effectiveStatus === 'returned';
     const isInstructorReturned = !isProgramHead && effectiveStatus === 'returned';
-    const isOverdue = effectiveStatus !== 'approved' && deadline && new Date(deadline) < new Date();
     const defaultSection = isProgramHead || effectiveStatus === 'pending' || effectiveStatus === 'approved'
         ? 'Table of Specifications Report'
         : effectiveStatus === 'returned'
@@ -87,14 +90,27 @@ const TosSections = ({role = 'instructor'}) => {
         }
     ];
     const courseName = location.state?.courseName || '';
-    const fromExamType = location.state?.examType || ACTIVE_PERIOD;
+    const fromExamType = location.state?.examType || searchParams.get('period') || ACTIVE_PERIOD;
     const fromSchoolYear = location.state?.schoolYear || String(new Date().getFullYear());
     const fromSemester = location.state?.semester || '1st Semester';
     const [courseNameState, setCourseName] = useState(courseName);
+    const [semesterState, setSemesterState] = useState(fromSemester);
+    const [schoolYearState, setSchoolYearState] = useState(fromSchoolYear);
     const [assessmentName, setAssessmentName] = useState('');
+    const [selectedIlo, setSelectedIlo] = useState(null);
+    const [draftSaveState, setDraftSaveState] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+    const draftSaveTimerRef = useRef(null);
+    const [isDirty, setIsDirty] = useState(false);
+    const initialLoadSettledRef = useRef(false);
+    const outcomesLoadedRef = useRef(false);
+    const itemsLoadedRef = useRef(false);
+    const questionsRef = useRef(questions);
+    questionsRef.current = questions;
     const defaultRows = getDefaultOutlines();
 
     const [rows, setRows] = useState(defaultRows);
+    const rowsRef = useRef(rows);
+    rowsRef.current = rows;
     const [tosTotalPoints, setTosTotalPoints] = useState(50);
     const [tosTotalError, setTosTotalError] = useState('');
     window.tosTotalPoints = tosTotalPoints; // suppress unused
@@ -103,19 +119,59 @@ const TosSections = ({role = 'instructor'}) => {
     const [exportErrors, setExportErrors] = useState({ outcomeOverview: [], assessmentMapping: [], tosSummary: [] });
     const [showExportErrorModal, setShowExportErrorModal] = useState(false);
     const [showHistoryLog, setShowHistoryLog] = useState(false);
-    const [selectedVersion, setSelectedVersion] = useState(1);
     const [collapsedVersions, setCollapsedVersions] = useState({});
     const [historyPage, setHistoryPage] = useState('tosReport');
+    const [historyDropdownOpen, setHistoryDropdownOpen] = useState(false);
+    const historyDropdownRef = useRef(null);
     const [courseInstructor, setCourseInstructor] = useState('');
+    const [courseReviewerRole, setCourseReviewerRole] = useState(isDean ? 'dean' : 'program-head');
+    const isDeanReviewed = isDean || courseReviewerRole === 'dean';
+    const isWrongReviewerTier = isProgramHead && (
+        (role === 'program-head' && courseReviewerRole === 'dean') ||
+        (role === 'dean' && courseReviewerRole === 'program-head')
+    );
+    const reviewerDisplayName = isDeanReviewed ? DEAN.display : PROGRAM_HEAD.display;
+    const reviewerRoleLabel = isDeanReviewed ? 'Dean' : 'Program Head';
     const [statusTimestamps, setStatusTimestamps] = useState({ createdAt: null, submittedAt: null, returnedAt: null, approvedAt: null });
+    const isOverdue = (() => {
+        if (!deadline || effectiveStatus === 'approved') return false;
+        if (effectiveStatus === 'pending') {
+            return Boolean(statusTimestamps.submittedAt && new Date(statusTimestamps.submittedAt) > new Date(deadline));
+        }
+        return new Date(deadline) < new Date();
+    })();
+    const displayCourseName = courseNameState || courseName;
+    const displaySemester = semesterState || fromSemester;
+    const displaySchoolYear = String(schoolYearState || fromSchoolYear || '').includes('-')
+        ? String(schoolYearState || fromSchoolYear)
+        : `${schoolYearState || fromSchoolYear} - ${Number(schoolYearState || fromSchoolYear) + 1}`;
     const historyModalRef = useRef(null);
     const historyPrevFocusRef = useRef(null);
     useEffect(() => {
-        if (!showHistoryLog) return;
+        if (!showHistoryLog) {
+            setHistoryDropdownOpen(false);
+            return;
+        }
         setCollapsedVersions({});
+        setHistoryDropdownOpen(false);
         historyPrevFocusRef.current = document.activeElement;
         historyModalRef.current?.focus();
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setHistoryDropdownOpen(false);
+                setShowHistoryLog(false);
+            }
+        };
+        const onMouseDown = (e) => {
+            if (historyDropdownRef.current && !historyDropdownRef.current.contains(e.target)) {
+                setHistoryDropdownOpen(false);
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        document.addEventListener('mousedown', onMouseDown);
         return () => {
+            document.removeEventListener('keydown', onKeyDown);
+            document.removeEventListener('mousedown', onMouseDown);
             const prev = historyPrevFocusRef.current;
             if (prev && typeof prev.focus === 'function') prev.focus();
         };
@@ -125,36 +181,6 @@ const TosSections = ({role = 'instructor'}) => {
     const [returnLoading, setReturnLoading] = useState(false);
     const submitGuardRef = useRef(false);
 
-    // Sample history data for Norton Monica's 2 approved courses
-    const historyData = {
-        'BSCS223L': {
-            versions: [
-                { version: 1, status: 'Approved', date: '2026-06-16', actions: [
-                    { role: 'Instructor', action: 'submitted the Table of Specifications', date: '2026-06-12' },
-                    { role: 'Program Head', action: 'approved the Table of Specifications', date: '2026-06-16' }
-                ]}
-            ]
-        },
-        'BSCS314L': {
-            versions: [
-                { version: 1, status: 'Returned', date: '2026-06-15', actions: [
-                    { role: 'Instructor', action: 'submitted the Table of Specifications', date: '2026-06-10' },
-                    { role: 'Program Head', action: 'returned the Table of Specifications for revision', date: '2026-06-15', comments: [
-                        { scope: { co: 'CO1', ilo: 'ILO1', cognitiveLevel: 'Understanding' }, body: 'The modulation items cover amplitude and frequency but lack phase modulation examples. Add at least two items on PSK and QAM techniques.' },
-                        { scope: { co: 'CO1', ilo: 'ILO2', cognitiveLevel: 'Analyzing' }, body: 'Clarify the comparison between OSPF and BGP routing protocols. Include a practical network topology scenario.' },
-                        { scope: { co: 'CO1', ilo: 'ILO3', cognitiveLevel: 'Evaluating' }, body: 'The CRC section needs more depth. Add items on polynomial division and syndrome calculation.' },
-                        { scope: { co: 'CO2', ilo: 'ILO1', cognitiveLevel: 'Understanding' }, body: 'IP addressing items should include VLSM subnetting problems. Currently only basic subnet masks are covered.' },
-                        { scope: { co: 'CO2', ilo: 'ILO3', cognitiveLevel: 'Creating' }, body: 'Network troubleshooting items lack practical scenarios. Add a lab-based item diagnosing connectivity from Wireshark captures.' }
-                    ]}
-                ]},
-                { version: 2, status: 'Approved', date: '2026-06-20', actions: [
-                    { role: 'Instructor', action: 'resubmitted the Table of Specifications', date: '2026-06-18' },
-                    { role: 'Program Head', action: 'approved the Table of Specifications', date: '2026-06-20' }
-                ]}
-            ]
-        }
-    };
-
     useEffect(() => {
         if (!courseCode || dataLoaded) return;
         setDataLoaded(true);
@@ -163,6 +189,10 @@ const TosSections = ({role = 'instructor'}) => {
             if (course?.name && !courseNameState) setCourseName(course.name);
             if (course?.assessmentName) setAssessmentName(course.assessmentName);
             if (course?.instructor) setCourseInstructor(course.instructor);
+            if (course?.reviewerRole) setCourseReviewerRole(course.reviewerRole);
+            else if (course?.instructorIsProgramHead) setCourseReviewerRole('dean');
+            if (course?.semester && !location.state?.semester) setSemesterState(course.semester);
+            if (course?.schoolYear && !location.state?.schoolYear) setSchoolYearState(String(course.schoolYear));
             const periodTos = fromExamType === 'Finals' ? course?.finalsTos : course?.midtermTos;
             if (periodTos?.status) setEffectiveStatus(periodTos.status);
             else if (course?.tosStatus?.status) setEffectiveStatus(course.tosStatus.status);
@@ -221,11 +251,13 @@ const TosSections = ({role = 'instructor'}) => {
                 });
             });
             iloLookupRef.current = lookup;
+            outcomesLoadedRef.current = true;
         }).catch(() => {
             setRows(getDefaultOutlines());
         });
         // always fetch items (even if outcomes failed)
         fetchItems(courseCode, fromExamType).then(data => {
+            itemsLoadedRef.current = true;
             if (data && data.length) {
                 const lookup = iloLookupRef.current;
                 setQuestions(data.map(q => {
@@ -242,7 +274,7 @@ const TosSections = ({role = 'instructor'}) => {
                     type: c.type,
                     body: c.body,
                     resolved: c.resolved || false,
-                    timestamp: new Date(c.created_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + ' ' + new Date(c.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+                    timestamp: new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + new Date(c.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
                 })));
             }
         }).catch(() => {});
@@ -264,8 +296,26 @@ const TosSections = ({role = 'instructor'}) => {
             setAttachments(data || []);
         }).catch(() => {
             setAttachments([]);
+        }).finally(() => {
+            setTimeout(() => { initialLoadSettledRef.current = true; }, 250);
         });
     }, [courseCode, dataLoaded]);
+
+    // Warn before refreshing/closing tab when there are unsaved instructor draft edits
+    useEffect(() => {
+        if (readOnly || isProgramHead || !isDirty) return;
+        const handleBeforeUnload = (e) => {
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, [readOnly, isProgramHead, isDirty]);
+
+    const setQuestionsTracked = useCallback((updater) => {
+        if (initialLoadSettledRef.current) setIsDirty(true);
+        setQuestions(updater);
+    }, []);
 
     // re-derive item co/ilo when outcomes load after items
     useEffect(() => {
@@ -278,8 +328,8 @@ const TosSections = ({role = 'instructor'}) => {
         }));
     }, [rows]);
 
-    // Every point row belongs to a file: rows whose file is missing are attached to the first
-    // file of their ILO. (If the ILO has no file yet, the row stays unattached until one is uploaded.)
+    // File point rows belong to a file: non-builder rows whose file is missing are attached to
+    // the first file of their ILO. In-app builder items (source === 'builder') intentionally have no file.
     useEffect(() => {
         if (!attachments.length) return;
         const attIds = new Set(attachments.map(a => Number(a.id)));
@@ -291,6 +341,7 @@ const TosSections = ({role = 'instructor'}) => {
         setQuestions(prev => {
             let changed = false;
             const next = prev.map(q => {
+                if (q.source === 'builder') return q;
                 if (q.attachmentId != null && attIds.has(Number(q.attachmentId))) return q;
                 const target = firstAttByIlo.get(Number(q.iloId));
                 if (target === undefined) return q;
@@ -403,6 +454,7 @@ const TosSections = ({role = 'instructor'}) => {
         
         const totalTos = cleaned === "" ? 0 : Number(cleaned);
         setTosTotalPoints(cleaned === "" ? "" : totalTos);
+        if (initialLoadSettledRef.current) setIsDirty(true);
 
         setRows(prev => {
             const numCos = prev.length || 1;
@@ -456,17 +508,31 @@ const TosSections = ({role = 'instructor'}) => {
 
         const mapSet = new Set();
         if (questions.length === 0) mapSet.add('No assessment points added');
+        const attById = Object.fromEntries((attachments || []).map(a => [Number(a.id), a]));
         questions.forEach((q) => {
             const allowed = q.ilo === 'ILO1' ? ['Remembering', 'Understanding'] : q.ilo === 'ILO2' ? ['Applying', 'Analyzing'] : ['Evaluating', 'Creating'];
             if (!q.co) { mapSet.add('Some items have no CO selected'); fieldKeys[`map-co-${q.id}`] = true; }
             if (!q.ilo) { mapSet.add('Some items have no ILO selected'); fieldKeys[`map-ilo-${q.id}`] = true; }
             if (!q.points || Number(q.points) <= 0) { mapSet.add('A row is missing points'); fieldKeys[`map-points-${q.id}`] = true; }
             if (!q.cognitiveLevel) { mapSet.add("A row has no Bloom's level selected"); fieldKeys[`map-cognitiveLevel-${q.id}`] = true; } else if (!allowed.includes(q.cognitiveLevel)) { mapSet.add("A row has an invalid Bloom's level for its ILO"); fieldKeys[`map-cognitiveLevel-${q.id}`] = true; }
+            if (q.source === 'builder') {
+                const iloSiblings = questions.filter(x => x.source === 'builder' && x.co === q.co && x.ilo === q.ilo);
+                const itemProblems = validateBuilderItem(q, iloSiblings, attById);
+                if (itemProblems.length > 0) {
+                    mapSet.add(`Some in-app questions or tasks are incomplete (${itemProblems[0]})`);
+                    fieldKeys[`map-text-${q.id}`] = true;
+                }
+            } else if (!String(q.instruction || q.question || '').trim()) {
+                mapSet.add('Some uploaded file point rows are missing a section/items label');
+                fieldKeys[`map-text-${q.id}`] = true;
+            }
         });
         rows.forEach(co => {
             co.ilos.forEach(ilo => {
-                if (!attachments.some(a => Number(a.iloId) === Number(ilo.iloDbId || ilo.id))) {
-                    mapSet.add('Some ILOs have no file uploaded');
+                const hasAtt = attachments.some(a => (!a.role || a.role === 'assessment') && Number(a.iloId) === Number(ilo.iloDbId || ilo.id));
+                const hasBuilder = questions.some(q => q.source === 'builder' && ((q.co === co.co && q.ilo === ilo.id) || (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId))));
+                if (!hasAtt && !hasBuilder) {
+                    mapSet.add('Some ILOs have no assessment items or uploaded file');
                 }
             });
         });
@@ -545,7 +611,9 @@ const TosSections = ({role = 'instructor'}) => {
             if (isProgramHead) {
                 setPhSection(val);
             } else {
-                setSearchParams({ section: val });
+                const nextParams = new URLSearchParams(searchParams);
+                nextParams.set('section', val);
+                setSearchParams(nextParams);
             }
         };
 
@@ -579,7 +647,7 @@ const TosSections = ({role = 'instructor'}) => {
         }
     };
 
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading] = useState(false);
     const [navigating, setNavigating] = useState(false);
     const iloLookupRef = useRef({});
     const [showComment, setShowComment] = useState(false);
@@ -619,26 +687,28 @@ const TosSections = ({role = 'instructor'}) => {
     const [scrolledPastAssessmentTop, setScrolledPastAssessmentTop] = useState(false);
     const [showApproveConfirm, setShowApproveConfirm] = useState(false);
     const [showReturnConfirm, setShowReturnConfirm] = useState(false);
-    const [showApproveCountdown, setShowApproveCountdown] = useState(false);
-    const [showReturnCountdown, setShowReturnCountdown] = useState(false);
-    const [approveCountdown, setApproveCountdown] = useState(5);
-    const [returnCountdown, setReturnCountdown] = useState(5);
-    const approveTimerRef = useRef(null);
-    const returnTimerRef = useRef(null);
-    const preApproveTimerRef = useRef(null);
-    const preReturnTimerRef = useRef(null);
 
     const [commentCategory, setCommentCategory] = useState('outcomeOverview');
     const [recentlyResolved, setRecentlyResolved] = useState(null);
     const [showResolved, setShowResolved] = useState(false);
     const [showResolvedPH, setShowResolvedPH] = useState(false);
     const [returnFilter, setReturnFilter] = useState('all');
+    const [activeCommentId, setActiveCommentId] = useState(null);
+    const [commentIloFilter, setCommentIloFilter] = useState('current'); // 'current' | 'all'
     const resolveTimerRef = useRef(null);
-    const isInstructorPendingWithComments = effectiveStatus === 'pending' && returnCount >= 2;
     const pastReturnMax = (isReturnedView || isInstructorReturned) ? returnCount - 1 : returnCount;
     const resolvedReturnNumbers = [...new Set(comments.filter(c => c.resolved && c.scope.returnNumber > 0 && c.scope.returnNumber <= pastReturnMax).map(c => c.scope.returnNumber))];
+    const isInstructorPendingWithComments = effectiveStatus === 'pending' && resolvedReturnNumbers.length > 0;
+    const hasCurrentRoundComments = comments.some(c => !c.resolved && (c.scope?.returnNumber || c.returnNumber) === returnCount + 1);
     const defaultResolvedReturn = resolvedReturnNumbers.length > 0 ? String(Math.max(...resolvedReturnNumbers)) : 'all';
     const resolvedCurrentReturn = comments.filter(c => c.resolved && c.scope.returnNumber === returnCount);
+    const openCommentsByIlo = comments.reduce((acc, c) => {
+        if (!c.resolved && c.scope?.co && c.scope?.ilo && c.scope.ilo !== '\u2014') {
+            const k = `${c.scope.co}|${c.scope.ilo}`;
+            acc[k] = (acc[k] || 0) + 1;
+        }
+        return acc;
+    }, {});
 
     useEffect(() => {
         if (!isInstructorReturned) {
@@ -692,10 +762,14 @@ const TosSections = ({role = 'instructor'}) => {
 
     useEffect(() => {
         const el = commentBodyRef.current;
-        if (!el) return;
+        if (!el) {
+            setScrolledPastForm(false);
+            return;
+        }
+        setScrolledPastForm(el.scrollTop > 450);
         el.addEventListener('scroll', handleCommentScroll);
         return () => el.removeEventListener('scroll', handleCommentScroll);
-    }, [handleCommentScroll, showComment, isInstructorPendingWithComments]);
+    }, [handleCommentScroll, showComment, isInstructorPendingWithComments, isInstructorReturned, selectedSection]);
 
     const scrollToForm = () => {
         if (commentBodyRef.current) {
@@ -746,13 +820,27 @@ const TosSections = ({role = 'instructor'}) => {
         return () => clearTimeout(timer);
     }, [viewItemsTarget]);
 
-    const formatScopeText = (s) => {
-        if (!s) return '';
+    const parseCommentScope = (s) => {
+        if (!s) return { location: '', target: '', level: '' };
         const coPart = s.co || '';
-        const iloPart = s.ilo && s.ilo !== '—' && s.ilo !== '-' ? ` → ${s.ilo}` : '';
+        const hasIlo = s.ilo && s.ilo !== '—' && s.ilo !== '-';
+        const location = hasIlo ? `${coPart} · ${s.ilo}` : coPart;
         const rowId = s.assessmentItemId || s.rowId;
         if (rowId) {
             const item = questions.find(q => String(q.id) === String(rowId));
+            const level = (BLOOM_LEVELS.includes(s.cognitiveLevel) ? s.cognitiveLevel : '') || item?.cognitiveLevel || '';
+            if (item?.source === 'builder') {
+                const isTask = item.itemType === 'non_objective_task' || item.itemType === 'rubric_criterion';
+                const siblings = questions.filter(q =>
+                    q.source === 'builder' &&
+                    q.co === item.co &&
+                    q.ilo === item.ilo &&
+                    ((q.itemType === 'non_objective_task' || q.itemType === 'rubric_criterion') === isTask)
+                );
+                const idx = siblings.findIndex(q => String(q.id) === String(item.id));
+                const num = idx >= 0 ? idx + 1 : 1;
+                return { location, target: isTask ? `Task ${num}` : `Question ${num}`, level };
+            }
             const att = item
                 ? attachments.find(a => Number(a.id) === Number(item.attachmentId))
                 : (s.fileId ? attachments.find(a => Number(a.id) === Number(s.fileId)) : null);
@@ -761,18 +849,32 @@ const TosSections = ({role = 'instructor'}) => {
                 ? attachments.find(a => Number(a.iloId) === Number(iloObj.iloDbId))
                 : null;
             const fn = s.filename || att?.filename || fallbackAtt?.filename || '';
-            const rowCog = (BLOOM_LEVELS.includes(s.cognitiveLevel) ? s.cognitiveLevel : '') || item?.cognitiveLevel || '';
-            if (fn) {
-                return `${coPart}${iloPart} → ${fn}${rowCog ? ` → ${rowCog}` : ''}`;
-            }
-            return `${coPart}${iloPart}${rowCog ? ` → ${rowCog}` : ''}`;
+            return { location, target: fn, level };
         }
-        const fn = s.filename || (!BLOOM_LEVELS.includes(s.cognitiveLevel) && s.cognitiveLevel !== 'Points' && s.cognitiveLevel !== 'Number of Items' && s.cognitiveLevel ? s.cognitiveLevel : null);
+        const fn = s.filename || (!BLOOM_LEVELS.includes(s.cognitiveLevel) && s.cognitiveLevel !== 'Points' && s.cognitiveLevel !== 'Number of Items' && s.cognitiveLevel ? s.cognitiveLevel : '');
         if (fn) {
-            return `${coPart}${iloPart} → ${fn}`;
+            return { location, target: fn, level: '' };
         }
-        const cogPart = s.cognitiveLevel === 'Number of Items' ? 'Points' : (s.cognitiveLevel || '');
-        return `${coPart}${iloPart}${cogPart ? ` → ${cogPart}` : ''}`;
+        const level = s.cognitiveLevel === 'Number of Items' ? 'Points' : (s.cognitiveLevel || '');
+        return { location, target: '', level };
+    };
+
+    const formatScopeText = (s) => {
+        const { location, target, level } = parseCommentScope(s);
+        return [location, target, level].filter(Boolean).join(' → ');
+    };
+
+    const renderCommentHeader = (s) => {
+        const { location, target, level } = parseCommentScope(s);
+        return (
+            <>
+                <div className={layout.commentCardTopRow}>
+                    {location ? <span className={layout.commentLocPill}>{location}</span> : <span />}
+                    {level && <span className={layout.commentLevelPill}>{level}</span>}
+                </div>
+                {target && <div className={layout.commentTargetLine}>{target}</div>}
+            </>
+        );
     };
 
     const handleViewAssessmentsJump = (t) => {
@@ -780,7 +882,11 @@ const TosSections = ({role = 'instructor'}) => {
         setViewItemsTarget(null);
         setNavTargetScope({ co: t.co, ilo: t.ilo, cognitiveLevel: t.cognitiveLevel, _ts: Date.now() });
         if (isProgramHead) setPhSection('Assessments');
-        else setSearchParams({ section: 'Assessments' });
+        else {
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.set('section', 'Assessments');
+            setSearchParams(nextParams);
+        }
         viewItemsNavRef.current = true;
         setViewMode('group');
         const coSet = new Set(t.ilo && t.ilo !== '\u2014' ? questions.map(q => q.co).filter(Boolean) : [t.co]);
@@ -923,7 +1029,7 @@ const TosSections = ({role = 'instructor'}) => {
                 scope: { ...activeScope, returnNumber: payload.returnNumber },
                 type: activeScope.itemNumber ? commentType : '',
                 body: commentBody.trim(),
-                timestamp: `${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}`
+                timestamp: `${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}`
             }]);
         } catch (err) {
             console.error('Failed to save comment:', err);
@@ -977,28 +1083,44 @@ const TosSections = ({role = 'instructor'}) => {
     const relevantQuestions = questions.filter(q => rows.some(co => co.co === q.co));
     const allItemsHavePoints = relevantQuestions.every(q => q.points && Number(q.points) > 0);
     const allItemsHaveBloom = relevantQuestions.every(q => !!q.cognitiveLevel);
+    const allFileRowsHaveLabels = relevantQuestions.every(q => q.source === 'builder' || Boolean(String(q.instruction || q.question || '').trim()));
+    const attachmentsByIdMap = Object.fromEntries((attachments || []).map(a => [Number(a.id), a]));
+    const allBuilderItemsComplete = relevantQuestions.every(q => {
+        if (q.source !== 'builder') return true;
+        const iloSiblings = relevantQuestions.filter(x => x.source === 'builder' && x.co === q.co && x.ilo === q.ilo);
+        return isBuilderItemComplete(q, iloSiblings, attachmentsByIdMap);
+    });
     const relevantIloDbIds = new Set(rows.flatMap(co => (co.ilos || []).map(ilo => ilo.iloDbId || ilo.id)));
-    const relevantAtts = attachments.filter(a => relevantIloDbIds.has(a.iloId));
-    const allFilesHaveRows = relevantAtts.every(a => relevantQuestions.some(q => String(q.attachmentId) === String(a.id)));
-    const iloHasFile = (ilo) => attachments.some(a => Number(a.iloId) === Number(ilo.iloDbId || ilo.id));
-    const allIlosHaveFile = rows.every(co => (co.ilos || []).every(iloHasFile));
-    const canSubmit = allIlosComplete && allItemsHavePoints && allItemsHaveBloom && allFilesHaveRows && allIlosHaveFile && relevantQuestions.length > 0 && comments.every(c => c.resolved);
+    const docAttachments = attachments.filter(a => !a.role || a.role === 'assessment');
+    const relevantAtts = docAttachments.filter(a => relevantIloDbIds.has(a.iloId));
+    const allFilesHaveRows = relevantAtts.every(a => relevantQuestions.some(q => q.source !== 'builder' && String(q.attachmentId) === String(a.id)));
+    const iloHasFile = (ilo) => docAttachments.some(a => Number(a.iloId) === Number(ilo.iloDbId || ilo.id));
+    const iloHasBuilder = (co, ilo) => relevantQuestions.some(q => q.source === 'builder' && ((q.co === co.co && q.ilo === ilo.id) || (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId))));
+    const iloHasAssessment = (co, ilo) => iloHasFile(ilo) || iloHasBuilder(co, ilo);
+    const allIlosHaveFile = rows.every(co => (co.ilos || []).every(ilo => iloHasAssessment(co, ilo)));
+    const canSubmit = !tosTotalError && allIlosComplete && allItemsHavePoints && allItemsHaveBloom && allFileRowsHaveLabels && allBuilderItemsComplete && allFilesHaveRows && allIlosHaveFile && relevantQuestions.length > 0 && comments.every(c => c.resolved);
 
     const getSubmitTooltipText = () => {
         if (canSubmit) return '';
         const lines = [];
 
+        // Prioritize unresolved review comments first so they are never truncated out by slice(0, 3)
+        if (comments.some(c => !c.resolved)) {
+            const unresolvedCount = comments.filter(c => !c.resolved).length;
+            lines.push(`Resolve all comments (${unresolvedCount} remaining)`);
+        }
+
         // (a) mismatch: "ILO1 needs 3 more points, ILO2 is 1 over" (up to 2 ILOs, then "+N more")
         const mismatchItems = [];
-        // (b) an ILO with no file: "ILOn has no file uploaded" (up to 2 ILOs, "+N more")
+        // (b) an ILO with no file or builder item: "ILOn has no assessment items or file"
         const noRowItems = [];
 
         rows.forEach(co => {
             (co.ilos || []).forEach(ilo => {
                 const iloRows = questions.filter(q => q.co === co.co && q.ilo === ilo.id);
                 const target = ilo.items || 0;
-                if (!iloHasFile(ilo)) {
-                    noRowItems.push(`${ilo.id} has no file uploaded`);
+                if (!iloHasAssessment(co, ilo)) {
+                    noRowItems.push(`${ilo.id} has no assessment items or file`);
                 }
                 // An ILO that has a file but no rows is reported by (b.1) below
                 if (iloRows.length > 0) {
@@ -1035,7 +1157,7 @@ const TosSections = ({role = 'instructor'}) => {
         rows.forEach(co => {
             (co.ilos || []).forEach(ilo => {
                 const iloDbId = ilo.iloDbId || ilo.id;
-                const iloAtts = attachments.filter(a => a.iloId === iloDbId);
+                const iloAtts = docAttachments.filter(a => a.iloId === iloDbId);
                 if (iloAtts.length > 0 && iloAtts.some(a => !questions.some(q => String(q.attachmentId) === String(a.id)))) {
                     emptyFileItems.push(`${ilo.id} has a file with no rows`);
                 }
@@ -1054,10 +1176,11 @@ const TosSections = ({role = 'instructor'}) => {
         if (relevantQuestions.some(q => !q.points || Number(q.points) <= 0 || !q.cognitiveLevel)) {
             lines.push("Some rows have no points or Bloom's level");
         }
-
-        // (d) "Resolve all comments"
-        if (comments.some(c => !c.resolved)) {
-            lines.push("Resolve all comments");
+        if (!allFileRowsHaveLabels) {
+            lines.push("Some uploaded file point rows are missing a section label");
+        }
+        if (!allBuilderItemsComplete) {
+            lines.push("Some in-app questions or tasks are incomplete");
         }
 
         // (e) "Add at least one assessment row"
@@ -1068,11 +1191,8 @@ const TosSections = ({role = 'instructor'}) => {
         return lines.slice(0, 3).join('\n');
     };
 
-    useEffect(() => {
-        setIsLoading(true);
-        const timer = setTimeout(() => { setIsLoading(false); }, 500);
-        return () => clearTimeout(timer);
-    }, [selectedSection]);
+    // Keep section transitions instant so AssessmentsStep doesn't flash or lose focus
+    // (isLoading remains available only for initial load if ever needed)
 
     const cognitiveLevels = [
         'Remembering', 'Understanding', 'Applying',
@@ -1103,13 +1223,17 @@ const TosSections = ({role = 'instructor'}) => {
         try {
             const file = await buildTosExportFiles({
                 courseCode: courseCode || 'ACT222L',
-                courseName: courseNameState || courseName || 'Web Development II',
-                period: fromExamType || 'Final',
-                semester: fromSemester || '2nd Semester',
-                schoolYear: fromSchoolYear || '2024-2025',
+                courseName: displayCourseName || 'Table of Specifications',
+                period: fromExamType || 'Midterm',
+                semester: displaySemester || '1st Semester',
+                schoolYear: displaySchoolYear,
                 outcomes: rows,
                 questions: questions,
-                instructorName: INSTRUCTOR.display || 'DANNY BOY M. CASIMERO',
+                attachments: attachments,
+                instructorName: courseInstructor || (!isProgramHead ? INSTRUCTOR.display : ''),
+                approverName: reviewerDisplayName,
+                submittedAt: statusTimestamps.submittedAt,
+                approvedAt: statusTimestamps.approvedAt,
             });
             setDocFile(file);
         } catch (err) {
@@ -1119,36 +1243,90 @@ const TosSections = ({role = 'instructor'}) => {
         }
     };
 
+    // Flush any focused chip/text input (e.g., Identification variant or Matching distractor)
+    // before reading questionsRef.current so newly typed values are always included on Save/Submit.
+    const flushActiveInputAndWait = async () => {
+        const active = document.activeElement;
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+            active.blur();
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+    };
+
+    const persistDraftToDb = async () => {
+        if (!courseCode) return true;
+        await flushActiveInputAndWait();
+        const latestRows = rowsRef.current;
+        const latestQuestions = (questionsRef.current || []).map(trimBlankMcChoices);
+        const canSaveOutcomes = outcomesLoadedRef.current && !tosTotalError && latestRows.every(r => r.dbId && Number(r.totalPoints) > 0 && (r.ilos || []).every(ilo => Number(ilo.items) > 0));
+        const outcomesPayload = latestRows.map(r => ({
+            id: r.dbId,
+            co: r.co,
+            description: r.description || '',
+            totalItems: r.totalPoints || 0,
+            ilos: (r.ilos || []).map(ilo => ({
+                iloDbId: ilo.iloDbId,
+                description: ilo.description || '',
+                hours: ilo.hours || 0,
+                percentage: ilo.percentage || 0,
+                items: ilo.items || 0
+            }))
+        }));
+        const ops = [];
+        let saveItemsIdx = -1;
+        if (canSaveOutcomes) {
+            ops.push(saveOutcomes(courseCode, outcomesPayload));
+        }
+        if (itemsLoadedRef.current) {
+            saveItemsIdx = ops.length;
+            ops.push(saveItems(courseCode, fromExamType, latestQuestions));
+        }
+        if (assessmentName) {
+            ops.push(updateCourse(courseCode, { assessmentName }));
+        }
+        if (ops.length === 0) return true;
+        const results = await Promise.allSettled(ops);
+        if (saveItemsIdx >= 0 && results[saveItemsIdx]?.status === 'rejected') {
+            throw results[saveItemsIdx].reason || new Error('Failed to save items');
+        }
+        if (itemsLoadedRef.current) {
+            const data = await fetchItems(courseCode, fromExamType);
+            if (data) {
+                const lookup = iloLookupRef.current;
+                setQuestions(data.map(q => {
+                    const info = lookup[q.iloId] || {};
+                    return { ...q, co: info.co || q.iloItem?.outcome?.co || '', ilo: info.iloLabel || '' };
+                }));
+            }
+        }
+        setIsDirty(false);
+        return true;
+    };
+
+    const handleSaveDraftInPlace = async () => {
+        if (draftSaveState === 'saving' || readOnly) return;
+        setDraftSaveState('saving');
+        if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
+        try {
+            await persistDraftToDb();
+            setDraftSaveState('saved');
+            draftSaveTimerRef.current = setTimeout(() => {
+                setDraftSaveState('idle');
+            }, 2500);
+        } catch (err) {
+            console.error('Save draft failed:', err);
+            setDraftSaveState('error');
+            draftSaveTimerRef.current = setTimeout(() => {
+                setDraftSaveState('idle');
+            }, 3000);
+        }
+    };
+
     const handleNavigateBack = async () => {
         setNavigating(true);
-        if (courseCode) {
-            const outcomesPayload = rows.map(r => ({
-                id: r.dbId,
-                co: r.co,
-                description: r.description || '',
-                totalItems: r.totalPoints || 0,
-                ilos: (r.ilos || []).map(ilo => ({
-                    iloDbId: ilo.iloDbId,
-                    description: ilo.description || '',
-                    hours: ilo.hours || 0,
-                    percentage: ilo.percentage || 0,
-                    items: ilo.items || 0
-                }))
-            }));
+        if (courseCode && !readOnly && isDirty) {
             try {
-                await Promise.allSettled([
-                    saveOutcomes(courseCode, outcomesPayload),
-                    saveItems(courseCode, fromExamType, questions),
-                    updateCourse(courseCode, { assessmentName })
-                ]);
-                const data = await fetchItems(courseCode, fromExamType);
-                if (data) {
-                    const lookup = iloLookupRef.current;
-                    setQuestions(data.map(q => {
-                        const info = lookup[q.iloId] || {};
-                        return { ...q, co: info.co || q.iloItem?.outcome?.co || '', ilo: info.iloLabel || '' };
-                    }));
-                }
+                await persistDraftToDb();
             } catch (err) {
                 console.error('Save failed:', err);
             }
@@ -1157,87 +1335,58 @@ const TosSections = ({role = 'instructor'}) => {
     };
 
     const handleStartApprove = () => {
-        setApproveLoading(true);
-        preApproveTimerRef.current = setTimeout(() => {
-            setApproveLoading(false);
-            setShowApproveConfirm(true);
-        }, 800);
+        setShowApproveConfirm(true);
     };
 
     const handleStartReturn = () => {
-        const hasCurrentRoundComments = comments.some(c => (c.scope?.returnNumber || c.returnNumber) === returnCount + 1);
         if (!hasCurrentRoundComments) return;
-        setReturnLoading(true);
-        preReturnTimerRef.current = setTimeout(() => {
-            setReturnLoading(false);
-            setShowReturnConfirm(true);
-        }, 800);
-    };
-
-    const handleConfirmApprove = () => {
-        setShowApproveConfirm(false);
-        setShowApproveCountdown(true);
-        setApproveCountdown(5);
-    };
-
-    const handleConfirmReturn = () => {
-        setShowReturnConfirm(false);
-        setShowReturnCountdown(true);
-        setReturnCountdown(5);
+        setShowReturnConfirm(true);
     };
 
     const handleApprove = async () => {
-        if (courseCode) {
+        if (!courseCode || approveLoading) return;
+        setApproveLoading(true);
+        try {
             await updateStatus(courseCode, fromExamType, 'approved');
+            setShowApproveConfirm(false);
             setComments(prev => prev.filter(c => c.resolved));
-            navigate('/role/program-head/tos', { state: { tosStatusUpdate: { courseCode, newStatus: 'approved' }, initialStatus: 'approved' } });
+            navigate(reviewerBasePath, { state: { tosStatusUpdate: { courseCode, newStatus: 'approved' }, initialStatus: 'approved' } });
+        } catch (err) {
+            console.error('Approve failed:', err);
+            setApproveLoading(false);
         }
     };
 
     const handleReturn = async () => {
-        if (courseCode) {
+        if (!courseCode || returnLoading) return;
+        setReturnLoading(true);
+        try {
             await updateStatus(courseCode, fromExamType, 'returned');
-            navigate('/role/program-head/tos', { state: { tosStatusUpdate: { courseCode, newStatus: 'returned' }, initialStatus: 'returned' } });
+            setShowReturnConfirm(false);
+            navigate(reviewerBasePath, { state: { tosStatusUpdate: { courseCode, newStatus: 'returned' }, initialStatus: 'returned' } });
+        } catch (err) {
+            console.error('Return failed:', err);
+            setReturnLoading(false);
         }
     };
 
     useEffect(() => {
-        if (!showApproveCountdown) return;
-        if (approveCountdown === 0) {
-            setShowApproveCountdown(false);
-            handleApprove();
-            return;
-        }
-        approveTimerRef.current = setTimeout(() => setApproveCountdown(c => c - 1), 1000);
-        return () => { if (approveTimerRef.current) clearTimeout(approveTimerRef.current); };
-    }, [showApproveCountdown, approveCountdown]);
-
-    useEffect(() => {
-        if (!showReturnCountdown) return;
-        if (returnCountdown === 0) {
-            setShowReturnCountdown(false);
-            handleReturn();
-            return;
-        }
-        returnTimerRef.current = setTimeout(() => setReturnCountdown(c => c - 1), 1000);
-        return () => { if (returnTimerRef.current) clearTimeout(returnTimerRef.current); };
-    }, [showReturnCountdown, returnCountdown]);
-
-    useEffect(() => {
         return () => {
-            if (preApproveTimerRef.current) clearTimeout(preApproveTimerRef.current);
-            if (preReturnTimerRef.current) clearTimeout(preReturnTimerRef.current);
             if (resolveTimerRef.current) clearTimeout(resolveTimerRef.current);
-            if (approveTimerRef.current) clearTimeout(approveTimerRef.current);
-            if (returnTimerRef.current) clearTimeout(returnTimerRef.current);
             if (navScrollTimerRef.current) clearInterval(navScrollTimerRef.current);
+            if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
         };
     }, []);
 
     const handleCommentNavigation = (c) => {
+        setActiveCommentId(c.id);
         const isFile = !!(c.scope.filename || c.scope.fileId || (c.scope.cognitiveLevel && !BLOOM_LEVELS.includes(c.scope.cognitiveLevel) && c.scope.cognitiveLevel !== 'Points' && c.scope.cognitiveLevel !== 'Number of Items'));
         if (isProgramHead && phSection !== 'Assessments') setPhSection('Assessments');
-        else if (!isProgramHead && selectedSection !== 'Assessments') setSearchParams({ section: 'Assessments' });
+        else if (!isProgramHead && selectedSection !== 'Assessments') {
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.set('section', 'Assessments');
+            setSearchParams(nextParams);
+        }
         viewItemsNavRef.current = true;
         setViewMode('group');
         const coSet = new Set(c.scope.ilo && c.scope.ilo !== '\u2014' ? questions.map(q => q.co).filter(Boolean) : [c.scope.co]);
@@ -1320,7 +1469,15 @@ const TosSections = ({role = 'instructor'}) => {
     const InfoBadge = ({ text }) => (
         text ? (
             <span className={layout.infoBadge}>
-                <span className={layout.infoIcon}>!</span>
+                <button
+                    type="button"
+                    className={layout.infoIcon}
+                    title={text}
+                    aria-label={text}
+                    onClick={e => e.stopPropagation()}
+                >
+                    i
+                </button>
                 <span className={layout.infoTooltip}>{text}</span>
             </span>
         ) : null
@@ -1331,17 +1488,27 @@ const TosSections = ({role = 'instructor'}) => {
             <div className={styles.container}>
                 
                     <div className={styles.navi}>
-                        <div className={styles.return} onClick={() => {
+                        <div className={styles.return} title="Back to courses" onClick={() => {
                             if (isProgramHead) {
-                                navigate('/role/program-head/tos', { state: { initialStatus: effectiveStatus } });
+                                navigate(reviewerBasePath, { state: { initialStatus: effectiveStatus } });
                             } else if (readOnly) {
                                 navigate('/assignedtos', { state: { initialStatus: effectiveStatus } });
                             } else {
                                 handleNavigateBack();
                             }
                         }}>
-                            <ChevronLeft size={22}/>
+                            <ChevronLeft size={20}/>
                         </div>
+
+                        {courseCode && (
+                            <div
+                                className={`${styles.courseContextChip}${(isProgramHead || readOnly) ? ` ${styles.courseContextChipPH}` : ''}`}
+                                title={`${courseCode}${displayCourseName ? ` — ${displayCourseName}` : ''} (${fromExamType})`}
+                            >
+                                <span>{courseCode}</span>
+                                <span className={styles.courseContextPeriod}>· {fromExamType}</span>
+                            </div>
+                        )}
 
                         <div className={styles.stepperNav}>
                             <button
@@ -1389,19 +1556,46 @@ const TosSections = ({role = 'instructor'}) => {
                                 <ChevronRight size={16} />
                             </button>
                         </div>
+                        {effectiveStatus === 'approved' && (
+                            <span
+                                title={statusTimestamps.approvedAt ? `Approved ${new Date(statusTimestamps.approvedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : 'Approved Table of Specifications'}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', fontSize: 11, fontWeight: 600, color: '#047857', background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: 9999, flexShrink: 0, whiteSpace: 'nowrap' }}
+                            >
+                                <CheckCircle size={11} color="#059669" aria-hidden="true" />
+                                Approved
+                            </span>
+                        )}
                         {isOverdue && (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 9px', fontSize: 12, fontWeight: 600, color: '#DC2626', background: 'transparent', border: '1px solid #DC2626', borderRadius: 9999, marginLeft: 8 }}>
-                                <AlertTriangle size={12} color="#DC2626" aria-hidden="true" />
+                            <span
+                                title={deadline ? `Due ${new Date(deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : 'Past due date'}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '2px 7px', fontSize: 11, fontWeight: 600, color: '#DC2626', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 9999, flexShrink: 0, whiteSpace: 'nowrap' }}
+                            >
+                                <AlertTriangle size={11} color="#DC2626" aria-hidden="true" />
                                 Overdue
                             </span>
                         )}
 
                         {isReturnedView ? (
-                            <span className={styles.draft} style={{ color: '#999', cursor: 'default' }}>View Only</span>
+                            <>
+                                <button
+                                    type="button"
+                                    ref={commentBtnRef}
+                                    className={`${styles.draft} ${layout.commentBtn} ${showComment ? layout.commentBtnActive : ''}`}
+                                    onClick={toggleCommentPanel}
+                                    title={showComment ? 'Hide remarks panel for wider table view' : 'Show remarks panel'}
+                                >
+                                    <MessageSquare size={14} />
+                                    <span>Comments</span>
+                                    {comments.filter(c => !c.resolved).length > 0 && (
+                                        <span className={layout.commentCountBadge}>{comments.filter(c => !c.resolved).length}</span>
+                                    )}
+                                </button>
+                                <span className={styles.draft} style={{ color: '#6B7280', cursor: 'default' }}>View Only</span>
+                            </>
                         ) : isProgramHead ? (
                             effectiveStatus === 'approved' ? (
                                 <>
-                                    <button className={styles.historyBtn} onClick={() => { setShowHistoryLog(true); setSelectedVersion(1); }}>
+                                    <button className={styles.historyBtn} onClick={() => setShowHistoryLog(true)}>
                                         <Clock size={16} /> History Log
                                     </button>
                                     <button className={styles.exportBtn} onClick={handleExportDemoPdf}>
@@ -1409,37 +1603,53 @@ const TosSections = ({role = 'instructor'}) => {
                                     </button>
                                 </>
                             ) : effectiveStatus === 'pending' ? (
+                                isWrongReviewerTier ? (
+                                    <span
+                                        className={styles.draft}
+                                        style={{ color: '#6B7280', cursor: 'default' }}
+                                        title={courseReviewerRole === 'dean' ? 'Submitted by a Program Head — routed to Dean for review' : 'Routed to Program Head for review'}
+                                    >
+                                        {courseReviewerRole === 'dean' ? 'Escalated to Dean · View Only' : 'View Only'}
+                                    </span>
+                                ) : (
                                 <>
-                                    <div ref={commentBtnRef} className={`${styles.draft} ${layout.commentBtn} ${showComment ? layout.commentBtnActive : ''}`} onClick={toggleCommentPanel}>
+                                    <button
+                                        type="button"
+                                        ref={commentBtnRef}
+                                        className={`${styles.draft} ${layout.commentBtn} ${showComment ? layout.commentBtnActive : ''}`}
+                                        onClick={toggleCommentPanel}
+                                    >
                                         <MessageSquare size={15} />
                                         <span>Comments</span>
                                         {comments.filter(c => !c.resolved).length > 0 && (
                                             <span className={layout.commentCountBadge}>{comments.filter(c => !c.resolved).length}</span>
                                         )}
-                                    </div>
-                                    {showComment ? (
+                                    </button>
+                                    {hasCurrentRoundComments ? (
                                         <button
+                                            type="button"
                                             className={layout.headerReturnBtn}
-                                            disabled={!comments.some(c => (c.scope?.returnNumber || c.returnNumber) === returnCount + 1) || returnLoading}
+                                            disabled={returnLoading}
                                             onClick={handleStartReturn}
                                         >
-                                            {returnLoading ? <Loader size={16} className={layout.spinner} /> : <RotateCcw size={15} />}
+                                            {returnLoading ? <Loader size={15} className={layout.spinner} /> : <RotateCcw size={15} />}
                                             {returnLoading ? 'Returning…' : 'Return'}
                                         </button>
                                     ) : (
-                                        <button className={styles.submit} onClick={handleStartApprove} disabled={approveLoading}>
-                                            {approveLoading ? <Loader size={16} className={layout.spinner} /> : <CheckCircle size={15} />}
+                                        <button type="button" className={styles.submit} onClick={handleStartApprove} disabled={approveLoading}>
+                                            {approveLoading ? <Loader size={15} className={layout.spinner} /> : <CheckCircle size={15} />}
                                             {approveLoading ? 'Approving…' : 'Approve'}
                                         </button>
                                     )}
                                 </>
+                                )
                             ) : (
                                 <span className={styles.draft} style={{ color: '#999', cursor: 'default' }}>Draft (Not Submitted)</span>
                             )
                         ) : readOnly ? (
                             effectiveStatus === 'approved' ? (
                                 <>
-                                    <button className={styles.historyBtn} onClick={() => { setShowHistoryLog(true); setSelectedVersion(1); }}>
+                                    <button className={styles.historyBtn} onClick={() => setShowHistoryLog(true)}>
                                         <Clock size={16} /> History Log
                                     </button>
                                     <button className={styles.exportBtn} onClick={handleExportDemoPdf}>
@@ -1447,21 +1657,68 @@ const TosSections = ({role = 'instructor'}) => {
                                     </button>
                                 </>
                             ) : (
-                                <span className={styles.draft} style={{ color: '#999', cursor: 'default' }}>View Only</span>
+                                <>
+                                    {isInstructorPendingWithComments && (
+                                        <button
+                                            type="button"
+                                            ref={commentBtnRef}
+                                            className={`${styles.draft} ${layout.commentBtn} ${showComment ? layout.commentBtnActive : ''}`}
+                                            onClick={toggleCommentPanel}
+                                            title={showComment ? 'Hide past return remarks' : 'View remarks from past returns'}
+                                        >
+                                            <Clock size={14} />
+                                            <span>Past Returns</span>
+                                            <span className={layout.commentCountBadge}>
+                                                {comments.filter(c => c.scope.returnNumber > 0 && c.scope.returnNumber <= pastReturnMax).length}
+                                            </span>
+                                        </button>
+                                    )}
+                                    <span className={styles.draft} style={{ color: '#6B7280', cursor: 'default' }}>View Only</span>
+                                </>
                             )
                         ) : (
                         <>
-                        <div className={styles.draft} onClick={handleNavigateBack}>
-                            <CheckCircle size={15} /> Save as Draft
-                        </div>
+                        {isInstructorReturned && (
+                            <button
+                                type="button"
+                                ref={commentBtnRef}
+                                className={`${styles.draft} ${layout.commentBtn} ${showComment ? layout.commentBtnActive : ''}`}
+                                onClick={toggleCommentPanel}
+                                title={showComment ? 'Hide review comments panel for wider editing space' : 'Show review comments panel'}
+                            >
+                                <MessageSquare size={15} />
+                                <span>Comments</span>
+                                {comments.filter(c => !c.resolved).length > 0 && (
+                                    <span className={layout.commentCountBadge}>{comments.filter(c => !c.resolved).length}</span>
+                                )}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className={styles.draft}
+                            disabled={draftSaveState === 'saving'}
+                            onClick={handleSaveDraftInPlace}
+                            style={draftSaveState === 'saved' ? { borderColor: '#86EFAC', background: '#F0FDF4', color: '#166534' } : draftSaveState === 'error' ? { borderColor: '#FCA5A5', background: '#FEF2F2', color: '#991B1B' } : undefined}
+                        >
+                            {draftSaveState === 'saving' ? (
+                                <><Loader size={14} className={layout.spinner} /> Saving…</>
+                            ) : draftSaveState === 'saved' ? (
+                                <><Check size={14} /> {isInstructorReturned ? 'Changes Saved' : 'Draft Saved'}</>
+                            ) : draftSaveState === 'error' ? (
+                                <><AlertTriangle size={14} /> Save Failed</>
+                            ) : (
+                                <><CheckCircle size={14} /> {isInstructorReturned ? 'Save Changes' : 'Save as Draft'}</>
+                            )}
+                        </button>
 
-                        <div style={{ position: 'relative' }}>
+                        <div style={{ position: 'relative', flexShrink: 0 }} title={!canSubmit ? getSubmitTooltipText() : undefined}>
                             <button
                                 className={`${styles.submit} ${!canSubmit ? styles.submitDisabled : ''}`}
                                 disabled={!canSubmit}
-                                    onClick={() => {
+                                    onClick={async () => {
                                         if (submitGuardRef.current || submitLoading) return;
                                         submitGuardRef.current = true;
+                                        await flushActiveInputAndWait();
                                         const { errors, fieldKeys } = validateTOS();
                                         setErrorFields(fieldKeys);
                                         const hasErrors = errors.outcomeOverview.length > 0 || errors.assessmentMapping.length > 0 || errors.tosSummary.length > 0;
@@ -1471,50 +1728,23 @@ const TosSections = ({role = 'instructor'}) => {
                                             setShowExportErrorModal(true);
                                         } else if (courseCode) {
                                             setSubmitLoading(true);
-                                            const outcomesPayload = rows.map(r => ({
-                                                id: r.dbId,
-                                                co: r.co,
-                                                description: r.description || '',
-                                                totalItems: r.totalPoints || 0,
-                                                ilos: (r.ilos || []).map(ilo => ({
-                                                    iloDbId: ilo.iloDbId,
-                                                    description: ilo.description || '',
-                                                    hours: ilo.hours || 0,
-                                                    percentage: ilo.percentage || 0,
-                                                    items: ilo.items || 0
-                                                }))
-                                            }));
-                                            Promise.allSettled([
-                                                saveOutcomes(courseCode, outcomesPayload),
-                                                saveItems(courseCode, fromExamType, questions),
-                                                updateCourse(courseCode, { assessmentName })
-                                            ]).then(async () => {
-                                                try {
-                                                    const data = await fetchItems(courseCode, fromExamType);
-                                                    if (data) {
-                                                        const lookup = iloLookupRef.current;
-                                                        setQuestions(data.map(q => {
-                                                            const info = lookup[q.iloId] || {};
-                                                            return { ...q, co: info.co || q.iloItem?.outcome?.co || '', ilo: info.iloLabel || '' };
-                                                        }));
-                                                    }
-                                                } catch { /* ignore */ }
+                                            try {
+                                                await persistDraftToDb();
+                                            } catch (err) {
+                                                console.error('Pre-submit save failed:', err);
+                                            } finally {
                                                 setSubmitLoading(false);
                                                 submitGuardRef.current = false;
                                                 setIsPreviewOpen(true);
-                                            }).catch(() => {
-                                                setSubmitLoading(false);
-                                                submitGuardRef.current = false;
-                                                setIsPreviewOpen(true);
-                                            });
+                                            }
                                         } else {
                                             submitGuardRef.current = false;
                                             setIsPreviewOpen(true);
                                         }
                                     }}
                             >
-                                {submitLoading ? <Loader size={16} className={layout.spinner} /> : <Send size={15} />}
-                                {submitLoading ? 'Submitting…' : 'Submit'}
+                                {submitLoading ? <Loader size={15} className={layout.spinner} /> : <Send size={14} />}
+                                {submitLoading ? (isInstructorReturned ? 'Resubmitting…' : 'Submitting…') : (isInstructorReturned ? 'Resubmit' : 'Submit')}
                             </button>
                             {!canSubmit && (
                                 <span className={layout.tosSubmitTooltip}>{getSubmitTooltipText()}</span>
@@ -1557,15 +1787,15 @@ const TosSections = ({role = 'instructor'}) => {
                                                 <div className={previewLayout.headerFields} style={{ marginBottom: 30 }}>
                                                     <div className={previewLayout.topRow}>
                                                         <label>Course:</label>
-                                                        <input type="text" disabled className={previewLayout.numberInput} value={courseCode && courseName ? `${courseCode} - ${courseName}` : (courseCode || courseName)} />
+                                                        <input type="text" disabled className={previewLayout.numberInput} value={courseCode && displayCourseName ? `${courseCode} - ${displayCourseName}` : (courseCode || displayCourseName)} />
                                                         <label>Type:</label>
                                                         <input type="text" disabled className={previewLayout.numberInput} value={fromExamType || assessmentName} />
                                                     </div>
                                                     <div className={previewLayout.bottomRow}>
                                                         <label>Semester:</label>
-                                                        <input type="text" disabled className={previewLayout.numberInput} value={fromSemester} />
+                                                        <input type="text" disabled className={previewLayout.numberInput} value={displaySemester} />
                                                         <label>School Year:</label>
-                                                        <input type="text" disabled className={previewLayout.numberInput} value={`${fromSchoolYear} - ${Number(fromSchoolYear) + 1}`} />
+                                                        <input type="text" disabled className={previewLayout.numberInput} value={displaySchoolYear} />
                                                     </div>
                                                 </div>
                                                 <table className={`${previewLayout.qctable} ${previewLayout.TOSTable}`}>
@@ -1602,13 +1832,33 @@ const TosSections = ({role = 'instructor'}) => {
                                                                      <td><div className={previewLayout.cellBox}>{ilo.percentage || 0}</div></td>
                                                                         <td className={`${layout.cellClickable}${isTargetCell(co.co, ilo.id, 'Points') ? ` ${layout.cellTargeted}` : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setViewItemsTarget({ co: co.co, ilo: ilo.id, cognitiveLevel: 'Points', courseOutcomeId: co.dbId, top: r.bottom, left: r.left, width: r.width, isEmpty: !(ilo.items || 0) }); }}><div className={previewLayout.cellBox}>{ilo.items || 0}</div></td>
                                                                      {cognitiveLevels.map(level => {
-const items = aggregatedData[co.co][ilo.id][level];
-                                                                          return (
-                                                                                 <td key={level} className={`${addingComment ? `${layout.cellSelectableTable}${isActiveCell(co.co, ilo.id, level) ? ` ${layout.cellActiveTable}` : ''}` : `${layout.cellClickable}${isTargetCell(co.co, ilo.id, level) ? ` ${layout.cellTargeted}` : ''}`}`} onClick={e => addingComment ? handleCellClick(co.co, ilo.id, level, undefined, { courseOutcomeId: co.dbId }) : (() => { const r = e.currentTarget.getBoundingClientRect(); setViewItemsTarget({ co: co.co, ilo: ilo.id, cognitiveLevel: level, courseOutcomeId: co.dbId, top: r.bottom, left: r.left, width: r.width, isEmpty: items.length === 0 }); })()}>                                                                                  <div className={previewLayout.cellBox} style={{ flexDirection: 'column', gap: 2 }}>
-                                                                                      {(() => { const pts = items.reduce((s, item) => s + (Number(item.points) || 0), 0); return pts > 0 ? <span className={previewLayout.pointValue}>{pts}</span> : <span className={previewLayout.emptyDash}>{'\u2014'}</span>; })()}
-
-
-
+                                                                         const items = aggregatedData[co.co][ilo.id][level];
+                                                                         const isAllowed = getAllowedCognitiveLevels(ilo.id).includes(level);
+                                                                         const canCommentCell = isAllowed || items.length > 0;
+                                                                         return (
+                                                                             <td
+                                                                                 key={level}
+                                                                                 title={!canCommentCell ? `Not applicable for ${ilo.id}` : undefined}
+                                                                                 style={!canCommentCell ? { background: '#F8FAFC', cursor: 'default' } : undefined}
+                                                                                 className={
+                                                                                     !canCommentCell
+                                                                                         ? ''
+                                                                                         : addingComment
+                                                                                             ? `${layout.cellSelectableTable}${isActiveCell(co.co, ilo.id, level) ? ` ${layout.cellActiveTable}` : ''}`
+                                                                                             : `${layout.cellClickable}${isTargetCell(co.co, ilo.id, level) ? ` ${layout.cellTargeted}` : ''}`
+                                                                                 }
+                                                                                 onClick={e => {
+                                                                                     if (!canCommentCell) return;
+                                                                                     if (addingComment) {
+                                                                                         handleCellClick(co.co, ilo.id, level, undefined, { courseOutcomeId: co.dbId });
+                                                                                     } else {
+                                                                                         const r = e.currentTarget.getBoundingClientRect();
+                                                                                         setViewItemsTarget({ co: co.co, ilo: ilo.id, cognitiveLevel: level, courseOutcomeId: co.dbId, top: r.bottom, left: r.left, width: r.width, isEmpty: items.length === 0, isAllowed: canCommentCell });
+                                                                                     }
+                                                                                 }}
+                                                                             >
+                                                                                 <div className={previewLayout.cellBox} style={{ flexDirection: 'column', gap: 2 }}>
+                                                                                     {(() => { const pts = items.reduce((s, item) => s + (Number(item.points) || 0), 0); return pts > 0 ? <span className={previewLayout.pointValue}>{pts}</span> : <span className={previewLayout.emptyDash}>{'\u2014'}</span>; })()}
                                                                                  </div>
                                                                              </td>
                                                                          );
@@ -1639,6 +1889,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                         outcomeData={rows}
                                         questions={questions}
                                         courseCode={courseCode}
+                                        courseName={courseNameState || courseName}
                                         period={fromExamType}
                                         targetScope={navTargetScope}
                                         addingComment={addingComment}
@@ -1646,6 +1897,15 @@ const items = aggregatedData[co.co][ilo.id][level];
                                         onFileClick={handleAssessmentFileClick}
                                         onRowClick={handleAssessmentRowClick}
                                         attachments={attachments}
+                                        enableAiCheck={effectiveStatus === 'pending'}
+                                        allowDownload={!isReturnedView}
+                                        allowInAppDownload={effectiveStatus === 'approved'}
+                                        semester={displaySemester}
+                                        schoolYear={displaySchoolYear}
+                                        instructorName={courseInstructor}
+                                        approverName={reviewerDisplayName}
+                                        submittedAt={statusTimestamps.submittedAt}
+                                        approvedAt={statusTimestamps.approvedAt}
                                     />
                                 </section>
                             )}
@@ -1658,32 +1918,53 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     <button className={layout.viewItemsBtn} disabled={viewItemsTarget?.isEmpty} onClick={() => handleViewAssessmentsJump(viewItemsTarget)}>
                                         <Eye size={14} /> View assessments
                                     </button>
-                                    {effectiveStatus === 'pending' && displayTarget.cognitiveLevel !== 'Points' && (
+                                    {effectiveStatus === 'pending' && !isWrongReviewerTier && displayTarget.cognitiveLevel !== 'Points' && displayTarget.isAllowed !== false && (
                                         <button className={layout.addCommentPopupBtn} onClick={() => handleStartCommentFromPopup(viewItemsTarget || displayTarget)}>
                                             <MessageSquare size={14} /> Add comment
                                         </button>
                                     )}
                                 </div>
                             )}
-                            {(showComment || isReturnedView) && effectiveStatus !== 'approved' && <div ref={commentRef} className={layout.commentPanel}>
+                            {showComment && effectiveStatus !== 'approved' && <div ref={commentRef} className={layout.commentPanel}>
                                 <div className={layout.commentPanelHeader}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                        {showResolvedPH && (
+                                            <button
+                                                type="button"
+                                                className={layout.commentBackBtn}
+                                                onClick={() => setShowResolvedPH(false)}
+                                                title="Back to active comments"
+                                                aria-label="Back to active comments"
+                                            >
+                                                <ChevronLeft size={15} />
+                                            </button>
+                                        )}
                                         <span className={layout.commentPanelTitle}>{showResolvedPH ? 'Past Returns' : 'Comments'}</span>
                                         {!showResolvedPH && comments.filter(c => !c.resolved).length > 0 && (
                                             <span className={layout.commentPanelCount}>{comments.filter(c => !c.resolved).length}</span>
                                         )}
-                                        {returnCount >= 2 && resolvedReturnNumbers.length > 0 && <button className={`${layout.commentResolvedToggleBtn} ${showResolvedPH ? layout.active : ''}`} onClick={() => { setShowResolvedPH(p => !p); if (!showResolvedPH) { setReturnFilter(defaultResolvedReturn); setAddingComment(false); setActiveScope(null); } }}>
-                                            {showResolvedPH ? 'See active comments' : 'See past returns'}
-                                        </button>}
                                     </div>
-                                    {!isReturnedView && <button className={layout.commentPanelClose} onClick={closeCommentPanel} title="Close comments">&times;</button>}
+                                    <div className={layout.commentHeaderRight}>
+                                        {!showResolvedPH && resolvedReturnNumbers.length > 0 && (
+                                            <button
+                                                type="button"
+                                                className={layout.commentHistoryBtn}
+                                                onClick={() => {
+                                                    setShowResolvedPH(true);
+                                                    setReturnFilter(defaultResolvedReturn);
+                                                    setAddingComment(false);
+                                                    setActiveScope(null);
+                                                }}
+                                                title="View comments from past return rounds"
+                                            >
+                                                <Clock size={12} />
+                                                <span>History</span>
+                                            </button>
+                                        )}
+                                        <button type="button" className={layout.commentPanelClose} onClick={closeCommentPanel} title="Hide comments">&times;</button>
+                                    </div>
                                 </div>
                                 <div ref={commentBodyRef} className={layout.commentPanelBody}>
-                                    {scrolledPastForm && (
-                                        <div className={layout.scrollToFormBtn} onClick={scrollToForm}>
-                                            <ChevronUp size={22} strokeWidth={2.5} />
-                                        </div>
-                                    )}
                                     {addingComment && activeScope && !showResolvedPH ? (
                                         <div className={layout.commentFormCard}>
                                             <div className={layout.commentScope}>Commenting on {formatScopeText(activeScope)}</div>
@@ -1703,7 +1984,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     ) : addingComment && !showResolvedPH ? (
                                         <div className={layout.commentFormCard}>
                                             <div className={layout.selectionCard} style={{ marginBottom: 0 }}>
-                                                <div className={layout.selectionPrompt}>{phSection === 'Assessments' ? 'Select a file or point row to comment on...' : 'Select a cell to comment on...'}</div>
+                                                <div className={layout.selectionPrompt}>{phSection === 'Assessments' ? 'Select a question, task, file, or point row to comment on...' : 'Select a cell to comment on...'}</div>
                                                 <button className={layout.selectionCancel} onClick={handleCancelComment}>Cancel</button>
                                             </div>
                                         </div>
@@ -1714,8 +1995,8 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     )}
                                     {showResolvedPH ? (
                                         <>
-                                            {returnCount > 0 && (
-                                                <div style={{ marginBottom: 12 }}>
+                                            {resolvedReturnNumbers.length > 1 && (
+                                                <div style={{ marginBottom: 10 }}>
                                                     <select className={layout.commentFilterDropdown} value={returnFilter} onChange={e => setReturnFilter(e.target.value)} style={{ width: '100%' }}>
                                                         <option value="all">All returns</option>
                                                         {Array.from({ length: Math.max(0, pastReturnMax) }, (_, i) => i + 1).filter(n => resolvedReturnNumbers.includes(n)).map(n => (
@@ -1724,20 +2005,17 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                     </select>
                                                 </div>
                                             )}
-                                            <div className={layout.commentRoundDivider} />
                                             {returnFilter !== 'all' && returnDates[Number(returnFilter) - 1] && (
                                                 <div className={layout.commentRoundBadge}>
-                                                    Returned {new Date(returnDates[Number(returnFilter) - 1]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                                                    Return {returnFilter} · {new Date(returnDates[Number(returnFilter) - 1]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                                                 </div>
                                             )}
                                             {(() => {
                                                 const filtered = comments.filter(c => c.scope.returnNumber > 0 && c.scope.returnNumber <= pastReturnMax && (returnFilter === 'all' || c.scope.returnNumber === Number(returnFilter)));
                                                 if (filtered.length === 0) return <div className={layout.commentEmptyState}>No comments from past returns</div>;
                                                 if (returnFilter !== 'all') return filtered.map(c => (
-                                                    <div key={c.id} className={layout.commentCard} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                                        <div className={layout.commentCardHeader}>
-                                                            <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                        </div>
+                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                        {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
                                                         <div className={layout.commentCardBody}>{c.body}</div>
                                                         <div className={layout.commentCardTime}>{c.timestamp}</div>
@@ -1751,10 +2029,8 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                             Return {r}{returnDates[r - 1] ? ` · ${new Date(returnDates[r - 1]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
                                                         </div>
                                                         {groups[r].map(c => (
-                                                            <div key={c.id} className={layout.commentCard} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                                                <div className={layout.commentCardHeader}>
-                                                                    <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                                </div>
+                                                            <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                                {renderCommentHeader(c.scope)}
                                                                 {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
                                                                 <div className={layout.commentCardBody}>{c.body}</div>
                                                                 <div className={layout.commentCardTime}>{c.timestamp}</div>
@@ -1770,22 +2046,60 @@ const items = aggregatedData[co.co][ilo.id][level];
                                         <div className={layout.commentSectionLabel}>Other open comments ({comments.filter(c => !c.resolved).length})</div>
                                     )}
                                     {comments.filter(c => !c.resolved).length === 0 && !addingComment && (
-                                        <div className={layout.commentEmptyState}>No comments yet</div>
+                                        <div className={layout.commentEmptyState}>
+                                            {isReturnedView && resolvedCurrentReturn.length > 0
+                                                ? 'All current remarks resolved by instructor'
+                                                : 'No comments yet'}
+                                        </div>
                                     )}
                                     {comments.filter(c => !c.resolved).map(c => (
-                                        <div key={c.id} className={`${layout.commentCard}${addingComment ? ` ${layout.commentCardDimmed}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                            <div className={layout.commentCardHeader}>
-                                                <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                {!isReturnedView && <span className={layout.commentDeleteBtnWrap} title="Delete comment" onClick={e => { e.stopPropagation(); handleDeleteComment(c.id); }}><Trash2 size={15} /></span>}
-                                            </div>
+                                        <div key={c.id} className={`${layout.commentCard}${addingComment ? ` ${layout.commentCardDimmed}` : ''}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                            {renderCommentHeader(c.scope)}
                                             {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
                                             <div className={layout.commentCardBody}>{c.body}</div>
-                                            <div className={layout.commentCardTime}>{c.timestamp}</div>
+                                            <div className={layout.commentCardFooter}>
+                                                <span className={layout.commentCardTime}>{c.timestamp}</span>
+                                                {!isReturnedView && (
+                                                    <button type="button" className={`${layout.commentCardActionBtn} ${layout.commentCardActionDanger}`} title="Delete comment" onClick={e => { e.stopPropagation(); handleDeleteComment(c.id); }}>
+                                                        <Trash2 size={12} strokeWidth={2.2} />
+                                                        <span>Delete</span>
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
                                     ))}
+                                    {isReturnedView && resolvedCurrentReturn.length > 0 && (
+                                        <div className={layout.resolvedSection}>
+                                            <div className={layout.resolvedHeader} onClick={() => setShowResolved(p => !p)}>
+                                                <span>Resolved by instructor ({resolvedCurrentReturn.length})</span>
+                                                <span className={layout.resolvedToggle}>{showResolved ? '−' : '+'}</span>
+                                            </div>
+                                            <div className={`${layout.resolvedCards}${showResolved ? ` ${layout.resolvedCardsOpen}` : ''}`}>
+                                                {resolvedCurrentReturn.map(c => (
+                                                    <div key={c.id} className={`${layout.commentCard} ${layout.commentCardResolved}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                        {renderCommentHeader(c.scope)}
+                                                        {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
+                                                        <div className={layout.commentCardBody}>{c.body}</div>
+                                                        <div className={layout.commentCardFooter}>
+                                                            <span className={layout.commentCardTime}>{c.timestamp}</span>
+                                                            <span className={layout.commentResolvedBadge} title="Marked resolved by instructor">
+                                                                <Check size={12} strokeWidth={2.5} />
+                                                                <span>Resolved</span>
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
                                         </>
                                     )}
                                 </div>
+                                {scrolledPastForm && (
+                                    <button type="button" className={layout.scrollToFormBtn} onClick={scrollToForm} title="Scroll to top" aria-label="Scroll to top">
+                                        <ChevronUp size={18} strokeWidth={2.25} />
+                                    </button>
+                                )}
                             </div>}
                         </div>
                         )
@@ -1827,7 +2141,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                             <thead>
                                             <tr>
                                                 <th>ILOs</th>
-                                                <th>DESCRIPTION</th>
+                                                <th style={{ justifyContent: 'flex-start', textAlign: 'left', paddingLeft: 20 }}>DESCRIPTION</th>
                                                 <th>NO. OF HOURS</th>
                                                 <th>%</th>
                                                 <th>POINTS</th>
@@ -1867,27 +2181,27 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                     {co.ilos.map((ilo) => (
                                                         <tr key={`${co.co}-${ilo.id}`}>
                                                             <td>
-                                                                <div className={`${layout.cellBox} ${layout.mutedBold}`}>
+                                                                <div className={`${layout.cellBox} ${layout.mutedBold} ${layout.outcomeIloCell}`}>
                                                                     {ilo.id}
                                                                 </div>
                                                             </td>
                                                             <td>
-                                                                <div className={`${layout.cellBox} ${layout.readable}`}>
+                                                                <div className={`${layout.cellBox} ${layout.readable} ${layout.outcomeIloCell}`}>
                                                                     {ilo.description}
                                                                 </div>
                                                             </td>
                                                             <td>
-                                                                <div className={`${layout.cellBox} ${layout.muted}`}>
+                                                                <div className={`${layout.cellBox} ${layout.muted} ${layout.outcomeIloCell}`}>
                                                                     {ilo.hours}
                                                                 </div>
                                                             </td>
                                                             <td>
-                                                                <div className={`${layout.cellBox} ${layout.muted}`}>
+                                                                <div className={`${layout.cellBox} ${layout.muted} ${layout.outcomeIloCell}`}>
                                                                     {ilo.percentage}
                                                                 </div>
                                                             </td>
                                                         <td>
-                                                            <div className={layout.cellBox}>
+                                                            <div className={`${layout.cellBox} ${layout.outcomeIloCell}`}>
                                                                 {ilo.items}
                                                             </div>
                                                         </td>
@@ -1895,12 +2209,24 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                     ))}
 
                                                     {coIndex < rows.length - 1 && (
-                                                        <tr key={`${co.co}-spacer`} style={{height: '16px'}} />
+                                                        <tr key={`${co.co}-spacer`} style={{ height: '14px', borderTop: 'none', borderBottom: 'none', background: 'transparent' }}>
+                                                            <td colSpan={5} style={{ border: 'none', padding: 0, background: 'transparent' }} />
+                                                        </tr>
                                                     )}
                                                 </React.Fragment>
                                             ))}
                                             </tbody>
                                         </table>
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 14, marginTop: 12, borderTop: '1px solid #E5E7EB' }}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSectionChange('Assessments')}
+                                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 6, border: '1px solid #D1D5DB', background: '#FFFFFF', color: '#374151', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}
+                                            >
+                                                <span>Next: Assessments</span>
+                                                <ChevronRight size={16} />
+                                            </button>
+                                        </div>
                                     </div>
                                     </section>
                                 }
@@ -1910,50 +2236,131 @@ const items = aggregatedData[co.co][ilo.id][level];
                                         <AssessmentsStep examType={fromExamType}
                                             outcomeData={rows}
                                             questions={questions}
-                                            setQuestions={setQuestions}
+                                            setQuestions={setQuestionsTracked}
+                                            selectedIlo={selectedIlo}
+                                            onSelectIlo={setSelectedIlo}
                                             assessmentMode={assessmentMode}
                                             errorFields={errorFields}
                                             clearFieldError={clearFieldError}
                                             courseCode={courseCode}
+                                            courseName={courseNameState || courseName}
                                             assessmentName={assessmentName}
                                             onAssessmentNameChange={setAssessmentName}
                                             readOnly={readOnly}
                                             targetScope={navTargetScope}
                                             showComments
+                                            commentsOpen={showComment}
+                                            openCommentsByIlo={openCommentsByIlo}
                                             onAttachmentsChange={setAttachments}
                                         />
                                     </section>
                                 )}
 
-                                {selectedSection === 'TOS Summary' &&
+                                {selectedSection === 'TOS Summary' && (
                                     <section>
-                                        <TOSSummary outcomeData={rows} questions={questions} />
+                                        <TOSSummary
+                                            outcomeData={rows}
+                                            questions={questions}
+                                            onBack={() => handleSectionChange('Assessments')}
+                                        />
                                     </section>
-                                }
+                                )}
                             </div>
-                            {selectedSection === 'Assessments' && (
+                            {showComment && (
                             <div ref={commentRef} className={layout.commentPanel}>
                                 <div className={layout.commentPanelHeader}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                        {showResolvedPH && (
+                                            <button
+                                                type="button"
+                                                className={layout.commentBackBtn}
+                                                onClick={() => setShowResolvedPH(false)}
+                                                title="Back to active comments"
+                                                aria-label="Back to active comments"
+                                            >
+                                                <ChevronLeft size={15} />
+                                            </button>
+                                        )}
                                         <span className={layout.commentPanelTitle}>{showResolvedPH ? 'Past Returns' : 'Comments'}</span>
                                         {!showResolvedPH && comments.filter(c => !c.resolved).length > 0 && (
                                             <span className={layout.commentPanelCount}>{comments.filter(c => !c.resolved).length}</span>
                                         )}
-                                        {returnCount >= 2 && resolvedReturnNumbers.length > 0 && <button className={`${layout.commentResolvedToggleBtn} ${showResolvedPH ? layout.active : ''}`} onClick={() => { setShowResolvedPH(p => !p); if (!showResolvedPH) { setReturnFilter(defaultResolvedReturn); setAddingComment(false); setActiveScope(null); } }}>
-                                            {showResolvedPH ? 'See active comments' : 'See past returns'}
-                                        </button>}
+                                    </div>
+                                    <div className={layout.commentHeaderRight}>
+                                        {!showResolvedPH && resolvedReturnNumbers.length > 0 && (
+                                            <button
+                                                type="button"
+                                                className={layout.commentHistoryBtn}
+                                                onClick={() => {
+                                                    setShowResolvedPH(true);
+                                                    setReturnFilter(defaultResolvedReturn);
+                                                    setAddingComment(false);
+                                                    setActiveScope(null);
+                                                }}
+                                                title="View comments from past return rounds"
+                                            >
+                                                <Clock size={12} />
+                                                <span>History</span>
+                                            </button>
+                                        )}
+                                        <button type="button" className={layout.commentPanelClose} onClick={closeCommentPanel} title="Hide comments">&times;</button>
                                     </div>
                                 </div>
+                                {(() => {
+                                    if (showResolvedPH) return null;
+                                    const currentRoundTotal = comments.filter(c => !c.resolved).length + resolvedCurrentReturn.length;
+                                    const currentResolvedCount = resolvedCurrentReturn.length;
+                                    const progressPct = currentRoundTotal > 0 ? Math.round((currentResolvedCount / currentRoundTotal) * 100) : 0;
+                                    const showIloFilter = selectedSection === 'Assessments' && selectedIlo;
+                                    if (!showIloFilter && currentRoundTotal === 0) return null;
+                                    return (
+                                    <div className={layout.commentSubBar}>
+                                        {currentRoundTotal > 0 && (
+                                            <div className={layout.commentProgressWrap}>
+                                                <div className={`${layout.commentProgressMeta} ${currentResolvedCount === currentRoundTotal ? layout.commentProgressMetaDone : ''}`}>
+                                                    <span>
+                                                        {currentResolvedCount === currentRoundTotal
+                                                            ? `All ${currentRoundTotal} resolved — ready to resubmit`
+                                                            : `${currentResolvedCount} of ${currentRoundTotal} resolved`}
+                                                    </span>
+                                                    <span>{progressPct}%</span>
+                                                </div>
+                                                <div className={layout.commentProgressTrack} aria-hidden="true">
+                                                    <div className={layout.commentProgressFill} style={{ width: `${progressPct}%` }} />
+                                                </div>
+                                            </div>
+                                        )}
+                                        {showIloFilter && (() => {
+                                            const activeKey = `${selectedIlo.co}|${selectedIlo.ilo}`;
+                                            const thisIloCount = openCommentsByIlo[activeKey] || 0;
+                                            const totalOpen = comments.filter(c => !c.resolved).length;
+                                            return (
+                                                <div className={layout.commentIloFilterRow}>
+                                                    <button
+                                                        type="button"
+                                                        className={`${layout.commentFilterChip} ${commentIloFilter === 'current' ? layout.commentFilterChipActive : ''}`}
+                                                        onClick={() => setCommentIloFilter('current')}
+                                                    >
+                                                        {selectedIlo.co} · {selectedIlo.ilo} ({thisIloCount})
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className={`${layout.commentFilterChip} ${commentIloFilter === 'all' ? layout.commentFilterChipActive : ''}`}
+                                                        onClick={() => setCommentIloFilter('all')}
+                                                    >
+                                                        All ({totalOpen})
+                                                    </button>
+                                                </div>
+                                            );
+                                        })()}
+                                    </div>
+                                    );
+                                })()}
                                 <div ref={commentBodyRef} className={layout.commentPanelBody}>
-                                    {scrolledPastForm && (
-                                        <div className={layout.scrollToFormBtn} onClick={scrollToForm}>
-                                            <ChevronUp size={22} strokeWidth={2.5} />
-                                        </div>
-                                    )}
                                     {showResolvedPH ? (
                                         <>
-                                            {returnCount > 0 && (
-                                                <div style={{ marginBottom: 12 }}>
+                                            {resolvedReturnNumbers.length > 1 && (
+                                                <div style={{ marginBottom: 10 }}>
                                                     <select className={layout.commentFilterDropdown} value={returnFilter} onChange={e => setReturnFilter(e.target.value)} style={{ width: '100%' }}>
                                                         <option value="all">All returns</option>
                                                         {Array.from({ length: Math.max(0, pastReturnMax) }, (_, i) => i + 1).filter(n => resolvedReturnNumbers.includes(n)).map(n => (
@@ -1962,20 +2369,17 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                     </select>
                                                 </div>
                                             )}
-                                            <div className={layout.commentRoundDivider} />
                                             {returnFilter !== 'all' && returnDates[Number(returnFilter) - 1] && (
                                                 <div className={layout.commentRoundBadge}>
-                                                    Returned {new Date(returnDates[Number(returnFilter) - 1]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                                                    Return {returnFilter} · {new Date(returnDates[Number(returnFilter) - 1]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                                                 </div>
                                             )}
                                             {(() => {
                                                 const filtered = comments.filter(c => c.scope.returnNumber > 0 && c.scope.returnNumber <= pastReturnMax && (returnFilter === 'all' || c.scope.returnNumber === Number(returnFilter)));
                                                 if (filtered.length === 0) return <div className={layout.commentEmptyState}>No comments from past returns</div>;
                                                 if (returnFilter !== 'all') return filtered.map(c => (
-                                                    <div key={c.id} className={layout.commentCard} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                                        <div className={layout.commentCardHeader}>
-                                                            <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                        </div>
+                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                        {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
                                                         <div className={layout.commentCardBody}>{c.body}</div>
                                                         <div className={layout.commentCardTime}>{c.timestamp}</div>
@@ -1989,10 +2393,8 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                             Return {r}{returnDates[r - 1] ? ` · ${new Date(returnDates[r - 1]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
                                                         </div>
                                                         {groups[r].map(c => (
-                                                            <div key={c.id} className={layout.commentCard} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                                                <div className={layout.commentCardHeader}>
-                                                                    <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                                </div>
+                                                            <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                                {renderCommentHeader(c.scope)}
                                                                 {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
                                                                 <div className={layout.commentCardBody}>{c.body}</div>
                                                                 <div className={layout.commentCardTime}>{c.timestamp}</div>
@@ -2005,24 +2407,42 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     ) : (
                                         <>
                                     {(() => {
-                                        const unresolved = comments.filter(c => !c.resolved);
+                                        const allUnresolved = comments.filter(c => !c.resolved);
+                                        const isFilteredToCurrent = selectedSection === 'Assessments' && selectedIlo && commentIloFilter === 'current';
+                                        const unresolved = isFilteredToCurrent
+                                            ? allUnresolved.filter(c => c.scope?.co === selectedIlo.co && c.scope?.ilo === selectedIlo.ilo)
+                                            : allUnresolved;
                                         return (
                                             <>
                                                 {unresolved.length === 0 && (
                                                     <div className={layout.commentEmptyState}>
-                                                        <CheckCircle size={28} color={resolvedCurrentReturn.length > 0 ? '#10B981' : '#9CA3AF'} strokeWidth={1.75} />
-                                                        <span>{resolvedCurrentReturn.length > 0 ? 'All comments resolved' : 'No comments yet'}</span>
+                                                        <CheckCircle size={26} color={(allUnresolved.length === 0 && resolvedCurrentReturn.length > 0) || isFilteredToCurrent ? '#10B981' : '#9CA3AF'} strokeWidth={1.75} />
+                                                        <span>
+                                                            {isFilteredToCurrent && allUnresolved.length > 0
+                                                                ? `No open comments for ${selectedIlo.co} · ${selectedIlo.ilo}`
+                                                                : resolvedCurrentReturn.length > 0
+                                                                    ? 'All comments resolved'
+                                                                    : 'No comments yet'}
+                                                        </span>
+                                                        {isFilteredToCurrent && allUnresolved.length > 0 && (
+                                                            <button type="button" className={layout.commentEmptyResetBtn} onClick={() => setCommentIloFilter('all')}>
+                                                                Show all ({allUnresolved.length})
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 )}
                                                 {unresolved.map(c => (
-                                                    <div key={c.id} className={layout.commentCard} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                                        <div className={layout.commentCardHeader}>
-                                                            <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                            <span className={layout.commentResolveBtnWrap} title="Mark as resolved" onClick={(e) => { e.stopPropagation(); handleResolveComment(c.id); }}><CheckCircle size={15} /></span>
-                                                        </div>
+                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                        {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
                                                         <div className={layout.commentCardBody}>{c.body}</div>
-                                                        <div className={layout.commentCardTime}>{c.timestamp}</div>
+                                                        <div className={layout.commentCardFooter}>
+                                                            <span className={layout.commentCardTime}>{c.timestamp}</span>
+                                                            <button type="button" className={`${layout.commentCardActionBtn} ${layout.commentCardActionResolve}`} title="Mark as resolved" onClick={(e) => { e.stopPropagation(); handleResolveComment(c.id); }}>
+                                                                <Check size={12} strokeWidth={2.5} />
+                                                                <span>Resolve</span>
+                                                            </button>
+                                                        </div>
                                                     </div>
                                                 ))}
                                             </>
@@ -2036,14 +2456,17 @@ const items = aggregatedData[co.co][ilo.id][level];
                                             </div>
                                             <div className={`${layout.resolvedCards}${showResolved ? ` ${layout.resolvedCardsOpen}` : ''}`}>
                                                 {resolvedCurrentReturn.map(c => (
-                                                    <div key={c.id} className={`${layout.commentCard} ${layout.commentCardResolved}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                                        <div className={layout.commentCardHeader}>
-                                                            <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                            <span className={layout.commentUndoBtnWrap} title="Unresolve comment" onClick={(e) => { e.stopPropagation(); handleUnresolveComment(c.id); }}><RotateCcw size={15} /></span>
-                                                        </div>
+                                                    <div key={c.id} className={`${layout.commentCard} ${layout.commentCardResolved}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                        {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
                                                         <div className={layout.commentCardBody}>{c.body}</div>
-                                                        <div className={layout.commentCardTime}>{c.timestamp}</div>
+                                                        <div className={layout.commentCardFooter}>
+                                                            <span className={layout.commentCardTime}>{c.timestamp}</span>
+                                                            <button type="button" className={`${layout.commentCardActionBtn} ${layout.commentCardActionUndo}`} title="Unresolve comment" onClick={(e) => { e.stopPropagation(); handleUnresolveComment(c.id); }}>
+                                                                <RotateCcw size={12} strokeWidth={2.2} />
+                                                                <span>Unresolve</span>
+                                                            </button>
+                                                        </div>
                                                     </div>
                                                 ))}
                                             </div>
@@ -2051,15 +2474,20 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     )}
                                         </>
                                     )}
-                                    {recentlyResolved && (
-                                        <div className={layout.undoBarFixed}>
-                                            <span>Comment marked as resolved</span>
-                                            <button className={layout.undoBtn} onClick={() => handleUnresolveComment(recentlyResolved)}>
-                                                <RotateCcw size={14} /> Undo
-                                            </button>
-                                        </div>
-                                    )}
                                 </div>
+                                {recentlyResolved && (
+                                    <div className={layout.undoBarDocked}>
+                                        <span>Comment marked as resolved</span>
+                                        <button type="button" className={layout.undoBtn} onClick={() => handleUnresolveComment(recentlyResolved)}>
+                                            <RotateCcw size={13} /> Undo
+                                        </button>
+                                    </div>
+                                )}
+                                {scrolledPastForm && (
+                                    <button type="button" className={`${layout.scrollToFormBtn}${recentlyResolved ? ` ${layout.scrollToFormBtnRaised}` : ''}`} onClick={scrollToForm} title="Scroll to top" aria-label="Scroll to top">
+                                        <ChevronUp size={18} strokeWidth={2.25} />
+                                    </button>
+                                )}
                             </div>
                             )}
                         </div>
@@ -2087,15 +2515,15 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                 <div className={previewLayout.headerFields} style={{ marginBottom: 30 }}>
                                                     <div className={previewLayout.topRow}>
                                                         <label>Course:</label>
-                                                        <input type="text" disabled className={previewLayout.numberInput} value={courseCode && courseName ? `${courseCode} - ${courseName}` : (courseCode || courseName)} />
+                                                        <input type="text" disabled className={previewLayout.numberInput} value={courseCode && displayCourseName ? `${courseCode} - ${displayCourseName}` : (courseCode || displayCourseName)} />
                                                         <label>Type:</label>
                                                         <input type="text" disabled className={previewLayout.numberInput} value={fromExamType || assessmentName} />
                                                     </div>
                                                     <div className={previewLayout.bottomRow}>
                                                         <label>Semester:</label>
-                                                        <input type="text" disabled className={previewLayout.numberInput} value={fromSemester} />
+                                                        <input type="text" disabled className={previewLayout.numberInput} value={displaySemester} />
                                                         <label>School Year:</label>
-                                                        <input type="text" disabled className={previewLayout.numberInput} value={`${fromSchoolYear} - ${Number(fromSchoolYear) + 1}`} />
+                                                        <input type="text" disabled className={previewLayout.numberInput} value={displaySchoolYear} />
                                                     </div>
                                                 </div>
                                                 <table className={`${previewLayout.qctable} ${previewLayout.TOSTable}`}>
@@ -2133,12 +2561,22 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                                         <td className={`${layout.cellClickable}${isTargetCell(co.co, ilo.id, 'Points') ? ` ${layout.cellTargeted}` : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setViewItemsTarget({ co: co.co, ilo: ilo.id, cognitiveLevel: 'Points', top: r.bottom, left: r.left, width: r.width, isEmpty: !(ilo.items || 0) }); }}><div className={previewLayout.cellBox}>{ilo.items || 0}</div></td>
                                                                      {cognitiveLevels.map(level => {
                                                                          const items = aggregatedData[co.co][ilo.id][level];
+                                                                         const isAllowed = getAllowedCognitiveLevels(ilo.id).includes(level);
+                                                                         const isInteractive = isAllowed || items.length > 0;
                                                                          return (
-                                                                             <td key={level} className={`${addingComment ? `${layout.cellSelectableTable}${isActiveCell(co.co, ilo.id, level) ? ` ${layout.cellActiveTable}` : ''}` : `${layout.cellClickable}${isTargetCell(co.co, ilo.id, level) ? ` ${layout.cellTargeted}` : ''}`}`} onClick={e => addingComment ? handleCellClick(co.co, ilo.id, level, undefined, { courseOutcomeId: co.dbId }) : (() => { const r = e.currentTarget.getBoundingClientRect(); setViewItemsTarget({ co: co.co, ilo: ilo.id, cognitiveLevel: level, top: r.bottom, left: r.left, width: r.width, isEmpty: items.length === 0 }); })()}>                                                                                  <div className={previewLayout.cellBox} style={{ flexDirection: 'column', gap: 2 }}>
-                                                                                      {(() => { const pts = items.reduce((s, item) => s + (Number(item.points) || 0), 0); return pts > 0 ? <span className={previewLayout.pointValue}>{pts}</span> : <span className={previewLayout.emptyDash}>{'\u2014'}</span>; })()}
-
-
-
+                                                                             <td
+                                                                                 key={level}
+                                                                                 title={!isInteractive ? `Not applicable for ${ilo.id}` : undefined}
+                                                                                 style={!isInteractive ? { background: '#F8FAFC', cursor: 'default' } : undefined}
+                                                                                 className={isInteractive ? `${layout.cellClickable}${isTargetCell(co.co, ilo.id, level) ? ` ${layout.cellTargeted}` : ''}` : ''}
+                                                                                 onClick={e => {
+                                                                                     if (!isInteractive) return;
+                                                                                     const r = e.currentTarget.getBoundingClientRect();
+                                                                                     setViewItemsTarget({ co: co.co, ilo: ilo.id, cognitiveLevel: level, top: r.bottom, left: r.left, width: r.width, isEmpty: items.length === 0 });
+                                                                                 }}
+                                                                             >
+                                                                                 <div className={previewLayout.cellBox} style={{ flexDirection: 'column', gap: 2 }}>
+                                                                                     {(() => { const pts = items.reduce((s, item) => s + (Number(item.points) || 0), 0); return pts > 0 ? <span className={previewLayout.pointValue}>{pts}</span> : <span className={previewLayout.emptyDash}>{'\u2014'}</span>; })()}
                                                                                  </div>
                                                                              </td>
                                                                          );
@@ -2169,9 +2607,19 @@ const items = aggregatedData[co.co][ilo.id][level];
                                             outcomeData={rows}
                                             questions={questions}
                                             courseCode={courseCode}
+                                            courseName={courseNameState || courseName}
                                             period={fromExamType}
                                             targetScope={navTargetScope}
                                             attachments={attachments}
+                                            enableAiCheck={false}
+                                            allowDownload={effectiveStatus === 'approved'}
+                                            allowInAppDownload={effectiveStatus === 'approved'}
+                                            semester={displaySemester}
+                                            schoolYear={displaySchoolYear}
+                                            instructorName={courseInstructor || INSTRUCTOR.display}
+                                            approverName={reviewerDisplayName}
+                                            submittedAt={statusTimestamps.submittedAt}
+                                            approvedAt={statusTimestamps.approvedAt}
                                         />
                                     </section>
                                 )}
@@ -2186,96 +2634,53 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     </div>
                                 )}
                             </div>
-                            {isInstructorPendingWithComments && (
+                            {showComment && isInstructorPendingWithComments && (
                             <div ref={commentRef} className={layout.commentPanel}>
                                 <div className={layout.commentPanelHeader}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                        <span className={layout.commentPanelTitle}>{showResolvedPH ? 'Past Returns' : 'Comments'}</span>
-                                        {!showResolvedPH && comments.filter(c => !c.resolved).length > 0 && (
-                                            <span className={layout.commentPanelCount}>{comments.filter(c => !c.resolved).length}</span>
-                                        )}
-                                        {returnCount >= 2 && resolvedReturnNumbers.length > 0 && <button className={`${layout.commentResolvedToggleBtn} ${showResolvedPH ? layout.active : ''}`} onClick={() => { setShowResolvedPH(p => !p); if (!showResolvedPH) { setReturnFilter(defaultResolvedReturn); setAddingComment(false); setActiveScope(null); } }}>
-                                            {showResolvedPH ? 'See active comments' : 'See past returns'}
-                                        </button>}
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                        <span className={layout.commentPanelTitle}>Past Returns</span>
+                                        <span className={layout.commentPanelCount}>{comments.filter(c => c.scope.returnNumber > 0 && c.scope.returnNumber <= pastReturnMax).length}</span>
                                     </div>
+                                    <button type="button" className={layout.commentPanelClose} onClick={closeCommentPanel} title="Hide past returns">&times;</button>
                                 </div>
                                 <div ref={commentBodyRef} className={layout.commentPanelBody}>
-                                    {scrolledPastForm && (
-                                        <div className={layout.scrollToFormBtn} onClick={scrollToForm}>
-                                            <ChevronUp size={22} strokeWidth={2.5} />
+                                    {resolvedReturnNumbers.length > 1 && (
+                                        <div style={{ marginBottom: 10 }}>
+                                            <select className={layout.commentFilterDropdown} value={returnFilter} onChange={e => setReturnFilter(e.target.value)} style={{ width: '100%' }}>
+                                                <option value="all">All returns</option>
+                                                {Array.from({ length: Math.max(0, pastReturnMax) }, (_, i) => i + 1).filter(n => resolvedReturnNumbers.includes(n)).map(n => (
+                                                    <option key={n} value={n}>Return {n}</option>
+                                                ))}
+                                            </select>
                                         </div>
                                     )}
-                                    {showResolvedPH ? (
-                                        <>
-                                            {returnCount > 0 && (
-                                                <div style={{ marginBottom: 12 }}>
-                                                    <select className={layout.commentFilterDropdown} value={returnFilter} onChange={e => setReturnFilter(e.target.value)} style={{ width: '100%' }}>
-                                                        <option value="all">All returns</option>
-                                                        {Array.from({ length: Math.max(0, pastReturnMax) }, (_, i) => i + 1).filter(n => resolvedReturnNumbers.includes(n)).map(n => (
-                                                            <option key={n} value={n}>Return {n}</option>
-                                                        ))}
-                                                    </select>
-                                                </div>
-                                            )}
-                                            <div className={layout.commentRoundDivider} />
-                                            {returnFilter !== 'all' && returnDates[Number(returnFilter) - 1] && (
+                                    {(() => {
+                                        const filtered = comments.filter(c => c.scope.returnNumber > 0 && c.scope.returnNumber <= pastReturnMax && (returnFilter === 'all' || c.scope.returnNumber === Number(returnFilter)));
+                                        if (filtered.length === 0) return <div className={layout.commentEmptyState}>No comments from past returns</div>;
+                                        const groups = {};
+                                        filtered.forEach(c => { const r = c.scope.returnNumber || 0; if (!groups[r]) groups[r] = []; groups[r].push(c); });
+                                        return Object.keys(groups).sort((a, b) => a - b).map(r => (
+                                            <div key={r} className={layout.commentRoundGroup}>
                                                 <div className={layout.commentRoundBadge}>
-                                                    Returned {new Date(returnDates[Number(returnFilter) - 1]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                                                    Return {r}{returnDates[r - 1] ? ` · ${new Date(returnDates[r - 1]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
                                                 </div>
-                                            )}
-                                            {(() => {
-                                                const filtered = comments.filter(c => c.scope.returnNumber > 0 && c.scope.returnNumber <= pastReturnMax && (returnFilter === 'all' || c.scope.returnNumber === Number(returnFilter)));
-                                                if (filtered.length === 0) return <div className={layout.commentEmptyState}>No comments from past returns</div>;
-                                                if (returnFilter !== 'all') return filtered.map(c => (
-                                                    <div key={c.id} className={layout.commentCard} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                                        <div className={layout.commentCardHeader}>
-                                                            <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                        </div>
+                                                {groups[r].map(c => (
+                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                        {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
                                                         <div className={layout.commentCardBody}>{c.body}</div>
                                                         <div className={layout.commentCardTime}>{c.timestamp}</div>
                                                     </div>
-                                                ));
-                                                const groups = {};
-                                                filtered.forEach(c => { const r = c.scope.returnNumber || 0; if (!groups[r]) groups[r] = []; groups[r].push(c); });
-                                                return Object.keys(groups).sort((a, b) => a - b).map(r => (
-                                                    <div key={r} className={layout.commentRoundGroup}>
-                                                        <div className={layout.commentRoundBadge}>
-                                                            Return {r}{returnDates[r - 1] ? ` · ${new Date(returnDates[r - 1]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
-                                                        </div>
-                                                        {groups[r].map(c => (
-                                                            <div key={c.id} className={layout.commentCard} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                                                <div className={layout.commentCardHeader}>
-                                                                    <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                                </div>
-                                                                {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
-                                                                <div className={layout.commentCardBody}>{c.body}</div>
-                                                                <div className={layout.commentCardTime}>{c.timestamp}</div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                ));
-                                            })()}
-                                        </>
-                                    ) : (
-                                        <>
-                                        {comments.filter(c => !c.resolved).length === 0 ? (
-                                            <div className={layout.commentEmptyState}>No comments</div>
-                                        ) : (
-                                            comments.filter(c => !c.resolved).map(c => (
-                                                <div key={c.id} className={layout.commentCard} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
-                                                    <div className={layout.commentCardHeader}>
-                                                        <div className={layout.commentCardScope}>{formatScopeText(c.scope)}</div>
-                                                    </div>
-                                                    {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
-                                                    <div className={layout.commentCardBody}>{c.body}</div>
-                                                    <div className={layout.commentCardTime}>{c.timestamp}</div>
-                                                </div>
-                                            ))
-                                        )}
-                                        </>
-                                    )}
+                                                ))}
+                                            </div>
+                                        ));
+                                    })()}
                                 </div>
+                                {scrolledPastForm && (
+                                    <button type="button" className={layout.scrollToFormBtn} onClick={scrollToForm} title="Scroll to top" aria-label="Scroll to top">
+                                        <ChevronUp size={18} strokeWidth={2.25} />
+                                    </button>
+                                )}
                             </div>
                             )}
                         </div>
@@ -2317,7 +2722,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                         <thead>
                                         <tr>
                                             <th>ILOs</th>
-                                            <th>DESCRIPTION</th>
+                                            <th style={{ justifyContent: 'flex-start', textAlign: 'left', paddingLeft: 20 }}>DESCRIPTION</th>
                                             <th>NO. OF HOURS</th>
                                             <th>%</th>
                                             <th>POINTS</th>
@@ -2385,12 +2790,24 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                 ))}
 
                                                 {coIndex < rows.length - 1 && (
-                                                    <tr key={`${co.co}-spacer`} style={{height: '16px'}} />
+                                                    <tr key={`${co.co}-spacer`} style={{ height: '14px', borderTop: 'none', borderBottom: 'none', background: 'transparent' }}>
+                                                        <td colSpan={5} style={{ border: 'none', padding: 0, background: 'transparent' }} />
+                                                    </tr>
                                                 )}
                                             </React.Fragment>
                                         ))}
                                         </tbody>
                                     </table>
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 14, marginTop: 12, borderTop: '1px solid #E5E7EB' }}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSectionChange('Assessments')}
+                                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 6, border: '1px solid #D1D5DB', background: '#FFFFFF', color: '#374151', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}
+                                            >
+                                                <span>Next: Assessments</span>
+                                                <ChevronRight size={16} />
+                                            </button>
+                                        </div>
                                     </div>
                                 </section>
                             }
@@ -2400,11 +2817,14 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     <AssessmentsStep examType={fromExamType}
                                         outcomeData={rows}
                                         questions={questions}
-                                        setQuestions={setQuestions}
+                                        setQuestions={setQuestionsTracked}
+                                        selectedIlo={selectedIlo}
+                                        onSelectIlo={setSelectedIlo}
                                         assessmentMode={assessmentMode}
                                         errorFields={errorFields}
                                         clearFieldError={clearFieldError}
                                         courseCode={courseCode}
+                                        courseName={courseNameState || courseName}
                                         assessmentName={assessmentName}
                                         onAssessmentNameChange={setAssessmentName}
                                         readOnly={readOnly}
@@ -2416,7 +2836,11 @@ const items = aggregatedData[co.co][ilo.id][level];
 
                             {selectedSection === 'TOS Summary' &&
                                 <section>
-                                    <TOSSummary outcomeData={rows} questions={questions} />
+                                    <TOSSummary
+                                        outcomeData={rows}
+                                        questions={questions}
+                                        onBack={() => handleSectionChange('Assessments')}
+                                    />
                                 </section>
                             }
                         </>
@@ -2429,12 +2853,14 @@ const items = aggregatedData[co.co][ilo.id][level];
                 onClose={() => setIsPreviewOpen(false)}
                 outcomeData={rows}
                 questions={questions}
+                attachments={attachments}
                 courseName={courseNameState}
                 courseCode={courseCode}
                 assessmentName={assessmentName}
                 examType={fromExamType}
-                semester={fromSemester}
-                schoolYear={`${fromSchoolYear} - ${Number(fromSchoolYear) + 1}`}
+                semester={semesterState}
+                schoolYear={schoolYearState.includes('-') ? schoolYearState : `${schoolYearState} - ${Number(schoolYearState) + 1}`}
+                isResubmission={isInstructorReturned}
             />
 
             {docFile && (
@@ -2489,9 +2915,9 @@ const items = aggregatedData[co.co][ilo.id][level];
 
             {showApproveConfirm && (
                 <div className={layout.modalOverlay} onClick={() => { setShowApproveConfirm(false); setApproveLoading(false); }}>
-                    <div className={layout.modal} onClick={e => e.stopPropagation()}>
+                    <div className={layout.modal} role="dialog" aria-modal="true" aria-labelledby="approve-tos-title" onClick={e => e.stopPropagation()}>
                         <div className={layout.modalHeader}>
-                            <h3>Approve Table of Specifications</h3>
+                            <h3 id="approve-tos-title">Approve Table of Specifications</h3>
                             <button type="button" className={layout.closeIcon} onClick={() => { setShowApproveConfirm(false); setApproveLoading(false); }} aria-label="Close">
                                 <X size={18} />
                             </button>
@@ -2520,27 +2946,12 @@ const items = aggregatedData[co.co][ilo.id][level];
                             )}
                         </div>
                         <div className={layout.modalActions}>
-                            <button className={layout.cancelBtn} onClick={() => { setShowApproveConfirm(false); setApproveLoading(false); }}>Cancel</button>
-                            <button className={layout.confirmBtn} onClick={handleConfirmApprove}>
-                                <CheckCircle size={15} /> {openComments.length > 0 ? 'Proceed' : 'Approve TOS'}
+                            <button className={layout.cancelBtn} disabled={approveLoading} onClick={() => setShowApproveConfirm(false)}>Cancel</button>
+                            <button className={layout.confirmBtn} disabled={approveLoading} onClick={handleApprove}>
+                                {approveLoading ? <Loader size={15} className={layout.spinner} /> : <CheckCircle size={15} />}
+                                {approveLoading ? 'Approving…' : (openComments.length > 0 ? 'Proceed' : 'Approve TOS')}
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
-
-            {showApproveCountdown && (
-                <div className={layout.modalOverlay} onClick={() => { if (approveTimerRef.current) clearTimeout(approveTimerRef.current); setShowApproveCountdown(false); setApproveLoading(false); }}>
-                    <div className={previewLayout.confirmPopup} onClick={e => e.stopPropagation()}>
-                        <div className={previewLayout.confirmTextRow}>
-                            <CheckCircle size={20} color="#059669" />
-                            <p className={previewLayout.confirmText}>{openComments.length > 0 ? 'Approving TOS (Comments Discarded)' : 'Approving TOS'}</p>
-                        </div>
-                        <div className={previewLayout.spinner} />
-                        <span className={previewLayout.countdown}>{approveCountdown}s</span>
-                        <button className={previewLayout.undoBtn} onClick={() => { if (approveTimerRef.current) clearTimeout(approveTimerRef.current); setShowApproveCountdown(false); setApproveLoading(false); }}>
-                            <RotateCcw size={14} /> Undo
-                        </button>
                     </div>
                 </div>
             )}
@@ -2550,9 +2961,9 @@ const items = aggregatedData[co.co][ilo.id][level];
                 const commentsToDisplay = returnCommentsList.length > 0 ? returnCommentsList : openComments;
                 return (
                     <div className={layout.modalOverlay} onClick={() => { setShowReturnConfirm(false); setReturnLoading(false); }}>
-                        <div className={layout.modal} onClick={e => e.stopPropagation()}>
+                        <div className={layout.modal} role="dialog" aria-modal="true" aria-labelledby="return-tos-title" onClick={e => e.stopPropagation()}>
                             <div className={layout.modalHeader}>
-                                <h3>Return Table of Specifications</h3>
+                                <h3 id="return-tos-title">Return Table of Specifications</h3>
                                 <button type="button" className={layout.closeIcon} onClick={() => { setShowReturnConfirm(false); setReturnLoading(false); }} aria-label="Close">
                                     <X size={18} />
                                 </button>
@@ -2588,31 +2999,16 @@ const items = aggregatedData[co.co][ilo.id][level];
                                 )}
                             </div>
                             <div className={layout.modalActions}>
-                                <button className={layout.cancelBtn} onClick={() => { setShowReturnConfirm(false); setReturnLoading(false); }}>Cancel</button>
-                                <button className={layout.returnConfirmBtn} onClick={handleConfirmReturn}>
-                                    <RotateCcw size={15} /> Confirm Return
+                                <button className={layout.cancelBtn} disabled={returnLoading} onClick={() => setShowReturnConfirm(false)}>Cancel</button>
+                                <button className={layout.returnConfirmBtn} disabled={returnLoading} onClick={handleReturn}>
+                                    {returnLoading ? <Loader size={15} className={layout.spinner} /> : <RotateCcw size={15} />}
+                                    {returnLoading ? 'Returning…' : 'Confirm Return'}
                                 </button>
                             </div>
                         </div>
                     </div>
                 );
             })()}
-
-            {showReturnCountdown && (
-                <div className={layout.modalOverlay} onClick={() => { if (returnTimerRef.current) clearTimeout(returnTimerRef.current); setShowReturnCountdown(false); setReturnLoading(false); }}>
-                    <div className={previewLayout.confirmPopup} onClick={e => e.stopPropagation()}>
-                        <div className={previewLayout.confirmTextRow}>
-                            <RotateCcw size={20} color="#DC2626" />
-                            <p className={previewLayout.confirmText}>Returning TOS with Comments</p>
-                        </div>
-                        <div className={previewLayout.spinner} />
-                        <span className={previewLayout.countdown}>{returnCountdown}s</span>
-                        <button className={previewLayout.undoBtn} onClick={() => { if (returnTimerRef.current) clearTimeout(returnTimerRef.current); setShowReturnCountdown(false); setReturnLoading(false); }}>
-                            <RotateCcw size={14} /> Undo
-                        </button>
-                    </div>
-                </div>
-            )}
 
             <ConfirmModal
                 open={!!pendingDiscardAction}
@@ -2647,7 +3043,8 @@ const items = aggregatedData[co.co][ilo.id][level];
                 };
 
                 const instructorName = formatInstructorDisplay(courseInstructor);
-                const phName = PROGRAM_HEAD.display;
+                const instructorRoleLabel = isDeanReviewed ? 'Instructor (Program Head)' : 'Instructor';
+                const phName = reviewerDisplayName;
                 const resolvedList = comments.filter(c => c.resolved);
                 const maxCommentRound = resolvedList.reduce((m, c) => Math.max(m, Number(c.scope?.returnNumber) || 1), 0);
                 const rounds = Math.max(returnCount || 0, maxCommentRound);
@@ -2666,7 +3063,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                 type: 'assigned',
                                 badge: 'ASSIGNED',
                                 name: phName,
-                                role: 'Program Head',
+                                role: reviewerRoleLabel,
                                 desc: 'Assigned the course Table of Specifications for preparation and composition.',
                                 date: formatHistoryDate(assignedDt)
                             },
@@ -2674,7 +3071,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                 type: 'submitted',
                                 badge: 'SUBMITTED',
                                 name: instructorName,
-                                role: 'Instructor',
+                                role: instructorRoleLabel,
                                 desc: 'Submitted the course Table of Specifications for review and evaluation.',
                                 date: formatHistoryDate(firstSub)
                             },
@@ -2682,7 +3079,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                 type: 'returned',
                                 badge: 'RETURNED FOR REVISION',
                                 name: phName,
-                                role: 'Program Head',
+                                role: reviewerRoleLabel,
                                 desc: 'Returned the course Table of Specifications with review comments requiring revision.',
                                 date: formatHistoryDate(firstRet),
                                 comments: round1Comments
@@ -2701,7 +3098,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     type: 'resubmitted',
                                     badge: 'RESUBMITTED',
                                     name: instructorName,
-                                    role: 'Instructor',
+                                    role: instructorRoleLabel,
                                     desc: 'Resubmitted the revised Table of Specifications for review and evaluation.',
                                     date: formatHistoryDate(resubDt)
                                 },
@@ -2709,7 +3106,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     type: 'returned',
                                     badge: 'RETURNED FOR REVISION',
                                     name: phName,
-                                    role: 'Program Head',
+                                    role: reviewerRoleLabel,
                                     desc: 'Returned the course Table of Specifications with review comments requiring revision.',
                                     date: formatHistoryDate(retDt),
                                     comments: roundComments
@@ -2731,7 +3128,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                 type: 'resubmitted',
                                 badge: 'RESUBMITTED',
                                 name: instructorName,
-                                role: 'Instructor',
+                                role: instructorRoleLabel,
                                 desc: 'Resubmitted the revised Table of Specifications for review and evaluation.',
                                 date: formatHistoryDate(finalSubDt)
                             },
@@ -2739,73 +3136,16 @@ const items = aggregatedData[co.co][ilo.id][level];
                                 type: 'approved',
                                 badge: 'APPROVED',
                                 name: phName,
-                                role: 'Program Head',
+                                role: reviewerRoleLabel,
                                 desc: 'Approved the course Table of Specifications.',
                                 date: formatHistoryDate(finalAppDt)
                             }
                         ]
                     });
-                } else if (courseCode === 'BSCS314L' && historyData['BSCS314L']) {
-                    const seedV1 = historyData['BSCS314L'].versions[0];
-                    const seedV2 = historyData['BSCS314L'].versions[1];
-                    const retAction = seedV1?.actions?.find(a => a.action?.includes('returned'));
-                    versions = [
-                        {
-                            version: 1,
-                            actions: [
-                                {
-                                    type: 'assigned',
-                                    badge: 'ASSIGNED',
-                                    name: phName,
-                                    role: 'Program Head',
-                                    desc: 'Assigned the course Table of Specifications for preparation and composition.',
-                                    date: formatHistoryDate('2026-06-03')
-                                },
-                                {
-                                    type: 'submitted',
-                                    badge: 'SUBMITTED',
-                                    name: instructorName,
-                                    role: 'Instructor',
-                                    desc: 'Submitted the course Table of Specifications for review and evaluation.',
-                                    date: formatHistoryDate(seedV1?.actions?.[0]?.date || '2026-06-10')
-                                },
-                                {
-                                    type: 'returned',
-                                    badge: 'RETURNED FOR REVISION',
-                                    name: phName,
-                                    role: 'Program Head',
-                                    desc: 'Returned the course Table of Specifications with review comments requiring revision.',
-                                    date: formatHistoryDate(retAction?.date || '2026-06-15'),
-                                    comments: retAction?.comments || []
-                                }
-                            ]
-                        },
-                        {
-                            version: 2,
-                            actions: [
-                                {
-                                    type: 'resubmitted',
-                                    badge: 'RESUBMITTED',
-                                    name: instructorName,
-                                    role: 'Instructor',
-                                    desc: 'Resubmitted the revised Table of Specifications for review and evaluation.',
-                                    date: formatHistoryDate(seedV2?.actions?.[0]?.date || '2026-06-18')
-                                },
-                                {
-                                    type: 'approved',
-                                    badge: 'APPROVED',
-                                    name: phName,
-                                    role: 'Program Head',
-                                    desc: 'Approved the course Table of Specifications.',
-                                    date: formatHistoryDate(seedV2?.actions?.[1]?.date || '2026-06-20')
-                                }
-                            ]
-                        }
-                    ];
                 } else {
-                    const subDt = statusTimestamps.submittedAt || (courseCode === 'BSCS223L' ? '2026-06-12' : '2026-10-09');
+                    const subDt = statusTimestamps.submittedAt || '2026-10-09';
                     const assDt = addDaysIso(subDt, -7);
-                    const appDt = statusTimestamps.approvedAt || (courseCode === 'BSCS223L' ? '2026-06-16' : '2026-10-16');
+                    const appDt = statusTimestamps.approvedAt || '2026-10-16';
                     versions = [
                         {
                             version: 1,
@@ -2814,7 +3154,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     type: 'assigned',
                                     badge: 'ASSIGNED',
                                     name: phName,
-                                    role: 'Program Head',
+                                    role: reviewerRoleLabel,
                                     desc: 'Assigned the course Table of Specifications for preparation and composition.',
                                     date: formatHistoryDate(assDt)
                                 },
@@ -2822,7 +3162,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     type: 'submitted',
                                     badge: 'SUBMITTED',
                                     name: instructorName,
-                                    role: 'Instructor',
+                                    role: instructorRoleLabel,
                                     desc: 'Submitted the course Table of Specifications for review and evaluation.',
                                     date: formatHistoryDate(subDt)
                                 },
@@ -2830,7 +3170,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                     type: 'approved',
                                     badge: 'APPROVED',
                                     name: phName,
-                                    role: 'Program Head',
+                                    role: reviewerRoleLabel,
                                     desc: 'Approved the course Table of Specifications.',
                                     date: formatHistoryDate(appDt)
                                 }
@@ -2845,15 +3185,50 @@ const items = aggregatedData[co.co][ilo.id][level];
                         <div className={layout.hlModal} role="dialog" aria-modal="true" aria-labelledby="historyLogTitle" tabIndex={-1} ref={historyModalRef} onClick={e => e.stopPropagation()}>
                             <div className={layout.hlHeader}>
                                 <h3 id="historyLogTitle" className={layout.hlTitle}>History Log</h3>
-                                <span className={layout.hlClose} onClick={() => setShowHistoryLog(false)}>×</span>
+                                <button type="button" className={layout.hlClose} onClick={() => setShowHistoryLog(false)} aria-label="Close History Log">&times;</button>
                             </div>
                             <div className={layout.hlBody}>
                                 <div className={layout.hlLeft}>
                                     <div className={layout.hlLeftHeader}>
-                                        <select className={layout.historyPageSelect} value={historyPage} onChange={e => setHistoryPage(e.target.value)}>
-                                            <option value="tosReport">Table of Specifications Report</option>
-                                            <option value="assessmentItems">Assessments</option>
-                                        </select>
+                                        <div className={layout.historyPageSelectWrap} ref={historyDropdownRef}>
+                                            <button
+                                                type="button"
+                                                className={layout.historyPageSelect}
+                                                onClick={() => setHistoryDropdownOpen(o => !o)}
+                                                aria-haspopup="listbox"
+                                                aria-expanded={historyDropdownOpen}
+                                                aria-label="History view"
+                                            >
+                                                <span>{historyPage === 'tosReport' ? 'Table of Specifications Report' : 'Assessments'}</span>
+                                                <ChevronDown
+                                                    size={15}
+                                                    className={`${layout.historyPageSelectChevron}${historyDropdownOpen ? ` ${layout.historyPageSelectChevronOpen}` : ''}`}
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                            {historyDropdownOpen && (
+                                                <ul className={layout.historyPageMenu} role="listbox" aria-label="History view options">
+                                                    {[
+                                                        { value: 'tosReport', label: 'Table of Specifications Report' },
+                                                        { value: 'assessmentItems', label: 'Assessments' }
+                                                    ].map(opt => (
+                                                        <li key={opt.value} role="option" aria-selected={historyPage === opt.value}>
+                                                            <button
+                                                                type="button"
+                                                                className={`${layout.historyPageMenuItem}${historyPage === opt.value ? ` ${layout.historyPageMenuItemActive}` : ''}`}
+                                                                onClick={() => {
+                                                                    setHistoryPage(opt.value);
+                                                                    setHistoryDropdownOpen(false);
+                                                                }}
+                                                            >
+                                                                <span>{opt.label}</span>
+                                                                {historyPage === opt.value && <Check size={14} color="#0F172A" />}
+                                                            </button>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            )}
+                                        </div>
                                     </div>
                                     <div className={layout.hlLeftContent}>
                                     {historyPage === 'tosReport' ? (() => {
@@ -2871,7 +3246,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                             <div className={layout.hlMeta}>
                                                 <div className={layout.hlMetaItem}>
                                                     <span className={layout.hlMetaLabel}>Course:</span>
-                                                    <span className={layout.hlMetaValue}>{courseCode && courseName ? `${courseCode} - ${courseName}` : (courseCode || courseName)}</span>
+                                                    <span className={layout.hlMetaValue}>{courseCode && displayCourseName ? `${courseCode} - ${displayCourseName}` : (courseCode || displayCourseName)}</span>
                                                 </div>
                                                 <div className={layout.hlMetaItem}>
                                                     <span className={layout.hlMetaLabel}>Type:</span>
@@ -2879,11 +3254,11 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                 </div>
                                                 <div className={layout.hlMetaItem}>
                                                     <span className={layout.hlMetaLabel}>Semester:</span>
-                                                    <span className={layout.hlMetaValue}>{fromSemester}</span>
+                                                    <span className={layout.hlMetaValue}>{displaySemester}</span>
                                                 </div>
                                                 <div className={layout.hlMetaItem}>
                                                     <span className={layout.hlMetaLabel}>School Year:</span>
-                                                    <span className={layout.hlMetaValue}>{`${fromSchoolYear} - ${Number(fromSchoolYear) + 1}`}</span>
+                                                    <span className={layout.hlMetaValue}>{displaySchoolYear}</span>
                                                 </div>
                                             </div>
                                             <div className={layout.hlTableWrap}>
@@ -2970,8 +3345,17 @@ const items = aggregatedData[co.co][ilo.id][level];
                                             outcomeData={rows}
                                             questions={questions}
                                             courseCode={courseCode}
+                                            courseName={displayCourseName}
                                             period={fromExamType}
                                             attachments={attachments}
+                                            allowDownload={true}
+                                            allowInAppDownload={true}
+                                            semester={displaySemester}
+                                            schoolYear={displaySchoolYear}
+                                            instructorName={courseInstructor || (!isProgramHead ? INSTRUCTOR.display : '')}
+                                            approverName={reviewerDisplayName}
+                                            submittedAt={statusTimestamps.submittedAt}
+                                            approvedAt={statusTimestamps.approvedAt}
                                         />
                                     )}
                                     </div>
@@ -3022,9 +3406,7 @@ const items = aggregatedData[co.co][ilo.id][level];
                                                                                     <div className={layout.hlCommentsBranch}>
                                                                                         {a.comments.map((c, ci) => (
                                                                                             <div key={ci} className={layout.hlCommentCard}>
-                                                                                                <div className={layout.hlCommentTop}>
-                                                                                                    <div className={layout.hlCommentScope}>{formatScopeText(c.scope)}</div>
-                                                                                                </div>
+                                                                                                {renderCommentHeader(c.scope)}
                                                                                                 <blockquote className={layout.hlCommentQuote}>&ldquo;{c.body}&rdquo;</blockquote>
                                                                                             </div>
                                                                                         ))}

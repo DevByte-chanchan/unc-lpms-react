@@ -1,39 +1,61 @@
-import { Course, CourseOutcome, IloItem, TosStatus, AssessmentItem } from './models/index.js';
+import { Course, CourseOutcome, IloItem, TosStatus } from './models/index.js';
 import { createItemsForCourse, getAssessmentTool } from './seed.js';
 import { structureTopics } from './topics.js';
 
 const newCourses = [
     { code: 'BSCS221L', name: 'Object-Oriented Programming',        status: 'pending',  assessmentName: 'Practical Exam', instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
-    { code: 'BSCS222L', name: 'Discrete Structures 2',              status: 'returned', assessmentName: 'Written Exam',  instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
-    { code: 'BSCS312L', name: 'Information Management',             status: 'pending',  assessmentName: 'Midterm Exam',  instructor: 'Rosa Diaz', learningPlanApproved: true, examPeriod: 'Midterm' },
-    { code: 'BSCS324L', name: 'Advanced Software Engineering',       status: 'returned', assessmentName: 'Periodic Exam', instructor: 'Rosa Diaz', learningPlanApproved: true, examPeriod: 'Midterm' },
-    { code: 'BSCS342L', name: 'Machine Learning Fundamentals',       status: 'pending',  assessmentName: 'Practical Exam', instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
-    { code: 'BSCS223L', name: 'Web Development II',                 status: 'approved', assessmentName: 'Midterm Exam',  instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
-    { code: 'BSCS314L', name: 'Data Communications',                status: 'approved', assessmentName: 'Written Exam',  instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
-    { code: 'BSCS323L', name: 'Systems Analysis and Design',        status: 'approved', assessmentName: 'Periodic Exam', instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
-    { code: 'BSCS332L', name: 'Network Security',                   status: 'approved', assessmentName: 'Practical Exam', instructor: 'Rosa Diaz', learningPlanApproved: true, examPeriod: 'Midterm' },
+    { code: 'BSCS222L', name: 'Discrete Structures 2',              status: 'returned', assessmentName: 'Written Exam',   instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
+    { code: 'BSCS312L', name: 'Information Management',             status: 'pending',  assessmentName: 'Midterm Exam',   instructor: 'Jake Peralta',  instructorIsProgramHead: true, learningPlanApproved: true, examPeriod: 'Midterm' },
+    { code: 'BSCS324L', name: 'Advanced Software Engineering',      status: 'returned', assessmentName: 'Periodic Exam',  instructor: 'Jake Peralta',  instructorIsProgramHead: true, learningPlanApproved: true, examPeriod: 'Midterm' },
+    { code: 'BSCS342L', name: 'Machine Learning Fundamentals',      status: 'pending',  assessmentName: 'Practical Exam', instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
+    { code: 'BSCS223L', name: 'Web Development II',                 status: 'approved', assessmentName: 'Midterm Exam',   instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
+    { code: 'BSCS314L', name: 'Data Communications',                status: 'approved', assessmentName: 'Written Exam',   instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
+    { code: 'BSCS323L', name: 'Systems Analysis and Design',        status: 'approved', assessmentName: 'Periodic Exam',  instructor: 'Monica Norton', learningPlanApproved: true, examPeriod: 'Midterm' },
+    { code: 'BSCS332L', name: 'Network Security',                   status: 'approved', assessmentName: 'Practical Exam', instructor: 'Jake Peralta',  instructorIsProgramHead: true, learningPlanApproved: true, examPeriod: 'Midterm' },
     { code: 'BSCS413L', name: 'Capstone Project 2',                 status: 'approved', assessmentName: 'Project',        instructor: 'Terry Jeffords', learningPlanApproved: true, examPeriod: 'Midterm' },
 ];
 
+// Standard UNC Bloom alignment enforced on every CO:
+//   ILO1 -> Remembering / Understanding (ALWAYS Objective-Type)
+//   ILO2 -> Applying / Analyzing        (Non-Objective Task & Rubric)
+//   ILO3 -> Evaluating / Creating       (Non-Objective Task & Rubric)
 const courseData = [
     {
         courseCode: 'BSCS221L',
         outcomes: [
             {
-                co: 'CO1', description: `Apply object-oriented programming principles using Java to build modular software components.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Apply object-oriented programming principles using Java to build modular software components.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Classes, Objects, and Constructors in Java',
+                    'Inheritance and Polymorphism Hierarchies',
+                    'Encapsulation, Access Modifiers, and Interfaces',
+                    'Abstract Classes and Composition',
+                    'Software Design Patterns (Singleton, Factory, Observer)'
+                ]),
                 ilos: [
-                    { description: `Model real-world entities using classes, objects, inheritance, and polymorphism in Java.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Implement encapsulation and abstraction using access modifiers and interfaces to enforce modular design.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Apply design patterns such as Singleton, Factory, and Observer to solve recurring design problems.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain core OOP concepts including classes, objects, inheritance, and polymorphism in Java.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Implement encapsulation and abstraction using access modifiers and interfaces to analyze modular designs.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Design and evaluate a modular Java solution applying Singleton, Factory, and Observer patterns.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Develop robust Java applications using exception handling, collections, and I/O streams.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Develop robust Java applications using exception handling, collections, and I/O streams.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Checked vs. Unchecked Exceptions in Java',
+                    'Custom Exception Hierarchies',
+                    'Java Collections Framework (List, Set, Map)',
+                    'Functional Streams and Lambda Expressions',
+                    'File I/O Streams, Serialization, and NIO'
+                ]),
                 ilos: [
-                    { description: `Handle checked and unchecked exceptions using try-catch-finally and custom exception classes.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Manipulate data using the Java Collections Framework including List, Set, Map, and Stream API.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Perform file I/O operations using byte and character streams, serialization, and NIO APIs.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Describe checked and unchecked exceptions, Java collection interfaces, and I/O stream classes.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Apply exception handling and analyze data processing using Java Collections and Stream API.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Develop and evaluate a resilient Java application using file I/O streams and custom error recovery.', hours: 10, percentage: 50, items: 16 }
+                ]
             }
         ]
     },
@@ -41,20 +63,38 @@ const courseData = [
         courseCode: 'BSCS222L',
         outcomes: [
             {
-                co: 'CO1', description: `Apply set theory, logic, and proof techniques to solve discrete mathematics problems.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Apply set theory, logic, and proof techniques to solve discrete mathematics problems.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Propositional Logic and Logical Connectives',
+                    'Predicate Logic and Quantifiers',
+                    'Truth Tables and Logical Equivalences',
+                    'Set Operations, Relations, and Functions',
+                    'Direct Proof, Contradiction, and Mathematical Induction'
+                ]),
                 ilos: [
-                    { description: `Apply propositional and predicate logic to evaluate the validity of logical arguments using truth tables and inference rules.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Demonstrate set operations, relations, and functions to model relationships between discrete elements.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Construct mathematical proofs using direct proof, proof by contradiction, and mathematical induction.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain propositional and predicate logic notation, connectives, and quantifier rules.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Construct truth tables and analyze set relations, partial orders, and equivalence properties.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate flawed arguments and formulate valid mathematical proofs using contradiction and induction.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Apply graph theory and combinatorics to analyze networks and counting problems.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Apply graph theory and combinatorics to analyze networks and counting problems.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Graph Terminology, Degrees, and Isomorphism',
+                    'Directed, Weighted, and Bipartite Graphs',
+                    'Permutations, Combinations, and Pigeonhole Principle',
+                    'Graph Connectivity, Paths, and Planarity',
+                    'Graph Coloring and Scheduling Optimization'
+                ]),
                 ilos: [
-                    { description: `Model problems using graph structures including directed, undirected, weighted, and bipartite graphs.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Apply combinatorial principles including permutations, combinations, and the pigeonhole principle to solve counting problems.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Analyze graph properties such as connectivity, planarity, and coloring to solve optimization problems.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Identify graph types, degree sequences, isomorphism properties, and fundamental counting rules.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Apply permutations, combinations, and the pigeonhole principle to analyze discrete counting problems.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate graph representations and design a graph-coloring schedule for conflict-free optimization.', hours: 10, percentage: 50, items: 16 }
+                ]
             }
         ]
     },
@@ -62,20 +102,38 @@ const courseData = [
         courseCode: 'BSCS312L',
         outcomes: [
             {
-                co: 'CO1', description: `Design and implement relational databases using SQL and normalization techniques.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Design and implement relational databases using SQL and normalization techniques.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Relational Algebra and Schema Fundamentals',
+                    'Functional Dependencies and BCNF Normalization',
+                    'Advanced SQL Joins, CTEs, and Window Functions',
+                    'Views, Stored Procedures, and Database Triggers',
+                    'Database Integrity and Business Logic Encapsulation'
+                ]),
                 ilos: [
-                    { description: `Construct normalized database schemas up to BCNF by identifying functional dependencies and eliminating data redundancy.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Write complex SQL queries involving joins, subqueries, CTEs, and window functions for data retrieval and analysis.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Implement stored procedures, triggers, and views to encapsulate business logic at the database level.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain relational algebra concepts, functional dependencies, and normalization forms up to BCNF.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Construct advanced SQL queries using joins, CTEs, and window functions to analyze datasets.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Design and evaluate stored procedures, triggers, and views enforcing enterprise business rules.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Manage database transactions, concurrency, and security in multi-user environments.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Manage database transactions, concurrency, and security in multi-user environments.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'ACID Transactions and Isolation Levels',
+                    'Concurrency Control and Deadlock Handling',
+                    'Indexing Strategies and Query Optimization',
+                    'Authentication and Role-Based Access Control (RBAC)',
+                    'Database Auditing and High Availability'
+                ]),
                 ilos: [
-                    { description: `Manage transactions with appropriate isolation levels to ensure ACID properties while balancing concurrency.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Implement indexing strategies and query optimization techniques to improve database performance.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Configure user authentication, role-based access control, and auditing to protect database security.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Describe ACID transaction guarantees, isolation levels, and database access control models.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Apply indexing strategies and analyze query plans to improve multi-user database performance.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Design and evaluate a database concurrency, RBAC security, and auditing strategy.', hours: 10, percentage: 50, items: 16 }
+                ]
             }
         ]
     },
@@ -83,20 +141,38 @@ const courseData = [
         courseCode: 'BSCS324L',
         outcomes: [
             {
-                co: 'CO1', description: `Apply advanced software engineering methodologies to manage complex software projects.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Apply advanced software engineering methodologies to manage complex software projects.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Agile Ceremonies and Backlog Prioritization (MoSCoW/WSJF)',
+                    'Scrum Velocity and Capacity Planning',
+                    'Microservices, Event-Driven, and Domain-Driven Design',
+                    'Static Analysis and Code Quality Metrics',
+                    'Technical Debt Assessment and Refactoring Patterns'
+                ]),
                 ilos: [
-                    { description: `Apply Agile and Scrum methodologies to plan, track, and deliver software increments using sprint planning and retrospectives.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Design software architectures using microservices, event-driven, and domain-driven design patterns.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Conduct code reviews, static analysis, and technical debt assessment to maintain software quality.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain Agile ceremonies, backlog prioritization frameworks, and software quality metrics.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Apply Scrum sprint planning and analyze monolithic versus microservices architectural trade-offs.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate static analysis findings and formulate an architectural refactoring proposal.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Implement DevOps practices including CI/CD, containerization, and infrastructure as code.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Implement DevOps practices including CI/CD, containerization, and infrastructure as code.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'CI/CD Pipeline Stages and Release Governance',
+                    'Continuous Delivery vs. Continuous Deployment',
+                    'Docker Containerization and Multi-Service Stacks',
+                    'Kubernetes Orchestration and Rollout Strategies',
+                    'Infrastructure as Code (Terraform, State Locking)'
+                ]),
                 ilos: [
-                    { description: `Set up continuous integration and deployment pipelines using tools like Jenkins, GitHub Actions, or GitLab CI.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Containerize applications using Docker and orchestrate multi-service deployments with Kubernetes.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Implement infrastructure as code using Terraform or Ansible to automate environment provisioning.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Distinguish CI/CD pipeline stages, continuous delivery versus deployment, and container fundamentals.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Configure automated CI/CD pipelines and analyze Kubernetes orchestration under availability constraints.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate deployment strategies and design an Infrastructure-as-Code provisioning architecture.', hours: 10, percentage: 50, items: 16 }
+                ]
             }
         ]
     },
@@ -104,34 +180,66 @@ const courseData = [
         courseCode: 'BSCS342L',
         outcomes: [
             {
-                co: 'CO1', description: `Apply supervised and unsupervised machine learning algorithms to solve prediction and clustering problems.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Apply supervised and unsupervised machine learning algorithms to solve prediction and clustering problems.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Machine Learning Workflow and Data Preprocessing',
+                    'Linear Regression, Decision Trees, and SVMs',
+                    'Bias-Variance Trade-Off and Model Complexity',
+                    'K-Means, DBSCAN, and Hierarchical Clustering',
+                    'Unsupervised Pattern Discovery and Evaluation'
+                ]),
                 ilos: [
-                    { description: `Prepare and preprocess datasets by handling missing values, encoding categorical variables, and feature scaling.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Implement regression and classification models using linear regression, decision trees, and support vector machines.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Apply clustering algorithms including K-Means, DBSCAN, and hierarchical clustering to discover patterns in unlabeled data.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain data preprocessing steps, supervised versus unsupervised algorithms, and bias-variance concepts.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Implement regression and classification models and analyze feature scaling impacts on performance.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate clustering algorithms and design an end-to-end prediction and clustering pipeline.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Evaluate and optimize machine learning models using validation techniques and performance metrics.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Evaluate and optimize machine learning models using validation techniques and performance metrics.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Cross-Validation and Train/Validation/Test Splits',
+                    'Classification Metrics (Accuracy, Precision, Recall, F1, AUC)',
+                    'Hyperparameter Tuning (Grid Search, Random Search)',
+                    'Overfitting, Regularization, and Dropout',
+                    'Ensemble Methods (Random Forest, Gradient Boosting)'
+                ]),
                 ilos: [
-                    { description: `Split datasets using cross-validation and evaluate model performance using accuracy, precision, recall, F1, and AUC-ROC.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Apply hyperparameter tuning using grid search and random search to optimize model performance.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Detect and mitigate overfitting using regularization, dropout, and ensemble methods like Random Forest and Gradient Boosting.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Describe cross-validation strategies, classification evaluation metrics, and regularization concepts.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Apply grid search and random search to analyze hyperparameter sensitivity in ML models.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate model generalization trade-offs and design a regularized ensemble solution mitigating overfitting.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO3', description: `Evaluate machine learning models using appropriate metrics.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO3',
+                description: 'Evaluate machine learning models using appropriate metrics.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Regression and Classification Error Metrics',
+                    'ROC Curves and Confusion Matrix Diagnostics',
+                    'Systematic Hyperparameter Optimization'
+                ]),
                 ilos: [
-                    { description: `Compute evaluation metrics for classification and regression tasks.`, hours: 5, percentage: 50, items: 13 },
-                    { description: `Optimize hyperparameters using grid search and random search.`, hours: 5, percentage: 50, items: 12 }
-                  ]
+                    { description: 'Explain classification and regression evaluation metrics and confusion matrix interpretations.', hours: 5, percentage: 50, items: 13 },
+                    { description: 'Apply systematic hyperparameter optimization and analyze model validation curves.', hours: 5, percentage: 50, items: 12 }
+                ]
             },
             {
-                co: 'CO4', description: `Deploy machine learning models to production.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO4',
+                description: 'Deploy machine learning models to production.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Model Serialization and REST API Serving',
+                    'Production Latency and Throughput Constraints',
+                    'Data Drift Detection and Model Monitoring'
+                ]),
                 ilos: [
-                    { description: `Wrap models in REST APIs for production use.`, hours: 5, percentage: 50, items: 13 },
-                    { description: `Monitor deployed models for data drift and degradation.`, hours: 5, percentage: 50, items: 12 }
-                  ]
+                    { description: 'Describe model serving architectures, REST API packaging, and data drift concepts.', hours: 5, percentage: 50, items: 13 },
+                    { description: 'Implement a production model REST API and analyze live drift monitoring metrics.', hours: 5, percentage: 50, items: 12 }
+                ]
             }
         ]
     },
@@ -139,20 +247,38 @@ const courseData = [
         courseCode: 'BSCS223L',
         outcomes: [
             {
-                co: 'CO1', description: `Build full-stack web applications using modern front-end frameworks and back-end APIs.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Build full-stack web applications using modern front-end frameworks and back-end APIs.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'React Hooks, Context API, and State Architecture',
+                    'RESTful API Design with Node.js and Express',
+                    'Middleware, Request Validation, and Error Handling',
+                    'Authentication and Authorization (JWT, OAuth)',
+                    'Full-Stack Security Best Practices'
+                ]),
                 ilos: [
-                    { description: `Develop responsive user interfaces using React with hooks, context API, and state management libraries.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Design and implement RESTful APIs using Node.js, Express, and middleware for request processing.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Integrate authentication and authorization using JWT, OAuth, and session management for secure web applications.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain React hooks, Context API state patterns, REST principles, and JWT authentication flows.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Implement RESTful Express endpoints and analyze React state synchronization with backend APIs.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Design and evaluate a secure full-stack web application integrating JWT/OAuth authorization.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Deploy and maintain web applications using cloud services and modern deployment strategies.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Deploy and maintain web applications using cloud services and modern deployment strategies.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Cloud Deployment Models (PaaS, Serverless, Containers)',
+                    'Observability, Logging, and Metrics (Prometheus, Grafana)',
+                    'Alerting and Incident Diagnostics',
+                    'Canary Releases, Blue-Green, and Feature Flags',
+                    'Production Reliability Engineering'
+                ]),
                 ilos: [
-                    { description: `Deploy web applications to cloud platforms such as AWS, Azure, or Firebase using PaaS and serverless architectures.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Set up monitoring, logging, and alerting using tools like Prometheus, Grafana, and the ELK stack.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Implement A/B testing, canary releases, and feature flags to enable safe and gradual rollouts.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Describe cloud hosting models, observability pillars, and progressive release strategies.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Configure application monitoring and analyze production logs and metrics to isolate bottlenecks.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate deployment risks and design a safe cloud rollout strategy using feature flags and canary releases.', hours: 10, percentage: 50, items: 16 }
+                ]
             }
         ]
     },
@@ -160,20 +286,38 @@ const courseData = [
         courseCode: 'BSCS314L',
         outcomes: [
             {
-                co: 'CO1', description: `Analyze data communication principles including signal transmission, modulation, and multiplexing.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Analyze data communication principles including signal transmission, modulation, and multiplexing.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Analog and Digital Signal Fundamentals',
+                    'Amplitude, Frequency, and Phase Modulation (PSK, QAM)',
+                    'Multiplexing Techniques (FDM, TDM, CDMA)',
+                    'Transmission Impairments and Channel Capacity',
+                    'Error Detection and Correction (Parity, CRC, Hamming)'
+                ]),
                 ilos: [
-                    { description: `Compare analog and digital signal transmission methods including amplitude, frequency, and phase modulation.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Analyze multiplexing techniques including FDM, TDM, and CDMA for efficient bandwidth utilization.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Evaluate error detection and correction methods including parity checks, CRC, and Hamming codes for reliable data transmission.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Compare analog and digital transmission and explain AM, FM, PM, PSK, and QAM modulation.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Analyze FDM, TDM, and CDMA multiplexing efficiency and apply CRC/Hamming calculations.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate error-control schemes and design a reliable data link configuration for noisy channels.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Design and configure computer networks using routing, switching, and network protocols.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Design and configure computer networks using routing, switching, and network protocols.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'IPv4/VLSM Subnetting and VLAN Segmentation',
+                    'Static vs. Dynamic Routing Fundamentals',
+                    'OSPF Link-State and BGP Path-Vector Routing',
+                    'Wireshark Packet Inspection and Latency Analysis',
+                    'Network Troubleshooting Methodology'
+                ]),
                 ilos: [
-                    { description: `Configure IP addressing, subnetting, and VLANs to design scalable and segmented network topologies.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Implement routing protocols including OSPF and BGP to enable dynamic packet forwarding between networks.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Troubleshoot network issues using packet analysis tools like Wireshark and diagnostic commands to identify performance bottlenecks.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain VLSM subnetting principles, VLAN tagging, and OSPF versus BGP routing concepts.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Configure VLSM subnets and dynamic routing tables and analyze packet forwarding paths.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate network performance from Wireshark captures and design a diagnostic remediation plan.', hours: 10, percentage: 50, items: 16 }
+                ]
             }
         ]
     },
@@ -181,20 +325,38 @@ const courseData = [
         courseCode: 'BSCS323L',
         outcomes: [
             {
-                co: 'CO1', description: `Analyze and document business requirements using structured and object-oriented analysis techniques.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Analyze and document business requirements using structured and object-oriented analysis techniques.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Systems Analysis Lifecycle and Stakeholder Elicitation',
+                    'Functional vs. Non-Functional Requirements',
+                    'UML Use Case, Activity, and Sequence Modeling',
+                    'State Machine Diagrams and Business Rules',
+                    'Requirements Validation and Traceability Matrices'
+                ]),
                 ilos: [
-                    { description: `Elicit and document functional and non-functional requirements using interviews, surveys, and workshops.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Model system processes using UML diagrams including use case, activity, sequence, and state machine diagrams.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Validate requirements through prototyping, reviews, and traceability matrices to ensure completeness and consistency.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain requirements elicitation methods, stakeholder analysis, and UML behavioral diagram notations.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Construct UML use case, activity, and sequence diagrams to analyze business workflows.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Validate requirements completeness and create a traceability matrix with prototype review findings.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Design system architectures and create technical specifications for software solutions.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Design system architectures and create technical specifications for software solutions.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Architectural Styles (Layered, Client-Server, Microservices)',
+                    'Quality Attributes (Scalability, Security, Maintainability)',
+                    'API Contracts and Interface Specifications',
+                    'Component and Deployment Modeling',
+                    'Architecture Trade-Off Analysis Method (ATAM)'
+                ]),
                 ilos: [
-                    { description: `Design layered, client-server, and microservices architectures that address quality attributes such as scalability and security.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Create detailed technical specifications including API contracts, database schemas, and component interfaces.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Evaluate architectural trade-offs using ATAM or similar methods to make informed design decisions.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Describe major software architectural styles, quality attributes, and technical specification artifacts.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Analyze system quality requirements and construct API contracts and component specifications.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate architectural trade-offs using ATAM and design a complete system architecture blueprint.', hours: 10, percentage: 50, items: 16 }
+                ]
             }
         ]
     },
@@ -202,20 +364,38 @@ const courseData = [
         courseCode: 'BSCS332L',
         outcomes: [
             {
-                co: 'CO1', description: `Analyze network security threats and implement defense mechanisms using cryptographic techniques.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Analyze network security threats and implement defense mechanisms using cryptographic techniques.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Network Attack Taxonomy (DoS, MITM, Spoofing, Phishing)',
+                    'Symmetric Encryption (AES, Block Cipher Modes)',
+                    'Asymmetric Cryptography (RSA, ECC) and Key Exchange',
+                    'Cryptographic Hashing and Digital Signatures',
+                    'Public Key Infrastructure (PKI) and X.509 Certificates'
+                ]),
                 ilos: [
-                    { description: `Identify common network attacks including DoS, man-in-the-middle, and phishing, and propose appropriate countermeasures.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Apply symmetric and asymmetric encryption algorithms including AES, RSA, and ECC to secure data in transit and at rest.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Implement digital signatures, certificates, and PKI infrastructure to authenticate identities and ensure non-repudiation.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Identify common network attack vectors and explain symmetric, asymmetric, and PKI cryptographic concepts.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Apply AES, RSA, and hashing algorithms to analyze data confidentiality and integrity protection.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate authentication vulnerabilities and design a PKI certificate and digital signature workflow.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Configure and manage security infrastructure including firewalls, IDS/IPS, and VPNs.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Configure and manage security infrastructure including firewalls, IDS/IPS, and VPNs.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Stateful Firewalls and Perimeter ACL Policies',
+                    'Intrusion Detection and Prevention (Snort IDS/IPS)',
+                    'Alert Tuning and False-Positive Analysis',
+                    'IPsec and TLS VPN Tunneling Protocols',
+                    'Zero-Trust Network Architecture'
+                ]),
                 ilos: [
-                    { description: `Configure firewall rules and access control lists to enforce network perimeter security policies.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Deploy and tune intrusion detection and prevention systems to identify and block malicious traffic.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Set up site-to-site and remote-access VPNs using IPsec and TLS to enable secure communication over public networks.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain firewall filtering modes, IDS/IPS detection mechanisms, and IPsec/TLS VPN protocols.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Configure firewall ACLs and analyze Snort IDS alerts to tune intrusion detection accuracy.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate perimeter security controls and design a zero-trust VPN deployment architecture.', hours: 10, percentage: 50, items: 16 }
+                ]
             }
         ]
     },
@@ -223,20 +403,38 @@ const courseData = [
         courseCode: 'BSCS413L',
         outcomes: [
             {
-                co: 'CO1', description: `Plan and execute a capstone software project using professional project management methodologies.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO1',
+                description: 'Plan and execute a capstone software project using professional project management methodologies.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Project Charter, Scope, and Success Criteria',
+                    'Work Breakdown Structure (WBS) and Scheduling',
+                    'Risk Identification and Mitigation Registers',
+                    'Agile Sprint Execution and Velocity Tracking',
+                    'Stakeholder Reviews and Governance'
+                ]),
                 ilos: [
-                    { description: `Define project scope, objectives, and success criteria through a project charter and stakeholder agreement.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Create a project plan with work breakdown structure, milestones, risk register, and resource allocation.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Conduct sprint planning, daily stand-ups, and retrospectives to manage project progress using Agile methodology.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Explain project charter components, WBS principles, risk registers, and Agile governance practices.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Construct a Work Breakdown Structure and analyze project risks and resource allocations.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate sprint execution progress and formulate an adaptive project delivery plan.', hours: 10, percentage: 50, items: 16 }
+                ]
             },
             {
-                co: 'CO2', description: `Develop and present a complete software solution with documentation and user training materials.`, totalItems: 25, topics: JSON.stringify([{"title":"Fundamentals of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Advanced Concepts of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Practical Applications of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Analysis of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Design of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Implementation of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Testing of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Ethics of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]},{"title":"Case Studies of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples","Common challenges and solutions"]},{"title":"Future Trends of the Subject","subtopics":["Introduction and Overview","Core principles and definitions","Real-world applications and examples"]}]),
+                co: 'CO2',
+                description: 'Develop and present a complete software solution with documentation and user training materials.',
+                totalItems: 25,
+                topics: JSON.stringify([
+                    'Software Architecture Compliance and Coding Standards',
+                    'Test-Driven Verification and Deployment Readiness',
+                    'System Architecture and API Technical Documentation',
+                    'End-User Manuals and Training Guides',
+                    'Capstone Oral Defense and Stakeholder Demonstration'
+                ]),
                 ilos: [
-                    { description: `Implement the software solution following the designed architecture, coding standards, and test-driven development practices.`, hours: 4, percentage: 20, items: 3 },
-                    { description: `Create comprehensive documentation including system architecture, API documentation, and user manuals.`, hours: 6, percentage: 30, items: 6 },
-                    { description: `Prepare and deliver a final project presentation and demonstration to stakeholders with Q&A handling.`, hours: 10, percentage: 50, items: 16 }
-                  ]
+                    { description: 'Describe software quality standards, technical documentation structures, and capstone defense criteria.', hours: 4, percentage: 20, items: 3 },
+                    { description: 'Apply coding standards and analyze test coverage while compiling technical and API documentation.', hours: 6, percentage: 30, items: 6 },
+                    { description: 'Evaluate final system readiness and create a complete capstone solution and stakeholder defense.', hours: 10, percentage: 50, items: 16 }
+                ]
             }
         ]
     }
@@ -244,19 +442,22 @@ const courseData = [
 
 async function seedNewCourses() {
     await Course.bulkCreate(newCourses);
-    
+
     const statusesToCreate = [];
     for (const c of newCourses) {
         const s = { courseCode: c.code, status: c.status, examPeriod: c.examPeriod || 'Midterm' };
-        if (c.status === 'pending') s.submittedAt = new Date('2026-10-10');
+        if (c.code === 'BSCS314L') {
+            s.returnCount = 1;
+            s.returnDates = JSON.stringify([new Date('2026-10-12T00:00:00.000Z').toISOString()]);
+            s.returnedAt = new Date('2026-10-12T00:00:00.000Z');
+            s.submittedAt = new Date('2026-10-14T00:00:00.000Z');
+            s.approvedAt = new Date('2026-10-16T00:00:00.000Z');
+        } else if (c.status === 'pending') s.submittedAt = new Date('2026-10-10');
         else if (c.status === 'returned') { s.submittedAt = new Date('2026-10-10'); s.returnedAt = new Date('2026-10-19'); }
         else if (c.status === 'approved') { s.submittedAt = new Date('2026-10-09'); s.approvedAt = new Date('2026-10-16'); }
         statusesToCreate.push(s);
-        
-
     }
     await TosStatus.bulkCreate(statusesToCreate);
-
 
     for (const data of courseData) {
         for (const outcome of data.outcomes) {
@@ -279,7 +480,7 @@ async function seedNewCourses() {
         }
     }
 
-        const codes = newCourses.map(c => c.code);
+    const codes = newCourses.map(c => c.code);
     for (const code of codes) {
         await createItemsForCourse(code);
         console.log(`  Seeded items for ${code}`);
@@ -289,7 +490,3 @@ async function seedNewCourses() {
 }
 
 export { seedNewCourses, newCourses, courseData };
-
-
-
-

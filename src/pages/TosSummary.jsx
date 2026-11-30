@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { ChevronLeft } from "react-feather";
 import styles from "../styles/TosSummary.module.sass";
 
 /* ---------- Presentational components (props only, no data logic) ---------- */
@@ -125,7 +126,7 @@ const CoTabs = ({ cos, selectedCo, onSelect, tabRefs }) => {
 
 /* ---------- Main component (existing logic untouched) ---------- */
 
-const TOSSummary = ({ outcomeData, questions }) => {
+const TOSSummary = ({ outcomeData, questions, onBack = null }) => {
     const cognitiveLevels = [
         'Remembering',
         'Understanding',
@@ -216,12 +217,32 @@ const TOSSummary = ({ outcomeData, questions }) => {
         );
     }
 
+    const overallTarget = (outcomeData || []).reduce((s, co) => s + (Number(co.totalPoints) || 0), 0);
+    const overallAllocated = (outcomeData || []).reduce((s, co) => s + (co.ilos || []).reduce((is, ilo) => (
+        is + cognitiveLevels.reduce((ls, lvl) => ls + (aggregatedData[co.co]?.[ilo.id]?.[lvl]?.reduce((x, item) => x + (Number(item.points) || 0), 0) ?? 0), 0)
+    ), 0), 0);
+
     return (
         <div className={styles.summary}>
             {tabsData.length > 0 && (
-                <CoTabs cos={tabsData} selectedCo={selectedCo} onSelect={setSelectedCo} tabRefs={tabRefs} />
+                <div className={styles.topBar}>
+                    <span className={styles.topBarSpacer} aria-hidden="true" />
+                    <CoTabs cos={tabsData} selectedCo={selectedCo} onSelect={setSelectedCo} tabRefs={tabRefs} />
+                    <div className={`${styles.overallPill} ${overallAllocated === overallTarget ? styles.overallPillOk : styles.overallPillWarn}`}>
+                        <span>Overall Total:</span>
+                        <b>{overallAllocated} / {overallTarget} pts</b>
+                    </div>
+                </div>
             )}
             {panel}
+            {onBack && (
+                <div className={styles.footerBar}>
+                    <button type="button" className={styles.backBtn} onClick={onBack}>
+                        <ChevronLeft size={16} />
+                        <span>Previous: Assessments</span>
+                    </button>
+                </div>
+            )}
         </div>
     );
 };

@@ -61,9 +61,18 @@ const ProgramHeadDashboardContent = () => {
                     const d = new Date(ts);
                     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
                 };
-                const formatted = (data || []).map(c => {
+                // Escalation rule: Program Head reviews courses of regular (non-Program Head) instructors only
+                const phCourses = (data || []).filter(c => c.reviewerRole !== 'dean' && !c.instructorIsProgramHead);
+                const formatted = phCourses.map(c => {
                     const status = c.midtermTos?.status || 'draft';
-                    const date = fmt(c.midtermTos?.submittedAt || c.updated_at || c.created_at) || '2026-11-11';
+                    const rawTs = status === 'approved'
+                        ? (c.midtermTos?.approvedAt || c.midtermTos?.submittedAt)
+                        : status === 'returned'
+                            ? (c.midtermTos?.returnedAt || c.midtermTos?.submittedAt)
+                            : status === 'pending'
+                                ? c.midtermTos?.submittedAt
+                                : (c.updated_at || c.created_at);
+                    const date = fmt(rawTs || c.updated_at || c.created_at) || '2026-11-11';
                     return {
                         ...c,
                         status,

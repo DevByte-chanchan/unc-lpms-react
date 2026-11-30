@@ -21,6 +21,12 @@ const Course = sequelize.define('Course', {
         allowNull: false,
         defaultValue: ''
     },
+    instructorIsProgramHead: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+        field: 'instructor_is_program_head'
+    },
     examPeriod: {
         type: DataTypes.STRING(20),
         defaultValue: 'Midterm',

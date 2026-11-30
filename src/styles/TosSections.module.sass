@@ -34,6 +34,11 @@
     th:nth-child(2), td:nth-child(2)
       width: 40%
 
+    th:nth-child(2)
+      justify-content: flex-start
+      text-align: left
+      padding-left: 20px
+
     td:nth-child(2)
       justify-content: left
 
@@ -461,20 +466,24 @@
   display: flex
   flex-direction: row
   align-items: stretch
-  gap: 32px
+  gap: 16px
   width: 100%
   height: 100%
+  min-height: 0
 
 .panelMain
   flex: 1
   min-width: 0
+  height: 100%
+  min-height: 0
+  display: flex
+  flex-direction: column
 
 .commentPanel
-  width: 380px
-  min-width: 380px
+  width: 296px
+  min-width: 280px
   flex-shrink: 0
-  position: sticky
-  top: 0
+  position: relative
   align-self: stretch
   background: #F9FAFB
   border: 1px solid #E5E7EB
@@ -497,14 +506,149 @@
   display: flex
   align-items: center
   justify-content: space-between
-  padding: 16px 20px
+  gap: 8px
+  padding: 12px 14px
   border-bottom: 1px solid #E5E7EB
   background: #FFFFFF
+  flex-shrink: 0
 
 .commentPanelTitle
-  font-size: 15px
+  font-size: 14.5px
   font-weight: 700
   color: #111827
+  white-space: nowrap
+
+.commentHeaderRight
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  flex-shrink: 0
+
+.commentHistoryBtn
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  height: 26px
+  padding: 0 8px
+  border-radius: 6px
+  border: 1px solid #E2E8F0
+  background: #F8FAFC
+  color: #475569
+  font-size: 11.5px
+  font-weight: 600
+  font-family: inherit
+  line-height: 1
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease
+
+  &:hover
+    background: #F1F5F9
+    border-color: #CBD5E1
+    color: #0F172A
+
+.commentBackBtn
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 26px
+  height: 26px
+  padding: 0
+  border-radius: 6px
+  border: 1px solid #E2E8F0
+  background: #F8FAFC
+  color: #475569
+  cursor: pointer
+  flex-shrink: 0
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease
+
+  &:hover
+    background: #F1F5F9
+    border-color: #CBD5E1
+    color: #0F172A
+
+.commentSubBar
+  display: flex
+  flex-direction: column
+  gap: 8px
+  padding: 10px 14px
+  background: #FFFFFF
+  border-bottom: 1px solid #E5E7EB
+  flex-shrink: 0
+
+.commentSubTabs
+  display: inline-flex
+  align-items: center
+  background: #F3F4F6
+  border: 1px solid #E5E7EB
+  border-radius: 7px
+  padding: 2px
+  gap: 2px
+  width: 100%
+
+.commentSubTab
+  flex: 1
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  gap: 5px
+  padding: 5px 8px
+  border: none
+  border-radius: 5px
+  background: transparent
+  color: #4B5563
+  font-size: 12px
+  font-weight: 500
+  font-family: inherit
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.15s ease, color 0.15s ease
+
+  &:hover
+    color: #111827
+
+.commentSubTabActive
+  background: #FFFFFF
+  color: #0F172A
+  font-weight: 600
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08)
+
+.commentIloFilterRow
+  display: inline-flex
+  align-items: center
+  background: #F3F4F6
+  border: 1px solid #E5E7EB
+  border-radius: 7px
+  padding: 2px
+  gap: 2px
+  width: 100%
+
+.commentFilterChip
+  flex: 1
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  gap: 4px
+  padding: 4px 8px
+  border-radius: 5px
+  border: none
+  background: transparent
+  color: #64748B
+  font-size: 11.5px
+  font-weight: 500
+  font-family: inherit
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease
+
+  &:hover
+    color: #0F172A
+
+.commentFilterChipActive
+  background: #FFFFFF
+  color: #0F172A
+  font-weight: 600
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08)
 
 .commentPanelCount
   display: inline-flex
@@ -522,8 +666,9 @@
   line-height: 1
 
 .commentPanelClose
-  width: 28px
-  height: 28px
+  width: 26px
+  height: 26px
+  padding: 0
   display: inline-flex
   align-items: center
   justify-content: center
@@ -531,10 +676,11 @@
   border: none
   background: transparent
   color: #6B7280
-  font-size: 20px
+  font-size: 19px
   line-height: 1
   cursor: pointer
   user-select: none
+  flex-shrink: 0
   transition: all 0.15s ease
 
   &:hover
@@ -559,42 +705,47 @@
     color: #111827
 
   &.active
-    background: #1A1A1A
-    color: #FFFFFF
-    border-color: #1A1A1A
+    background: #E2E8F0
+    color: #0F172A
+    border-color: #CBD5E1
     &:hover
-      background: #333333
-      border-color: #333333
+      background: #CBD5E1
+      border-color: #94A3B8
 
 .commentPanelBody
   flex: 1
-  padding: 16px 20px 24px
+  padding: 14px 14px 20px
   overflow-y: auto
   position: relative
 
 .scrollToFormBtn
-  position: sticky
-  top: 12px
+  position: absolute
+  right: 16px
+  bottom: 16px
   z-index: 10
-  width: 40px
-  height: 40px
+  width: 36px
+  height: 36px
+  padding: 0
   border-radius: 50%
-  border: 1px solid #E5E7EB
-  background: #1A1A1A
-  color: white
+  border: 1px solid #D1D5DB
+  background: #FFFFFF
+  color: #374151
   display: flex
   align-items: center
   justify-content: center
   cursor: pointer
-  margin: 0 auto 12px
   outline: none
   transition: all 0.15s ease
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18)
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14)
   flex-shrink: 0
 
+.scrollToFormBtnRaised
+  bottom: 62px
+
   &:hover
-    background: #DC2626
-    border-color: #DC2626
+    background: #F3F4F6
+    border-color: #9CA3AF
+    color: #111827
 
 .commentPanelFooter
   padding: 12px 20px
@@ -693,16 +844,18 @@
 
 .headerReturnBtn
   background: #DC2626
-  border: 1.5px solid #DC2626
+  border: 1px solid #DC2626
   color: #FFFFFF
-  padding: 8px 18px
+  padding: 6px 11px
   border-radius: 6px
   cursor: pointer
   display: inline-flex
   align-items: center
-  gap: 7px
-  font-size: 14px
+  gap: 5px
+  font-size: 12.5px
   font-weight: 600
+  white-space: nowrap
+  flex-shrink: 0
   transition: all 0.15s ease
   outline: none
 
@@ -732,6 +885,8 @@
   border: 1px solid #E5E7EB
   border-radius: 6px
   line-height: 1.4
+  overflow-wrap: anywhere
+  word-break: normal
 
 .commentTypeSelect
   width: 100%
@@ -779,14 +934,15 @@
 
 .commentCancelBtn
   flex: 1
-  padding: 8px 12px
+  padding: 7px 10px
   border: 1px solid #D1D5DB
   border-radius: 6px
   background: #FFFFFF
   color: #374151
   cursor: pointer
-  font-size: 13.5px
+  font-size: 13px
   font-weight: 500
+  white-space: nowrap
   outline: none
   transition: all 0.15s ease
 
@@ -796,14 +952,15 @@
 
 .commentAddBtn
   flex: 1
-  padding: 8px 12px
+  padding: 7px 10px
   border: 1px solid #1A1A1A
   border-radius: 6px
   background: #1A1A1A
   color: #FFFFFF
   cursor: pointer
-  font-size: 13.5px
+  font-size: 13px
   font-weight: 600
+  white-space: nowrap
   transition: all 0.15s ease
 
   &:hover:not(:disabled)
@@ -842,21 +999,29 @@
 
 .commentFilterDropdown
   padding: 8px 28px 8px 12px
-  font-size: 13.5px
+  font-size: 13px
   font-weight: 500
   border: 1px solid #D1D5DB
   border-radius: 6px
-  background: #FFFFFF
+  background-color: #FFFFFF
   color: #1F2937
   outline: none
   cursor: pointer
   flex: 1
-  appearance: none
+  appearance: none !important
+  -webkit-appearance: none !important
+  -moz-appearance: none !important
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
   background-repeat: no-repeat
   background-position: right 10px center
   background-size: 14px
   transition: border-color 0.15s ease
+
+  &::-ms-expand
+    display: none
+
+  &::picker-icon
+    display: none
 
   &:hover
     border-color: #9CA3AF
@@ -925,36 +1090,126 @@
     background: #F3F4F6
     color: #111827
 
+.commentProgressWrap
+  display: flex
+  flex-direction: column
+  gap: 5px
+  width: 100%
+
+.commentProgressMeta
+  display: flex
+  align-items: center
+  justify-content: space-between
+  font-size: 11.5px
+  font-weight: 500
+  color: #64748B
+  font-variant-numeric: tabular-nums
+
+.commentProgressMetaDone
+  color: #059669
+  font-weight: 600
+
+.commentProgressTrack
+  width: 100%
+  height: 4px
+  border-radius: 999px
+  background: #E2E8F0
+  overflow: hidden
+
+.commentProgressFill
+  height: 100%
+  border-radius: 999px
+  background: #10B981
+  transition: width 0.25s ease
+
 .commentCard
   border: 1px solid #E5E7EB
-  border-radius: 8px
-  padding: 14px 16px
-  margin-bottom: 12px
+  border-radius: 10px
+  padding: 13px 14px
+  margin-bottom: 10px
   background: #FFFFFF
   cursor: pointer
-  transition: all 0.15s ease
-  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03)
-  animation: fadeIn 0.25s ease-out
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03)
+  animation: fadeIn 0.2s ease-out
 
   &:hover
-    border-color: #D1D5DB
-    box-shadow: 0 3px 8px rgba(17, 24, 39, 0.06)
+    border-color: #CBD5E1
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06)
+
+.commentCardActive
+  border-color: #94A3B8
+  background: #F8FAFC
+  box-shadow: 0 0 0 1px #94A3B8
+
+.commentCardTopRow
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  min-height: 26px
+  margin-bottom: 6px
 
 .commentCardHeader
   display: flex
   justify-content: space-between
   align-items: center
-  gap: 12px
-  margin-bottom: 12px
+  gap: 8px
+  margin-bottom: 6px
+
+.commentScopePills
+  display: flex
+  align-items: center
+  gap: 5px
+  flex-wrap: wrap
+  min-width: 0
+  flex: 1
+
+.commentLocPill
+  display: inline-flex
+  align-items: center
+  height: 22px
+  padding: 0 7px
+  border-radius: 5px
+  background: #F1F5F9
+  color: #0F172A
+  font-size: 11px
+  font-weight: 700
+  letter-spacing: 0.01em
+  line-height: 1
+  white-space: nowrap
+
+.commentLevelPill
+  display: inline-flex
+  align-items: center
+  height: 22px
+  padding: 0 7px
+  border-radius: 5px
+  background: #EFF6FF
+  color: #1D4ED8
+  font-size: 10.5px
+  font-weight: 600
+  line-height: 1
+  white-space: nowrap
+
+.commentTargetLine
+  font-size: 11.5px
+  font-weight: 600
+  color: #1E293B
+  line-height: 1.4
+  margin-bottom: 6px
+  word-break: normal
+  overflow-wrap: anywhere
 
 .commentCardScope
-  font-size: 13px
+  font-size: 12.5px
   font-weight: 700
   color: #111827
   flex: 1
   min-width: 0
   line-height: 1.4
-  word-break: break-word
+  word-break: normal
+  overflow-wrap: anywhere
 
 .commentDeleteBtnWrap
   cursor: pointer
@@ -989,18 +1244,93 @@
   margin-bottom: 8px
 
 .commentCardBody
-  font-size: 13.5px
-  color: #374151
+  font-size: 13px
+  color: #1F2937
   line-height: 1.5
   word-break: break-word
   overflow-wrap: break-word
-  padding-right: 4px
+
+.commentCardFooter
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  margin-top: 10px
 
 .commentCardTime
+  font-size: 11px
+  color: #94A3B8
+  white-space: nowrap
+  overflow: hidden
+  text-overflow: ellipsis
+  min-width: 0
+
+.commentCardActionBtn
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  padding: 4px 10px
+  border-radius: 6px
+  border: 1px solid #D1D5DB
+  background: #FFFFFF
+  color: #374151
+  font-size: 11.5px
+  font-weight: 600
+  font-family: inherit
+  line-height: 1.2
+  cursor: pointer
+  white-space: nowrap
+  flex-shrink: 0
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease
+
+.commentCardActionResolve
+  &:hover
+    background: #ECFDF5
+    border-color: #86EFAC
+    color: #059669
+
+.commentCardActionUndo
+  &:hover
+    background: #FFFBEB
+    border-color: #FCD34D
+    color: #B45309
+
+.commentCardActionDanger
+  &:hover
+    background: #FEF2F2
+    border-color: #FECACA
+    color: #DC2626
+
+.commentResolvedBadge
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  padding: 3px 8px
+  border-radius: 6px
+  background: #ECFDF5
+  border: 1px solid #A7F3D0
+  color: #059669
+  font-size: 11px
+  font-weight: 600
+  line-height: 1.2
+  white-space: nowrap
+  flex-shrink: 0
+
+.commentEmptyResetBtn
+  margin-top: 4px
+  padding: 5px 10px
+  border-radius: 6px
+  border: 1px solid #CBD5E1
+  background: #FFFFFF
+  color: #334155
   font-size: 12px
-  color: #9CA3AF
-  margin-top: 10px
-  word-break: break-word
+  font-weight: 600
+  font-family: inherit
+  cursor: pointer
+  transition: background 0.12s ease
+
+  &:hover
+    background: #F1F5F9
 
 .commentResolveBtnWrap
   cursor: pointer
@@ -1063,6 +1393,22 @@
   z-index: 10
   margin-bottom: 0
 
+.undoBarDocked
+  width: 100%
+  padding: 9px 14px
+  background: #ECFDF5
+  border-top: 1px solid #A7F3D0
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  font-size: 12.5px
+  font-weight: 500
+  color: #065F46
+  flex-shrink: 0
+  box-sizing: border-box
+  animation: fadeIn 0.2s ease-out
+
 .undoBtn
   display: flex
   align-items: center
@@ -1123,8 +1469,10 @@
   overflow: visible
 
 .commentCardResolved
-  opacity: 0.65
-  transition: opacity 0.2s ease
+  opacity: 0.74
+  border-color: #E5E7EB
+  background: #FAFAFA
+  transition: opacity 0.15s ease
 
   &:hover
     opacity: 1
@@ -1325,20 +1673,26 @@
   justify-content: center
   width: 16px
   height: 16px
+  padding: 0
   border-radius: 50%
-  border: 1.5px solid #9CA3AF
-  color: #9CA3AF
-  font-size: 10px
+  border: 1.5px solid #94A3B8
+  background: #F8FAFC
+  color: #64748B
+  font-size: 10.5px
   font-weight: 700
-  line-height: 16px
+  font-style: italic
+  font-family: Georgia, serif
+  line-height: 1
   cursor: pointer
   transition: all 0.15s ease
 
-  &:hover
-    border-color: #EA1212
-    color: #EA1212
+  &:hover, &:focus-visible
+    border-color: #475569
+    background: #E2E8F0
+    color: #0F172A
+    outline: none
 
-  &:hover + .infoTooltip
+  &:hover + .infoTooltip, &:focus-visible + .infoTooltip
     opacity: 1
     visibility: visible
 
@@ -1347,19 +1701,23 @@
   top: 50%
   left: calc(100% + 8px)
   transform: translateY(-50%)
-  background: #1A1A1A
-  color: white
-  font-size: 13px
-  padding: 6px 10px
-  border-radius: 4px
-  max-width: 320px
+  background: #1E293B
+  color: #FFFFFF
+  font-size: 12.5px
+  font-weight: 400
+  line-height: 1.45
+  text-align: left
+  padding: 7px 11px
+  border-radius: 6px
+  max-width: 300px
   width: max-content
   white-space: normal
   pointer-events: none
-  z-index: 100
+  z-index: 200
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2)
   opacity: 0
   visibility: hidden
-  transition: opacity 0.2s
+  transition: opacity 0.16s ease
 
 .viewItemsOverlay
   position: fixed
@@ -1437,26 +1795,88 @@
 
 .hlLeftHeader
   flex-shrink: 0
-  padding: 16px 32px 14px
+  padding: 14px 20px 12px
   background: #fff
+
+.historyPageSelectWrap
+  position: relative
+  width: 100%
 
 .historyPageSelect
   width: 100%
-  padding: 8px 28px 8px 12px
-  border-radius: 5px
-  border: 1px solid #DDDFDF
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  padding: 9px 12px
+  border-radius: 6px
+  border: 1px solid #D1D5DB
   font-size: 14px
   font-weight: 500
-  color: #333
-  background: #fff
+  font-family: inherit
+  color: #1F2937
+  background: #FFFFFF
+  text-align: left
   outline: none
   cursor: pointer
-  appearance: none
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
-  background-repeat: no-repeat
-  background-position: right 10px center
-  background-size: 14px
-  margin-bottom: 0
+  box-sizing: border-box
+  transition: border-color 0.15s ease, background 0.15s ease
+
+  &:hover
+    border-color: #9CA3AF
+    background: #FAFAFA
+
+  &:focus-visible
+    border-color: #6B7280
+
+.historyPageSelectChevron
+  color: #6B7280
+  flex-shrink: 0
+  transition: transform 0.15s ease
+
+.historyPageSelectChevronOpen
+  transform: rotate(180deg)
+
+.historyPageMenu
+  position: absolute
+  top: calc(100% + 4px)
+  left: 0
+  right: 0
+  z-index: 30
+  list-style: none
+  margin: 0
+  padding: 4px
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  border-radius: 8px
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06)
+
+.historyPageMenuItem
+  width: 100%
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  padding: 8px 10px
+  border: none
+  border-radius: 5px
+  background: transparent
+  color: #374151
+  font-size: 13.5px
+  font-weight: 400
+  font-family: inherit
+  text-align: left
+  cursor: pointer
+  transition: background 0.12s ease, color 0.12s ease
+
+  &:hover
+    background: #F3F4F6
+    color: #111827
+
+.historyPageMenuItemActive
+  background: #F8FAFC
+  color: #0F172A
+  font-weight: 600
 
 // ============ History Log modal (scoped hl* classes) ============
 .hlOverlay
@@ -1466,17 +1886,17 @@
   display: flex
   align-items: center
   justify-content: center
-  padding: 32px
+  padding: 20px
   z-index: 1000
 
 .hlModal
-  width: 95vw
-  max-width: 1400px
+  width: 96vw
+  max-width: 1420px
   max-height: 90vh
   display: flex
   flex-direction: column
   background: #fff
-  border-radius: 8px
+  border-radius: 10px
   box-shadow: 0 24px 48px -12px rgba(17, 24, 39, 0.28)
   overflow: hidden
   outline: none
@@ -1486,7 +1906,7 @@
   display: flex
   align-items: center
   justify-content: space-between
-  padding: 18px 32px
+  padding: 14px 22px
   border-bottom: 1px solid #EEF0F3
 
 .hlTitle
@@ -1499,12 +1919,15 @@
   display: inline-flex
   align-items: center
   justify-content: center
-  width: 32px
-  height: 32px
-  border-radius: 8px
+  width: 30px
+  height: 30px
+  padding: 0
+  border: none
+  background: transparent
+  border-radius: 6px
   font-size: 20px
   line-height: 1
-  color: #9CA3AF
+  color: #6B7280
   cursor: pointer
   transition: background 0.15s ease, color 0.15s ease
 
@@ -1530,15 +1953,15 @@
   flex: 1
   min-height: 0
   overflow-y: auto
-  padding: 4px 32px 48px
+  padding: 4px 20px 40px
 
 .hlRight
   flex-shrink: 0
-  width: 440px
+  width: 360px
   overflow-y: auto
   background: #FFFFFF
   border-left: 1px solid #EEF0F3
-  padding: 24px 28px 48px
+  padding: 18px 20px 40px
 
 .hlReport
   display: flex
@@ -1615,12 +2038,12 @@
 
     th
       display: table-cell
-      padding: 4px 10px
-      font-size: 11px
+      padding: 4px 6px
+      font-size: 10.5px
       font-weight: 600
       color: #000
       text-align: center
-      letter-spacing: 0.02em
+      letter-spacing: 0.01em
       vertical-align: middle
       background: #EFEFEF
       border: none
@@ -1653,8 +2076,8 @@
 
     td
       display: table-cell
-      padding: 7px 10px
-      font-size: 13px
+      padding: 6px 6px
+      font-size: 12.5px
       gap: 0
       vertical-align: middle
       color: #374151
@@ -1673,14 +2096,14 @@
 .hlCoName
   display: inline-flex
   align-items: center
-  gap: 6px
+  gap: 5px
 
 .hlIloName
   display: inline-flex
   align-items: center
-  gap: 6px
-  padding-left: 16px
-  padding-right: 16px
+  gap: 5px
+  padding-left: 8px
+  padding-right: 8px
 
 // ILO rows: COs & ILOs label cell is centered (CO rows stay left-aligned)
 .hlIloRow .hlTdLabel

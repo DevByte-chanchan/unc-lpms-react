@@ -91,6 +91,8 @@
   width: 100%
   max-width: 100%
   display: flex
+  flex: 1
+  min-height: 0
   overflow: auto
 
 .status
@@ -103,12 +105,12 @@
 
 .fill
   flex-grow: 1
-  padding-right: 25px
+  padding-right: 12px
   display: flex
   justify-content: end
   align-items: center
-  gap: 40px
-  min-width: 200px
+  gap: 16px
+  min-width: 165px
   font-weight: 500 !important
 
 
@@ -162,22 +164,23 @@
 
 
 .ctToolbar
-  height: auto
+  height: auto !important
   min-height: 40px
+  flex-shrink: 0
   justify-content: space-between
   flex-wrap: wrap
-  gap: 16px
-  margin-bottom: 12px
+  gap: 12px 16px
+  margin-bottom: 8px
 
 .ctToolbarLeft
   display: flex
   align-items: center
-  gap: 16px
+  gap: 12px
   flex-wrap: wrap
 
 .ctTitle
   margin: 0
-  font-size: 20px
+  font-size: 18px
   font-weight: 700
   color: #111827
   letter-spacing: -0.01em
@@ -185,8 +188,8 @@
 .ctSelectorsPill
   border-radius: 8px
   border: 1px solid #E5E7EB
-  padding: 6px 14px
-  gap: 16px
+  padding: 5px 11px
+  gap: 12px
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05)
 
   select
@@ -201,7 +204,7 @@
   background: #F3F4F6
   padding: 4px
   border-radius: 8px
-  gap: 4px
+  gap: 3px
 
 .ctStatusTab
   border: none
@@ -209,7 +212,7 @@
   color: #6B7280
   font-size: 13px
   font-weight: 500
-  padding: 6px 16px
+  padding: 6px 12px
   border-radius: 6px
   cursor: pointer
   font-family: inherit
@@ -234,7 +237,8 @@
   align-items: center
   gap: 12px
   width: 100%
-  margin-bottom: 16px
+  flex-shrink: 0
+  margin-bottom: 12px
 
 .ctSearchBox
   display: flex

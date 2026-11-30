@@ -220,6 +220,8 @@
   font-size: 14px
   background: white
   appearance: none
+  -webkit-appearance: none
+  -moz-appearance: none
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
   background-repeat: no-repeat
   background-position: right 10px center
@@ -297,6 +299,8 @@
     border-radius: 5px
     font-size: 14px
     appearance: none
+    -webkit-appearance: none
+    -moz-appearance: none
     background: white
 
   option
@@ -557,6 +561,8 @@
   color: #1A1A1A
   background-color: white
   appearance: none
+  -webkit-appearance: none
+  -moz-appearance: none
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
   background-repeat: no-repeat
   background-position: right 10px center
@@ -810,6 +816,8 @@
   outline: none
   color: #333
   appearance: none
+  -webkit-appearance: none
+  -moz-appearance: none
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
   background-repeat: no-repeat
   background-position: right 10px center
@@ -1698,28 +1706,171 @@
 .bScrollTopShifted
   right: calc(380px + 32px + 24px)
 
+.assessmentsShell
+  width: 100%
+  height: 100%
+  display: flex
+  flex-direction: column
+  background: white
+  overflow: hidden
+  box-sizing: border-box
+
 .twoColLayout
   display: flex
-  gap: 24px
-  align-items: flex-start
+  gap: 18px
+  align-items: stretch
   width: 100%
-  min-height: calc(100vh - 180px)
+  flex: 1
+  min-height: 0
+  height: 100%
+  overflow: hidden
+
+.twoColLayoutStacked
+  flex-direction: column
+  gap: 10px
+
+.compactIloBar
+  display: flex
+  align-items: center
+  gap: 18px
+  flex-wrap: wrap
+  padding: 6px 10px
+  border: 1px solid #E5E7EB
+  border-radius: 10px
+  background: #FAFAFA
+  flex-shrink: 0
+
+.compactCoSwitcher
+  display: inline-flex
+  align-items: center
+  background: #F1F5F9
+  border: 1px solid #E2E8F0
+  border-radius: 8px
+  padding: 3px
+  gap: 4px
+  flex-shrink: 0
+
+.compactCoTab
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  padding: 5px 11px
+  border: 1px solid transparent
+  border-radius: 6px
+  background: transparent
+  color: #64748B
+  font-size: 12.5px
+  font-weight: 600
+  font-family: inherit
+  line-height: 1.2
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease
+
+  &:hover
+    color: #0F172A
+
+.compactCoTabActive
+  background: #FFFFFF
+  border-color: #CBD5E1
+  color: #0F172A
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06)
+
+.compactCoPts
+  font-size: 12px
+  font-weight: 500
+  color: #64748B
+  font-variant-numeric: tabular-nums
+
+.compactCoTabActive .compactCoPts
+  color: #475569
+
+.compactIloTabs
+  display: flex
+  align-items: center
+  gap: 10px
+  flex-wrap: wrap
+  flex: 1
+  min-width: 0
+
+.compactIloTab
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  padding: 6px 12px
+  border: 1px solid transparent
+  border-radius: 8px
+  background: transparent
+  color: #475569
+  font-size: 13px
+  font-weight: 500
+  font-family: inherit
+  line-height: 1.2
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease
+
+  &:hover
+    background: #FFFFFF
+    border-color: #E2E8F0
+    color: #0F172A
+
+.compactIloTabActive
+  background: #FFFFFF
+  border-color: #CBD5E1
+  color: #0F172A
+  font-weight: 600
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06)
+
+.compactIloLabel
+  line-height: 1
+
+.compactIloPts
+  font-size: 12.5px
+  font-weight: 400
+  color: #64748B
+  line-height: 1
+  font-variant-numeric: tabular-nums
+
+.compactIloTabActive .compactIloPts
+  color: #475569
+
+.trackerCheckIcon
+  color: #16A34A
+  flex-shrink: 0
+
+.trackerStatusDot
+  width: 8px
+  height: 8px
+  border-radius: 50%
+  flex-shrink: 0
+
+.statusDotAmber
+  background: #F59E0B
+
+.trackerCommentBadge
+  display: inline-flex
+  align-items: center
+  gap: 3px
+  margin-left: 2px
+  color: #3B82F6
+  font-size: 12px
+  font-weight: 600
+  line-height: 1
+  font-variant-numeric: tabular-nums
+  flex-shrink: 0
 
 .leftSidebar
-  width: 180px
-  min-width: 180px
-  max-width: 180px
+  width: 200px
+  min-width: 200px
+  max-width: 200px
   background: white
   border: 1px solid #E5E7EB
   border-radius: 8px
   padding: 16px 14px
   box-sizing: border-box
   flex-shrink: 0
-  position: sticky
-  top: 10px
-  align-self: flex-start
-  height: fit-content
-  max-height: calc(100vh - 80px)
+  height: 100%
   display: flex
   flex-direction: column
   overflow: hidden
@@ -1728,20 +1879,39 @@
 .rightContent
   flex: 1
   min-width: 0
-  min-height: min-content
+  height: 100%
+  overflow: hidden
   display: flex
   flex-direction: column
+
+.rightScrollBody
+  flex: 1
+  min-height: 0
+  overflow-y: auto
+  padding: 2px 6px 20px 0
 
 .mobileSelectWrap
   display: none
   margin-bottom: 16px
   width: 100%
+  flex-shrink: 0
 
 @media (max-width: 900px)
+  .assessmentsShell
+    height: auto
+    overflow: visible
   .twoColLayout
     flex-direction: column
-  .leftSidebar
+    height: auto
+    overflow: visible
+  .leftSidebar, .compactIloBar
     display: none
+  .rightContent
+    height: auto
+    overflow: visible
+  .rightScrollBody
+    overflow: visible
+    padding-right: 0
   .mobileSelectWrap
     display: block
 
@@ -1954,12 +2124,13 @@ $statusNeutralDot: #9CA3AF
     box-shadow: 0 0 0 2px rgba(25, 40, 44, 0.2)
 
 .iloNavBtnSelected
-  background: #19282C !important
-  color: #ffffff !important
+  background: #E2E8F0 !important
+  color: #0F172A !important
+  border-color: #CBD5E1 !important
 
   &:hover
-    background: #19282C !important
-    color: #ffffff !important
+    background: #DCE3EC !important
+    color: #0F172A !important
 
 // Rail x/y count when over allocation
 .railCountOver
@@ -2041,9 +2212,11 @@ $statusNeutralDot: #9CA3AF
   display: flex
   justify-content: space-between
   align-items: center
-  padding: 10px 16px
+  flex-wrap: wrap
+  row-gap: 6px
+  padding: 10px 14px
   border-bottom: 1px solid #E5E7EB
-  gap: 12px
+  gap: 10px
 
 .ptsChip
   font-size: 12px
@@ -2086,7 +2259,7 @@ $statusNeutralDot: #9CA3AF
 .pointHeadRow,
 .pointRow
   display: grid
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 36px
+  grid-template-columns: minmax(120px, 1.8fr) 62px minmax(116px, 1fr) 30px
   gap: 8px
   align-items: center
 
@@ -2181,20 +2354,28 @@ $statusNeutralDot: #9CA3AF
 // Bloom's level select — same look as pointCell, custom arrow
 .pointSelect
   width: 100%
-  padding: 5px 26px 5px 8px
+  padding: 5px 28px 5px 8px
   border: 1px solid transparent
   border-radius: 6px
   background-color: transparent
-  appearance: none
+  appearance: none !important
+  -webkit-appearance: none !important
+  -moz-appearance: none !important
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
   background-repeat: no-repeat
   background-position: right 8px center
-  font-size: 14px
+  font-size: 13.5px
   font-family: inherit
   color: #1A1A1A
   box-sizing: border-box
   cursor: pointer
   transition: border-color 0.15s ease, background-color 0.15s ease
+
+  &::-ms-expand
+    display: none
+
+  &::picker-icon
+    display: none
 
   &:hover:not(:disabled)
     border-color: #D1D5DB
@@ -2273,4 +2454,133 @@ $statusNeutralDot: #9CA3AF
   &:hover
     background: #2E4046
     color: #fff
+
+// ─── Polish additions: File cards, labeled actions, nav type & flags ─────────
+.fileCard
+  border: 1px solid #E5E7EB
+  border-radius: 8px
+  background: #FFFFFF
+  overflow: hidden
+
+.fileCardWarn
+  border-color: #FCD34D
+
+.fileCardActions
+  display: flex
+  align-items: center
+  gap: 6px
+  flex-shrink: 0
+  flex-wrap: wrap
+
+.zeroPtsBadge
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  font-size: 11.5px
+  font-weight: 600
+  padding: 2px 8px
+  border-radius: 999px
+  background: #FEF3C7
+  color: #92400E
+  border: 1px solid #FDE68A
+  white-space: nowrap
+
+.fileActionBtn
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  padding: 4px 8px
+  border-radius: 6px
+  border: 1px solid #E5E7EB
+  background: #FFFFFF
+  color: #374151
+  font-size: 12px
+  font-weight: 500
+  text-decoration: none
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease
+
+  &:hover
+    background: #F3F4F6
+    border-color: #D1D5DB
+    color: #111827
+
+.fileActionBtnDanger
+  padding: 4px 7px
+  color: #6B7280
+
+  &:hover
+    background: #FEF2F2
+    border-color: #FECACA
+    color: #B91C1C
+
+.pointRowIncomplete
+  background: #FFFBEB
+  border-radius: 5px
+
+.pointCellNum
+  font-variant-numeric: tabular-nums
+  font-weight: 600
+
+.mobileSelect
+  width: 100%
+  padding: 9px 32px 9px 12px
+  border-radius: 6px
+  border: 1px solid #D1D5DB
+  background-color: #FFFFFF
+  appearance: none !important
+  -webkit-appearance: none !important
+  -moz-appearance: none !important
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")
+  background-repeat: no-repeat
+  background-position: right 10px center
+  font-size: 14px
+  color: #1A1A1A
+
+  &::-ms-expand
+    display: none
+
+  &::picker-icon
+    display: none
+
+.navTypeTag
+  font-size: 10px
+  font-weight: 600
+  padding: 1px 5px
+  border-radius: 4px
+  background: #F3F4F6
+  color: #6B7280
+  text-transform: uppercase
+  letter-spacing: 0.02em
+
+.navTypeTagSelected
+  background: rgba(255, 255, 255, 0.16)
+  color: #E5E7EB
+
+.navFlagWarn
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 15px
+  height: 15px
+  border-radius: 50%
+  background: #FEF3C7
+  color: #B45309
+  font-size: 10px
+  font-weight: 700
+  flex-shrink: 0
+
+.navFlagBad
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 15px
+  height: 15px
+  border-radius: 50%
+  background: #FEE2E2
+  color: #B91C1C
+  font-size: 10px
+  font-weight: 700
+  flex-shrink: 0
 

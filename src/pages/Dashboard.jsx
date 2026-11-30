@@ -80,7 +80,14 @@ const DashboardContent = () => {
                 };
                 const formatted = filtered.map(c => {
                     const status = c.midtermTos?.status || 'draft';
-                    const date = fmt(c.midtermTos?.submittedAt || c.updated_at || c.created_at) || '2026-11-11';
+                    const rawTs = status === 'approved'
+                        ? (c.midtermTos?.approvedAt || c.midtermTos?.submittedAt)
+                        : status === 'returned'
+                            ? (c.midtermTos?.returnedAt || c.midtermTos?.submittedAt)
+                            : status === 'pending'
+                                ? c.midtermTos?.submittedAt
+                                : (c.updated_at || c.created_at);
+                    const date = fmt(rawTs || c.updated_at || c.created_at) || '2026-11-11';
                     return {
                         ...c,
                         status,

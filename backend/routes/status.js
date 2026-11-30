@@ -71,12 +71,20 @@ router.put('/:code/:period/status', lockGuard, async (req, res) => {
         }
         const iloIds = outcomes.flatMap(o => (o.ilos || []).map(i => i.id));
         if (iloIds.length > 0) {
-            const attachments = await IloAttachment.findAll({
+            const allAttachments = await IloAttachment.findAll({
                 where: { courseCode: req.params.code, examPeriod: req.params.period, iloId: iloIds }
             });
-            const filedIlos = new Set(attachments.map(a => a.iloId));
-            if (iloIds.some(id => !filedIlos.has(id))) {
-                return res.status(400).json({ error: 'Cannot submit TOS: every ILO needs at least one uploaded file' });
+            const docAttachments = allAttachments.filter(a => !a.role || a.role === 'assessment');
+            const attIdSet = new Set(allAttachments.map(a => Number(a.id)));
+            const builderItems = await AssessmentItem.findAll({
+                where: { courseCode: req.params.code, examPeriod: req.params.period, iloId: iloIds, source: 'builder' }
+            });
+            const coveredIlos = new Set([
+                ...docAttachments.map(a => a.iloId),
+                ...builderItems.map(b => b.iloId)
+            ]);
+            if (iloIds.some(id => !coveredIlos.has(id))) {
+                return res.status(400).json({ error: 'Cannot submit TOS: every ILO needs at least one uploaded file or in-app assessment item' });
             }
             const rowsMissingPoints = await AssessmentItem.count({
                 where: {
@@ -87,7 +95,96 @@ router.put('/:code/:period/status', lockGuard, async (req, res) => {
                 }
             });
             if (rowsMissingPoints > 0) {
-                return res.status(400).json({ error: 'Cannot submit TOS: every point row needs points greater than 0' });
+                return res.status(400).json({ error: 'Cannot submit TOS: every assessment item needs points greater than 0' });
+            }
+            const fileRows = await AssessmentItem.findAll({
+                where: { courseCode: req.params.code, examPeriod: req.params.period, iloId: iloIds, source: 'file' }
+            });
+            if (fileRows.some(r => !String(r.instruction || '').trim())) {
+                return res.status(400).json({ error: 'Cannot submit TOS: every uploaded file point row needs a section/items label' });
+            }
+            const builderById = new Map(builderItems.map(b => [String(b.id), b]));
+            for (const b of builderItems) {
+                let parsed = {};
+                try { parsed = b.detailsJson ? JSON.parse(b.detailsJson) : {}; } catch { parsed = {}; }
+
+                if (b.itemType === 'non_objective_task' || b.itemType === 'rubric_criterion') {
+                    const instMode = parsed.instructionMode === 'file' ? 'file' : 'text';
+                    if (instMode === 'file') {
+                        if (!parsed.instructionAttachmentId || !attIdSet.has(Number(parsed.instructionAttachmentId))) {
+                            return res.status(400).json({ error: 'Cannot submit TOS: attach an instruction file for every file-based task' });
+                        }
+                    } else if (!String(b.instruction || '').trim()) {
+                        return res.status(400).json({ error: 'Cannot submit TOS: every in-app task must have instructions' });
+                    }
+                    const hasSharedRef = parsed.rubricRef && builderById.has(String(parsed.rubricRef));
+                    if (!hasSharedRef) {
+                        const sm = parsed.scoringMethod || 'analytic';
+                        if (sm === 'analytic') {
+                            const criteria = Array.isArray(parsed.criteria) ? parsed.criteria : [];
+                            const validCriteria = criteria.filter(c => String(c?.name || '').trim() && Number(c?.points) > 0);
+                            if (criteria.length === 0 || validCriteria.length < criteria.length) {
+                                return res.status(400).json({ error: 'Cannot submit TOS: every analytic-rubric criterion needs a name and points' });
+                            }
+                            const rawScale = Number(parsed.scaleLevels) || (criteria[0]?.levels?.length) || 3;
+                            const scaleCount = [3, 4, 5].includes(rawScale) ? rawScale : 3;
+                            const hasAnyMatrix = criteria.some(c => Array.isArray(c.levels) && c.levels.some(l => String(l?.desc || '').trim()));
+                            if (hasAnyMatrix) {
+                                const missingMatrix = criteria.some(c => {
+                                    const lvls = Array.isArray(c.levels) ? c.levels : [];
+                                    return lvls.length < scaleCount || lvls.slice(0, scaleCount).some(l => !String(l?.desc || '').trim());
+                                });
+                                if (missingMatrix) {
+                                    return res.status(400).json({ error: 'Cannot submit TOS: fill every performance level cell in the analytic rubric matrix' });
+                                }
+                            } else if (criteria.some(c => !String(c?.description || '').trim())) {
+                                return res.status(400).json({ error: 'Cannot submit TOS: every analytic-rubric criterion needs a description of what is assessed' });
+                            }
+                        } else if (sm === 'holistic') {
+                            const levels = Array.isArray(parsed.holisticLevels) ? parsed.holisticLevels : [];
+                            const maxPts = levels.reduce((m, l) => Math.max(m, Number(l?.points) || 0), 0);
+                            if (levels.length < 2 || maxPts <= 0) {
+                                return res.status(400).json({ error: 'Cannot submit TOS: every holistic-rubric task needs at least 2 levels with points' });
+                            }
+                            if (levels.some(l => !String(l?.label || '').trim())) {
+                                return res.status(400).json({ error: 'Cannot submit TOS: every holistic rubric level needs a name' });
+                            }
+                            if (levels.some(l => !String(l?.desc || '').trim())) {
+                                return res.status(400).json({ error: 'Cannot submit TOS: every holistic rubric level needs a performance description' });
+                            }
+                        } else if (sm === 'rubric_file') {
+                            if (!parsed.rubricAttachmentId || !attIdSet.has(Number(parsed.rubricAttachmentId))) {
+                                return res.status(400).json({ error: 'Cannot submit TOS: attach a rubric file for tasks using a rubric file' });
+                            }
+                        }
+                        // 'points_guide' only requires points > 0 (checked above)
+                    }
+                } else if (b.itemType === 'matching') {
+                    const pairs = Array.isArray(parsed.pairs) ? parsed.pairs : [];
+                    const validPairs = pairs.filter(p => String(p?.prompt || '').trim() && String(p?.answer || '').trim());
+                    if (validPairs.length < 2) {
+                        return res.status(400).json({ error: 'Cannot submit TOS: matching questions need at least 2 complete pairs' });
+                    }
+                    if (validPairs.length < pairs.length) {
+                        return res.status(400).json({ error: 'Cannot submit TOS: fill or remove blank matching pairs' });
+                    }
+                } else if (b.itemType === 'enumeration') {
+                    if (!String(b.instruction || '').trim()) {
+                        return res.status(400).json({ error: 'Cannot submit TOS: every enumeration question needs a prompt' });
+                    }
+                    const rawAnswers = Array.isArray(parsed.answers) ? parsed.answers : [];
+                    const answers = rawAnswers.filter(a => String(a || '').trim());
+                    if (answers.length < 2) {
+                        return res.status(400).json({ error: 'Cannot submit TOS: enumeration questions need at least 2 answers' });
+                    }
+                    if (answers.length < rawAnswers.length) {
+                        return res.status(400).json({ error: 'Cannot submit TOS: fill or remove blank enumeration answer rows' });
+                    }
+                } else {
+                    if (!String(b.instruction || '').trim()) {
+                        return res.status(400).json({ error: 'Cannot submit TOS: every in-app question must have text' });
+                    }
+                }
             }
         }
         const unresolvedCount = await Comment.count({

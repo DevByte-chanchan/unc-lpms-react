@@ -1,9 +1,25 @@
 import { Router } from 'express';
 import { Op } from 'sequelize';
-import { AssessmentItem, IloItem, CourseOutcome, sequelize } from '../models/index.js';
+import { AssessmentItem, IloItem, CourseOutcome, Comment, sequelize } from '../models/index.js';
 import { lockGuard } from '../middleware/lockGuard.js';
 
 const router = Router();
+
+const sortItemsByStoredOrder = (rows) => {
+    return [...rows].sort((a, b) => {
+        const getOrder = (row) => {
+            try {
+                const d = row.detailsJson ? JSON.parse(row.detailsJson) : null;
+                if (d && Number.isFinite(Number(d.sortOrder))) return Number(d.sortOrder);
+            } catch { /* ignore */ }
+            return Number.MAX_SAFE_INTEGER;
+        };
+        const oa = getOrder(a);
+        const ob = getOrder(b);
+        if (oa !== ob) return oa - ob;
+        return (Number(a.id) || 0) - (Number(b.id) || 0);
+    });
+};
 
 router.get('/:code/:period/items', async (req, res) => {
     const items = await AssessmentItem.findAll({
@@ -13,7 +29,7 @@ router.get('/:code/:period/items', async (req, res) => {
         ],
         order: [['id', 'ASC']]
     });
-    res.json(items);
+    res.json(sortItemsByStoredOrder(items));
 });
 
 router.put('/:code/:period/items', lockGuard, async (req, res) => {
@@ -81,43 +97,96 @@ router.put('/:code/:period/items', lockGuard, async (req, res) => {
             }
         }
 
-        // Delete rows missing from payload
-        if (incomingIds.length > 0) {
+        // Delete rows missing from payload (detach any Comment FKs first so deleting a commented item never fails)
+        const incomingIdSet = new Set(incomingIds);
+        const idsToDelete = existingItems.filter(e => !incomingIdSet.has(e.id)).map(e => e.id);
+        if (idsToDelete.length > 0) {
+            await Comment.update(
+                { assessmentItemId: null },
+                { where: { assessmentItemId: { [Op.in]: idsToDelete } }, transaction: t }
+            );
             await AssessmentItem.destroy({
                 where: {
                     courseCode: code,
                     examPeriod: period,
-                    id: { [Op.notIn]: incomingIds }
+                    id: { [Op.in]: idsToDelete }
                 },
-                transaction: t
-            });
-        } else {
-            await AssessmentItem.destroy({
-                where: { courseCode: code, examPeriod: period },
                 transaction: t
             });
         }
 
-        // Update rows with id, create rows without id
+        // Update rows with id, create rows without id (tracking clientId -> DB id for shared rubricRef remapping)
+        const idRemap = new Map();
+        const savedDbIds = new Set();
+        const savedWithDetails = [];
+
         for (const item of items) {
             // eslint-disable-next-line no-unused-vars
-            const { choices, rubrics, co, ilo, id: _id, ...itemData } = item;
+            const { choices, rubrics, co, ilo, details, id: _id, clientId, ...itemData } = item;
+            const normalizedSource = item.source === 'builder' ? 'builder' : 'file';
+            const normalizedAttachmentId = normalizedSource === 'builder'
+                ? null
+                : (item.attachmentId ?? null);
+            const normalizedDetailsJson = typeof item.detailsJson === 'string'
+                ? item.detailsJson
+                : (details && typeof details === 'object' ? JSON.stringify(details) : null);
+
+            const recordPayload = {
+                ...itemData,
+                source: normalizedSource,
+                attachmentId: normalizedAttachmentId,
+                itemType: item.itemType || null,
+                detailsJson: normalizedDetailsJson
+            };
+
+            let savedId;
             if (item.id) {
                 await AssessmentItem.update(
-                    itemData,
+                    recordPayload,
                     {
                         where: { id: item.id, courseCode: code, examPeriod: period },
                         transaction: t
                     }
                 );
+                savedId = item.id;
+                idRemap.set(String(item.id), String(savedId));
             } else {
-                await AssessmentItem.create(
+                const created = await AssessmentItem.create(
                     {
-                        ...itemData,
+                        ...recordPayload,
                         courseCode: code,
                         examPeriod: period
                     },
                     { transaction: t }
+                );
+                savedId = created.id;
+                if (clientId) {
+                    idRemap.set(String(clientId), String(savedId));
+                }
+            }
+            savedDbIds.add(String(savedId));
+            if (normalizedDetailsJson && normalizedDetailsJson.includes('rubricRef')) {
+                savedWithDetails.push({ id: savedId, detailsJson: normalizedDetailsJson });
+            }
+        }
+
+        // Remap clientId rubricRef links to newly minted DB IDs (and clear dangling refs)
+        for (const entry of savedWithDetails) {
+            let parsed;
+            try {
+                parsed = JSON.parse(entry.detailsJson);
+            } catch {
+                continue;
+            }
+            if (!parsed || typeof parsed !== 'object' || !parsed.rubricRef) continue;
+            const rawRef = String(parsed.rubricRef);
+            const mapped = idRemap.get(rawRef) || (savedDbIds.has(rawRef) ? rawRef : null);
+            const nextRef = mapped && mapped !== String(entry.id) ? mapped : null;
+            if (nextRef !== parsed.rubricRef) {
+                parsed.rubricRef = nextRef;
+                await AssessmentItem.update(
+                    { detailsJson: JSON.stringify(parsed) },
+                    { where: { id: entry.id, courseCode: code, examPeriod: period }, transaction: t }
                 );
             }
         }
@@ -132,7 +201,7 @@ router.put('/:code/:period/items', lockGuard, async (req, res) => {
         });
 
         await t.commit();
-        res.json(result);
+        res.json(sortItemsByStoredOrder(result));
     } catch (err) {
         if (t && !t.finished) {
             await t.rollback();

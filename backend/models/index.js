@@ -6,6 +6,7 @@ import AssessmentItem from './AssessmentItem.js';
 import TosStatus from './TosStatus.js';
 import Comment from './Comment.js';
 import IloAttachment from './IloAttachment.js';
+import AlignmentResult from './AlignmentResult.js';
 
 Course.hasMany(CourseOutcome, { foreignKey: 'courseCode', as: 'outcomes' });
 CourseOutcome.belongsTo(Course, { foreignKey: 'courseCode', as: 'course' });
@@ -43,4 +44,4 @@ Course.hasMany(IloAttachment, { foreignKey: 'courseCode', as: 'attachments' });
 AssessmentItem.belongsTo(IloAttachment, { foreignKey: 'attachmentId', as: 'attachment', onDelete: 'CASCADE' });
 IloAttachment.hasMany(AssessmentItem, { foreignKey: 'attachmentId', as: 'pointRows', onDelete: 'CASCADE' });
 
-export { sequelize, IloAttachment, Course, CourseOutcome, IloItem, AssessmentItem, TosStatus, Comment };
+export { sequelize, IloAttachment, Course, CourseOutcome, IloItem, AssessmentItem, TosStatus, Comment, AlignmentResult };

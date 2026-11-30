@@ -11,9 +11,36 @@
   width: 100%
   background: white
   display: flex
-  padding: 10px
-  gap: 12px
+  padding: 8px 10px
+  gap: 6px
   align-items: center
+  flex-wrap: nowrap
+  min-width: 0
+
+.courseContextChip
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  padding: 0 2px
+  color: #1E293B
+  font-size: 13px
+  font-weight: 600
+  white-space: nowrap
+  flex-shrink: 0
+
+  @media (max-width: 1320px)
+    display: none
+
+.courseContextChipPH
+  @media (max-width: 1320px)
+    display: inline-flex
+
+  @media (max-width: 1024px)
+    display: none
+
+.courseContextPeriod
+  font-weight: 500
+  color: #64748B
 
 .return
   padding: 8px 14px
@@ -43,7 +70,7 @@
   align-items: center
   justify-content: center
   flex-grow: 1
-  gap: 8px
+  gap: 4px
   min-width: 0
 
 .stepperArrow
@@ -53,11 +80,12 @@
   background: transparent
   border: none
   outline: none
-  padding: 6px
+  padding: 5px
   color: #64748B
   cursor: pointer
   border-radius: 6px
   transition: all 0.15s ease
+  flex-shrink: 0
 
   &:focus, &:focus-visible, &:active
     outline: none
@@ -74,21 +102,26 @@
 .stepperCapsule
   display: inline-flex
   align-items: center
-  gap: 10px
-  padding: 6px
+  gap: 2px
+  padding: 3px
   border-radius: 9999px
   border: 1px solid #E2E8F0
   background: #FAFAFA
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04)
   max-width: 100%
+  overflow-x: auto
+  scrollbar-width: none
   outline: none
+
+  @media (max-width: 960px)
+    gap: 2px
 
 .stepperStep
   border: none
   outline: none
   background: transparent
-  padding: 6px 14px
-  font-size: 13px
+  padding: 4px 9px
+  font-size: 12px
   font-family: inherit
   cursor: pointer
   display: inline-flex
@@ -96,9 +129,13 @@
   justify-content: center
   white-space: nowrap
   transition: all 0.15s ease
-  line-height: 1.4
+  line-height: 1.35
   border-radius: 9999px
   user-select: none
+
+  @media (max-width: 960px)
+    padding: 4px 7px
+    font-size: 11.5px
 
   &:focus, &:focus-visible, &:active
     outline: none
@@ -114,7 +151,7 @@
   background: #E2E8F0
   color: #0F172A
   font-weight: 600
-  padding: 6px 14px
+  padding: 4px 10px
   cursor: default
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05)
   outline: none
@@ -141,11 +178,13 @@
 
 .dynamic-sections
   width: 100%
-  flex-grow: 1
-  min-height: 200px
-  background: white
-  padding: 20px 30px
+  flex: 1
+  min-height: 0
+  overflow: hidden
+  display: flex
   flex-direction: column
+  background: white
+  padding: 16px 22px
   position: relative
 
 // NEW: Loading Overlay
@@ -179,29 +218,33 @@ section
   overflow: auto
 
 .draft
-  padding: 10px 15px
-  border-radius: 5px
-  font-size: 14px
+  padding: 6px 10px
+  border-radius: 6px
+  font-size: 12.5px
   font-weight: 500
   background: #F2F3F4
   cursor: pointer
   display: inline-flex
   align-items: center
-  gap: 6px
+  gap: 5px
+  white-space: nowrap
+  flex-shrink: 0
   transition: all 0.12s ease
 
 .submit
-  padding: 10px 15px
-  border-radius: 5px
+  padding: 6px 11px
+  border-radius: 6px
   border: 1px solid #8B999D
-  font-size: 14px
+  font-size: 12.5px
   font-weight: 500
   background: #19282C
   color: white
   cursor: pointer
   display: inline-flex
   align-items: center
-  gap: 6px
+  gap: 5px
+  white-space: nowrap
+  flex-shrink: 0
   transition: all 0.12s
 
   &:hover

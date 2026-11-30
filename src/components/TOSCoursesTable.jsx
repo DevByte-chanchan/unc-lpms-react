@@ -3,29 +3,35 @@ import {Link, useLocation} from 'react-router-dom'
 import styles from '../styles/CoursesTable.module.sass';
 import { ChevronRight, Download, AlertTriangle, Lock, Search, List, Grid } from 'react-feather';
 import { fetchCourses } from '../services/api.js';
-import { PROGRAM_HEAD } from '../constants/users.js';
+import { PROGRAM_HEAD, DEAN } from '../constants/users.js';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
-const OverdueBadge = () => (
-    <span
-        style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 4,
-            padding: '2px 8px',
-            fontSize: 11,
-            fontWeight: 600,
-            color: '#DC2626',
-            background: 'transparent',
-            border: '1px solid #DC2626',
-            borderRadius: 9999,
-            whiteSpace: 'nowrap'
-        }}
-    >
-        <AlertTriangle size={11} color="#DC2626" aria-hidden="true" />
-        Overdue
-    </span>
-);
+const OverdueBadge = ({ deadline }) => {
+    const dueLabel = deadline
+        ? new Date(deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : '';
+    return (
+        <span
+            title={dueLabel ? `Due ${dueLabel}` : 'Past due date'}
+            style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '2px 8px',
+                fontSize: 11,
+                fontWeight: 600,
+                color: '#DC2626',
+                background: '#FEF2F2',
+                border: '1px solid #FECACA',
+                borderRadius: 9999,
+                whiteSpace: 'nowrap'
+            }}
+        >
+            <AlertTriangle size={11} color="#DC2626" aria-hidden="true" />
+            {dueLabel ? `Overdue · Due ${dueLabel}` : 'Overdue'}
+        </span>
+    );
+};
 
 const TOSCoursesTable = () => {
 
@@ -69,7 +75,7 @@ const TOSCoursesTable = () => {
                 
                 if (navUpdate) {
                     result = result.map(c => {
-                        if (c.name === navUpdate.courseName) {
+                        if ((navUpdate.courseCode && c.code === navUpdate.courseCode) || (!navUpdate.courseCode && c.name === navUpdate.courseName)) {
                             const newTos = { ...c.midtermTos, status: navUpdate.newStatus };
                             return { ...c, midtermTos: newTos };
                         }
@@ -107,7 +113,16 @@ const TOSCoursesTable = () => {
         const displayedCourses = courses.map(c => {
         const tos = examType === 'Midterm' ? c.midtermTos : c.finalsTos;
         const deadline = examType === 'Midterm' ? c.midtermDeadline : c.finalsDeadline;
-        const isOverdue = tos ? (tos.status !== 'approved' && deadline && new Date(deadline) < new Date()) : (deadline && new Date(deadline) < new Date());
+        const openComments = examType === 'Midterm' ? (c.midtermOpenComments || 0) : (c.finalsOpenComments || 0);
+        const returnCount = tos?.returnCount || 0;
+        const status = tos ? tos.status : 'draft';
+        const isOverdue = (() => {
+            if (!deadline || status === 'approved') return false;
+            if (status === 'pending') {
+                return Boolean(tos?.submittedAt && new Date(tos.submittedAt) > new Date(deadline));
+            }
+            return new Date(deadline) < new Date();
+        })();
         const fmt = (ts) => {
             if (!ts) return '';
             const d = new Date(ts);
@@ -115,7 +130,10 @@ const TOSCoursesTable = () => {
         };
         return {
             ...c,
-            status: tos ? tos.status : 'draft',
+            status,
+            deadline,
+            openComments,
+            returnCount,
             isOverdue,
             dateAssigned: fmt(c.created_at) || '',
             update: fmt(c.updated_at) || '',
@@ -154,10 +172,12 @@ const TOSCoursesTable = () => {
                 row,
                 courseCode: code,
                 courseName: name,
-                period: examType || 'Final',
-                semester: semester || '2nd Semester',
-                schoolYear: schoolYear || '2024-2025',
+                period: examType || 'Midterm',
+                semester: semester || '1st Semester',
+                schoolYear: schoolYear,
                 instructorName: row?.instructor,
+                submittedAt: row?.dateSubmitted,
+                approvedAt: row?.dateStatus,
             });
             setDocFile(file);
         } catch (err) {
@@ -284,7 +304,64 @@ const TOSCoursesTable = () => {
                                     <h3 className={styles.ctCardTitle} title={row.name}>{row.name}</h3>
                                     {(selectedStatus === 'returned' || selectedStatus === 'approved') && (
                                         <div style={{ fontSize: 12, color: '#6B7280', marginTop: 4 }}>
-                                            {selectedStatus === 'returned' ? `Returned by ${PROGRAM_HEAD.display}` : `Approved by ${PROGRAM_HEAD.display}`}
+                                            {(() => {
+                                                const reviewer = (row.reviewerRole === 'dean' || row.instructorIsProgramHead) ? DEAN.display : PROGRAM_HEAD.display;
+                                                return selectedStatus === 'returned' ? `Returned by ${reviewer}` : `Approved by ${reviewer}`;
+                                            })()}
+                                        </div>
+                                    )}
+                                    {selectedStatus === 'pending' && row.returnCount >= 1 && (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                                            <span
+                                                title={`Resubmitted after ${row.returnCount} ${row.returnCount === 1 ? 'return' : 'returns'}`}
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    padding: '2px 8px',
+                                                    borderRadius: 9999,
+                                                    fontSize: 11,
+                                                    fontWeight: 600,
+                                                    background: '#EEF2FF',
+                                                    border: '1px solid #C7D2FE',
+                                                    color: '#4338CA'
+                                                }}
+                                            >
+                                                Resubmitted
+                                            </span>
+                                        </div>
+                                    )}
+                                    {selectedStatus === 'returned' && (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                                            <span style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                padding: '2px 8px',
+                                                borderRadius: 9999,
+                                                fontSize: 11,
+                                                fontWeight: 600,
+                                                background: row.openComments > 0 ? '#FEF2F2' : '#ECFDF5',
+                                                border: `1px solid ${row.openComments > 0 ? '#FECACA' : '#A7F3D0'}`,
+                                                color: row.openComments > 0 ? '#DC2626' : '#059669'
+                                            }}>
+                                                {row.openComments > 0
+                                                    ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
+                                                    : 'All comments resolved'}
+                                            </span>
+                                            {row.returnCount >= 2 && (
+                                                <span style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    padding: '2px 8px',
+                                                    borderRadius: 9999,
+                                                    fontSize: 11,
+                                                    fontWeight: 600,
+                                                    background: '#F1F5F9',
+                                                    border: '1px solid #E2E8F0',
+                                                    color: '#475569'
+                                                }}>
+                                                    Return {row.returnCount}
+                                                </span>
+                                            )}
                                         </div>
                                     )}
                                 </div>
@@ -328,7 +405,7 @@ const TOSCoursesTable = () => {
                                             </span>
                                         )}
                                     </div>
-                                    {row.isOverdue && <OverdueBadge />}
+                                    {row.isOverdue && <OverdueBadge deadline={row.deadline} />}
                                 </div>
                             </div>
                         );
@@ -338,12 +415,12 @@ const TOSCoursesTable = () => {
                 <table>
                     <thead>
                     <tr>
-                        <th width={200}>{nonDraft ? 'DATE SUBMITTED' : 'DATE ASSIGNED'}</th>
-                        <th width={130}>CODE</th>
-                        <th width={320}>COURSE NAME</th>
-                        {nonDraft && selectedStatus !== 'pending' && <th width={200}>{statusHeader}</th>}
-                        {nonDraft && selectedStatus !== 'pending' && <th width={180} style={{ whiteSpace: 'nowrap' }}>{reviewerHeader}</th>}
-                        {!nonDraft && <th width={200}>LAST UPDATED</th>}
+                        <th width={125}>{nonDraft ? 'DATE SUBMITTED' : 'DATE ASSIGNED'}</th>
+                        <th width={105}>CODE</th>
+                        <th width={240}>COURSE NAME</th>
+                        {nonDraft && selectedStatus !== 'pending' && <th width={125}>{statusHeader}</th>}
+                        {nonDraft && selectedStatus !== 'pending' && <th width={135} style={{ whiteSpace: 'nowrap' }}>{reviewerHeader}</th>}
+                        {!nonDraft && <th width={130}>LAST UPDATED</th>}
                         <th className={styles.fill}></th>
                     </tr>
                     </thead>
@@ -352,20 +429,38 @@ const TOSCoursesTable = () => {
                     {filteredCourses
                         .map((row, index) => (
                             <tr key={index}>
-                                <td width={200}>{nonDraft ? row.dateSubmitted : row.dateAssigned}</td>
-                                <td width={130}>{row.code}</td>
-                                <td width={320}>{row.name}</td>
+                                <td width={125}>{nonDraft ? row.dateSubmitted : row.dateAssigned}</td>
+                                <td width={105}>{row.code}</td>
+                                <td width={240}>{row.name}</td>
                                 {nonDraft && selectedStatus !== 'pending' && (
-                                    <td width={200}>{row.dateStatus || row.dateSubmitted}</td>
+                                    <td width={125}>{row.dateStatus || row.dateSubmitted}</td>
                                 )}
                                 {nonDraft && selectedStatus !== 'pending' && (
-                                    <td width={180} style={{ whiteSpace: 'nowrap' }}>
-                                        {PROGRAM_HEAD.display}
+                                    <td width={135} style={{ whiteSpace: 'nowrap' }}>
+                                        {(row.reviewerRole === 'dean' || row.instructorIsProgramHead) ? DEAN.display : PROGRAM_HEAD.display}
                                     </td>
                                 )}
-                                {!nonDraft && <td width={200}>{row.update}</td>}
-                                <td className={styles.fill} style={{ gap: 20 }}>
-                                    {row.isOverdue && <OverdueBadge />}
+                                {!nonDraft && <td width={130}>{row.update}</td>}
+                                <td className={styles.fill} style={{ gap: 12 }}>
+                                    {selectedStatus === 'pending' && row.returnCount >= 1 && (
+                                        <span
+                                            title={`Resubmitted after ${row.returnCount} ${row.returnCount === 1 ? 'return' : 'returns'}`}
+                                            style={{ padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: '#EEF2FF', border: '1px solid #C7D2FE', color: '#4338CA', whiteSpace: 'nowrap' }}
+                                        >
+                                            Resubmitted
+                                        </span>
+                                    )}
+                                    {selectedStatus === 'returned' && row.returnCount >= 2 && (
+                                        <span style={{ padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: '#F1F5F9', border: '1px solid #E2E8F0', color: '#475569', whiteSpace: 'nowrap' }}>
+                                            Return {row.returnCount}
+                                        </span>
+                                    )}
+                                    {selectedStatus === 'returned' && (
+                                        <span style={{ padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: row.openComments > 0 ? '#FEF2F2' : '#ECFDF5', border: `1px solid ${row.openComments > 0 ? '#FECACA' : '#A7F3D0'}`, color: row.openComments > 0 ? '#DC2626' : '#059669', whiteSpace: 'nowrap' }}>
+                                            {row.openComments > 0 ? `${row.openComments} open` : 'All resolved'}
+                                        </span>
+                                    )}
+                                    {row.isOverdue && <OverdueBadge deadline={row.deadline} />}
                                     {selectedStatus === 'approved' && (
                                         <button className={styles.exportBtn} onClick={() => handleExportDemoPdf(row)}>
                                             Export <Download size={16} />

@@ -1,3 +1,4 @@
+import './config/env.js';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -10,6 +11,7 @@ import itemsRouter from './routes/items.js';
 import attachmentsRouter from './routes/attachments.js';
 import statusRouter from './routes/status.js';
 import commentsRouter from './routes/comments.js';
+import aiRouter from './routes/ai.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -25,6 +27,7 @@ app.use('/api/courses', attachmentsRouter);
 app.use('/api/attachments', attachmentsRouter);
 app.use('/api/courses', statusRouter);
 app.use('/api/courses', commentsRouter);
+app.use('/api/ai', aiRouter);
 
 const distPath = path.resolve(__dirname, '..', 'dist');
 const indexHtml = path.join(distPath, 'index.html');

@@ -12,6 +12,7 @@ import { escapeHtml, escapeMultiline } from './sanitize.js';
 import { DEFAULT_FORM_INFO } from './formInfo.js';
 import { pageHeader, pageFooter, docHead, docFoot, FORM_HEADERS } from './docPageHtml.js';
 import { aggregateTos, COGNITIVE_LEVELS, blankIfZero } from './tosMath.js';
+import { classifyAssessmentTool, OBJECTIVE_ITEM_TYPES, isObjectiveItemType } from './assessmentTool.js';
 
 const text = (v) => escapeHtml(String(blankIfZero(v)));
 
@@ -112,13 +113,15 @@ const colgroup = (cols) => {
 };
 
 const REPORT_CSS = FORM_CSS + `
+  table.tos-table { font-size: 9.5pt; }
+  table.tos-table th, table.tos-table td { padding: 0.45mm 1.1mm; line-height: 1.18; }
   table.tos-table tr.co-row td { background: #DEEAF6; }
-  .sig-block { display: flex; gap: 20mm; margin-top: 4mm; font-size: 10pt; }
+  .sig-block { display: flex; gap: 20mm; margin-top: 2.5mm; font-size: 9.5pt; page-break-inside: avoid; break-inside: avoid; }
   .sig { flex: 1; }
-  .sig .name { font-weight: bold; text-transform: uppercase; margin-top: 3mm; min-height: 1.3em; }
+  .sig .name { font-weight: bold; text-transform: uppercase; margin-top: 2.5mm; min-height: 1.25em; }
   .sig .name.empty { border-bottom: 1px solid #000; width: 70mm; }
   .sig .caption { font-size: 9pt; }
-  .sig .date { margin-top: 1.5mm; }
+  .sig .date { margin-top: 1.2mm; }
   .sig .date .dv { font-weight: bold; }
   .sig .date .dv.empty { display: inline-block; min-width: 40mm; border-bottom: 1px solid #000; height: 1.1em; vertical-align: bottom; }
 `;
@@ -194,6 +197,245 @@ export function buildTosReportHtml(tos, logoDataUrl, { formInfo } = {}) {
       firstOnly: detailsLines(tos),
       table: `<table class="flow-table form-table tos-table">${colgroup(REPORT_COLS)}${thead}<tbody>${body}</tbody></table>`,
       tail: signatureBlock(tos.signatories),
+    })
+    + docFoot;
+}
+
+// ─────────────────────── Assessment Instrument (TQ & Rubrics) ───────────────────────
+
+const INSTRUMENT_COLS = [1400, 9555, 1900, 3000];
+const INSTRUMENT_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+
+const INSTRUMENT_CSS = REPORT_CSS + `
+  table.inst-table { font-size: 9pt; }
+  table.inst-table td { padding: 0.5mm 1.2mm; line-height: 1.22; }
+  table.inst-table tr { page-break-inside: avoid; break-inside: avoid; }
+  table.inst-table tr.ilo-band td { background: #F3F6FA; font-weight: bold; }
+  table.inst-table tr.part-band td { background: #FAFAFC; }
+  .part-title { font-weight: bold; font-size: 9.5pt; }
+  .part-dir { font-style: italic; font-size: 9pt; color: #222; margin-top: 1px; }
+  .inst-prompt { margin-top: 2px; font-weight: normal; font-style: italic; }
+  .inst-choices { margin: 2px 0 0 12px; padding: 0; list-style: none; }
+  .inst-choices li { margin: 1px 0; }
+  .inst-meta { color: #333; font-size: 8.5pt; margin-top: 2px; }
+  .match-grid { width: 100%; border-collapse: collapse; margin-top: 3px; font-size: 8.5pt; page-break-inside: avoid; break-inside: avoid; }
+  .match-grid th, .match-grid td { border: 1px solid #999; padding: 1.5px 4px; vertical-align: top; }
+  .match-grid th { background: #F3F4F6; font-weight: bold; text-align: left; }
+  .sub-rubric { width: 100%; border-collapse: collapse; margin-top: 3px; font-size: 8pt; line-height: 1.18; page-break-inside: avoid; break-inside: avoid; }
+  .sub-rubric tr { page-break-inside: avoid; break-inside: avoid; }
+  .sub-rubric th, .sub-rubric td { border: 1px solid #888; padding: 1.5px 4px; vertical-align: top; }
+  .sub-rubric th { background: #F3F4F6; font-weight: bold; text-align: left; }
+  .answer-key-box { margin-top: 4mm; page-break-inside: avoid; break-inside: avoid; }
+  .answer-key-title { font-weight: bold; font-size: 9.5pt; margin-bottom: 1.5mm; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 1mm; }
+  .answer-key-list { margin: 0; padding-left: 16px; font-size: 8.5pt; line-height: 1.35; }
+`;
+
+export function buildAssessmentInstrumentHtml(tos, logoDataUrl, { formInfo } = {}) {
+  const baseForm = formFor(formInfo);
+  const form = {
+    ...baseForm,
+    lines: (baseForm.lines || []).map((line, idx) =>
+      idx === 1 ? { ...line, text: 'ASSESSMENT INSTRUMENT (TEST QUESTIONNAIRE & RUBRICS)' } : line
+    ),
+  };
+  const outcomes = Array.isArray(tos.outcomes) ? tos.outcomes : [];
+  const allItems = Array.isArray(tos.questions || tos.items) ? (tos.questions || tos.items) : [];
+  const builderItems = allItems.filter((q) => q && q.source === 'builder');
+  const attById = {};
+  (Array.isArray(tos.attachments) ? tos.attachments : []).forEach((a) => {
+    if (a?.id) attById[Number(a.id)] = a;
+  });
+
+  const thead = `<thead>
+    <tr>
+      <th class="bold">Item / #</th>
+      <th class="bold">Question / Task &amp; Scoring Details</th>
+      <th class="bold">Points</th>
+      <th class="bold">Bloom&apos;s Level</th>
+    </tr>
+  </thead>`;
+
+  let body = '';
+  let grandTotal = 0;
+  const answerKeyEntries = [];
+
+  for (const co of outcomes) {
+    const coItems = builderItems.filter((q) => q.co === co.co);
+    if (coItems.length === 0) continue;
+
+    body += `<tr class="co-row keep-next">
+      <td colspan="4" class="b">${escapeHtml(co.co)}${co.description ? ' &mdash; ' + escapeHtml(co.description) : ''}</td>
+    </tr>`;
+
+    for (const ilo of (co.ilos || [])) {
+      const iloItems = builderItems.filter((q) =>
+        (q.co === co.co && q.ilo === ilo.id) ||
+        (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId))
+      );
+      if (iloItems.length === 0) continue;
+
+      const toolInfo = classifyAssessmentTool(ilo.assessmentTool);
+      const iloPts = iloItems.reduce((s, q) => s + (Number(q.points) || 0), 0);
+      grandTotal += iloPts;
+
+      const modeBadge = toolInfo.mode === 'mixed'
+        ? 'Mixed Format'
+        : toolInfo.mode === 'rubric'
+          ? 'Task / Rubric'
+          : 'Objective';
+
+      body += `<tr class="ilo-band keep-next">
+        <td colspan="2">
+          ${escapeHtml(ilo.id)}: ${escapeHtml(ilo.description || '')} &nbsp; [${escapeHtml(toolInfo.toolName)}]
+        </td>
+        <td class="c b">${text(iloPts)}</td>
+        <td class="c">${escapeHtml(modeBadge)}</td>
+      </tr>`;
+
+      const objItems = iloItems.filter((q) => isObjectiveItemType(q.itemType));
+      const taskItems = iloItems.filter((q) => !isObjectiveItemType(q.itemType));
+
+      objItems.forEach((item, idx) => {
+        const iType = OBJECTIVE_ITEM_TYPES.some((t) => t.value === item.itemType) ? item.itemType : 'multiple_choice';
+        const num = idx + 1;
+        const d = item.details || {};
+        const keyLabel = `${co.co} ${ilo.id} · Q${num}`;
+        let contentHtml = '';
+
+        if (iType === 'multiple_choice') {
+          const choices = Array.isArray(d.choices) ? d.choices.filter(Boolean) : [];
+          contentHtml += `<div>${escapeMultiline(item.instruction || '')}</div>`;
+          if (choices.length > 0) {
+            contentHtml += `<ul class="inst-choices">${choices.map((c, ci) => `<li><b>${INSTRUMENT_LETTERS[ci] || (ci + 1)}.</b> ${escapeHtml(c)}</li>`).join('')}</ul>`;
+          }
+          if (d.answerKey) answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(d.answerKey)}`);
+        } else if (iType === 'true_false') {
+          contentHtml += `<div>________ ${escapeMultiline(item.instruction || '')}</div>`;
+          if (d.answerKey) {
+            const corr = d.tfModified && d.answerKey === 'False' && d.correction ? ` (Correction: ${escapeHtml(d.correction)})` : '';
+            answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(d.answerKey)}${corr}`);
+          }
+        } else if (iType === 'identification') {
+          contentHtml += `<div>${escapeMultiline(item.instruction || '')}</div>`;
+          const acc = Array.isArray(d.acceptedAnswers) ? d.acceptedAnswers.filter(Boolean) : [];
+          const ansTxt = acc.length > 0 ? acc.join(' / ') : (d.answerKey || '');
+          if (ansTxt) answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(ansTxt)}`);
+        } else if (iType === 'matching') {
+          const pairs = Array.isArray(d.pairs) ? d.pairs.filter((p) => p?.prompt || p?.answer) : [];
+          const distractors = Array.isArray(d.distractors) ? d.distractors.filter(Boolean) : [];
+          const colB = [...pairs.map((p) => p.answer), ...distractors];
+          if (item.instruction) contentHtml += `<div>${escapeMultiline(item.instruction)}</div>`;
+          const maxRows = Math.max(pairs.length, colB.length);
+          contentHtml += `<table class="match-grid"><thead><tr><th style="width:50%">Column A</th><th style="width:50%">Column B</th></tr></thead><tbody>`;
+          for (let r = 0; r < maxRows; r++) {
+            const left = pairs[r] ? `${r + 1}. ${escapeHtml(pairs[r].prompt || '')}` : '';
+            const right = colB[r] ? `${INSTRUMENT_LETTERS[r] || r + 1}. ${escapeHtml(colB[r])}` : '';
+            contentHtml += `<tr><td>${left}</td><td>${right}</td></tr>`;
+          }
+          contentHtml += `</tbody></table>`;
+          if (pairs.length > 0) {
+            const mapStr = pairs.map((_, pi) => `${pi + 1}-${INSTRUMENT_LETTERS[pi] || pi + 1}`).join(', ');
+            answerKeyEntries.push(`<b>${escapeHtml(keyLabel)} (Matching):</b> ${escapeHtml(mapStr)}`);
+          }
+        } else if (iType === 'enumeration') {
+          const answers = Array.isArray(d.answers) ? d.answers.filter(Boolean) : [];
+          contentHtml += `<div>${escapeMultiline(item.instruction || '')}</div>`;
+          contentHtml += `<div class="inst-meta">(${answers.length} required ${d.anyOrder !== false ? '· any order' : '· in order'} · ${text(d.pointsPerAnswer || 1)} pt each)</div>`;
+          if (answers.length > 0) {
+            answerKeyEntries.push(`<b>${escapeHtml(keyLabel)} (Enumeration):</b> ${escapeHtml(answers.join('; '))}`);
+          }
+        }
+
+        body += `<tr>
+          <td class="c">${num}</td>
+          <td>${contentHtml}</td>
+          <td class="c">${text(item.points)}</td>
+          <td class="c">${escapeHtml(item.cognitiveLevel || '')}</td>
+        </tr>`;
+      });
+
+      // Non-Objective Tasks
+      taskItems.forEach((item, tIdx) => {
+        const d = item.details || {};
+        const scoringMethod = d.scoringMethod || 'analytic';
+        const criteria = Array.isArray(d.criteria) ? d.criteria : [];
+        const holisticLevels = Array.isArray(d.holisticLevels) ? d.holisticLevels : [];
+        const instAtt = d.instructionAttachmentId ? attById[Number(d.instructionAttachmentId)] : null;
+        const rubricAtt = d.rubricAttachmentId ? attById[Number(d.rubricAttachmentId)] : null;
+        const refTaskIdx = d.rubricRef ? taskItems.findIndex((t) => String(t.id) === String(d.rubricRef)) : -1;
+
+        let contentHtml = '';
+        if (d.title) contentHtml += `<div><b>${escapeHtml(d.title)}</b></div>`;
+
+        if (d.instructionMode === 'file') {
+          contentHtml += `<div class="inst-meta"><b>Instructions File:</b> ${escapeHtml(instAtt?.filename || 'Attached file')}</div>`;
+          if (item.instruction) contentHtml += `<div>${escapeMultiline(item.instruction)}</div>`;
+        } else {
+          contentHtml += `<div>${escapeMultiline(item.instruction || '')}</div>`;
+        }
+
+        if (refTaskIdx >= 0) {
+          contentHtml += `<div class="inst-meta"><b>Scoring Rubric:</b> Shared with Task ${refTaskIdx + 1}</div>`;
+        } else if (scoringMethod === 'analytic' && criteria.length > 0) {
+          const hasDescriptors = criteria.some((c) => Array.isArray(c.levels) && c.levels.some((l) => (l?.desc || '').trim()));
+          if (hasDescriptors && Array.isArray(criteria[0]?.levels) && criteria[0].levels.length > 0) {
+            const headers = criteria[0].levels.map((l) => l.label);
+            contentHtml += `<table class="sub-rubric"><thead><tr><th>Criterion</th><th>Pts</th>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>`;
+            criteria.forEach((c) => {
+              const lvls = Array.isArray(c.levels) ? c.levels : [];
+              contentHtml += `<tr><td><b>${escapeHtml(c.name || '')}</b>${c.description ? `<br/><span>${escapeHtml(c.description)}</span>` : ''}</td><td class="c">${text(c.points)}</td>${headers.map((h, hi) => `<td>${escapeHtml(lvls[hi]?.desc || '')}</td>`).join('')}</tr>`;
+            });
+            contentHtml += `</tbody></table>`;
+          } else {
+            contentHtml += `<table class="sub-rubric"><thead><tr><th style="width:32%">Criterion</th><th>What is assessed</th><th style="width:12%">Pts</th></tr></thead><tbody>`;
+            criteria.forEach((c) => {
+              contentHtml += `<tr><td><b>${escapeHtml(c.name || '')}</b></td><td>${escapeHtml(c.description || '')}</td><td class="c">${text(c.points)}</td></tr>`;
+            });
+            contentHtml += `</tbody></table>`;
+          }
+        } else if (scoringMethod === 'holistic' && holisticLevels.length > 0) {
+          contentHtml += `<table class="sub-rubric"><thead><tr><th style="width:22%">Level</th><th style="width:12%">Pts</th><th>Performance Description</th></tr></thead><tbody>`;
+          holisticLevels.forEach((lv) => {
+            contentHtml += `<tr><td><b>${escapeHtml(lv.label || '')}</b></td><td class="c">${text(lv.points)}</td><td>${escapeHtml(lv.desc || '')}</td></tr>`;
+          });
+          contentHtml += `</tbody></table>`;
+        } else if (scoringMethod === 'rubric_file') {
+          contentHtml += `<div class="inst-meta"><b>Scoring Rubric File:</b> ${escapeHtml(rubricAtt?.filename || 'Attached rubric file')}</div>`;
+        } else if (scoringMethod === 'points_guide') {
+          contentHtml += `<div class="inst-meta"><b>Scoring:</b> ${text(item.points)} pts (Points + Answer Guide)</div>`;
+          if (d.answerGuide) {
+            answerKeyEntries.push(`<b>${escapeHtml(`${co.co} ${ilo.id} · Task ${tIdx + 1}`)} (Guide):</b><br/>${escapeMultiline(d.answerGuide)}`);
+          }
+        }
+
+        body += `<tr>
+          <td class="c">Task ${tIdx + 1}</td>
+          <td>${contentHtml}</td>
+          <td class="c">${text(item.points)}</td>
+          <td class="c">${escapeHtml(item.cognitiveLevel || '')}</td>
+        </tr>`;
+      });
+    }
+  }
+
+  body += `<tr class="total-row">
+    <td colspan="2" class="r b">Total In-App Assessment Points</td>
+    <td class="c b">${text(grandTotal)}</td>
+    <td></td>
+  </tr>`;
+
+  const answerKeyHtml = answerKeyEntries.length > 0
+    ? `<div class="answer-key-box">
+        <div class="answer-key-title">Answer Key &amp; Grading Guide (Instructor Reference)</div>
+        <ol class="answer-key-list">${answerKeyEntries.map((entry) => `<li>${entry}</li>`).join('')}</ol>
+      </div>`
+    : '';
+
+  return docHead(docTitle(tos, 'Assessment Instrument'), INSTRUMENT_CSS)
+    + flowPage(logoDataUrl, form, {
+      firstOnly: detailsLines(tos),
+      table: `<table class="flow-table form-table inst-table">${colgroup(INSTRUMENT_COLS)}${thead}<tbody>${body}</tbody></table>`,
+      tail: answerKeyHtml + signatureBlock(tos.signatories),
     })
     + docFoot;
 }

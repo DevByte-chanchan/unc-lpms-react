@@ -40,14 +40,17 @@ router.put('/:code/outcomes', lockGuard, async (req, res) => {
         }
         keptOutcomeIds.add(outcomeRecord.id);
 
-        const existingIlos = existingOutcome ? existingOutcome.ilos : [];
+        const existingIlos = existingOutcome ? [...existingOutcome.ilos].sort((a, b) => a.id - b.id) : [];
 
         const keptIloIds = new Set();
         const newIlos = [];
 
-        for (const ilo of (ilos || [])) {
+        for (let idx = 0; idx < (ilos || []).length; idx++) {
+            const ilo = ilos[idx];
             const { iloDbId, ...iloData } = ilo;
-            const existingIlo = existingIlos.find(i => i.id === iloDbId);
+            const existingIlo = iloDbId
+                ? existingIlos.find(i => i.id === iloDbId)
+                : existingIlos[idx];
             if (existingIlo) {
                 await existingIlo.update(iloData);
                 keptIloIds.add(existingIlo.id);

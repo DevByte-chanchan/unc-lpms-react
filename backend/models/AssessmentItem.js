@@ -25,8 +25,24 @@ const AssessmentItem = sequelize.define('AssessmentItem', {
     },
     attachmentId: {
         type: DataTypes.INTEGER,
-        allowNull: false,
+        allowNull: true,
         field: 'attachment_id'
+    },
+    source: {
+        type: DataTypes.ENUM('file', 'builder'),
+        allowNull: false,
+        defaultValue: 'file',
+        field: 'source'
+    },
+    itemType: {
+        type: DataTypes.STRING(40),
+        allowNull: true,
+        field: 'item_type'
+    },
+    detailsJson: {
+        type: DataTypes.TEXT('long'),
+        allowNull: true,
+        field: 'details_json'
     },
     instruction: {
         type: DataTypes.TEXT,

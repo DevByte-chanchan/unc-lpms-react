@@ -147,7 +147,7 @@ export const REPAG_SCRIPT = `<script>
   }
   function footLimit(pg){
     var f=pg.querySelector('.doc-footer');
-    return f?f.getBoundingClientRect().top-6:1e9;
+    return f?f.getBoundingClientRect().top-12:1e9;
   }
   function repaginate(){
     try{

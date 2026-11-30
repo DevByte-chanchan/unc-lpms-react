@@ -6,6 +6,7 @@ const AttachmentViewerPage = () => {
     const [searchParams] = useSearchParams();
     const filepath = searchParams.get('filepath') || '';
     const filename = searchParams.get('filename') || filepath || 'Attachment';
+    const allowDownload = searchParams.get('download') !== '0';
 
     useEffect(() => {
         if (filename) {
@@ -26,6 +27,7 @@ const AttachmentViewerPage = () => {
         <DocumentViewer
             file={{ filepath, filename }}
             mode="page"
+            allowDownload={allowDownload}
             onClose={() => window.close()}
         />
     );

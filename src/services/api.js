@@ -62,6 +62,17 @@ export async function saveOutcomes(courseCode, outcomes) {
     return await res.json();
 }
 
+function parseDetailsJson(raw) {
+    if (!raw) return {};
+    if (typeof raw === 'object') return raw;
+    try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
 export async function fetchItems(courseCode, period) {
     const res = await fetch(`${BASE}/${courseCode}/${period}/items`);
     if (!res.ok) return [];
@@ -70,7 +81,10 @@ export async function fetchItems(courseCode, period) {
         id: item.id,
         iloId: item.iloId,
         iloItem: item.iloItem || null,
-        attachmentId: item.attachmentId,
+        attachmentId: item.attachmentId ?? null,
+        source: item.source === 'builder' ? 'builder' : 'file',
+        itemType: item.itemType || null,
+        details: parseDetailsJson(item.detailsJson),
         instruction: item.instruction || '',
         question: item.instruction || '',
         rubricItem: '',
@@ -103,22 +117,34 @@ export async function fetchItems(courseCode, period) {
 }
 
 export async function saveItems(courseCode, period, items) {
-    const body = items.map(item => ({
-        ...(typeof item.id === 'number' && Number.isInteger(item.id) && item.id > 0 ? { id: item.id } : {}),
-        iloId: item.iloId || null,
-        attachmentId: item.attachmentId,
-        instruction: item.instruction || item.question || '',
-        points: parseInt(item.points) || 0,
-        span: parseInt(item.span) || 1,
-        cognitiveLevel: cogToBackend(item.cognitiveLevel) || null,
-        
-        rubrics: (item.rubricRows || []).map(r => ({
-            criteria: r.name || '',
-            description: r.description || '',
-            weight: parseFloat(r.weight) || 0,
-            sortOrder: r.sortOrder || 0
-        }))
-    }));
+    const body = items.map((item, idx) => {
+        const isBuilder = item.source === 'builder';
+        const hasDbId = typeof item.id === 'number' && Number.isInteger(item.id) && item.id > 0;
+        const baseDetails = item.details && typeof item.details === 'object'
+            ? item.details
+            : parseDetailsJson(item.detailsJson);
+        const mergedDetails = { ...baseDetails, sortOrder: idx };
+        return {
+            ...(hasDbId ? { id: item.id } : (item.id !== undefined && item.id !== null ? { clientId: String(item.id) } : {})),
+            iloId: item.iloId || null,
+            ilo: item.ilo || null,
+            attachmentId: isBuilder ? null : (item.attachmentId ?? null),
+            source: isBuilder ? 'builder' : 'file',
+            itemType: item.itemType || null,
+            detailsJson: JSON.stringify(mergedDetails),
+            instruction: item.instruction || item.question || '',
+            points: parseInt(item.points) || 0,
+            span: parseInt(item.span) || 1,
+            cognitiveLevel: cogToBackend(item.cognitiveLevel) || null,
+            
+            rubrics: (item.rubricRows || []).map(r => ({
+                criteria: r.name || '',
+                description: r.description || '',
+                weight: parseFloat(r.weight) || 0,
+                sortOrder: r.sortOrder || 0
+            }))
+        };
+    });
     const res = await fetch(`${BASE}/${courseCode}/${period}/items`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -139,7 +165,14 @@ export async function updateStatus(courseCode, period, status) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status })
     });
-    if (!res.ok) throw new Error(`updateStatus failed: ${res.status}`);
+    if (!res.ok) {
+        let msg = `updateStatus failed: ${res.status}`;
+        try {
+            const errData = await res.json();
+            if (errData?.error) msg = errData.error;
+        } catch { /* ignore */ }
+        throw new Error(msg);
+    }
     return await res.json();
 }
 
@@ -175,10 +208,11 @@ export async function resolveComment(courseCode, period, id, resolved) {
     return await res.json();
 }
 
-export const uploadAttachment = async (courseCode, period, iloId, file) => {
+export const uploadAttachment = async (courseCode, period, iloId, file, role = 'assessment') => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('iloId', iloId);
+    if (role) formData.append('role', role);
 
     const res = await fetch(`${BASE}/${courseCode}/${period}/attachments`, {
         method: 'POST',
@@ -231,6 +265,63 @@ export const deleteAttachment = async (courseCode, period, id) => {
     if (!res.ok) throw new Error('Failed to delete attachment');
     return res.json();
 };
+
+export async function suggestAssessmentItems(payload) {
+    const res = await fetch('/api/ai/suggest-items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+        let errMsg = 'Failed to generate AI suggestions';
+        try {
+            const errData = await res.json();
+            if (errData?.error) errMsg = errData.error;
+        } catch { /* ignore */ }
+        throw new Error(errMsg);
+    }
+    return await res.json();
+}
+
+export async function checkAssessmentAlignment(payload) {
+    const res = await fetch('/api/ai/check-alignment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+        let errMsg = 'Failed to run alignment check';
+        try {
+            const errData = await res.json();
+            if (errData?.error) errMsg = errData.error;
+        } catch { /* ignore */ }
+        throw new Error(errMsg);
+    }
+    return await res.json();
+}
+
+export async function fetchAlignmentResults(courseCode, period = ACTIVE_PERIOD) {
+    const res = await fetch(`/api/ai/alignment-results/${encodeURIComponent(courseCode)}/${encodeURIComponent(period)}`);
+    if (!res.ok) return { ilo: {}, files: {} };
+    return await res.json();
+}
+
+export async function checkTosAlignment(payload) {
+    const res = await fetch('/api/ai/check-tos-alignment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+        let errMsg = 'Failed to run pre-submit alignment check';
+        try {
+            const errData = await res.json();
+            if (errData?.error) errMsg = errData.error;
+        } catch { /* ignore */ }
+        throw new Error(errMsg);
+    }
+    return await res.json();
+}
 
 
 
