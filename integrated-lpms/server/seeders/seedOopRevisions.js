@@ -540,7 +540,8 @@ const REV1_DATA = {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
       commenter_name: 'Kristine San Lorenzo',
-      message: "REVISION REQUIRED: The topic 'Interface Implementation and Polymorphism' is currently too theoretical. Update the subtopics to explicitly include 'Dependency Injection using Interfaces', as this is a strict requirement for modern OOP architectures before approval.",
+      message: "The topic 'Interface Implementation and Polymorphism' is still too theoretical. Add 'Dependency Injection using Interfaces' as a subtopic; modern OOP courses require it.",
+      comment_type: 'revision',
       resolved_status: true,
       weekIdx: 5,
       comment_for: 'topics',
@@ -551,7 +552,8 @@ const REV1_DATA = {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
       commenter_name: 'Kristine San Lorenzo',
-      message: "SECURITY FLAW DETECTED: The topic 'Database Connectivity Fundamentals' needs revision. Please replace the generic 'CRUD Operations' subtopic with 'Connection Pooling and Prepared Statements' to prevent students from being taught SQL injection vulnerabilities by mistake.",
+      message: "In 'Database Connectivity Fundamentals', replace the generic 'CRUD Operations' subtopic with 'Connection Pooling and Prepared Statements', so students don't learn SQL that is open to injection.",
+      comment_type: 'revision',
       resolved_status: true,
       weekIdx: 14,
       comment_for: 'topics',
@@ -562,7 +564,8 @@ const REV1_DATA = {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
       commenter_name: 'Kristine San Lorenzo',
-      message: "ACTION NEEDED: In the 'Exception Handling' post-class lab, the activity description relies on generic print stacks. Change the TLA requirements to strictly force students to log exceptions to a flat file using a custom Logger class. Standard output is not sufficient for this year level.",
+      message: "The 'Exception Handling' post-class lab only prints stack traces. Ask students to log exceptions to a file with their own Logger class; printing to the console is not enough at this year level.",
+      comment_type: 'revision',
       resolved_status: true,
       weekIdx: 8,
       comment_for: 'tlas',
@@ -573,7 +576,8 @@ const REV1_DATA = {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
       commenter_name: 'Kristine San Lorenzo',
-      message: "UPDATE REQUIRED: The 'GUI Layout Design' pre-class reading is insufficient as an activity. Add a strict requirement in this TLA description for students to specifically draft UI wireframes before entering the coding lab, to align with our software engineering design standards.",
+      message: "The 'GUI Layout Design' pre-class reading has no task for students. Add drafting UI wireframes before the coding lab to the TLA description.",
+      comment_type: 'missing-info',
       resolved_status: true,
       weekIdx: 9,
       comment_for: 'tlas',
@@ -584,7 +588,8 @@ const REV1_DATA = {
       commenter_role: 'INDUSTRY_CONSULTANT',
       commenter_user_id: 4,
       commenter_name: 'Roberto Cruz',
-      message: 'Consider incorporating design pattern implementations using modern cloud-native architectures in future syllabus revisions.',
+      message: 'Consider adding design pattern examples from cloud-native architectures in a future revision.',
+      comment_type: 'suggestion',
       resolved_status: false,
       weekIdx: 5,
       comment_for: 'topics',
@@ -1103,7 +1108,8 @@ const REV2_DATA = {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
       commenter_name: 'Kristine San Lorenzo',
-      message: 'The topic outline for Lambda Expressions is missing critical coverage of side-effects and immutability. You must add a specific subtopic addressing state mutation and concurrency risks before this can be approved.',
+      message: 'The Lambda Expressions outline does not cover side-effects and immutability. Add a subtopic on state mutation and concurrency risks.',
+      comment_type: 'missing-info',
       resolved_status: true,
       weekIdx: 6,
       comment_for: 'topics',
@@ -1114,7 +1120,8 @@ const REV2_DATA = {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
       commenter_name: 'Kristine San Lorenzo',
-      message: 'Your current topic breakdown for the Singleton pattern is too basic for an advanced course. Please revise the syllabus topics to explicitly include thread-safety mechanisms, specifically double-checked locking, as required subtopics.',
+      message: 'The Singleton topic is too basic for this course. Add thread-safety, including double-checked locking, as subtopics.',
+      comment_type: 'revision',
       resolved_status: true,
       weekIdx: 8,
       comment_for: 'topics',
@@ -1125,7 +1132,8 @@ const REV2_DATA = {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
       commenter_name: 'Kristine San Lorenzo',
-      message: "The description for the 'Factory Method Sandbox' TLA is currently too vague. Revise the TLA description in the learning plan to explicitly require the use of reflection or a registry pattern, rather than basic switch statements.",
+      message: "The 'Factory Method Sandbox' description is vague. Should students use reflection or a registry instead of a switch statement? Please state it in the TLA.",
+      comment_type: 'clarification',
       resolved_status: true,
       weekIdx: 8,
       comment_for: 'tlas',
@@ -1136,7 +1144,8 @@ const REV2_DATA = {
       commenter_role: 'PROGRAM_HEAD',
       commenter_user_id: 2,
       commenter_name: 'Kristine San Lorenzo',
-      message: "The 'Observer Pattern Event Wiring Lab' TLA must address the Lapsed Listener Problem. Update the TLA description and assessment criteria in the syllabus to explicitly require students to implement unregistering mechanisms.",
+      message: "The 'Observer Pattern Event Wiring Lab' should cover the lapsed listener problem. Add unregistering listeners to the TLA description and its assessment criteria.",
+      comment_type: 'revision',
       resolved_status: true,
       weekIdx: 10,
       comment_for: 'tlas',
@@ -1147,7 +1156,8 @@ const REV2_DATA = {
       commenter_role: 'INDUSTRY_CONSULTANT',
       commenter_user_id: 4,
       commenter_name: 'Roberto Cruz',
-      message: 'For future offerings, consider introducing asynchronous reactive stream patterns to prepare students for distributed enterprise backends.',
+      message: 'For future offerings, consider asynchronous reactive streams to prepare students for distributed back ends.',
+      comment_type: 'suggestion',
       resolved_status: false,
       weekIdx: 6,
       comment_for: 'topics',
@@ -1157,8 +1167,170 @@ const REV2_DATA = {
   ],
 };
 
+// ---------------------------------------------------------------------------
+// BIT223L — Advanced Object-Oriented Programming (current term), taught by
+// Edrian Lait (Dean + Instructor). It reuses the Revision 2 enterprise-OOP
+// curriculum and is currently RETURNED for the second time:
+//   Return 1 (Nov 13–14): Director of Libraries and Program Head send it back
+//                          (comments resolved by the instructor, then resubmitted)
+//   Return 2 (Nov 28):     Program Head sends it back again (comments open)
+// so the instructor's comment section has two returns, several approver roles,
+// and comments on topics (subtopic targets), TLAs and references.
+// ---------------------------------------------------------------------------
+const ADV_OOP_COURSE_META = {
+  course_id: 10,
+  course_no: 'BIT223L',
+  course_title: 'Advanced Object-Oriented Programming',
+  credit: '2 LEC, 1 LAB',
+  contact_hrs: '2 Hrs Lec, 3 Hrs Lab',
+  classification: 'Professional Courses',
+  cmo: 'CMO No. 25 S. 2015',
+  year_lvl: 'SECOND YEAR',
+  prerequisites_text: 'BIT213L',
+  term: '1st Semester SY 2026-2027',
+  semester: 1,
+  academic_period_id: 2,
+};
+
+const RETURNED_DATES = {
+  assigned: '2026-10-26T08:00:00Z',
+  submitted1: '2026-11-10T09:00:00Z',
+  ldComments1: '2026-11-13T09:30:00Z',
+  ldReturned1: '2026-11-13T10:00:00Z',
+  phComments1: '2026-11-14T13:30:00Z',
+  phReturned1: '2026-11-14T14:00:00Z',
+  resolved1: '2026-11-19T16:00:00Z',
+  resubmitted: '2026-11-20T09:00:00Z',
+  ldAccepted: '2026-11-24T10:00:00Z',
+  phComments2: '2026-11-28T10:30:00Z',
+  phReturned2: '2026-11-28T11:00:00Z',
+};
+
+const LD = { commenter_role: 'LIBRARY_DIRECTOR', commenter_user_id: 3, commenter_name: 'Maria Santos' };
+const PH = { commenter_role: 'PROGRAM_HEAD', commenter_user_id: 2, commenter_name: 'Kristine San Lorenzo' };
+const round1 = (who) => ({ ...who, at: who === LD ? RETURNED_DATES.ldComments1 : RETURNED_DATES.phComments1, resolved_status: true, resolvedAt: RETURNED_DATES.resolved1 });
+const round2 = (who) => ({ ...who, at: RETURNED_DATES.phComments2, resolved_status: false });
+
+const RETURNED_PLAN_DATA = {
+  ...REV2_DATA,
+  workflow: 'returned',
+  courseMeta: ADV_OOP_COURSE_META,
+  instructor: { userId: 5, facultyId: 3, name: 'Edrian Lait' },
+  sections: ['BSIT 2C'],
+  revision_number: 1,
+  academic_period_id: 2,
+  school_year: '2026-2027',
+  semester: '1st Semester',
+  has_modifications: false,
+  is_revision_incremented: false,
+  dates: {
+    assigned: new Date(RETURNED_DATES.assigned),
+    submitted1: new Date(RETURNED_DATES.submitted1),
+    phReturned: new Date(RETURNED_DATES.phReturned1),
+    resubmitted: new Date(RETURNED_DATES.resubmitted),
+    ldAccepted: new Date(RETURNED_DATES.ldAccepted),
+    // Not approved: these two only stamp the rows' last update (approved_at stays empty).
+    phAccepted: new Date(RETURNED_DATES.phReturned2),
+    deanApproved: new Date(RETURNED_DATES.phReturned2),
+    icSuggest: new Date(RETURNED_DATES.phReturned2),
+  },
+  workflowLogs: (assignId) => {
+    const row = (who, role, action, at) => ({
+      co_assign_id: assignId,
+      stakeholder_id: String(who.id),
+      actor_user_id: who.id,
+      actor_name: who.name,
+      actor_role: role,
+      action_type: action,
+      is_viewed: action !== 'RETURNED' || at !== RETURNED_DATES.phReturned2,
+      createdAt: new Date(at),
+      updatedAt: new Date(at),
+    });
+    const kristine = { id: 2, name: 'Kristine San Lorenzo' };
+    const edrian = { id: 5, name: 'Edrian Lait' };
+    const maria = { id: 3, name: 'Maria Santos' };
+    return [
+      row(kristine, 'PROGRAM_HEAD', 'ASSIGNED', RETURNED_DATES.assigned),
+      row(edrian, 'INSTRUCTOR', 'SUBMITTED', RETURNED_DATES.submitted1),
+      row(maria, 'LIBRARY_DIRECTOR', 'RETURNED', RETURNED_DATES.ldReturned1),
+      row(kristine, 'PROGRAM_HEAD', 'RETURNED', RETURNED_DATES.phReturned1),
+      row(edrian, 'INSTRUCTOR', 'SUBMITTED', RETURNED_DATES.resubmitted),
+      row(maria, 'LIBRARY_DIRECTOR', 'ACCEPTED', RETURNED_DATES.ldAccepted),
+      row(kristine, 'PROGRAM_HEAD', 'RETURNED', RETURNED_DATES.phReturned2),
+    ];
+  },
+  comments: [
+    // Return 1 — Director of Libraries (references) and Program Head; all resolved.
+    {
+      ...round1(LD),
+      message: "The Microsoft .NET 8 C# guide doesn't fit a Java course. Replace it with the Oracle Java 21 documentation, which the library already lists.",
+      comment_type: 'reference-issue',
+      weekIdx: 5, comment_for: 'references', targetKind: 'reference', targetIdx: 1,
+    },
+    {
+      ...round1(LD),
+      message: 'The GoF Design Patterns book (1994) is older than the ten-year rule. Keep it as a classic, but add a recent title as the main reading.',
+      comment_type: 'reference-issue',
+      weekIdx: 8, comment_for: 'references', targetKind: 'reference', targetIdx: 1,
+    },
+    {
+      ...round1(PH),
+      message: 'Which IoC container will students use: Spring, or plain constructor injection? Name it in the subtopic so the lab setup is clear.',
+      comment_type: 'clarification',
+      weekIdx: 3, comment_for: 'topics', targetKind: 'subtopic', targetIdx: 4,
+    },
+    {
+      ...round1(PH),
+      message: '[Suggested AI tool] GitHub Copilot Chat: let students ask it to split a God class first, then compare its split with their own refactoring.',
+      comment_type: 'suggestion',
+      weekIdx: 2, comment_for: 'tlas', targetKind: 'tla', targetIdx: 3,
+    },
+    // Return 2 — Program Head; all open.
+    {
+      ...round2(PH),
+      message: "This subtopic covers two lessons. Split it into 'Side-effects and immutability' and 'Concurrency risks in lambdas', and give each its own minutes.",
+      comment_type: 'revision',
+      weekIdx: 6, comment_for: 'topics', targetKind: 'subtopic', targetIdx: 2,
+    },
+    {
+      ...round2(PH),
+      message: "This week's ILO asks students to apply creational patterns; thread-safety goes beyond it. Link the subtopic to the ILO or move it to Week 10 (concurrency).",
+      comment_type: 'alignment',
+      weekIdx: 8, comment_for: 'topics', targetKind: 'subtopic', targetIdx: 1,
+    },
+    {
+      ...round2(PH),
+      message: 'Week 6 starts with wildcards but has no subtopic on writing generic methods. Add one before covariance and contravariance.',
+      comment_type: 'missing-info',
+      weekIdx: 5, comment_for: 'topics', targetKind: 'subtopic', targetIdx: 0,
+    },
+    {
+      ...round2(PH),
+      message: 'Say what students hand in from the sandbox and how it is graded. The TLA has no output yet.',
+      comment_type: 'revision',
+      weekIdx: 8, comment_for: 'tlas', targetKind: 'tla', targetIdx: 3,
+    },
+    {
+      ...round2(PH),
+      message: '[Suggested AI tool] ChatGPT: students ask it to rewrite an anonymous class as a lambda, then check the result against the lab\'s unit tests.',
+      comment_type: 'suggestion',
+      weekIdx: 6, comment_for: 'tlas', targetKind: 'tla', targetIdx: 3,
+    },
+    {
+      ...round2(PH),
+      message: 'Baeldung is fine as extra reading; keep Modern Java in Action as the main textbook for this week.',
+      comment_type: 'note',
+      weekIdx: 6, comment_for: 'references', targetKind: 'reference', targetIdx: 1,
+    },
+  ],
+};
+
 async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, transaction: t }) {
   const { dates } = revData;
+  // An approved plan (default) or one that is currently returned (RETURNED_PLAN_DATA).
+  const isReturned = revData.workflow === 'returned';
+  const courseMeta = revData.courseMeta || OOP_COURSE_META;
+  const instructor = revData.instructor || { userId: 2, facultyId: 2, name: 'Kristine San Lorenzo' };
 
   // 1. Offering
   const offering = await db.ProgramCourseOffering.create(
@@ -1173,7 +1345,7 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
       base_pc_offering_id: basePcOfferingId || null,
       has_modifications: revData.has_modifications,
       is_revision_incremented: revData.is_revision_incremented,
-      approved_at: dates.deanApproved,
+      approved_at: isReturned ? null : dates.deanApproved,
       course_description: revData.course_description,
       createdAt: dates.assigned,
       updatedAt: dates.deanApproved,
@@ -1189,14 +1361,14 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
       course_id: courseId,
       program_id: 1,
       academic_period_id: revData.academic_period_id,
-      course_code: OOP_COURSE_META.course_no,
-      course_name: OOP_COURSE_META.course_title,
-      year_level: OOP_COURSE_META.year_lvl,
-      stakeholder_id: 2, // Kristine San Lorenzo (Program Head + Instructor)
-      faculty_id: 2,
-      faculty_name: 'Kristine San Lorenzo',
+      course_code: courseMeta.course_no,
+      course_name: courseMeta.course_title,
+      year_level: courseMeta.year_lvl,
+      stakeholder_id: instructor.userId, // Kristine San Lorenzo (Program Head + Instructor) by default
+      faculty_id: instructor.facultyId,
+      faculty_name: instructor.name,
       contributors: [],
-      sections: ['BSIT 2A', 'BSIT 2B'],
+      sections: revData.sections || ['BSIT 2A', 'BSIT 2B'],
       status: 'Active',
       date_assigned: dates.assigned,
       date_submitted: dates.submitted1,
@@ -1209,7 +1381,7 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
   const assignId = assignment.co_assign_id;
 
   // 3. Workflow Logs (Full realistic cycle: Assigned -> Submitted -> PH Return -> Resubmit -> LD Accept -> PH Accept -> Dean Approve -> IC Suggest)
-  const workflowLogRows = [
+  const workflowLogRows = isReturned ? revData.workflowLogs(assignId) : [
     { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ASSIGNED', is_viewed: true, createdAt: dates.assigned, updatedAt: dates.assigned },
     { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: dates.submitted1, updatedAt: dates.submitted1 },
     { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'RETURNED', is_viewed: true, createdAt: dates.phReturned, updatedAt: dates.phReturned },
@@ -1294,7 +1466,7 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
       ref = await db.Reference.create(
         {
           course_id: courseId,
-          course_no: OOP_COURSE_META.course_no,
+          course_no: courseMeta.course_no,
           title: refDef.title,
           author: refDef.author,
           isbn: refDef.isbn,
@@ -1425,11 +1597,13 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
   }
 
   // 11. Actionable Comments & CommentTargets (PH resolved returns + Industry Consultant suggestion)
+  // A comment may carry its own `at` (written just before the return it belongs to)
+  // and `resolvedAt`; otherwise it dates from the plan's single PH return.
   const createdComments = [];
   for (const cDef of revData.comments) {
     const isConsultant = cDef.commenter_role === 'INDUSTRY_CONSULTANT';
-    const createdTs = isConsultant ? dates.icSuggest : dates.phReturned;
-    const resolvedTs = cDef.resolved_status ? dates.resubmitted : null;
+    const createdTs = cDef.at ? new Date(cDef.at) : (isConsultant ? dates.icSuggest : dates.phReturned);
+    const resolvedTs = cDef.resolved_status ? (cDef.resolvedAt ? new Date(cDef.resolvedAt) : dates.resubmitted) : null;
     const targetWeekId = createdWeeks[cDef.weekIdx].week_id;
 
     let targetId = null;
@@ -1437,6 +1611,14 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
       targetId = subtopicsByWeek[cDef.weekIdx][cDef.targetIdx]?.subtopic_id || null;
     } else if (cDef.targetKind === 'tla') {
       targetId = tlasByWeek[cDef.weekIdx][cDef.targetIdx]?.tla_id || null;
+    } else if (cDef.targetKind === 'reference') {
+      // A reference comment targets the week's WeeklyReference row (as the Director of Libraries' comments do).
+      const weekRefs = await db.WeeklyReference.findAll({
+        where: { week_id: targetWeekId, is_orientation: false },
+        order: [['weekly_reference_id', 'ASC']],
+        transaction: t,
+      });
+      targetId = weekRefs[cDef.targetIdx]?.weekly_reference_id || null;
     }
 
     const comment = await db.Comment.create(
@@ -1447,6 +1629,7 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
         commenter_name: cDef.commenter_name,
         commenter_role: cDef.commenter_role,
         message: cDef.message,
+        comment_type: cDef.comment_type || null,
         resolved_status: cDef.resolved_status,
         resolved_date: resolvedTs,
         week_id: targetWeekId,
@@ -1473,8 +1656,8 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
 
   // 12. CourseDocuments (COAEP + CO-PO metadata records)
   const coaepJson = JSON.stringify({
-    course_no: OOP_COURSE_META.course_no,
-    course_title: OOP_COURSE_META.course_title,
+    course_no: courseMeta.course_no,
+    course_title: courseMeta.course_title,
     revision_number: revData.revision_number,
     course_outcomes: revData.courseOutcomes.map((desc, idx) => ({
       code: `CO${idx + 1}`,
@@ -1500,7 +1683,7 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
       {
         pc_offering_id: pcId,
         kind: 'coaep',
-        file_name: `BIT213L_OOP_COAEP_REV${revData.revision_number}.json`,
+        file_name: `${courseMeta.course_no}_COAEP_REV${revData.revision_number}.json`,
         content_type: 'application/json',
         data: Buffer.from(coaepJson, 'utf8'),
         parsed_json: coaepJson,
@@ -1510,16 +1693,19 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
       {
         pc_offering_id: pcId,
         kind: 'co-po',
-        file_name: `BIT213L_OOP_CO_PO_REV${revData.revision_number}.json`,
+        file_name: `${courseMeta.course_no}_CO_PO_REV${revData.revision_number}.json`,
         content_type: 'application/json',
-        data: Buffer.from(JSON.stringify({ course_no: OOP_COURSE_META.course_no, alignments: revData.poAlignments }), 'utf8'),
-        parsed_json: JSON.stringify({ course_no: OOP_COURSE_META.course_no, alignments: revData.poAlignments }),
+        data: Buffer.from(JSON.stringify({ course_no: courseMeta.course_no, alignments: revData.poAlignments }), 'utf8'),
+        parsed_json: JSON.stringify({ course_no: courseMeta.course_no, alignments: revData.poAlignments }),
         uploaded_by: 2,
         updatedAt: dates.deanApproved,
       },
     ],
     { transaction: t, ignoreDuplicates: true }
   );
+
+  // A returned plan has no consultant sign-off or frozen review record yet.
+  if (isReturned) return { pcId, assignId };
 
   // 13. Industry Consultant Signoff
   await db.ConsultantSignoff.create(
@@ -1536,8 +1722,8 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
   const snapshotPayload = {
     offering: {
       pc_offering_id: pcId,
-      course_no: OOP_COURSE_META.course_no,
-      course_title: OOP_COURSE_META.course_title,
+      course_no: courseMeta.course_no,
+      course_title: courseMeta.course_title,
       school_year: revData.school_year,
       semester: revData.semester,
       revision_number: revData.revision_number,
@@ -1560,6 +1746,7 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
       commenter_name: c.commenter_name,
       commenter_role: c.commenter_role,
       message: c.message,
+      comment_type: c.comment_type,
       comment_for: c.comment_for,
       resolved_status: c.resolved_status,
       resolved_date: c.resolved_date,
@@ -1610,7 +1797,8 @@ async function seedOopRevisions(transaction) {
     transaction,
   });
   if (existing >= 2) {
-    return { skipped: true };
+    const returned = await seedReturnedAdvancedOop(transaction);
+    return { skipped: true, returnedPcId: returned.pcId || null };
   }
 
   const rev1 = await seedSingleOopRevision(REV1_DATA, {
@@ -1625,7 +1813,24 @@ async function seedOopRevisions(transaction) {
     transaction,
   });
 
-  return { skipped: false, rev1PcId: rev1.pcId, rev2PcId: rev2.pcId };
+  const returned = await seedReturnedAdvancedOop(transaction);
+
+  return { skipped: false, rev1PcId: rev1.pcId, rev2PcId: rev2.pcId, returnedPcId: returned.pcId };
 }
 
-module.exports = { seedOopRevisions, OOP_COURSE_META };
+// BIT223L, returned twice (see RETURNED_PLAN_DATA). Skipped when already seeded.
+async function seedReturnedAdvancedOop(transaction) {
+  await db.Course.bulkCreate([ADV_OOP_COURSE_META], { transaction, ignoreDuplicates: true });
+  const existing = await db.ProgramCourseOffering.count({
+    where: { course_id: ADV_OOP_COURSE_META.course_id },
+    transaction,
+  });
+  if (existing > 0) return { skipped: true };
+  return seedSingleOopRevision(RETURNED_PLAN_DATA, {
+    courseId: ADV_OOP_COURSE_META.course_id,
+    basePcOfferingId: null,
+    transaction,
+  });
+}
+
+module.exports = { seedOopRevisions, OOP_COURSE_META, ADV_OOP_COURSE_META };

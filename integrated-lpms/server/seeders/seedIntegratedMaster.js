@@ -71,7 +71,8 @@ async function seedIntegratedMaster() {
     ], { transaction: t, ignoreDuplicates: true });
 
     // ------------------------------------------------------------------
-    // 2. Unified Role Accounts (6 roles, 5 people: Kristine San Lorenzo is both Program Head and Instructor)
+    // 2. Unified Role Accounts (7 roles, 6 accounts: Kristine San Lorenzo is both Program Head and Instructor;
+    //    the Superuser is a system account for user management and the development-only Wipe & Reseed)
     // ------------------------------------------------------------------
     const saltRounds = 10;
     const [
@@ -80,15 +81,28 @@ async function seedIntegratedMaster() {
       consultantHash,
       deanHash,
       vpaaHash,
+      superuserHash,
     ] = await Promise.all([
       bcrypt.hash('12345678', saltRounds),
       bcrypt.hash('Library@2026', saltRounds),
       bcrypt.hash('Consultant@2026', saltRounds),
       bcrypt.hash('12345678', saltRounds),
       bcrypt.hash('Vpaa@2026', saltRounds),
+      bcrypt.hash('Superuser@2026', saltRounds),
     ]);
 
     await db.User.bulkCreate([
+      {
+        user_id: 1,
+        name: 'System Superuser',
+        email: 'superuser@unc.edu.ph',
+        password_hash: superuserHash,
+        role: 'Superuser',
+        roles: ['Superuser'],
+        active_role: 'Superuser',
+        status: 'Active',
+        is_active: true,
+      },
       {
         user_id: 2,
         name: 'Kristine San Lorenzo',
@@ -722,7 +736,7 @@ async function seedIntegratedMaster() {
     await seedOopRevisions(t);
   });
 
-  console.log('[db:seed] Successfully seeded unified UNC-LPMS database (6 roles, 2 periods, 5 depts, 6 programs, 9 courses, HCI BIT313L Approved baseline + Draft, and OOP BIT213L Approved Rev 1 & Rev 2).');
+  console.log('[db:seed] Successfully seeded unified UNC-LPMS database (6 roles, 2 periods, 5 depts, 6 programs, 9 courses, HCI BIT313L Approved baseline + Draft, OOP BIT213L Approved Rev 1 & Rev 2, and BIT223L returned twice for Edrian Lait).');
   return { skipped: false };
 }
 
