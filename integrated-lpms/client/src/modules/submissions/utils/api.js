@@ -325,14 +325,16 @@ async function adaptedRequest(endpoint, opts = {}) {
   }
 
   // 7. Title Requests decision route: PUT /api/title-requests/:id/:decision
-  const trDecision = /^\/api\/title-requests\/(\d+)\/(approved|declined|fulfilled|rejected)$/.exec(path);
+  // The Reference Library sends /added or /declined; the server takes { status: 'added' | 'declined' }.
+  const trDecision = /^\/api\/title-requests\/(\d+)\/(added|declined|approved|fulfilled|rejected)$/.exec(path);
   if (trDecision && method === 'PUT') {
     const body = parseJsonBody(opts.body);
+    const status = ['declined', 'rejected'].includes(trDecision[2]) ? 'declined' : 'added';
     return rawFetchJson(`/api/title-requests/${trDecision[1]}`, {
       ...opts,
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-      body: JSON.stringify({ ...body, status: trDecision[2] }),
+      body: JSON.stringify({ ...body, status }),
     });
   }
 

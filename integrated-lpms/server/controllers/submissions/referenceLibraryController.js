@@ -310,20 +310,27 @@ exports.updateCatalogSettings = async (req, res, next) => {
 };
 
 // TitleRequests
+// The list in the shape the Reference Library and the instructor's panel read (TitleRequestsPanel): pending first
+// for the Director; an instructor sees only their own, without who asked.
+const TITLE_REQUEST_SQL = `SELECT r.request_id AS id, r.title, r.authors, r.note, r.status, r.reason, r.reference_id AS referenceId,
+       r.createdAt, r.decided_at AS decidedAt, r.pc_offering_id AS offeringId, c.course_no AS courseCode,
+       u.name AS requestedBy, ref.title AS referenceTitle
+  FROM TitleRequests r
+  LEFT JOIN ProgramCourseOfferings pco ON pco.pc_offering_id = r.pc_offering_id
+  LEFT JOIN Courses c ON c.course_id = pco.course_id
+  LEFT JOIN Users u ON u.user_id = r.requested_by
+  LEFT JOIN \`References\` ref ON ref.reference_id = r.reference_id`;
+
 exports.listTitleRequests = async (req, res, next) => {
   try {
-    const where = {};
-    if (req.query?.status) where.status = req.query.status;
-    if (req.user?.activeRole === 'Instructor') where.requested_by = req.user.user_id;
-    const rows = await db.TitleRequest.findAll({
-      where,
-      include: [
-        { model: db.User, as: 'requester', attributes: ['user_id', 'name', 'email'] },
-        { model: db.Reference, as: 'fulfilledReference', required: false },
-      ],
-      order: [['request_id', 'DESC']],
-    });
-    return res.json({ requests: rows });
+    const mine = req.user?.activeRole === 'Instructor';
+    const status = req.query?.status ? String(req.query.status) : null;
+    const where = [mine ? 'r.requested_by = :me' : null, status ? 'r.status = :status' : null].filter(Boolean);
+    const rows = await db.sequelize.query(
+      `${TITLE_REQUEST_SQL} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+       ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.createdAt DESC LIMIT 500`,
+      { replacements: { me: req.user.user_id, status }, type: db.Sequelize.QueryTypes.SELECT });
+    return res.json({ requests: mine ? rows.map(({ requestedBy: _who, ...row }) => row) : rows });
   } catch (err) {
     return next(err);
   }
@@ -355,6 +362,8 @@ exports.createTitleRequest = async (req, res, next) => {
   }
 };
 
+// The Director answers once: added (optionally naming the reference now in the library) or declined with a reason
+// the instructor reads. Only the answer that finds the request still pending counts, so two answers never both win.
 exports.decideTitleRequest = async (req, res, next) => {
   try {
     const row = await db.TitleRequest.findByPk(Number(req.params.id));
@@ -363,23 +372,33 @@ exports.decideTitleRequest = async (req, res, next) => {
     if (!['added', 'declined'].includes(status)) {
       return res.status(400).json({ error: 'Status must be added or declined.' });
     }
-    await row.update({
+    const reason = String(req.body?.reason || '').replace(/\s+/g, ' ').trim().slice(0, 1000);
+    if (status === 'declined' && reason.length < 5) {
+      return res.status(400).json({ error: 'Say why, so the instructor knows (a few words).' });
+    }
+    const referenceId = req.body?.reference_id ? Number(req.body.reference_id) : null;
+    const reference = referenceId ? await db.Reference.findByPk(referenceId) : null;
+    if (referenceId && !reference) return res.status(400).json({ error: 'That reference is not in the library.' });
+    const [changed] = await db.TitleRequest.update({
       status,
-      reason: req.body?.reason || null,
-      reference_id: req.body?.reference_id ? Number(req.body.reference_id) : null,
+      reason: status === 'declined' ? reason : null,
+      reference_id: status === 'added' ? referenceId : null,
       decided_by: req.user.user_id,
       decided_at: new Date(),
-    });
+    }, { where: { request_id: row.request_id, status: 'pending' } });
+    if (!changed) return res.status(409).json({ error: 'This request was already answered.' });
     await createNotification({
       recipientUserId: row.requested_by,
       type: 'title_request',
       title: `Title Request ${status === 'added' ? 'Approved' : 'Declined'}`,
-      message: `Director of Libraries ${req.user.name} ${status} your title request: "${row.title}".`,
+      message: status === 'added'
+        ? `The title you asked for is in the library: "${reference?.title || row.title}".`
+        : `Your title request "${row.title}" was declined: ${reason}`,
       link: '/submissions/references',
       actorRole: 'LIBRARY_DIRECTOR',
       sentByAccountId: req.user.user_id,
     });
-    return res.json(row);
+    return res.json(await row.reload());
   } catch (err) {
     return next(err);
   }
