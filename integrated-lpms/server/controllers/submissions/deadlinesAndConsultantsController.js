@@ -105,6 +105,9 @@ exports.listMissingSubmissions = async (_req, res, next) => {
     ]);
 
     const pausedSet = new Set(pauses.map((p) => Number(p.offering_id)));
+    // Every course needs an industry consultant before its plan can be submitted (utils/planSubmission.js).
+    const withConsultant = new Set((await db.CourseConsultant.findAll({ where: { is_active: true }, attributes: ['course_id'], raw: true }))
+      .map((c) => Number(c.course_id)));
     const lastReminderByOffering = new Map();
     for (const n of reminderNotifs) {
       const offId = Number(n.offering_id);
@@ -142,6 +145,7 @@ exports.listMissingSubmissions = async (_req, res, next) => {
         co_assign_id: a.co_assign_id,
         course_no: a.offering.course?.course_no || a.course_code || '',
         course_title: a.offering.course?.course_title || a.course_name || '',
+        noConsultant: !withConsultant.has(Number(a.offering.course_id)),
         program_id: Number(a.offering.program_id || a.program_id || 0),
         program_name: a.offering.program?.name || '',
         school_year: offYear,

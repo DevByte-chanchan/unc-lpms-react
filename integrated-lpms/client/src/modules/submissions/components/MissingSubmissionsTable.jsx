@@ -69,6 +69,11 @@ const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, b
                 <div style={{ minWidth: 0, width: '100%' }}>
                   <TwoLine primary={row.courseCode} secondary={row.courseTitle} title={`${row.courseCode} — ${row.courseTitle}`} />
                   <div style={{ ...clip, fontSize: 'var(--fs-2xs)', color: 'var(--ink-muted)' }} title={courseSubline(row, today)}>{courseSubline(row, today)}</div>
+                  {/* onPause is given only to the Program Head, who assigns consultants (Industry Consultants page) */}
+                  {row.noConsultant && (onPause
+                    ? <a href="/program-head/industry-consultants" style={{ display: 'block', fontSize: 'var(--fs-2xs)', color: 'var(--danger)' }}
+                        title="The plan cannot be submitted until an industry consultant is assigned to this course">No industry consultant · Assign</a>
+                    : <div style={{ fontSize: 'var(--fs-2xs)', color: 'var(--danger)' }}>No industry consultant</div>)}
                 </div>
               </td>
               <td className={dt.cHead}>
