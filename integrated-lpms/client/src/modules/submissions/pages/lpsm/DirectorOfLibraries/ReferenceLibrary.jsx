@@ -559,7 +559,7 @@ const ReferenceLibrary = () => {
         </div>
 
       {filtersOpen && <button type="button" className={styles.filterBackdrop} onClick={closeFilters} aria-label="Close filters" />}
-      {viewRef && <button type="button" className={styles.previewBackdrop} onClick={handleClose} aria-label="Close reference preview" />}
+      {viewRef && <button type="button" className={`${styles.previewBackdrop} ${previewClosing ? styles.closing : ''}`} onClick={handleClose} aria-label="Close reference preview" />}
 
         <div className={`${styles.discoveryLayout} ${layoutMode === 'courses' ? styles.coursesMode : ''}`}>
         {/* Row 1 of the grid, over the table column only (its edges line up with the table's); the filter panel and
