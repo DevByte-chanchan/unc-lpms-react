@@ -2359,3 +2359,68 @@ button.filterToggle.filterToggle {
   line-height: 1.45;
 }
 button.emptyAction.emptyAction { margin-top: 12px; }
+
+/* ── Calmer layout (all widths): the table has the page to itself. The filters open from the Filters button as a
+   left drawer, and a reference opens in a full-height drawer on the right, like the other side panels in the app,
+   instead of a card floating below the header. ── */
+.discoveryLayout.discoveryLayout.discoveryLayout { grid-template-columns: minmax(0, 1fr); }
+.noticeStrip.noticeStrip { grid-column: 1; }
+.facetRail.facetRail.facetRail { display: none; }
+.facetRail.facetRail.filterDrawer.filterDrawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 3201;
+  display: block;
+  width: min(320px, calc(100vw - 42px));
+  height: 100dvh;
+  padding: 16px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: #fff;
+  border-right: 1px solid var(--line);
+  box-shadow: 12px 0 30px rgba(15, 35, 42, .18);
+}
+.filterDrawer .facetHeader { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.filterDrawer .drawerClose { display: inline-flex; }
+button.filterToggle.filterToggle.filterToggle { display: inline-flex; }
+.filterBackdrop.filterBackdrop.filterBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: block;
+  border: 0;
+  background: rgba(14, 30, 36, .32);
+}
+
+.previewPane.previewPane.previewPane { display: none; }
+.previewPane.previewPane.previewSheet.previewSheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3201;
+  display: block;
+  width: min(440px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  padding: 24px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  background: #fff;
+  box-shadow: -12px 0 32px rgba(15, 35, 42, .18);
+  animation: referenceDrawerIn .18s ease-out;
+}
+.previewSheet button.previewClose.previewClose { display: inline-flex; }
+.previewBackdrop.previewBackdrop.previewBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: block;
+  border: 0;
+  background: rgba(14, 30, 36, .32);
+}
+@keyframes referenceDrawerIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .previewPane.previewSheet { animation: none; } }

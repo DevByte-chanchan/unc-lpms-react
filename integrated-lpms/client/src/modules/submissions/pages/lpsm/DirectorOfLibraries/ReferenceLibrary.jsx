@@ -300,18 +300,8 @@ const ReferenceLibrary = () => {
     () => paginateReferenceRecords(sortedReferences, page, pageSize),
     [sortedReferences, page, pageSize]
   );
-  // Wider than 1600px the preview pane is always on screen (styles/ReferenceLibrary.module.scss), showing the first row
-  // until one is picked. Narrower, it opens only for a clicked row, so no row should look picked before that.
-  // (1600, not 1400: below it the filter panel, table and preview do not fit side by side.)
-  const PANE_QUERY = '(min-width: 1601px)';
-  const [paneShown, setPaneShown] = useState(() => (typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia(PANE_QUERY).matches));
-  useEffect(() => {
-    const media = window.matchMedia?.(PANE_QUERY);
-    if (!media) return undefined;
-    const sync = () => setPaneShown(media.matches);
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
+  // The preview is a drawer at every width now (styles: "Calmer layout"): it opens for a clicked row only.
+  const paneShown = false;
   const previewReference = useMemo(
     () => getReferencePreview(viewRef, sortedReferences),
     [viewRef, sortedReferences]
