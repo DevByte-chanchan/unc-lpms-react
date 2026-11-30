@@ -65,7 +65,24 @@ async function notifyUsersByRole(canonicalRole, payload, transaction = null) {
   return results;
 }
 
+// A plan's own approvers: its program's Program Head or its department's Dean (utils/reviewScope.js), with that role.
+// When the program has no head (or the department no Dean) on record, everyone with the role is told instead, so the
+// notice is not lost.
+async function notifyResponsible(canonicalRole, offering, payload, transaction = null) {
+  const { headsOfProgram, deanOfDepartment } = require('../utils/reviewScope');
+  const ids = canonicalRole === 'Program Head' ? await headsOfProgram(offering?.program_id)
+    : canonicalRole === 'Dean' ? await deanOfDepartment(offering?.dept_id) : [];
+  if (!ids.length) return notifyUsersByRole(canonicalRole, payload, transaction);
+  const results = [];
+  for (const id of ids) {
+    const r = await createNotification({ ...payload, recipientUserId: id, recipientRole: canonicalRole }, transaction);
+    if (r) results.push(r);
+  }
+  return results;
+}
+
 module.exports = {
   createNotification,
   notifyUsersByRole,
+  notifyResponsible,
 };

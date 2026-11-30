@@ -3,7 +3,7 @@
 const db = require('../../models');
 const { findOfferingByPcIdAndRev } = require('../../utils/versionHelper');
 const { computeWorkflowState } = require('../../utils/workflowRules');
-const { notifyUsersByRole } = require('../../services/notifyService');
+const { notifyUsersByRole, notifyResponsible } = require('../../services/notifyService');
 const { checkSubmission } = require('../../utils/planSubmission');
 
 /**
@@ -113,7 +113,7 @@ async function submitLearningPlan(req, res, next) {
     };
     await Promise.all([
       notifyUsersByRole('Director of Libraries', notifPayload),
-      notifyUsersByRole('Program Head', notifPayload),
+      notifyResponsible('Program Head', offering, notifPayload),
     ]);
 
     return res.status(200).json({

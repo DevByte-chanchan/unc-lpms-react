@@ -1,6 +1,7 @@
 'use strict';
 
 const db = require('../../models');
+const { reviewScope, inScope } = require('../../utils/reviewScope');
 const { computeWorkflowState } = require('../../utils/workflowRules');
 const { cloneOfferingContent } = require('../../services/offeringService');
 const { createNotification } = require('../../services/notifyService');
@@ -84,7 +85,7 @@ exports.deleteTermDeadline = async (req, res, next) => {
 };
 
 // Missing Submissions Monitoring
-exports.listMissingSubmissions = async (_req, res, next) => {
+exports.listMissingSubmissions = async (req, res, next) => {
   try {
     const [deadlines, pauses, reminderNotifs, assigns] = await Promise.all([
       db.TermDeadline.findAll(),
@@ -125,11 +126,14 @@ exports.listMissingSubmissions = async (_req, res, next) => {
       }
     }
 
+    // A Program Head sees the programs they head, a Dean their department (utils/reviewScope.js).
+    const scope = await reviewScope(req.user);
     const seenOfferings = new Set();
     const missing = [];
     for (const a of assigns) {
       if (!a.pc_offering_id || seenOfferings.has(a.pc_offering_id)) continue;
       seenOfferings.add(a.pc_offering_id);
+      if (!inScope(scope, a.offering)) continue;
 
       const wf = computeWorkflowState(a.logs || [], a.offering);
       // "Not submitted" strictly tracks offerings still in unsubmitted draft state.
