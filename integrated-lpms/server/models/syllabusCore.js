@@ -275,6 +275,8 @@ module.exports = (sequelize, DataTypes) => {
     resolved_date: { type: DataTypes.DATE, allowNull: true },
     week_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     comment_for: { type: DataTypes.STRING(30), allowNull: true },
+    // Why the approver commented (revision, suggestion, clarification, …); see utils/commentTypes.js.
+    comment_type: { type: DataTypes.STRING(30), allowNull: true },
   }, {
     tableName: 'Comments',
     timestamps: true,

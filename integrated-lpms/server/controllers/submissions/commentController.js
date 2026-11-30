@@ -4,6 +4,18 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 const { computeWorkflowState, sortLogsChronologically, normalizeAction } = require('../../utils/workflowRules');
 const { createNotification } = require('../../services/notifyService');
+const { normalizeCommentType, splitLegacyMessage } = require('../../utils/commentTypes');
+
+// The comment's type and its plain text from a request body. The type may come
+// as `comment_type` (new) or as an old "[Suggested TLA] " prefix on the text.
+function readTypedMessage(body, rawMessage, fallbackType = null) {
+  const given = normalizeCommentType(body?.comment_type ?? body?.commentType);
+  const legacy = splitLegacyMessage(rawMessage);
+  return {
+    commentType: given || legacy.type || fallbackType,
+    message: legacy.type ? legacy.message.trim() : rawMessage,
+  };
+}
 
 /**
  * Unified Comments Controller (M2 Composition + M3 Submissions Management)
@@ -520,7 +532,11 @@ exports.createComment = async (req, res, next) => {
   try {
     const pcId = Number(req.body?.pc_offering_id || req.body?.offering_id || req.body?.pcId || req.params?.pcId || 0);
     const courseCode = req.body?.course_code || req.body?.code || req.body?.courseCode;
-    const message = String(req.body?.message || req.body?.text || req.body?.comment_text || req.body?.comment || '').trim();
+    const typed = readTypedMessage(
+      req.body,
+      String(req.body?.message || req.body?.text || req.body?.comment_text || req.body?.comment || '').trim(),
+    );
+    const message = typed.message;
     if (!message) return res.status(400).json({ error: 'Comment message is required.' });
 
     let assignment = null;
@@ -648,6 +664,7 @@ exports.createComment = async (req, res, next) => {
         commenter_name: req.user.name,
         commenter_role: commenterRole,
         message,
+        comment_type: typed.commentType,
         resolved_status: false,
         week_id: resolvedWeekId,
         comment_for: commentFor,
@@ -790,6 +807,7 @@ exports.listSuggestions = async (req, res, next) => {
           targetTitle,
           weekNumber: weekMeta?.week_no || null,
           message: c.message,
+          comment_type: c.comment_type || 'suggestion',
           schoolYear: off.school_year || '',
           semester: off.semester || '',
           revision: off.revision_number || 1,
@@ -818,7 +836,12 @@ exports.listSuggestions = async (req, res, next) => {
 exports.createSuggestion = async (req, res, next) => {
   try {
     const pcId = Number(req.params.pcId);
-    const message = String(req.body?.message || req.body?.comment_text || req.body?.comment || '').trim();
+    const typed = readTypedMessage(
+      req.body,
+      String(req.body?.message || req.body?.comment_text || req.body?.comment || '').trim(),
+      'suggestion',
+    );
+    const message = typed.message;
     if (!message) return res.status(400).json({ error: 'Suggestion message is required.' });
 
     const assignment = await resolveAssignmentForOffering(pcId);
@@ -831,6 +854,7 @@ exports.createSuggestion = async (req, res, next) => {
       commenter_name: req.user.name,
       commenter_role: 'INDUSTRY_CONSULTANT',
       message,
+      comment_type: typed.commentType,
       resolved_status: false,
       week_id: req.body?.week_id ? Number(req.body.week_id) : null,
       comment_for: req.body?.comment_for || 'suggestion',
@@ -855,6 +879,7 @@ exports.createSuggestion = async (req, res, next) => {
         name: created.commenter_name,
         at: created.createdAt,
         message: created.message,
+        comment_type: created.comment_type,
       },
     });
   } catch (err) {
@@ -865,7 +890,8 @@ exports.createSuggestion = async (req, res, next) => {
 exports.updateSuggestion = async (req, res, next) => {
   try {
     const id = Number(req.params.commentId || req.params.id);
-    const message = String(req.body?.message || req.body?.text || '').trim();
+    const typed = readTypedMessage(req.body, String(req.body?.message || req.body?.text || '').trim());
+    const message = typed.message;
     if (!message) return res.status(400).json({ error: 'Suggestion message is required.' });
 
     const row = await db.Comment.findByPk(id);
@@ -879,13 +905,14 @@ exports.updateSuggestion = async (req, res, next) => {
       return res.status(403).json({ error: 'You can only edit your own suggestions.' });
     }
 
-    await row.update({ message });
+    await row.update(typed.commentType ? { message, comment_type: typed.commentType } : { message });
     return res.json({
       ok: true,
       suggestion: {
         id: row.comment_id,
         comment_id: row.comment_id,
         message: row.message,
+        comment_type: row.comment_type,
         at: row.createdAt,
       },
     });
