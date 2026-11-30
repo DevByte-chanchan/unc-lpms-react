@@ -292,7 +292,7 @@ async function seedIntegratedMaster() {
     ], { transaction: t, ignoreDuplicates: true });
 
     await db.CatalogSetting.bulkCreate([
-      { id: 1, recency_years: 5, enforce_recency: true, require_availability: true, updated_by_name: 'Maria Santos' },
+      { id: 1, recency_years: 5, enforce_recency: false, require_availability: true, updated_by_name: 'Maria Santos' },
     ], { transaction: t, ignoreDuplicates: true });
 
     await db.ProgramEducationalObjective.bulkCreate([

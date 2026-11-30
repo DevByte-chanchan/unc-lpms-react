@@ -278,14 +278,22 @@ exports.fileCourseReference = async (req, res, next) => {
   }
 };
 
-// CatalogSettings
+// CatalogSettings. Outdated titles are highlighted, not blocked, unless the Director turns blocking on (panel
+// feedback, Nov 2026: some subjects have nothing newer). The Reference rules window reads and sends camelCase
+// (recencyYears, enforceRecency, requireLibraryAvailability); the row's own columns are kept in the answer too.
+const CATALOG_DEFAULTS = { recency_years: 5, enforce_recency: false, require_availability: true };
+const catalogJson = (row) => ({
+  ...row.toJSON(),
+  recencyYears: row.recency_years,
+  enforceRecency: Boolean(row.enforce_recency),
+  requireLibraryAvailability: Boolean(row.require_availability),
+});
+const pick = (body, camel, snake) => (body?.[camel] !== undefined ? body[camel] : body?.[snake]);
+
 exports.getCatalogSettings = async (_req, res, next) => {
   try {
-    const [row] = await db.CatalogSetting.findOrCreate({
-      where: { id: 1 },
-      defaults: { recency_years: 5, enforce_recency: true, require_availability: true },
-    });
-    return res.json(row);
+    const [row] = await db.CatalogSetting.findOrCreate({ where: { id: 1 }, defaults: CATALOG_DEFAULTS });
+    return res.json(catalogJson(row));
   } catch (err) {
     return next(err);
   }
@@ -293,17 +301,20 @@ exports.getCatalogSettings = async (_req, res, next) => {
 
 exports.updateCatalogSettings = async (req, res, next) => {
   try {
-    const [row] = await db.CatalogSetting.findOrCreate({
-      where: { id: 1 },
-      defaults: { recency_years: 5, enforce_recency: true, require_availability: true },
-    });
+    const [row] = await db.CatalogSetting.findOrCreate({ where: { id: 1 }, defaults: CATALOG_DEFAULTS });
+    const years = pick(req.body, 'recencyYears', 'recency_years');
+    const enforce = pick(req.body, 'enforceRecency', 'enforce_recency');
+    const availability = pick(req.body, 'requireLibraryAvailability', 'require_availability');
+    if (years != null && !(Number.isInteger(Number(years)) && Number(years) >= 1 && Number(years) <= 50)) {
+      return res.status(400).json({ error: 'The recency window must be a whole number of years from 1 to 50.' });
+    }
     await row.update({
-      recency_years: req.body?.recency_years != null ? Number(req.body.recency_years) : row.recency_years,
-      enforce_recency: typeof req.body?.enforce_recency === 'boolean' ? req.body.enforce_recency : row.enforce_recency,
-      require_availability: typeof req.body?.require_availability === 'boolean' ? req.body.require_availability : row.require_availability,
+      recency_years: years != null ? Number(years) : row.recency_years,
+      enforce_recency: typeof enforce === 'boolean' ? enforce : row.enforce_recency,
+      require_availability: typeof availability === 'boolean' ? availability : row.require_availability,
       updated_by_name: req.user?.name || 'Director of Libraries',
     });
-    return res.json(row);
+    return res.json(catalogJson(row));
   } catch (err) {
     return next(err);
   }
