@@ -570,6 +570,8 @@ const TLAForm = forwardRef(({
                                 <div
                                     key={item.id}
                                     data-card-id={item.id}
+                                    data-plan-anchor={[item.id, item.tla_id].filter(v => v != null && v !== '').map(v => `tla:${v}`).join(' ') || undefined}
+                                    data-plan-title={String(item.tlaName || item.tla_name || '').trim().toLowerCase() || undefined}
                                     className={`${styles.tlaCardCopycat} ${isNewlyAdded ? tStyles.newEntry : ''}`}
                                 >
                                     <div className={tStyles.topicHeaderCard}>

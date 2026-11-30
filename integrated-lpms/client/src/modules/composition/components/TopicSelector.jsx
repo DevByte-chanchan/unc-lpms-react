@@ -165,10 +165,22 @@ const TopicSelector = ({
         }));
     };
 
+    // One subtopic can take at most the week's whole time budget (5 hrs → 300 min).
+    const budgetMinutes = Number(validationState?.timeInfo?.budgetMinutes) || null;
+    const [minutesCapNotice, setMinutesCapNotice] = useState(null);
+    const capNoticeTimerRef = useRef(null);
+    useEffect(() => () => clearTimeout(capNoticeTimerRef.current), []);
+
     const updateSubtopicMinutes = (topicTarget, subTarget, rawValue) => {
-        // Strictly numeric, max 3 digits (0 - 999)
+        // Strictly numeric, max 3 digits, and never above the week's budget
         const digitsOnly = String(rawValue ?? '').replace(/\D/g, '').slice(0, 3);
-        const parsedMinutes = digitsOnly === '' ? '' : Number(digitsOnly);
+        let parsedMinutes = digitsOnly === '' ? '' : Number(digitsOnly);
+        if (budgetMinutes && parsedMinutes !== '' && parsedMinutes > budgetMinutes) {
+            parsedMinutes = budgetMinutes;
+            setMinutesCapNotice(getSubtopicKey(subTarget));
+            clearTimeout(capNoticeTimerRef.current);
+            capNoticeTimerRef.current = setTimeout(() => setMinutesCapNotice(null), 2600);
+        }
 
         onChange(value.map(t => {
             if (getTopicKey(t) !== getTopicKey(topicTarget)) return t;
@@ -401,6 +413,7 @@ const TopicSelector = ({
                                 <div
                                     key={topicKey}
                                     data-card-id={topicKey}
+                                    data-plan-anchor={topic.topic_id ? `topic:${topic.topic_id}` : undefined}
                                     className={`${styles.topicCard} ${isNewlyAdded ? styles.newEntry : ''} ${isLockedContinuation ? styles.continuedTopicCard : ''} ${isAiSuggested ? styles.aiSuggestedTopicCard : ''}`}
                                 >
                                     <div className={styles.topicHeaderCard}>
@@ -468,6 +481,7 @@ const TopicSelector = ({
                                             return (
                                                 <div
                                                     key={subKey}
+                                                    data-plan-anchor={sub.subtopic_id ? `subtopic:${sub.subtopic_id}` : undefined}
                                                     className={`${styles.subtopicRow} ${isSubHighlighted ? styles.spellHighlightedRow : ''}`}
                                                 >
                                                     <div className={styles.bullet}>•</div>
@@ -486,8 +500,15 @@ const TopicSelector = ({
 
                                                     <div
                                                         className={`${styles.subtopicMinutesBox} ${Number(sub.estimated_minutes) > 0 ? styles.subtopicMinutesFilled : ''}`}
-                                                        title="Estimated instructional duration in minutes (1–999)"
+                                                        title={budgetMinutes
+                                                            ? `Estimated instructional duration in minutes (max ${budgetMinutes}, the week's time budget)`
+                                                            : 'Estimated instructional duration in minutes'}
                                                     >
+                                                        {minutesCapNotice === subKey && (
+                                                            <span className={styles.minutesCapNotice} role="status">
+                                                                Max {budgetMinutes} min, the week's time budget
+                                                            </span>
+                                                        )}
                                                         <input
                                                             type="text"
                                                             inputMode="numeric"

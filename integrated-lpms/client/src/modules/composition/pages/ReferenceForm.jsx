@@ -161,6 +161,9 @@ const ReferenceForm = forwardRef(({
     const [savedVersion, setSavedVersion] = useState(0);
     const initialRefsRef = useRef(null);
     const initialCommentsRef = useRef(null);
+    // Comments target a week's reference row (weekly_reference_id); map it to the reference.
+    const weeklyRefToRefIdRef = useRef(new Map());
+    const [revealRequest, setRevealRequest] = useState(null);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
@@ -230,6 +233,12 @@ const ReferenceForm = forwardRef(({
                 }));
 
                 setAllReferences(normalizedRefs);
+
+                weeklyRefToRefIdRef.current = new Map(
+                    (Array.isArray(assigned) ? assigned : [])
+                        .filter(a => a?.weekly_reference_id != null && a?.reference?.reference_id != null)
+                        .map(a => [Number(a.weekly_reference_id), Number(a.reference.reference_id)])
+                );
 
                 const assignedRefObjects = (Array.isArray(assigned) ? assigned : [])
                     .map(a => a.reference)
@@ -746,6 +755,24 @@ const ReferenceForm = forwardRef(({
             if (comment.target_title) return comment.target_title;
             const match = allReferences.find(r => Number(r.reference_id) === Number(comment.target_id));
             return match ? match.title : `Reference Element ID: ${comment.target_id}`;
+        },
+        // "Show in plan": switch the picker to the reference's tab; returns its reference_id.
+        revealCommentTarget: (comment) => {
+            const ids = (Array.isArray(comment.target_ids) && comment.target_ids.length > 0 ? comment.target_ids : [comment.target_id])
+                .filter(v => v != null).map(Number);
+            let ref = null;
+            for (const id of ids) {
+                const refId = weeklyRefToRefIdRef.current.get(id) ?? id;
+                ref = allReferences.find(r => Number(r.reference_id) === Number(refId));
+                if (ref) break;
+            }
+            if (!ref && comment.target_title) {
+                const t = String(comment.target_title).trim().toLowerCase();
+                ref = allReferences.find(r => String(r.title || '').trim().toLowerCase() === t) || null;
+            }
+            if (!ref) return null;
+            setRevealRequest({ referenceId: ref.reference_id, type: ref.type, at: Date.now() });
+            return ref.reference_id;
         }
     }));
 
@@ -876,6 +903,7 @@ const ReferenceForm = forwardRef(({
                 onAddReference={handleOpenAdd}
                 onEditReference={handleOpenEdit}
                 validationState={liveValidationState}
+                revealRequest={revealRequest}
             />
 
             <InlineModal

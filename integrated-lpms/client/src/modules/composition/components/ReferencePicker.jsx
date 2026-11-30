@@ -30,7 +30,8 @@ const ReferencePicker = ({
     disabled,
     onAddReference,
     onEditReference,
-    validationState = null
+    validationState = null,
+    revealRequest = null
 }) => {
     const [activeFilter, setActiveFilter] = useState('Textbook');
     const [listHeight, setListHeight] = useState(0);
@@ -154,6 +155,15 @@ const ReferencePicker = ({
         });
         return counts;
     }, [value]);
+
+    // "Show in plan" on a reference comment: open the tab that holds that reference.
+    useEffect(() => {
+        if (!revealRequest) return;
+        const key = normalizeTypeKey(revealRequest.type);
+        const tab = filterTabs.find(t => normalizeTypeKey(t.key) === key);
+        if (tab) setActiveFilter(tab.key);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [revealRequest]);
 
     // Filter AND Sort by active type and selection status
     const filteredOptions = useMemo(() => {
@@ -302,6 +312,8 @@ const ReferencePicker = ({
                             return (
                                 <div
                                     key={ref.reference_id != null ? `ref-${ref.reference_id}` : `ref-temp-${index}`}
+                                    data-plan-anchor={ref.reference_id != null ? `ref:${ref.reference_id}` : undefined}
+                                    data-plan-title={String(ref.title || '').trim().toLowerCase() || undefined}
                                     className={`${styles.row} ${selected ? styles.selectedRow : ''} ${isTextbook && !hasInteractiveActions ? styles.textbookRow : ''}`}
                                     onClick={() => handleToggle(ref)}
                                     role="button"

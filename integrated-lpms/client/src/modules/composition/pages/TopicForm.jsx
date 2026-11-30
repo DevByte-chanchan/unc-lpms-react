@@ -8,8 +8,11 @@ import TopicSelector from "../components/TopicSelector.jsx";
 import AiTopicSuggestModal from "../components/AiTopicSuggestModal.jsx";
 import ImportPreviousModal from "../components/ImportPreviousModal.jsx";
 import { checkSpelling, subscribeWhitelist } from "../utils/spellChecker.js";
-import { X, CheckCircle, MessageSquare, ChevronsRight, ChevronDown } from 'react-feather';
+import { X, CheckCircle, MessageSquare, ChevronsRight, ChevronDown, Crosshair } from 'react-feather';
 import { fetchJson } from "../utils/api.js";
+import { resolveCommentType } from "../../../shared/comments/commentTypes.js";
+import { PinnedTags, CommentText, pinnedHostClass } from "../../../shared/comments/CommentTags.jsx";
+import { initialsOf } from "../../../shared/initials.js";
 
 import TLAForm from "./TLAForm.jsx";
 import ReferenceForm from "./ReferenceForm.jsx";
@@ -71,7 +74,7 @@ export function InlineModal({ isOpen, title, onClose, children, actions, modalCl
 }
 
 // Custom Approver Role Filter Dropdown with Returned Comment Badges
-function RoleFilterDropdown({ options, value, onChange }) {
+function RoleFilterDropdown({ options, value, onChange, showTriggerBadge = true }) {
     const [isOpen, setIsOpen] = useState(false);
     const dropdownRef = useRef(null);
 
@@ -101,7 +104,7 @@ function RoleFilterDropdown({ options, value, onChange }) {
                     {selectedOption?.label || 'All Approver Roles'}
                 </span>
                 <span className={styles.roleFilterTriggerRight}>
-                    {selectedOption && selectedOption.totalCount > 0 && (
+                    {showTriggerBadge && selectedOption && selectedOption.totalCount > 0 && (
                         <span
                             className={`${styles.roleOptionBadge} ${
                                 selectedOption.unresolvedCount === 0 ? styles.roleOptionBadgeResolved : ''
@@ -869,6 +872,10 @@ const TopicForm = () => {
         }
     }, [searchParams]);
     const [selectedRoleFilter, setSelectedRoleFilter] = useState('ALL');
+    const [commentStatusFilter, setCommentStatusFilter] = useState('all');
+    const [selectedReturn, setSelectedReturn] = useState(null);
+    // A new week starts on its latest return.
+    useEffect(() => { setSelectedReturn(null); }, [activeWeekId, isOrientation]);
     const [stepComments, setStepComments] = useState({ 0: [], 1: [], 2: [] });
     const [revisionReturnMeta, setRevisionReturnMeta] = useState({
         byCommentId: {},
@@ -927,7 +934,7 @@ const TopicForm = () => {
         setStepComments(prev => ({ ...prev, 2: Array.isArray(list) ? list : [] }));
     }, []);
 
-    const unresolvedCount = stepCommentCounts[currentStep] || 0;
+    const unresolvedCount = stepCommentCounts.reduce((sum, n) => sum + (Number(n) || 0), 0);
 
     // Live per-column validation state (gates FormNavigation Save button) + spell-jump highlight + save confirmation modal
     const [columnValidations, setColumnValidations] = useState({
@@ -1489,14 +1496,14 @@ const TopicForm = () => {
         }
     };
 
-    // Helper to resolve complete return + stakeholder details for a comment
+    // Who wrote a comment, and which return it belongs to.
     const resolveCommentDetails = (comment) => {
         const cid = Number(comment.comment_id);
         const rawRole = comment.commenter_role || 'APPROVER';
         const roleLabel = comment.commenter_role_label || formatApproverRoleLabel(rawRole);
-        const revMeta = revisionReturnMeta.byCommentId[cid] || revisionReturnMeta.byRole[rawRole] || null;
+        // Only an exact per-comment match from the timeline; a role can return a plan more than once.
+        const revMeta = revisionReturnMeta.byCommentId[cid] || null;
 
-        // Resolve actual stakeholder full name (never falling back to role label if stakeholder is known)
         let commenterName = comment.commenter_name;
         if (!commenterName || commenterName.toLowerCase() === roleLabel.toLowerCase()) {
             commenterName =
@@ -1506,17 +1513,10 @@ const TopicForm = () => {
                 roleLabel;
         }
 
-        let returnNumber = Number(comment.return_number) || 0;
-        if (revMeta?.returnNumber) {
-            returnNumber = revMeta.returnNumber;
-        } else if (!comment.return_number || returnNumber <= 1) {
-            if (rawRole === 'PROGRAM_HEAD') returnNumber = 2;
-            else if (rawRole === 'LIBRARY_DIRECTOR') returnNumber = 3;
-            else if (rawRole === 'DEAN') returnNumber = 4;
-            else returnNumber = 1;
-        }
-
-        const returnDate = revMeta?.returnDate || comment.return_date || comment.createdAt;
+        // The server's review round (same numbering as the approver side). The timeline counts every
+        // single send-back, so two approvers returning in one round would read as two returns.
+        const returnNumber = Number(comment.review_round) || Number(comment.return_number) || Number(revMeta?.returnNumber) || 1;
+        const returnDate = comment.return_date || revMeta?.returnDate || comment.createdAt;
 
         return {
             commenterName,
@@ -1526,219 +1526,271 @@ const TopicForm = () => {
         };
     };
 
-    const renderActiveCommentsList = () => {
-        const activeRef = getActiveRef();
-        const refComments = (activeRef && activeRef.getComments) ? activeRef.getComments() : [];
-        const stateComments = stepComments[currentStep] || [];
-        const comments = stateComments.length > 0 ? stateComments : refComments;
+    const stepRefFor = (stepIdx) => (stepIdx === 0 ? topicRef.current : stepIdx === 1 ? tlaRef.current : refRef.current);
 
-        // Build Approver Role options (standard approver roles + any role dynamically present in comments)
-        const roleOptionsMap = new Map([
-            ['ALL', 'All Approver Roles'],
-            ['PROGRAM_HEAD', 'Program Head'],
-            ['LIBRARY_DIRECTOR', 'Director of Libraries'],
-            ['DEAN', 'Dean']
-        ]);
+    // Scroll to the topic / subtopic / TLA / reference a comment is about and flash it.
+    const flashTimersRef = useRef([]);
+    useEffect(() => () => flashTimersRef.current.forEach(clearTimeout), []);
 
-        const allWeekComments = [
-            ...(stepComments[0] || []),
-            ...(stepComments[1] || []),
-            ...(stepComments[2] || []),
-            ...comments
-        ];
+    const handleShowInPlan = (comment, stepIdx) => {
+        setPinnedSteps(prev => {
+            if (prev[stepIdx]) return prev;
+            const next = [...prev];
+            next[stepIdx] = true;
+            return next;
+        });
+        setCurrentStep(stepIdx);
 
-        allWeekComments.forEach(c => {
-            if (c?.commenter_role && !roleOptionsMap.has(c.commenter_role)) {
-                roleOptionsMap.set(
-                    c.commenter_role,
-                    c.commenter_role_label || formatApproverRoleLabel(c.commenter_role)
-                );
-            }
-            if (Array.isArray(c?.available_returns)) {
-                c.available_returns.forEach(ret => {
-                    if (ret?.actor_role && !roleOptionsMap.has(ret.actor_role)) {
-                        roleOptionsMap.set(
-                            ret.actor_role,
-                            ret.actor_role_label || formatApproverRoleLabel(ret.actor_role)
-                        );
+        const targetIds = (Array.isArray(comment.target_ids) && comment.target_ids.length > 0
+            ? comment.target_ids
+            : [comment.target_id]).filter(v => v != null).map(Number);
+        const byAnchor = (key) => Array.from(document.querySelectorAll(`[data-plan-anchor~="${key}"]`));
+        const byTitle = (column, title) => {
+            const t = String(title || '').trim().toLowerCase();
+            if (!t || !column) return [];
+            return Array.from(column.querySelectorAll('[data-plan-title]')).filter(el => el.getAttribute('data-plan-title') === t);
+        };
+
+        // A reference comment points at the week's reference row: find the reference and open its tab first.
+        const revealedRefId = stepIdx === 2 ? (refRef.current?.revealCommentTarget?.(comment) ?? null) : null;
+
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                const column = document.querySelector(`[data-plan-column="${stepIdx}"]`);
+                let primary = [];
+                let secondary = [];
+
+                if (stepIdx === 0) {
+                    const groups = topicRef.current?.getCommentTargetDetails?.(comment) || comment.topic_groups || [];
+                    const subIds = new Set(targetIds);
+                    groups.forEach(g => (g.subtopics || []).forEach(s => s.subtopic_id && subIds.add(Number(s.subtopic_id))));
+                    subIds.forEach(id => { secondary.push(...byAnchor(`subtopic:${id}`)); });
+                    groups.forEach(g => { if (g.topic_id) primary.push(...byAnchor(`topic:${g.topic_id}`)); });
+                    if (primary.length === 0) {
+                        primary = secondary.map(el => el.closest('[data-plan-anchor^="topic:"]')).filter(Boolean);
                     }
+                    if (primary.length === 0) targetIds.forEach(id => primary.push(...byAnchor(`topic:${id}`)));
+                } else if (stepIdx === 1) {
+                    targetIds.forEach(id => primary.push(...byAnchor(`tla:${id}`)));
+                    if (primary.length === 0) primary = byTitle(column, comment.target_title);
+                } else {
+                    if (revealedRefId != null) primary.push(...byAnchor(`ref:${revealedRefId}`));
+                    if (primary.length === 0) targetIds.forEach(id => primary.push(...byAnchor(`ref:${id}`)));
+                    if (primary.length === 0) primary = byTitle(column, comment.target_title);
+                }
+
+                primary = Array.from(new Set(primary));
+                secondary = Array.from(new Set(secondary));
+                const scrollTarget = secondary[0] || primary[0] || column;
+                if (!scrollTarget) return;
+                scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+                const flash = (els, cls) => els.forEach(el => {
+                    el.classList.remove(cls);
+                    void el.offsetWidth;
+                    el.classList.add(cls);
+                    flashTimersRef.current.push(setTimeout(() => el.classList.remove(cls), 3200));
                 });
-            }
+                if (primary.length === 0 && secondary.length === 0) {
+                    flash([column], styles.planFlash);
+                } else {
+                    flash(primary, styles.planFlash);
+                    flash(secondary, styles.planFlashExact);
+                }
+            }, 120);
+        });
+    };
+
+    const formatReturnDate = (raw) => {
+        if (!raw) return '';
+        const d = new Date(raw);
+        if (Number.isNaN(d.getTime())) return '';
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    };
+
+    const renderActiveCommentsList = () => {
+        // Every comment for the content that is open (pinned) above, tagged with its column.
+        const visibleComments = [];
+        [0, 1, 2].forEach(stepIdx => {
+            if (!pinnedSteps[stepIdx]) return;
+            const stateList = stepComments[stepIdx] || [];
+            const ref = stepRefFor(stepIdx);
+            const list = stateList.length > 0 ? stateList : (ref?.getComments ? ref.getComments() : []);
+            list.forEach(c => visibleComments.push({ comment: c, stepIdx, details: resolveCommentDetails(c) }));
         });
 
-        // Compute returned comment counts (total & unresolved) per role option for the active tab
-        const roleOptions = Array.from(roleOptionsMap.entries()).map(([value, label]) => {
-            const matchingComments = value === 'ALL'
-                ? comments
-                : comments.filter(c => c.commenter_role === value);
-            const totalCount = matchingComments.length;
-            const unresolvedRoleCount = matchingComments.filter(c => !c.resolved_status).length;
-            return {
-                value,
-                label,
-                totalCount,
-                unresolvedCount: unresolvedRoleCount
-            };
+        // Return filter: one return at a time, the latest by default.
+        const returnsMap = new Map();
+        visibleComments.forEach(({ details }) => {
+            const n = details.returnNumber;
+            if (!returnsMap.has(n) || (!returnsMap.get(n) && details.returnDate)) returnsMap.set(n, details.returnDate || null);
+        });
+        const returnNumbers = Array.from(returnsMap.keys()).sort((a, b) => b - a);
+        const activeReturn = returnNumbers.includes(selectedReturn) ? selectedReturn : (returnNumbers[0] ?? null);
+        const returnOptions = returnNumbers.map(n => {
+            const date = formatReturnDate(returnsMap.get(n));
+            return { value: n, label: `Return ${n}${date ? ` · ${date}` : ''}` };
         });
 
-        const filteredComments = selectedRoleFilter === 'ALL'
-            ? comments
-            : comments.filter(c => c.commenter_role === selectedRoleFilter);
+        const inReturn = visibleComments.filter(x => x.details.returnNumber === activeReturn);
 
-        // Group filtered comments per Return (Return 1, Return 2, ...)
-        const groupedByReturn = {};
-        const returnDatesByNum = {};
-
-        filteredComments.forEach(comment => {
-            const { returnNumber, returnDate } = resolveCommentDetails(comment);
-            if (!groupedByReturn[returnNumber]) {
-                groupedByReturn[returnNumber] = [];
-            }
-            groupedByReturn[returnNumber].push(comment);
-            if (!returnDatesByNum[returnNumber] && returnDate) {
-                returnDatesByNum[returnNumber] = returnDate;
+        // Approver filter (counts are for the selected return).
+        const roleOptionsMap = new Map([['ALL', 'All approvers']]);
+        ['PROGRAM_HEAD', 'LIBRARY_DIRECTOR', 'DEAN', 'INDUSTRY_CONSULTANT'].forEach(r => roleOptionsMap.set(r, formatApproverRoleLabel(r)));
+        inReturn.forEach(({ comment }) => {
+            if (comment.commenter_role && !roleOptionsMap.has(comment.commenter_role)) {
+                roleOptionsMap.set(comment.commenter_role, comment.commenter_role_label || formatApproverRoleLabel(comment.commenter_role));
             }
         });
+        const roleOptions = Array.from(roleOptionsMap.entries())
+            .map(([value, label]) => {
+                const matching = value === 'ALL' ? inReturn : inReturn.filter(x => x.comment.commenter_role === value);
+                return {
+                    value,
+                    label,
+                    totalCount: matching.length,
+                    unresolvedCount: matching.filter(x => !x.comment.resolved_status).length
+                };
+            })
+            .filter(opt => opt.value === 'ALL' || opt.totalCount > 0 || opt.value === selectedRoleFilter);
 
-        const sortedReturnNumbers = Object.keys(groupedByReturn)
-            .map(Number)
-            .sort((a, b) => a - b);
+        const inRole = selectedRoleFilter === 'ALL'
+            ? inReturn
+            : inReturn.filter(x => x.comment.commenter_role === selectedRoleFilter);
+
+        const statusCounts = {
+            all: inRole.length,
+            open: inRole.filter(x => !x.comment.resolved_status).length,
+            resolved: inRole.filter(x => x.comment.resolved_status).length
+        };
+        const listed = commentStatusFilter === 'open'
+            ? inRole.filter(x => !x.comment.resolved_status)
+            : commentStatusFilter === 'resolved'
+                ? inRole.filter(x => x.comment.resolved_status)
+                : inRole;
+
+        const openContent = [0, 1, 2].filter(i => pinnedSteps[i]).map(i => steps[i]).join(', ');
+        let emptyText = '';
+        if (visibleComments.length === 0) emptyText = `No comments on ${openContent || 'the open content'}.`;
+        else if (inRole.length === 0) emptyText = `No comments from ${roleOptionsMap.get(selectedRoleFilter) || 'this approver'} in this return.`;
+        else if (listed.length === 0) emptyText = commentStatusFilter === 'open' ? 'No open comments. Everything here is resolved.' : 'No resolved comments yet.';
 
         return (
             <div className={styles.checklistWrapper}>
-                {/* Custom Approver Role Filter Dropdown with Returned Comment Badges */}
-                <div className={styles.commentFilterBar}>
-                    <RoleFilterDropdown
-                        options={roleOptions}
-                        value={selectedRoleFilter}
-                        onChange={setSelectedRoleFilter}
-                    />
+                <div className={styles.fbFilters}>
+                    {returnOptions.length > 0 && (
+                        <div className={styles.fbReturnRow}>
+                            <RoleFilterDropdown
+                                options={returnOptions}
+                                value={activeReturn}
+                                onChange={setSelectedReturn}
+                            />
+                        </div>
+                    )}
+                    <div className={styles.fbFilterRow}>
+                        <div className={styles.fbSegmented} role="group" aria-label="Show comments">
+                            {[['all', 'All'], ['open', 'Open'], ['resolved', 'Resolved']].map(([key, label]) => (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    aria-pressed={commentStatusFilter === key}
+                                    className={`${styles.fbSegment} ${commentStatusFilter === key ? styles.fbSegmentOn : ''}`}
+                                    onClick={() => setCommentStatusFilter(key)}
+                                >
+                                    <span>{label}</span>
+                                    {statusCounts[key] > 0 && (
+                                        <span className={`${styles.fbCount} ${key === 'open' ? styles.fbCountOpen : ''}`}>{statusCounts[key]}</span>
+                                    )}
+                                </button>
+                            ))}
+                        </div>
+                        <div className={styles.fbRoleSlot}>
+                            <RoleFilterDropdown
+                                options={roleOptions}
+                                value={selectedRoleFilter}
+                                onChange={setSelectedRoleFilter}
+                                showTriggerBadge={false}
+                            />
+                        </div>
+                    </div>
                 </div>
 
-                {comments.length === 0 ? (
+                {emptyText ? (
                     <div className={styles.emptyChecklist}>
-                        <p style={{ textAlign: 'center', paddingTop: '28px', color: '#888', margin: 0 }}>
-                            No unresolved notes for {steps[currentStep]}.
-                        </p>
-                    </div>
-                ) : filteredComments.length === 0 ? (
-                    <div className={styles.emptyChecklist}>
-                        <p style={{ textAlign: 'center', paddingTop: '28px', color: '#888', margin: 0 }}>
-                            No comments from {roleOptionsMap.get(selectedRoleFilter) || 'selected role'} for {steps[currentStep]}.
-                        </p>
+                        <p style={{ textAlign: 'center', paddingTop: '20px', color: '#888', margin: 0 }}>{emptyText}</p>
                     </div>
                 ) : (
-                    sortedReturnNumbers.map((rNum) => {
-                        const groupComments = groupedByReturn[rNum] || [];
-                        const rawReturnDate = returnDatesByNum[rNum];
-                        const formattedReturnDate = rawReturnDate
-                            ? new Date(rawReturnDate).toLocaleDateString('en-US', {
-                                month: 'long',
-                                day: 'numeric',
-                                year: 'numeric'
-                            })
-                            : '';
+                    <div className={styles.fbList}>
+                        {listed.map(({ comment, stepIdx, details }) => {
+                            const ref = stepRefFor(stepIdx);
+                            const { type, text } = resolveCommentType(comment);
+                            const contentLabel = ['Topic', 'TLA', 'Reference'][stepIdx];
+                            const showContent = !(type && type.label.toLowerCase().includes(contentLabel.toLowerCase()));
+                            const topicGroups = stepIdx === 0
+                                ? (ref?.getCommentTargetDetails ? ref.getCommentTargetDetails(comment) : (comment.topic_groups || []))
+                                : [];
+                            const targetLabel = stepIdx !== 0
+                                ? (ref?.getCommentTargetLabel ? ref.getCommentTargetLabel(comment) : (comment.target_title || ''))
+                                : '';
+                            const timestamp = comment.createdAt || details.returnDate;
+                            const timeText = timestamp
+                                ? new Date(timestamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+                                : '';
+                            const resolved = Boolean(comment.resolved_status);
 
-                        return (
-                            <div key={`return-group-${rNum}`} className={styles.returnGroupSection}>
-                                <div className={styles.returnGroupHeader}>
-                                    <span className={styles.returnGroupTitle}>
-                                        Return {rNum}{formattedReturnDate ? ` - ${formattedReturnDate}` : ''}
-                                    </span>
-                                </div>
+                            return (
+                                <article
+                                    key={`${stepIdx}-${comment.comment_id}`}
+                                    className={`${pinnedHostClass} ${styles.fbCard} ${resolved ? styles.fbCardResolved : ''}`}
+                                >
+                                    <PinnedTags type={type} contentLabel={showContent ? contentLabel : null} />
 
-                                <div className={styles.returnGroupCards}>
-                                    {groupComments.map((comment) => {
-                                        const topicGroups = (currentStep === 0 && activeRef?.getCommentTargetDetails)
-                                            ? activeRef.getCommentTargetDetails(comment)
-                                            : (Array.isArray(comment.topic_groups) ? comment.topic_groups : []);
+                                    <header className={styles.fbWho}>
+                                        <span className={styles.fbAvatar} aria-hidden="true">{initialsOf(details.commenterName)}</span>
+                                        <div className={styles.fbAuthor}>
+                                            <strong>{details.commenterName}</strong>
+                                            <small>
+                                                {details.commenterRoleLabel}
+                                                {timeText && <> · <time dateTime={timestamp}>{timeText}</time></>}
+                                            </small>
+                                        </div>
+                                        <label className={`${styles.fbResolve} ${resolved ? styles.fbResolveOn : ''}`} title={resolved ? 'Mark as open again' : 'Mark as resolved'}>
+                                            <input
+                                                type="checkbox"
+                                                checked={resolved}
+                                                onChange={() => ref?.toggleComment && ref.toggleComment(comment.comment_id)}
+                                            />
+                                            <span className={styles.fbResolveBox} aria-hidden="true" />
+                                            <span>{resolved ? 'Resolved' : 'Open'}</span>
+                                        </label>
+                                    </header>
 
-                                        const {
-                                            commenterName,
-                                            commenterRoleLabel,
-                                            returnDate
-                                        } = resolveCommentDetails(comment);
-
-                                        const commentTimestamp = comment.createdAt || returnDate;
-
-                                        return (
-                                            <label
-                                                key={comment.comment_id}
-                                                className={`${styles.checklistItem} ${comment.resolved_status ? styles.itemResolved : ''}`}
-                                            >
-                                                <div className={styles.commentContent}>
-                                                    {/* 1. Top Header: Stakeholder Name + Role subtext on Left, Checkbox on Top-Right */}
-                                                    <div className={styles.commentItemHeader}>
-                                                        <div className={styles.commenterIdentity}>
-                                                            <span className={styles.commenterName}>{commenterName}</span>
-                                                            <span className={styles.commenterRole}>{commenterRoleLabel}</span>
-                                                        </div>
-
-                                                        <div className={styles.checkboxControl}>
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={comment.resolved_status}
-                                                                onChange={() => activeRef?.toggleComment && activeRef.toggleComment(comment.comment_id)}
-                                                            />
-                                                            <span className={styles.customCheckmark}></span>
-                                                        </div>
-                                                    </div>
-
-                                                    {/* 2. Target Context Block */}
-                                                    {currentStep === 0 && topicGroups.length > 0 ? (
-                                                        <div className={styles.topicTargetContainer}>
-                                                            {topicGroups.map((group, gIdx) => (
-                                                                <div key={group.topic_id || gIdx} className={styles.topicTargetGroup}>
-                                                                    <div className={styles.topicTargetParent}>
-                                                                        <span className={styles.topicTargetPrefix}>TOPIC:</span>
-                                                                        <span className={styles.topicTargetTitle}>{group.topic_title}</span>
-                                                                    </div>
-                                                                    {Array.isArray(group.subtopics) && group.subtopics.length > 0 && (
-                                                                        <div className={styles.subtopicTargetList}>
-                                                                            {group.subtopics.map((sub, sIdx) => (
-                                                                                <div key={sub.subtopic_id || sIdx} className={styles.subtopicTargetPill}>
-                                                                                    <span className={styles.subtopicBullet}>•</span>
-                                                                                    <span className={styles.subtopicTargetText}>{sub.title}</span>
-                                                                                </div>
-                                                                            ))}
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    ) : (
-                                                        <div className={styles.targetContextBadge}>
-                                                            <span className={styles.targetPrefix}>
-                                                                {currentStep === 1 ? 'TLA:' : currentStep === 2 ? 'REF:' : 'TARGET:'}
-                                                            </span>
-                                                            <span className={styles.targetText}>
-                                                                {activeRef?.getCommentTargetLabel
-                                                                    ? activeRef.getCommentTargetLabel(comment)
-                                                                    : (comment.target_title || 'General Item')}
-                                                            </span>
-                                                        </div>
+                                    {stepIdx === 0 && topicGroups.length > 0 ? (
+                                        <ul className={styles.fbAbout}>
+                                            {topicGroups.map((g, gIdx) => (
+                                                <li key={g.topic_id || gIdx}>
+                                                    {g.topic_title}
+                                                    {Array.isArray(g.subtopics) && g.subtopics.length > 0 && (
+                                                        <ul>{g.subtopics.map((s, sIdx) => <li key={s.subtopic_id || sIdx}>{s.title}</li>)}</ul>
                                                     )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : targetLabel ? (
+                                        <ul className={styles.fbAbout}><li>{targetLabel}</li></ul>
+                                    ) : null}
 
-                                                    {/* 3. Feedback Message Body */}
-                                                    <p className={styles.commentMessage}>{comment.message}</p>
+                                    <CommentText text={text} className={styles.fbMessage} />
 
-                                                    {/* 4. Bottom-Left Time-Only Footer (Date is shown in Return Group Header) */}
-                                                    <div className={styles.commentMetadata}>
-                                                        <span className={styles.metaDate}>
-                                                            {new Date(commentTimestamp).toLocaleTimeString('en-US', {
-                                                                hour: '2-digit',
-                                                                minute: '2-digit'
-                                                            })}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            </label>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        );
-                    })
+                                    <footer className={styles.fbMeta}>
+                                        <button type="button" className={styles.fbJump} onClick={() => handleShowInPlan(comment, stepIdx)}>
+                                            <Crosshair size={13} aria-hidden="true" /> Show in plan
+                                        </button>
+                                    </footer>
+                                </article>
+                            );
+                        })}
+                    </div>
                 )}
             </div>
         );
@@ -1834,6 +1886,7 @@ const TopicForm = () => {
                                     <div
                                         className={`${styles.plannerColumn} ${pinnedSteps[0] ? styles.plannerColumnPinned : styles.plannerColumnUnpinned} ${recentlyPinnedStep === 0 ? styles.plannerColumnJustPinned : ''}`}
                                         aria-hidden={!pinnedSteps[0]}
+                                        data-plan-column="0"
                                         onClick={() => setCurrentStep(0)}
                                     >
                                         <TopicSubForm
@@ -1865,6 +1918,7 @@ const TopicForm = () => {
                                     <div
                                         className={`${styles.plannerColumn} ${pinnedSteps[1] ? styles.plannerColumnPinned : styles.plannerColumnUnpinned} ${recentlyPinnedStep === 1 ? styles.plannerColumnJustPinned : ''}`}
                                         aria-hidden={!pinnedSteps[1]}
+                                        data-plan-column="1"
                                         onClick={() => setCurrentStep(1)}
                                     >
                                         <TLAForm
@@ -1889,6 +1943,7 @@ const TopicForm = () => {
                                     <div
                                         className={`${styles.plannerColumn} ${pinnedSteps[2] ? styles.plannerColumnPinned : styles.plannerColumnUnpinned} ${recentlyPinnedStep === 2 ? styles.plannerColumnJustPinned : ''}`}
                                         aria-hidden={!pinnedSteps[2]}
+                                        data-plan-column="2"
                                         onClick={() => setCurrentStep(2)}
                                     >
                                         <ReferenceForm
@@ -1920,26 +1975,10 @@ const TopicForm = () => {
                                                 <h3 style={{fontSize: '14px', margin: 0, fontWeight: 500}}>Review Feedback</h3>
                                             </div>
                                             <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
-                                                {unresolvedCount > 0 && <span className={styles.floatingBadge} style={{position: 'relative', top: 0, right: 0}}>{unresolvedCount}</span>}
                                                 <button onClick={() => setIsCommentsOpen(false)} className={styles.closeCollapse}>
                                                     <ChevronsRight size={20} />
                                                 </button>
                                             </div>
-                                        </div>
-                                        <div className={styles.feedbackStepTabs}>
-                                            {['Topics', 'TLAs', 'References'].map((shortLabel, idx) => (
-                                                <button
-                                                    key={shortLabel}
-                                                    type="button"
-                                                    className={`${styles.feedbackStepTab} ${currentStep === idx ? styles.feedbackStepTabActive : ''}`}
-                                                    onClick={() => setCurrentStep(idx)}
-                                                >
-                                                    <span>{shortLabel}</span>
-                                                    {stepCommentCounts[idx] > 0 && (
-                                                        <span className={styles.roleOptionBadge}>{stepCommentCounts[idx]}</span>
-                                                    )}
-                                                </button>
-                                            ))}
                                         </div>
                                         {renderActiveCommentsList()}
                                     </div>
@@ -1947,10 +1986,10 @@ const TopicForm = () => {
                                     <button
                                         className={styles.sidebarToggle}
                                         onClick={() => setIsCommentsOpen(true)}
-                                        title={`View Review Feedback for ${steps[currentStep]}`}
+                                        title={unresolvedCount > 0 ? 'View Review Feedback (open comments)' : 'View Review Feedback'}
                                     >
                                         <MessageSquare size={20} className={styles.headerIcon} />
-                                        {unresolvedCount > 0 && <span className={styles.collapsedBadge}>{unresolvedCount}</span>}
+                                        {unresolvedCount > 0 && <span className={styles.collapsedDot} aria-label="Open comments" />}
                                     </button>
                                 )}
                             </div>
