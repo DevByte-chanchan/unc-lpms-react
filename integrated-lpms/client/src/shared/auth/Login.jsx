@@ -104,14 +104,21 @@ const Login = () => {
   const toggleDemos = async () => {
     const nextOpen = !showDemos;
     setShowDemos(nextOpen);
-    if (nextOpen && !demosLoaded) {
+    if (nextOpen) await loadDemos();
+  };
+  // Fetched every time the list is opened, so a server that was restarting (or
+  // a database that was just reset) doesn't leave it stuck on "none".
+  const [demosError, setDemosError] = React.useState(false);
+  const loadDemos = async () => {
+    setDemosError(false);
+    try {
+      const res = await AuthAPI.demoAccounts();
+      setDemoAccounts(Array.isArray(res?.accounts) ? res.accounts : []);
+    } catch {
+      setDemoAccounts([]);
+      setDemosError(true);
+    } finally {
       setDemosLoaded(true);
-      try {
-        const res = await AuthAPI.demoAccounts();
-        setDemoAccounts(Array.isArray(res?.accounts) ? res.accounts : []);
-      } catch {
-        setDemoAccounts([]);
-      }
     }
   };
 
@@ -313,8 +320,13 @@ const Login = () => {
                     <span className={styles.demoEmail}>{acc.email}</span>
                   </button>
                 ))}
-                {demoAccounts.length === 0 && (
-                  <div className={styles.demoHint}>No demo accounts loaded.</div>
+                {demosLoaded && demoAccounts.length === 0 && (
+                  <div className={styles.demoHint}>
+                    {demosError
+                      ? 'Could not reach the server. Make sure it is running, then '
+                      : 'No demo accounts in the database. Run npm run db:reset (or npm run demo:passwords), then '}
+                    <button type="button" onClick={loadDemos} style={{ background: 'none', border: 'none', padding: 0, color: '#2563EB', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>try again</button>.
+                  </div>
                 )}
               </div>
             </div>
