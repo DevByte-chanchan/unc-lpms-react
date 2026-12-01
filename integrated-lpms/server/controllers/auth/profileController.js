@@ -87,9 +87,29 @@ exports.uploadSignature = async (req, res, next) => {
   }
 };
 
+// A user's signature as a PNG data URL for an export, or null (none uploaded, file missing, or it cannot be
+// decrypted). Converted to PNG so the export's image check (png / jpeg data URLs only) takes any upload.
+exports.signatureDataUrl = async (user) => {
+  try {
+    if (!user?.signature_path) return null;
+    const filePath = path.join(SIG_DIR, path.basename(user.signature_path));
+    if (!fs.existsSync(filePath)) return null;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getSigKey(), Buffer.from(user.signature_iv, 'hex'));
+    decipher.setAuthTag(Buffer.from(user.signature_tag, 'hex'));
+    const plain = Buffer.concat([decipher.update(fs.readFileSync(filePath)), decipher.final()]);
+    const png = await require('sharp')(plain).png().toBuffer();
+    return `data:image/png;base64,${png.toString('base64')}`;
+  } catch {
+    return null;
+  }
+};
+
 exports.getSignature = async (req, res, next) => {
   try {
+    // Only your own signature. Another person's reaches a plan's export through /assignments/:pcId/signatures,
+    // and only for a step they performed: a direct download would let anyone copy the Dean's signature.
     const targetId = Number(req.params.userId || req.user.user_id);
+    if (targetId !== Number(req.user.user_id)) return res.status(403).json({ error: 'You can only view your own signature.' });
     const user = await db.User.findByPk(targetId);
     if (!user || !user.signature_path) {
       return res.status(404).json({ error: 'No signature uploaded.' });

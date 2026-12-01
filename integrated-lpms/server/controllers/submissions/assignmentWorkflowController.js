@@ -507,55 +507,59 @@ exports.getReviewRecord = async (req, res, next) => {
   }
 };
 
+// The e-signatures for a plan's export, as PNG data URLs keyed the way the export reads them (instructor,
+// director-of-libraries, program-head, dean, industry-consultant). Only the person who performed each step signs,
+// and only in the latest round (after the last submission): the instructor who submitted, each approver who
+// accepted, the consultant who signed off. A step not done yet has no image, so a draft never carries the Dean's.
 exports.getOfferingSignatures = async (req, res, next) => {
   try {
     const pcId = Number(req.params.pcId);
-    const offering = await db.ProgramCourseOffering.findByPk(pcId, {
-      include: [{ model: db.Program, as: 'program' }, { model: db.Department, as: 'department' }],
-    });
+    const offering = await db.ProgramCourseOffering.findByPk(pcId);
     if (!offering) return res.status(404).json({ error: 'Offering not found.' });
     const assignment = await db.CourseOfferingAssignment.findOne({ where: { pc_offering_id: pcId }, order: [['co_assign_id', 'DESC']] });
+    const logs = assignment
+      ? await db.AssignmentWorkflowLog.findAll({ where: { co_assign_id: assignment.co_assign_id }, order: [['log_id', 'ASC']], raw: true })
+      : [];
+    const action = (l) => String(l.action_type || '').toUpperCase();
+    const lastSubmit = logs.map(action).lastIndexOf('SUBMITTED');
+    const round = lastSubmit >= 0 ? logs.slice(lastSubmit) : [];
+    const ROLE_KEYS = { LIBRARY_DIRECTOR: 'director-of-libraries', PROGRAM_HEAD: 'program-head', DEAN: 'dean' };
+    const signers = {};
+    if (lastSubmit >= 0) signers.instructor = logs[lastSubmit];
+    for (const l of round) {
+      const key = ROLE_KEYS[String(l.actor_role || '').toUpperCase()];
+      if (key && action(l) === 'ACCEPTED') signers[key] = l;
+      if (key && action(l) === 'RETURNED') delete signers[key];
+    }
+    const latestSignoff = await db.ConsultantSignoff.findOne({ where: { offering_id: pcId }, order: [['signed_at', 'DESC']] });
 
-    const users = await db.User.findAll({ attributes: ['user_id', 'name', 'role', 'roles', 'signature_path'] });
-    const findByRole = (r) => users.find((u) => (u.roles || [u.role]).includes(r));
+    const ids = [...Object.values(signers).map((l) => l.actor_user_id), latestSignoff?.consultant_user_id].filter(Boolean).map(Number);
+    const users = ids.length ? await db.User.findAll({ where: { user_id: ids } }) : [];
+    const byId = new Map(users.map((u) => [Number(u.user_id), u]));
+    const { signatureDataUrl } = require('../auth/profileController');
 
-    const instructor = assignment?.stakeholder_id ? users.find((u) => u.user_id === assignment.stakeholder_id) : findByRole('Instructor');
-    const programHead = offering.program?.stakeholder_id ? users.find((u) => u.user_id === offering.program.stakeholder_id) : findByRole('Program Head');
-    const libraryDirector = findByRole('Director of Libraries');
-    const dean = offering.department?.stakeholder_id ? users.find((u) => u.user_id === offering.department.stakeholder_id) : findByRole('Dean');
-
-    const serialize = (u, title) => u ? {
-      user_id: u.user_id,
-      name: u.name,
-      role: title,
-      hasSignature: Boolean(u.signature_path),
-      signatureUrl: u.signature_path ? `/api/profile/signature/${u.user_id}` : null,
-    } : null;
-
-    const latestSignoff = await db.ConsultantSignoff.findOne({
-      where: { offering_id: pcId },
-      order: [['signed_at', 'DESC']],
-    });
-    const consultantUser = latestSignoff?.consultant_user_id
-      ? users.find((u) => Number(u.user_id) === Number(latestSignoff.consultant_user_id))
-      : null;
-
-    const sigMap = {
-      instructor: serialize(instructor, 'Instructor'),
-      libraryDirector: serialize(libraryDirector, 'Director of Libraries'),
-      programHead: serialize(programHead, 'Program Head'),
-      dean: serialize(dean, 'Dean'),
-    };
+    const signatures = {};
+    const people = {};
+    for (const [key, log] of Object.entries(signers)) {
+      const user = byId.get(Number(log.actor_user_id));
+      people[key] = { user_id: log.actor_user_id, name: user?.name || log.actor_name || null, signedAt: log.createdAt, hasSignature: Boolean(user?.signature_path) };
+      const image = await signatureDataUrl(user);
+      if (image) signatures[key] = image;
+    }
+    const consultantUser = latestSignoff ? byId.get(Number(latestSignoff.consultant_user_id)) : null;
+    if (consultantUser) {
+      const image = await signatureDataUrl(consultantUser);
+      if (image) signatures['industry-consultant'] = image;
+    }
 
     return res.json({
-      ...sigMap,
-      signatures: sigMap,
+      signatures,
+      signers: people,
       consultant: latestSignoff ? {
         user_id: latestSignoff.consultant_user_id,
         name: latestSignoff.consultant_name || consultantUser?.name || 'Industry Consultant',
         signedAt: latestSignoff.signed_at,
         hasSignature: Boolean(consultantUser?.signature_path),
-        signatureUrl: consultantUser?.signature_path ? `/api/profile/signature/${consultantUser.user_id}` : null,
       } : null,
     });
   } catch (err) {
