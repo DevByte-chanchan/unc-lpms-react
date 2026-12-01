@@ -2,7 +2,7 @@ import Select from '../../../components/Select.jsx'
 import { alertDialog, confirmDialog, confirmLockable } from '../../../utils/appDialog.jsx'
 import { toast } from '../../../utils/toast.jsx'
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { PenLine as Edit3, Check, X, Plus, Trash as Trash2, Upload, Zap, Download, FileText } from 'lucide-react';
+import { PenLine as Edit3, Check, X, Plus, Trash as Trash2, Upload, Zap, Download, FileText, Lock } from 'lucide-react';
 import { SOURCE_LABEL } from '../../../utils/scanSource.js';
 import { DocumentBar, TemplateButton } from '../../../components/CourseDocumentBar.jsx';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
@@ -105,7 +105,6 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
 
   const uploadFront = async (file) => {
     if (!file) return
-    if (!(await confirmLockable('front pages'))) { if (frontRef.current) frontRef.current.value = ''; return }
     setBusy(true); setError(''); setNotice('')
     try {
       const pages = await countPdfPages(await file.arrayBuffer()).catch(() => 0)
@@ -220,6 +219,29 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
   const peos = rows?.peos || []
   const outcomes = rows?.outcomes || []
   const programName = data?.program?.name || ''
+  // "Confirm & lock" (server: utils/documentLocks.js): once the Program Head has checked a document and locked it this
+  // term, it can no longer be uploaded, edited or removed.
+  const poLocked = Boolean(data?.locks?.['po-peo'])
+  const frontLocked = Boolean(data?.locks?.front)
+  const canPo = Boolean(data?.canEdit) && !poLocked
+  const canFront = Boolean(data?.canEdit) && !frontLocked
+  const lockDocument = async (kind, what) => {
+    if (!(await confirmLockable(what))) return
+    setBusy(true)
+    try {
+      await fetchJson(`/api/program-outcomes/${programId}/lock/${kind}`, { method: 'POST' })
+      toast(`The ${what} is confirmed and locked.`)
+      await load(programId)
+    } catch (err) {
+      alertDialog(apiErrorMessage(err, 'It was not locked.'), { title: 'Not locked' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const LockMark = ({ what }) => (
+    <span role="img" aria-label={`Locked: the ${what} is confirmed`} title={`Locked: the Program Head confirmed the ${what}, so it can no longer be changed`}
+      style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--ink-muted, #64748B)', padding: '0 4px', cursor: 'help' }}><Lock size={15} /></span>
+  )
   const gaLabels = data?.graduateAttributes || ['EC', 'CL', 'ERC', 'LL']
 
   const update = (change) => setDraft(current => change(current))
@@ -234,7 +256,6 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
   const cancelEdit = () => { setDraft(copyData(data)); setEditing(false); setError('') }
 
   const save = async () => {
-    if (!(await confirmLockable('PO and PEO table'))) return
     setBusy(true)
     setError('')
     try {
@@ -275,7 +296,7 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
         {!frontView && <div className={pageStyles.pageHeaderActions}>
           {!editing ? (
             <>
-              {data?.canEdit && (
+              {canPo && (
                 <HeaderButton onClick={startEdit} icon={<Edit3 />}>Edit</HeaderButton>
               )}
               <HeaderButton variant="primary" onClick={handleView} disabled={!data} icon={<Download />}>Export</HeaderButton>
@@ -313,7 +334,10 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
         </Loading>
       )}
 
-      {data && !frontView && data.canEdit && (
+      {data && !frontView && data.canEdit && poLocked && (
+        <DocumentBar label="PO and PEO table" status="confirmed and locked."><LockMark what="PO and PEO table" /></DocumentBar>
+      )}
+      {data && !frontView && canPo && (
         <DocumentBar label="Import" status={editing ? 'check, then Save.' : 'Excel or PDF fills the tables below.'}>
           <TemplateButton path="/api/program-outcomes/template.xlsx" name="PO-PEO-template.xlsx" onError={setError} />
           <input ref={importRef} type="file" accept=".xlsx,.xls,.pdf,application/pdf" hidden aria-label="PO and PEO spreadsheet" onChange={e => importSheet(e.target.files?.[0])} />
@@ -331,6 +355,9 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
               <FileText size={14} /> From front pages
             </button>
           )}
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy || editing} title="Check the tables first: once locked they can no longer be changed" onClick={() => lockDocument('po-peo', 'PO and PEO table')}>
+            <Lock size={14} /> Confirm &amp; lock
+          </button>
         </DocumentBar>
       )}
 
@@ -339,7 +366,8 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
           front === undefined ? 'checking…' : front ? `${front.pages}-page PDF, added to exports.` : 'none, generated pages are used.'
         }>
           {/* No View button: the PDF is already shown below, with full screen and Download in its toolbar. */}
-          {data.canEdit && (
+          {data.canEdit && frontLocked && <LockMark what="front pages" />}
+          {canFront && (
             <>
               <input ref={frontRef} type="file" accept="application/pdf,.pdf" hidden aria-label="Front pages PDF" onChange={e => uploadFront(e.target.files?.[0])} />
               <button type="button" className="btn btn-secondary btn-sm" disabled={busy || editing} onClick={() => frontRef.current?.click()}>
@@ -349,6 +377,9 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
                 <Zap size={14} /> {busy ? 'Reading…' : 'Check'}
               </button>}
               {front && <button type="button" className="btn btn-danger-outline btn-sm" disabled={busy || editing} onClick={removeFront}>Remove</button>}
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy || editing} title="Check the front pages first: once locked they can no longer be changed" onClick={() => lockDocument('front', 'front pages')}>
+                <Lock size={14} /> Confirm &amp; lock
+              </button>
             </>
           )}
         </DocumentBar>
@@ -379,7 +410,6 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
         </div>
       )}
       {/* Locked for the term once an instructor is assigned to one of the program's courses (server: programLocked). */}
-      {data?.locked && <div role="status" className={styles.ok}>Locked: an instructor is already assigned to a course of this program this term, so the front pages and the PO and PEO table can no longer be changed.</div>}
       {error && <div role="alert" className={styles.alert}>{error}</div>}
       {notice && <div role="status" className={styles.ok}>{notice}</div>}
 

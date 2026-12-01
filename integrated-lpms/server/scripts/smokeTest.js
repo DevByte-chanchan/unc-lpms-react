@@ -338,29 +338,29 @@ async function run() {
     assert.strictEqual(resub.body.stage, 'parallel_review');
     record('Step 4: Instructor Resolves Comment + Resubmits -> parallel_review', `resolved commentId=${commentId}`);
 
-    // Step 5: Library Director approves; Premature Dean approval MUST be rejected (HTTP 400)
-    const ldApprove = await api('POST', '/api/assignments/action', {
-      token: tokens.library,
-      body: { pc_offering_id: 2, action: 'APPROVE', note: 'References verified.' },
-    });
-    assert.strictEqual(ldApprove.status, 200, `LD approve failed: ${ldApprove.status} ${JSON.stringify(ldApprove.body)}`);
-    assert.strictEqual(ldApprove.body.workflow?.stage, 'parallel_review', 'Stage must stay parallel_review until PH approves');
-
+    // Step 5: Premature Dean approval MUST be rejected (HTTP 400) while the Director of Libraries has not approved.
+    // HCI's instructor is Kristine, who is also this program's Program Head: her submission passed the Program Head
+    // step for her (utils/reviewScope.js passOwnReview), so the plan waits on the Director of Libraries only.
     const earlyDean = await api('POST', '/api/assignments/action', {
       token: tokens.dean,
       body: { pc_offering_id: 2, action: 'APPROVE', note: 'Premature approval attempt' },
     });
     assert.strictEqual(earlyDean.status, 400, `Expected 400 premature Dean gate, got ${earlyDean.status}`);
-    record('Step 5: LD Approves + Premature Dean Gate Rejected', `HTTP 400 (${earlyDean.body.error})`);
+    const ldApprove = await api('POST', '/api/assignments/action', {
+      token: tokens.library,
+      body: { pc_offering_id: 2, action: 'APPROVE', note: 'References verified.' },
+    });
+    assert.strictEqual(ldApprove.status, 200, `LD approve failed: ${ldApprove.status} ${JSON.stringify(ldApprove.body)}`);
+    assert.strictEqual(ldApprove.body.workflow?.stage, 'dean_review', 'Own plan: the Program Head step is passed, so LD approval moves it to the Dean');
+    record('Step 5: Premature Dean Gate Rejected + LD Approves -> dean_review', `HTTP 400 (${earlyDean.body.error})`);
 
-    // Step 6: Program Head approves -> dean_review
+    // Step 6: the Program Head cannot approve their own plan
     const phApprove = await api('POST', '/api/assignments/action', {
       token: tokens.ph,
       body: { pc_offering_id: 2, action: 'APPROVE', note: 'COAEP and CO-PO alignment verified.' },
     });
-    assert.strictEqual(phApprove.status, 200, `PH approve failed: ${phApprove.status} ${JSON.stringify(phApprove.body)}`);
-    assert.strictEqual(phApprove.body.workflow?.stage, 'dean_review');
-    record('Step 6: Program Head Approves -> dean_review', 'Both LD & PH accepted');
+    assert.ok([400, 403].includes(phApprove.status), `Expected the Program Head's own-plan approval refused, got ${phApprove.status}`);
+    record('Step 6: Program Head cannot approve own plan', `HTTP ${phApprove.status}`);
 
     // Step 7: Dean final approval -> approved + deferred revision 1 -> 2 + ReviewRecordSnapshot + EditLock
     const deanApprove = await api('POST', '/api/assignments/action', {

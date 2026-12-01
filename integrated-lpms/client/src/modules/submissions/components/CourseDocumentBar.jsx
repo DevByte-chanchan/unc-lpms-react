@@ -47,7 +47,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   const [saving, setSaving] = useState(false)
   const [scanError, setScanError] = useState('')
   const canEdit = getSession()?.role === 'program-head'
-  // an instructor is assigned to the offering: the document stays as it is (no Upload, Replace, Scan or Remove)
+  // the Program Head confirmed and locked it ("Confirm & lock"): it stays as it is (no Upload, Replace, Scan or Remove)
   const [locked, setLocked] = useState(false)
   const [planCos, setPlanCos] = useState(null)
 
@@ -57,7 +57,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     try {
       const info = await fetchJson(`/api/course-documents/${pcId}`)
       setDoc(info[kind] || null)
-      setLocked(Boolean(info.locked))
+      setLocked(Boolean(info.locks?.[kind]))
       setPlanCos(info.planCos || null)
     } catch {
       setDoc(null)
@@ -70,12 +70,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     setBusy(true); setError('')
     try { await action(); await load(); toast(done) } catch (err) { alertDialog(apiErrorMessage(err, 'The change was not saved.'), { title: 'Not saved' }) } finally { setBusy(false) }
   }
-  const upload = async (file) => {
-    if (!file) return
-    if (!(await confirmLockable(label))) { if (fileRef.current) fileRef.current.value = ''; return }
-    return uploadNow(file)
-  }
-  const uploadNow = (file) => run(async () => {
+  const upload = (file) => file && run(async () => {
     await fetchJson(`/api/course-documents/${pcId}/${kind}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) }, body: file,
     })
@@ -99,7 +94,6 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     }
   }
   const saveScan = async (data) => {
-    if (!(await confirmLockable(label))) return
     setSaving(true); setScanError('')
     try {
       await fetchJson(`/api/course-documents/${pcId}/${kind}/scanned`, {
@@ -131,7 +125,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
       {canEdit && <TemplateButton path={`/api/course-documents/template/${kind}`} name={`${kind === 'coaep' ? 'COAEP' : 'CO-PO'}-template.xlsx`} onError={setError} />}
       {doc && <button type="button" className="btn btn-secondary btn-sm" onClick={() => openCourseDocument(pcId, kind, doc).catch(() => setError('The file could not be opened.'))}>View</button>}
       {canEdit && locked && (
-        <span role="img" aria-label="Locked: an instructor is assigned" title="Locked: an instructor is already assigned to this course offering, so this document can no longer be changed"
+        <span role="img" aria-label={`Locked: the ${label} is confirmed`} title={`Locked: the Program Head confirmed the ${label}, so it can no longer be changed`}
           style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--ink-muted, #64748B)', padding: '0 4px', cursor: 'help' }}><Lock size={15} /></span>
       )}
       {canEdit && !locked && (
@@ -145,6 +139,10 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
             <Zap size={14} /> {busy ? 'Reading…' : 'Scan'}
           </button>
           {doc && <button type="button" className="btn btn-danger-outline btn-sm" disabled={busy} onClick={remove}>Remove</button>}
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy} title="Check it first: once locked it can no longer be changed"
+            onClick={async () => { if (await confirmLockable(label)) run(() => fetchJson(`/api/course-documents/${pcId}/${kind}/lock`, { method: 'POST' }), `${label} confirmed and locked.`) }}>
+            <Lock size={14} /> Confirm &amp; lock
+          </button>
         </>
       )}
       {scan && <ScanReviewModal kind={kind} file={scan.file} result={scan.result} planCos={planCos} busy={saving} error={scanError}

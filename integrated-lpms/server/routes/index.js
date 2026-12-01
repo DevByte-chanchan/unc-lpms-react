@@ -369,11 +369,12 @@ router.post('/program-outcomes/:programId/scan', requireAuth, requireRole('Progr
 router.get('/program-outcomes/:programId/front-pages', requireAuth, poFilesCtrl.getFrontPages);
 router.post('/program-outcomes/:programId/front-pages/check', requireAuth, requireRole('Program Head'), poFilesCtrl.checkFrontPages);
 router.get('/program-outcomes', requireAuth, progDocCtrl.getProgramOutcomes);
-router.put('/program-outcomes', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), poFilesCtrl.refuseWhenProgramLocked, progDocCtrl.saveProgramOutcomes);
+router.put('/program-outcomes', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), poFilesCtrl.refuseWhenProgramLocked('po-peo'), progDocCtrl.saveProgramOutcomes);
 
-router.post('/programs/:programId/front-page', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), poFilesCtrl.refuseWhenProgramLocked, progDocCtrl.uploadFrontPage);
+router.post('/programs/:programId/front-page', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), poFilesCtrl.refuseWhenProgramLocked('front'), progDocCtrl.uploadFrontPage);
 router.get('/programs/:programId/front-page', requireAuth, progDocCtrl.getFrontPagePdf);
-router.delete('/programs/:programId/front-page', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), poFilesCtrl.refuseWhenProgramLocked, progDocCtrl.deleteFrontPage);
+router.delete('/programs/:programId/front-page', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), poFilesCtrl.refuseWhenProgramLocked('front'), progDocCtrl.deleteFrontPage);
+router.post('/program-outcomes/:programId/lock/:kind', requireAuth, requireRole('Program Head'), poFilesCtrl.lockProgramDocument);
 
 // one offering's documents, under the plan access rules (?pc_offering_id= is required)
 router.get('/course-documents', requireAuth, (req, res, next) => {
@@ -394,6 +395,7 @@ router.get('/course-documents/:pcId/:kind/file', requireAuth, requireOfferingAcc
 router.put('/course-documents/:pcId/:kind', requireAuth, requireRole('Program Head'), rawFile, courseDocCtrl.upload);
 router.delete('/course-documents/:pcId/:kind', requireAuth, requireRole('Program Head'), courseDocCtrl.remove);
 router.post('/course-documents/:pcId/:kind/scan', requireAuth, requireRole('Program Head'), rawFile, courseDocCtrl.scan);
+router.post('/course-documents/:pcId/:kind/lock', requireAuth, requireRole('Program Head'), requireOfferingAccess, courseDocCtrl.lock);
 router.put('/course-documents/:pcId/:kind/scanned', requireAuth, requireRole('Program Head'), courseDocCtrl.saveScanned);
 router.post('/course-documents/:pcId/coaep', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), courseDocCtrl.refuseWhenLocked, (req, res, next) => {
   req.body = { ...req.body, pc_offering_id: req.params.pcId, kind: 'coaep' };

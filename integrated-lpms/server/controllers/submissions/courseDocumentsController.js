@@ -52,16 +52,10 @@ const headsOffering = async (req, res, pcId) => {
   return true;
 };
 
-// Locked once the Program Head has assigned an instructor to the offering: from then on the COAEP / CO-PO cannot be
-// uploaded, replaced, rescanned or removed; it stays as built from the plan or as uploaded before the assignment.
-const { Op } = db.Sequelize;
-const assignedToInstructor = async (pcId) => Boolean(await db.CourseOfferingAssignment.findOne({
-  where: { pc_offering_id: pcId, [Op.or]: [{ stakeholder_id: { [Op.ne]: null } }, { faculty_id: { [Op.ne]: null } }] },
-  attributes: ['co_assign_id'],
-}));
-const lockedProblem = async (p) => (await assignedToInstructor(p.pcId)
-  ? 'An instructor is already assigned to this course offering, so its documents can no longer be changed.'
-  : null);
+// Locked once the Program Head checks the document and confirms it with "Confirm & lock" (utils/documentLocks.js,
+// POST /course-documents/:pcId/:kind/lock): from then on it cannot be uploaded, replaced, rescanned or removed.
+const documentLocks = require('../../utils/documentLocks');
+const lockedProblem = (p) => documentLocks.lockedProblem(p.kind, p.pcId);
 
 // Rows saved as JSON (the seed, or POST /course-documents from the Composition sync) hold the sync's own shape
 // ({ course_outcomes } / { alignments }); the page and the exports read the uploaded-sheet shape, so turn one into
@@ -146,8 +140,9 @@ exports.info = async (req, res, next) => {
   try {
     const rows = await db.CourseDocument.findAll({ where: { pc_offering_id: asInt(req.params.pcId) }, raw: true });
     const out = Object.fromEntries(KINDS.map((k) => [k, null]));
-    // the bar hides Replace, Scan and Remove when this is true
-    out.locked = await assignedToInstructor(asInt(req.params.pcId));
+    // { coaep, 'co-po' }: { lockedAt } once confirmed and locked; the bar then hides Upload, Replace, Scan and Remove
+    out.locks = {};
+    for (const k of KINDS) out.locks[k] = await documentLocks.lockOf(k, asInt(req.params.pcId));
     // the scan review window says when a read count differs from this (the save needs the same number)
     out.planCos = await db.CourseOutcome.count({ where: { pc_offering_id: asInt(req.params.pcId) } });
     for (const r of rows) {
@@ -292,12 +287,24 @@ exports.template = async (req, res, next) => {
 // for the COAEP status of the course picker (coaepController.coaepStatus)
 exports.parsedOfRow = parsedOf;
 
+// POST /course-documents/:pcId/:kind/lock: the Program Head has checked the document; it is locked from now on.
+exports.lock = async (req, res, next) => {
+  try {
+    const pcId = asInt(req.params.pcId);
+    if (!pcId || !KINDS.includes(req.params.kind)) return res.status(400).json({ error: 'Unknown document.' });
+    if (!(await db.ProgramCourseOffering.findByPk(pcId))) return res.status(404).json({ error: 'Course offering not found.' });
+    await documentLocks.lock(req.params.kind, pcId, req.user.user_id);
+    return res.json({ locked: true });
+  } catch (err) { return next(err); }
+};
+
 // The same lock on the older save routes (POST /course-documents, POST /course-documents/:pcId/coaep), which
 // otherwise write a document straight past it.
 exports.refuseWhenLocked = async (req, res, next) => {
   try {
     const pcId = asInt(req.params?.pcId || req.body?.pc_offering_id);
-    const problem = pcId ? await lockedProblem({ pcId }) : null;
+    const kind = String(req.body?.kind || 'coaep').toLowerCase();
+    const problem = pcId ? await lockedProblem({ pcId, kind }) : null;
     return problem ? res.status(409).json({ error: problem }) : next();
   } catch (err) {
     return next(err);
