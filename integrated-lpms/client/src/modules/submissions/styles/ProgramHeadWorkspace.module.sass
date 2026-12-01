@@ -254,14 +254,19 @@
 
 // Program Documents: the title, tabs and Export stay at the top while the page scrolls.
 .flowPage > .pageHeader
-  // The shell pads the page 16px at the top (CoreSkeleton $page-pad-top); the header covers that strip when it
-  // sticks, so rows never show above it.
+  // The shell pads the page 24px at the top (shared/shell/CoreSkeleton $page-pad-top; 16px at 1024px and under); the
+  // header covers that strip when it sticks, so the page behind never shows above it.
   position: sticky
-  top: -16px
+  top: -24px
   z-index: 5
   background: white
-  margin-top: -16px
-  padding: 16px 0 10px
+  margin-top: -24px
+  padding: 24px 0 10px
+
+  @media (max-width: 1024px)
+    top: -16px
+    margin-top: -16px
+    padding-top: 16px
 
 // The Program Documents file bar: an icon tile, the document's name over what is used, the buttons at the right.
 .docBar
