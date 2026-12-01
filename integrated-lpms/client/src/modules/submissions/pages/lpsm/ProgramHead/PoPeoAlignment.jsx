@@ -1,5 +1,5 @@
 import Select from '../../../components/Select.jsx'
-import { alertDialog, confirmDialog } from '../../../utils/appDialog.jsx'
+import { alertDialog, confirmDialog, confirmLockable } from '../../../utils/appDialog.jsx'
 import { toast } from '../../../utils/toast.jsx'
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { PenLine as Edit3, Check, X, Plus, Trash as Trash2, Upload, Zap, Download, FileText } from 'lucide-react';
@@ -105,6 +105,7 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
 
   const uploadFront = async (file) => {
     if (!file) return
+    if (!(await confirmLockable('front pages'))) { if (frontRef.current) frontRef.current.value = ''; return }
     setBusy(true); setError(''); setNotice('')
     try {
       const pages = await countPdfPages(await file.arrayBuffer()).catch(() => 0)
@@ -233,6 +234,7 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
   const cancelEdit = () => { setDraft(copyData(data)); setEditing(false); setError('') }
 
   const save = async () => {
+    if (!(await confirmLockable('PO and PEO table'))) return
     setBusy(true)
     setError('')
     try {
@@ -376,6 +378,8 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
             : `Not ready, courses can't be assigned. Missing: ${data.readiness.missing.join('; ')}.`}
         </div>
       )}
+      {/* Locked for the term once an instructor is assigned to one of the program's courses (server: programLocked). */}
+      {data?.locked && <div role="status" className={styles.ok}>Locked: an instructor is already assigned to a course of this program this term, so the front pages and the PO and PEO table can no longer be changed.</div>}
       {error && <div role="alert" className={styles.alert}>{error}</div>}
       {notice && <div role="status" className={styles.ok}>{notice}</div>}
 

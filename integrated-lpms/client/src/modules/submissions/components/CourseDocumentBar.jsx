@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { alertDialog, confirmDialog } from '../utils/appDialog.jsx'
+import { alertDialog, confirmDialog, confirmLockable } from '../utils/appDialog.jsx'
 import { toast } from '../utils/toast.jsx'
 import { Download, FileText, Lock, Upload, Zap } from 'lucide-react'
 import { fetchJson, apiErrorMessage } from '../utils/api.js'
@@ -70,7 +70,12 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     setBusy(true); setError('')
     try { await action(); await load(); toast(done) } catch (err) { alertDialog(apiErrorMessage(err, 'The change was not saved.'), { title: 'Not saved' }) } finally { setBusy(false) }
   }
-  const upload = (file) => file && run(async () => {
+  const upload = async (file) => {
+    if (!file) return
+    if (!(await confirmLockable(label))) { if (fileRef.current) fileRef.current.value = ''; return }
+    return uploadNow(file)
+  }
+  const uploadNow = (file) => run(async () => {
     await fetchJson(`/api/course-documents/${pcId}/${kind}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) }, body: file,
     })
@@ -94,6 +99,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     }
   }
   const saveScan = async (data) => {
+    if (!(await confirmLockable(label))) return
     setSaving(true); setScanError('')
     try {
       await fetchJson(`/api/course-documents/${pcId}/${kind}/scanned`, {

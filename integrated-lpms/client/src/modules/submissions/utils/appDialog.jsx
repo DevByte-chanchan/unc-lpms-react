@@ -21,6 +21,12 @@ export const confirmDialog = (message, { title = 'Are you sure?', confirmLabel =
 export const confirmDiscard = async (dirty, message = 'What you entered in this window will be lost.') =>
   !dirty || confirmDialog(message, { title: 'Discard changes?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true })
 
+// Before saving one of the Program Documents (front pages, PO / PEO, CO-PO, COAEP): it locks once an instructor is
+// assigned, so the Program Head checks it is correct first. Resolves true when they confirm.
+export const confirmLockable = (what) => confirmDialog(
+  `Check the ${what} before saving. Once an instructor is assigned to a course, it is locked and can no longer be changed.`,
+  { title: 'Is everything correct?', confirmLabel: 'Yes, it is correct', cancelLabel: 'Check again' })
+
 // A message with one OK button.
 export const alertDialog = (message, { title = 'Something went wrong' } = {}) =>
   open({ title, message, confirmLabel: 'OK', cancelLabel: null, danger: false, tone: 'error' })

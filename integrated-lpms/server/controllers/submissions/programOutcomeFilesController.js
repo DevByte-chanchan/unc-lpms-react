@@ -12,6 +12,7 @@
 const xlsx = require('xlsx');
 const db = require('../../models');
 const { scanDocument, frontPageCheck, ScanError } = require('../../utils/documentScan');
+const { currentTerm } = require('../../services/termGuard');
 
 const GRADUATE_ATTRIBUTES = ['EC', 'CL', 'ERC', 'LL'];
 const asInt = (value) => (/^\d+$/.test(String(value ?? '')) ? Number(value) : null);
@@ -165,3 +166,24 @@ exports.checkFrontPages = async (req, res, next) => {
 };
 
 exports.parseProgramOutcomes = parseProgramOutcomes;
+
+// Locked once the Program Head has assigned an instructor to any of the program's course offerings in the current
+// term: the front pages and the PO / PEO table then stay as they are for the term (as the COAEP and CO-PO do).
+const programLocked = async (programId) => {
+  const term = await currentTerm();
+  if (!term) return false;
+  const [row] = await select(`SELECT 1 AS x FROM CourseOfferingAssignments a
+    JOIN ProgramCourseOfferings o ON o.pc_offering_id = a.pc_offering_id
+    WHERE o.program_id = ? AND o.academic_period_id = ? AND (a.stakeholder_id IS NOT NULL OR a.faculty_id IS NOT NULL) LIMIT 1`,
+  [programId, term.academic_period_id]);
+  return Boolean(row);
+};
+const LOCKED = 'An instructor is already assigned to a course of this program this term, so its front pages and PO / PEO table can no longer be changed.';
+exports.programLocked = programLocked;
+// For the older save routes (PUT /program-outcomes, /programs/:programId/front-page), which would write past the lock.
+exports.refuseWhenProgramLocked = async (req, res, next) => {
+  try {
+    const programId = asInt(req.params?.programId || req.body?.program_id || req.query?.program_id);
+    return programId && await programLocked(programId) ? res.status(409).json({ error: LOCKED }) : next();
+  } catch (err) { return next(err); }
+};

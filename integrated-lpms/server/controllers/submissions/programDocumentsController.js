@@ -38,8 +38,10 @@ exports.getProgramOutcomes = async (req, res, next) => {
       })),
       peos,
       frontPage: frontPage || null,
-      // the page shows Edit and the front-page upload only to who may change them
+      // the page shows Edit and the front-page upload only to who may change them, and not once locked for the term
+      // (an instructor is assigned to one of the program's courses: programOutcomeFilesController.programLocked)
       canEdit: await mayEditProgram(req.user, programId),
+      locked: await require('./programOutcomeFilesController').programLocked(programId),
     });
   } catch (err) {
     return next(err);
