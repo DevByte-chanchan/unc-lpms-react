@@ -63,6 +63,7 @@ function normalizeProgramOutcomesResponse(raw) {
     programOutcomes: rawOutcomes,
     frontPage: raw.frontPage || null,
     canEdit: Boolean(raw.canEdit),
+    locks: raw.locks || {},
   };
 }
 

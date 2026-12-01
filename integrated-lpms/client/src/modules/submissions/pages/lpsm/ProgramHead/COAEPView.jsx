@@ -1,4 +1,4 @@
-import Select from '../../../components/Select.jsx'
+import CoursePicker from '../../../components/CoursePicker.jsx'
 import { useEffect, useState } from 'react';
 import { Download, FileText } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
@@ -11,12 +11,14 @@ import HeadBodyTable from '../../../components/HeadBodyTable.jsx';
 import { Loading, TableSkeleton, BarSkeleton } from '../../../components/LoadingSkeleton.jsx';
 import { buildCoaepHtml } from '../../../utils/syllabusPdfHtml.js';
 import { courseOptions } from '../../../utils/offeringLabels.js';
+import { useTermFilter } from '../../../../../shared/period.jsx';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
 import { getSession } from '../../../utils/session.js';
 import { fetchFormInfo } from '../../../utils/formSettings.js';
 import { buildGeneratedCoaepRecord } from '../../../utils/generatedCoaepRecord.js';
 import unclogo from '../../../assets/unclogo.png';
 import cc from '../../../styles/SyllabusPreview.module.sass';
+import tbl from '../../../styles/AlignmentTables.module.sass';
 import pageStyles from '../../../styles/ProgramHeadWorkspace.module.sass';
 import styles from '../../../styles/PoPeoAlignment.module.sass';
 import { titleClass } from '../../../../../shared/PageTitle.jsx';
@@ -32,22 +34,27 @@ const COAEPView = ({ tabs = null }) => {
   const [error, setError] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploaded, setUploaded] = useState(null);
+  // { [offeringId]: { complete, missing } } for the picker's filter and badges (server: coaepController.coaepStatus)
+  const [status, setStatus] = useState(null);
 
   // The Program Head's assigned offerings, one entry per term and revision (like the CO and PO tab),
   // so the COAEP of an older term can be opened too.
+  // The Current Term selector's term: the picker lists that term's offerings only.
+  const termFilter = useTermFilter();
   useEffect(() => {
     let active = true;
     fetchJson('/api/assignments?limit=500')
       .then(response => {
         if (!active) return;
         const rows = Array.isArray(response) ? response : (response.data || []);
-        const { options, selected } = courseOptions(rows);
+        const { options, selected } = courseOptions(rows, termFilter);
         setCourses(options);
         setOfferingId(selected);
+        if (options.length) fetchJson(`/api/coaep-status?ids=${options.map(o => o.id).join(',')}`).then(s => { if (active) setStatus(s); }).catch(() => {});
       })
       .catch(err => { if (active) { setCourses([]); setError(apiErrorMessage(err, 'Could not load your courses.')); } });
     return () => { active = false; };
-  }, []);
+  }, [termFilter.year, termFilter.sem]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const course = (courses || []).find(item => item.id === offeringId);
   const courseCode = course?.code || '';
@@ -75,6 +82,12 @@ const COAEPView = ({ tabs = null }) => {
     courseName: course?.name,
     payload: sheet ? { ...(serverCoaep || {}), cos: sheet } : (serverCoaep || null),
   });
+
+  // How many ILOs (or COs without one) lack an assessment tool: such a COAEP is not shown or exported as finished.
+  const incomplete = generatedRecord
+    ? generatedRecord.cos.filter(co => !co.ilos?.length).length
+      + generatedRecord.cos.flatMap(co => co.ilos || []).filter(ilo => !(ilo.assessments || []).some(a => String(a.name || '').trim())).length
+    : 0;
 
   // The same COAEP as the PDF, as an Excel file in the form's layout (server: utils/coaepWorkbook.js).
   const exportExcel = async () => {
@@ -121,7 +134,7 @@ const COAEPView = ({ tabs = null }) => {
         <div className={`${pageStyles.page} ${pageStyles.flowPage}`}>
           <div className={pageStyles.pageHeader}>
             {tabs || <h2 className={titleClass}>Course Assessment &amp; Evaluation Plan (COAEP)</h2>}
-            {(generatedRecord || uploaded) && (
+            {((generatedRecord && !incomplete) || uploaded) && (
               <div className={pageStyles.pageHeaderActions}>
                 {generatedRecord && (
                   <HeaderButton onClick={exportExcel} icon={<Download />}>Export Excel</HeaderButton>
@@ -132,24 +145,22 @@ const COAEPView = ({ tabs = null }) => {
           </div>
 
           <div className={pageStyles.toolbarControls}>
-            <Select
-              variant="pill"
-              prefix="Course:"
-              value={offeringId}
-              onChange={event => setOfferingId(event.target.value)}
-              placeholder={courses === null ? 'Loading…' : 'Select…'}
-              aria-label="Select course"
-            >
-              {(courses || []).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </Select>
+            <CoursePicker options={courses || []} value={offeringId} onChange={setOfferingId} status={status} loading={courses === null} />
           </div>
 
           <CourseDocumentBar pcId={offeringId} kind="coaep" label="COAEP" onChange={setUploaded} />
 
           {error && <div role="alert" className={styles.alert}>{error}</div>}
 
-          {generatedRecord ? (
-            <div style={{ minWidth: 0 }}><HeadBodyTable flow label="COURSE ASSESSMENT & EVALUATION PLAN (COAEP)" tableClass={cc.ccTable}
+          {generatedRecord && incomplete ? (
+            // An incomplete COAEP is not shown as a table (a form full of "—" reads as finished): say what is missing.
+            <EmptyState
+              icon={<FileText size={22} strokeWidth={1.6} />}
+              title="This COAEP is not complete yet"
+              hint={`${incomplete} of the plan's learning outcomes ${incomplete === 1 ? 'has' : 'have'} no assessment tool. It shows here once the instructor adds them, or upload the complete COAEP above (Template gives the layout).`}
+            />
+          ) : generatedRecord ? (
+            <div style={{ minWidth: 0 }}><HeadBodyTable flow label="COURSE ASSESSMENT & EVALUATION PLAN (COAEP)" tableClass={`${cc.ccTable} ${tbl.plain}`} className={tbl.plainWrap}
               widths={[40, 250, 300, 260, 220]}
               head={(
                 // The official form's columns (UNC-FM-VPAA-02): the CO number shares the statement's header.

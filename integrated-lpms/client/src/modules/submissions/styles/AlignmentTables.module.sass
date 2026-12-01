@@ -64,33 +64,53 @@
 // the entire available workspace. Other alignment tables keep their sizing.
 @media (max-width: 1024px)
 @media (max-width: 720px)
-// One even grid for the alignment pages, added next to the syllabus alignment table:
-//  - every line is exactly 1px and one colour, outer edges included: the table draws its own top and left edge and
-//    each cell its right and bottom edge (a collapsed border at the edge of a scrolling box is clipped to half);
-//  - the columns keep the widths given by the <colgroup>, so a page does not re-adjust itself when its content, or
-//    its edit mode, changes;
-//  - headers do not stick (a sticky header cell paints its own border), no row striping, every cell on white.
+// The Program Documents tables (PO and PEO, CO and PO, COAEP) in the app's table look (shared/table/DataTable.module.sass):
+// a white card with a light border and round corners, a light grey header with slate labels, thin light lines. The
+// grid stays (spanned headers, mark columns), so its lines are kept, only light: each cell draws its right and
+// bottom line and the card draws the outer edge.
+//  - the columns keep the widths given by the <colgroup>, so a page does not re-adjust when its content or edit
+//    mode changes; headers do not stick (a sticky header cell paints its own border), every cell on white.
 .plain.plain
   border-collapse: separate !important
   border-spacing: 0 !important
   table-layout: fixed !important
-  border-top: 1px solid #5f6f78
-  border-left: 1px solid #5f6f78
+  border: 0 !important
 
   tr
     background: transparent !important
+    box-shadow: none !important
 
   th, td
     background: #fff !important
     border: 0 !important
-    border-right: 1px solid #5f6f78 !important
-    border-bottom: 1px solid #5f6f78 !important
-    color: #000 !important
+    border-right: 1px solid #E5E7EB !important
+    border-bottom: 1px solid #EEF0F3 !important
+    color: #334155 !important
+    font-size: 13.5px
+    padding: 12px 14px
 
   th
     position: static !important
-    background: #efefef !important
+    background: #F8FAFC !important
+    color: #475569 !important
+    font-size: 12px
+    font-weight: 700
+    letter-spacing: 0.02em
+    border-bottom-color: #E2E8F0 !important
 
-// The scrolling box around such a table has no border of its own: the table draws every line.
+  tr > :last-child
+    border-right: 0 !important
+
+  tbody tr:last-child > *
+    border-bottom: 0 !important
+
+  tbody tr:hover td
+    background: #F8FAFC !important
+
+// The scrolling box around such a table is the card.
 .plainWrap.plainWrap
-  border: 0 !important
+  border: 1px solid #E5E7EB !important
+  border-radius: 12px
+  overflow: hidden
+  background: #fff
+  box-shadow: none !important

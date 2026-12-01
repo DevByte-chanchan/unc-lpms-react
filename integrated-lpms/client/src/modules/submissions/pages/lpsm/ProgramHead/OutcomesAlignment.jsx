@@ -1,6 +1,7 @@
 import React from 'react'
 import { titleClass } from '../../../../../shared/PageTitle.jsx';
 import { useSearchParams } from 'react-router-dom'
+import PeriodSelector from '../../../../../shared/PeriodSelector.jsx'
 import PoPeoAlignment from './PoPeoAlignment.jsx'
 import CoPoAlignment from './CoPoAlignment.jsx'
 import COAEPView from './COAEPView.jsx'
@@ -23,7 +24,12 @@ const ProgramDocuments = () => {
   const tab = TABS.some(t => t.key === params.get('tab')) ? params.get('tab') : 'front'
   const header = (
     <div className={styles.head}>
-      <h2 className={titleClass}>Program Documents</h2>
+      {/* The title, and on the right the Current Term (as on Course Assignment): the CO and PO and COAEP pickers list
+          that term's course offerings. */}
+      <div className={styles.titleRow}>
+        <h2 className={titleClass}>Program Documents</h2>
+        <PeriodSelector prominent />
+      </div>
       {/* The same grey toggle as Draft / Pending / Returned / Approved on the course list. */}
       <div className={pill['filter-container']}>
       <div role="tablist" aria-label="Program documents" className={pill['segmented-control']}>

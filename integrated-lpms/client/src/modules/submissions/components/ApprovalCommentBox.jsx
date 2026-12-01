@@ -362,6 +362,8 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
   // The page saves the comments; it answers true, or the reason they were not saved. On failure the window stays
   // open with the draft, so nothing typed is lost and nothing looks posted that is not.
   const submitComments = async (payload) => {
+    // A return sends the plan back to its instructor: asked first, as Approve is. Cancel keeps the draft open.
+    if (mode === 'return' && !(await confirmDialog('The plan goes back to its instructor with these comments, and waits for them to resubmit it.', { title: 'Return this learning plan?', confirmLabel: 'Return plan', cancelLabel: 'Keep reviewing', danger: true }))) return
     const result = onSubmit ? await onSubmit(payload) : true
     if (result !== true) {
       alertDialog(typeof result === 'string' ? result : 'The comments were not saved. Try again.', { title: 'Comments not saved' })

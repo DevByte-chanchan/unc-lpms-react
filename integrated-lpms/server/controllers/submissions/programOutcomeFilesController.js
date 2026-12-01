@@ -165,3 +165,27 @@ exports.checkFrontPages = async (req, res, next) => {
 };
 
 exports.parseProgramOutcomes = parseProgramOutcomes;
+
+// The front pages and the PO / PEO table lock when the Program Head confirms them ("Confirm & lock"), for the current
+// term (utils/documentLocks.js). The older save routes (PUT /program-outcomes, /programs/:programId/front-page) refuse
+// a change to a locked one.
+const documentLocks = require('../../utils/documentLocks');
+const programIdOf = (req) => asInt(req.params?.programId || req.body?.program_id || req.query?.program_id);
+exports.refuseWhenProgramLocked = (kind) => async (req, res, next) => {
+  try {
+    const programId = programIdOf(req);
+    const problem = programId ? await documentLocks.lockedProblem(kind, programId) : null;
+    return problem ? res.status(409).json({ error: problem }) : next();
+  } catch (err) { return next(err); }
+};
+
+// POST /program-outcomes/:programId/lock/:kind (front | po-peo): the program's Program Head has checked it.
+exports.lockProgramDocument = async (req, res, next) => {
+  try {
+    if (!documentLocks.PROGRAM_KINDS.includes(req.params.kind)) return res.status(400).json({ error: 'Unknown document.' });
+    const program = await ownProgram(req, res);
+    if (!program) return undefined;
+    await documentLocks.lock(req.params.kind, program.program_id, req.user.user_id);
+    return res.json({ locked: true });
+  } catch (err) { return next(err); }
+};

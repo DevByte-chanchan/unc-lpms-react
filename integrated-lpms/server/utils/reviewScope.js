@@ -40,4 +40,20 @@ const deanOfDepartment = async (deptId) => {
   return d?.stakeholder_id ? [Number(d.stakeholder_id)] : [];
 };
 
-module.exports = { reviewScope, inScope, headedProgramIds, headsOfProgram, deanOfDepartment };
+// The Program Head of the offering's program wrote this plan: they checked it as they wrote it, so on submit their
+// step is passed for them and the plan waits on the Director of Libraries, then the Dean. Returns the log, or null.
+const passOwnReview = async (assignment, offering, user, transaction) => {
+  if (!user?.user_id || !(await headedProgramIds(user.user_id)).includes(Number(offering?.program_id))) return null;
+  return db.AssignmentWorkflowLog.create({
+    co_assign_id: assignment.co_assign_id,
+    stakeholder_id: String(user.user_id),
+    actor_user_id: user.user_id,
+    actor_name: user.name,
+    actor_role: 'PROGRAM_HEAD',
+    action_type: 'ACCEPTED',
+    note: 'Own plan: the Program Head wrote it, so the Program Head review was skipped.',
+    is_viewed: false,
+  }, { transaction });
+};
+
+module.exports = { reviewScope, inScope, headedProgramIds, headsOfProgram, deanOfDepartment, passOwnReview };

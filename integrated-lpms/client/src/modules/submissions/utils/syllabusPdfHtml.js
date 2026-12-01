@@ -1201,12 +1201,13 @@ export function buildSyllabusHtml(syllabus, courseCode, workflow, logoBase64, op
         if(tr)tb.appendChild(tr);
         startPage=true;
       }
-      // the first row of a continuation page repeats its CO label and ILOs, and draws its own top border
+      // the first row of a continuation page repeats its CO label and draws its own top border. The ILOs are not
+      // repeated: a CO's ILOs are listed once, at the start of the CO (a week often fills a page, so repeating them
+      // printed the same ILOs again on every week's page).
       function headRow(tr){
         if(!tr||tr.getAttribute('data-div'))return;
-        var co=tr.querySelector('td[data-c="co"]'),il=tr.querySelector('td[data-c="ilo"]');
+        var co=tr.querySelector('td[data-c="co"]');
         if(co&&!co.textContent.trim())co.textContent=tr.getAttribute('data-co')||'';
-        if(il&&!il.textContent.trim())il.innerHTML=tr.getAttribute('data-ilo')||'';
         for(var c=0;c<tr.children.length;c++)tr.children[c].style.borderTop='1px solid black';
       }
       var startPage=false;

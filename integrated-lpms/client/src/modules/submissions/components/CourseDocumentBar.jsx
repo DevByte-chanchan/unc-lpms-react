@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { alertDialog, confirmDialog } from '../utils/appDialog.jsx'
+import { alertDialog, confirmDialog, confirmLockable } from '../utils/appDialog.jsx'
 import { toast } from '../utils/toast.jsx'
 import { Download, FileText, Lock, Upload, Zap } from 'lucide-react'
 import { fetchJson, apiErrorMessage } from '../utils/api.js'
@@ -47,8 +47,9 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   const [saving, setSaving] = useState(false)
   const [scanError, setScanError] = useState('')
   const canEdit = getSession()?.role === 'program-head'
-  // the plan is assigned to its instructor: an uploaded file stays as it is (no Replace, Scan or Remove)
+  // the Program Head confirmed and locked it ("Confirm & lock"): it stays as it is (no Upload, Replace, Scan or Remove)
   const [locked, setLocked] = useState(false)
+  const [planCos, setPlanCos] = useState(null)
 
   const load = useCallback(async () => {
     if (!pcId) return
@@ -56,7 +57,8 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     try {
       const info = await fetchJson(`/api/course-documents/${pcId}`)
       setDoc(info[kind] || null)
-      setLocked(Boolean(info.locked))
+      setLocked(Boolean(info.locks?.[kind]))
+      setPlanCos(info.planCos || null)
     } catch {
       setDoc(null)
     }
@@ -122,11 +124,11 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     }>
       {canEdit && <TemplateButton path={`/api/course-documents/template/${kind}`} name={`${kind === 'coaep' ? 'COAEP' : 'CO-PO'}-template.xlsx`} onError={setError} />}
       {doc && <button type="button" className="btn btn-secondary btn-sm" onClick={() => openCourseDocument(pcId, kind, doc).catch(() => setError('The file could not be opened.'))}>View</button>}
-      {canEdit && doc && locked && (
-        <span role="img" aria-label="Locked: the plan is assigned to its instructor" title="Locked: the plan is assigned to its instructor, so this file can no longer be replaced or removed"
+      {canEdit && locked && (
+        <span role="img" aria-label={`Locked: the ${label} is confirmed`} title={`Locked: the Program Head confirmed the ${label}, so it can no longer be changed`}
           style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--ink-muted, #64748B)', padding: '0 4px', cursor: 'help' }}><Lock size={15} /></span>
       )}
-      {canEdit && !(doc && locked) && (
+      {canEdit && !locked && (
         <>
           <input ref={fileRef} type="file" accept=".pdf,.xlsx,.xls,application/pdf" hidden aria-label={`${label} file`} onChange={(e) => upload(e.target.files?.[0])} />
           <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => fileRef.current?.click()}>
@@ -137,9 +139,13 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
             <Zap size={14} /> {busy ? 'Reading…' : 'Scan'}
           </button>
           {doc && <button type="button" className="btn btn-danger-outline btn-sm" disabled={busy} onClick={remove}>Remove</button>}
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy} title="Check it first: once locked it can no longer be changed"
+            onClick={async () => { if (await confirmLockable(label)) run(() => fetchJson(`/api/course-documents/${pcId}/${kind}/lock`, { method: 'POST' }), `${label} confirmed and locked.`) }}>
+            <Lock size={14} /> Confirm &amp; lock
+          </button>
         </>
       )}
-      {scan && <ScanReviewModal kind={kind} file={scan.file} result={scan.result} busy={saving} error={scanError}
+      {scan && <ScanReviewModal kind={kind} file={scan.file} result={scan.result} planCos={planCos} busy={saving} error={scanError}
         onCancel={() => setScan(null)} onUse={saveScan} />}
     </DocumentBar>
   )
