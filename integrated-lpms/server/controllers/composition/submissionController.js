@@ -5,6 +5,7 @@ const { findOfferingByPcIdAndRev } = require('../../utils/versionHelper');
 const { computeWorkflowState } = require('../../utils/workflowRules');
 const { notifyUsersByRole, notifyResponsible } = require('../../services/notifyService');
 const { checkSubmission } = require('../../utils/planSubmission');
+const { passOwnReview } = require('../../utils/reviewScope');
 
 /**
  * POST /api/submit-learning-plan/:pcId/:revNum
@@ -94,6 +95,8 @@ async function submitLearningPlan(req, res, next) {
         createdAt: now,
         updatedAt: now,
       }, { transaction: t });
+      // A Program Head submitting a plan of their own program: their review step is passed (utils/reviewScope.js).
+      await passOwnReview(assignment, offering, req.user, t);
 
       // The return snapshot is kept: the approvers compare the resubmitted plan with it (utils/planChanges.js).
     });

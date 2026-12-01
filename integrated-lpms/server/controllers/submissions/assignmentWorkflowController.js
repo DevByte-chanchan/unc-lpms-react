@@ -5,7 +5,7 @@ const db = require('../../models');
 const { computeWorkflowState, validateWorkflowTransition, sortLogsChronologically, normalizeAction } = require('../../utils/workflowRules');
 const { evaluateAndIncrementRevisionOnApproval, formatTermFromDate } = require('../../utils/versionHelper');
 const { createNotification, notifyUsersByRole, notifyResponsible } = require('../../services/notifyService');
-const { reviewScope, inScope, headedProgramIds } = require('../../utils/reviewScope');
+const { reviewScope, inScope, headedProgramIds, passOwnReview } = require('../../utils/reviewScope');
 const { pastTermProblem } = require('../../services/termGuard');
 const { checkSubmission, planSubmissionBlockers, lateSubmission } = require('../../utils/planSubmission');
 const { snapshotOnReturn, planChanges } = require('../../utils/planChanges');
@@ -639,6 +639,12 @@ exports.performWorkflowAction = async (req, res, next) => {
         || (req.user.facultyId && Number(assignment.faculty_id) === Number(req.user.facultyId));
       if (!own) return res.status(403).json({ error: 'This learning plan is not assigned to you.' });
     }
+    // A Program Head does not review their own plan: their step was passed when they submitted it (below).
+    const ownPlan = Number(assignment.stakeholder_id) === Number(req.user.user_id)
+      || Boolean(req.user.facultyId && Number(assignment.faculty_id) === Number(req.user.facultyId));
+    if (actorWorkflowRole === 'PROGRAM_HEAD' && ownPlan && ['ACCEPTED', 'RETURNED'].includes(actionType)) {
+      return res.status(403).json({ error: 'This is your own learning plan: it goes to the Director of Libraries and the Dean.' });
+    }
     const sorted = sortLogsChronologically(assignment.logs || []);
     // One approval per reviewer per review round: the round starts at the latest submission, by log order (timestamps
     // are whole seconds, so an old approval can carry the same time as the resubmission).
@@ -697,6 +703,12 @@ exports.performWorkflowAction = async (req, res, next) => {
       }
 
       const updatedLogs = [...(assignment.logs || []), log];
+
+      // The Program Head of this program wrote it: their step is passed (utils/reviewScope.js passOwnReview).
+      if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
+        const passed = await passOwnReview(assignment, offering, req.user, t);
+        if (passed) updatedLogs.push(passed);
+      }
       const nextWf = computeWorkflowState(updatedLogs, offering);
 
       let revisionEvaluation = null;

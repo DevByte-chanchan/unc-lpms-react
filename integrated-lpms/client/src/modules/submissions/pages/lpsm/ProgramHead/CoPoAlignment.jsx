@@ -10,6 +10,7 @@ import { openCourseDocument } from '../../../utils/courseDocuments.js';
 import { buildCoPoHtml } from '../../../utils/syllabusPdfHtml.js';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
 import { courseOptions } from '../../../utils/offeringLabels.js';
+import { useTermFilter } from '../../../../../shared/period.jsx';
 import unclogo from '../../../assets/unclogo.png';
 import cc from '../../../styles/SyllabusPreview.module.sass';
 import tbl from '../../../styles/AlignmentTables.module.sass';
@@ -31,19 +32,21 @@ const CoPoAlignment = ({ tabs = null }) => {
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploaded, setUploaded] = useState(null);
 
+  // The Current Term selector's term: the picker lists that term's offerings only.
+  const termFilter = useTermFilter();
   useEffect(() => {
     let live = true;
     fetchJson('/api/assignments?limit=500')
       .then(response => {
         if (!live) return;
         const rows = Array.isArray(response) ? response : (response.data || []);
-        const { options, selected } = courseOptions(rows);
+        const { options, selected } = courseOptions(rows, termFilter);
         setOfferings(options);
         setOfferingId(selected);
       })
       .catch(err => { if (live) { setOfferings([]); setError(apiErrorMessage(err, 'Could not load your courses.')); } });
     return () => { live = false; };
-  }, []);
+  }, [termFilter.year, termFilter.sem]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!offeringId) return undefined;

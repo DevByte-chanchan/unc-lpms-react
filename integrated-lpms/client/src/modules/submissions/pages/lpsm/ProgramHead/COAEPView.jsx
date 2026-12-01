@@ -11,6 +11,7 @@ import HeadBodyTable from '../../../components/HeadBodyTable.jsx';
 import { Loading, TableSkeleton, BarSkeleton } from '../../../components/LoadingSkeleton.jsx';
 import { buildCoaepHtml } from '../../../utils/syllabusPdfHtml.js';
 import { courseOptions } from '../../../utils/offeringLabels.js';
+import { useTermFilter } from '../../../../../shared/period.jsx';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
 import { getSession } from '../../../utils/session.js';
 import { fetchFormInfo } from '../../../utils/formSettings.js';
@@ -37,20 +38,22 @@ const COAEPView = ({ tabs = null }) => {
 
   // The Program Head's assigned offerings, one entry per term and revision (like the CO and PO tab),
   // so the COAEP of an older term can be opened too.
+  // The Current Term selector's term: the picker lists that term's offerings only.
+  const termFilter = useTermFilter();
   useEffect(() => {
     let active = true;
     fetchJson('/api/assignments?limit=500')
       .then(response => {
         if (!active) return;
         const rows = Array.isArray(response) ? response : (response.data || []);
-        const { options, selected } = courseOptions(rows);
+        const { options, selected } = courseOptions(rows, termFilter);
         setCourses(options);
         setOfferingId(selected);
         if (options.length) fetchJson(`/api/coaep-status?ids=${options.map(o => o.id).join(',')}`).then(s => { if (active) setStatus(s); }).catch(() => {});
       })
       .catch(err => { if (active) { setCourses([]); setError(apiErrorMessage(err, 'Could not load your courses.')); } });
     return () => { active = false; };
-  }, []);
+  }, [termFilter.year, termFilter.sem]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const course = (courses || []).find(item => item.id === offeringId);
   const courseCode = course?.code || '';
