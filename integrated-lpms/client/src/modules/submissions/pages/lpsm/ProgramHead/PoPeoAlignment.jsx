@@ -6,6 +6,8 @@ import { PenLine as Edit3, Check, X, Plus, Trash as Trash2, Upload, Zap, Downloa
 import { SOURCE_LABEL } from '../../../utils/scanSource.js';
 import { DocumentBar, TemplateButton } from '../../../components/CourseDocumentBar.jsx';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
+import EmptyState from '../../../components/EmptyState.jsx';
+import { Loading, TableSkeleton, BarSkeleton, Bone } from '../../../components/LoadingSkeleton.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
 import PDFViewerModal from '../../../components/PDFViewerModal.jsx';
 import PdfViewer from '../../../components/PdfViewer.jsx';
@@ -295,6 +297,20 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
           </Select>
       </div>
 
+      {!data && !error && (
+        <Loading label="Loading the program…">
+          <BarSkeleton buttons={3} />
+          {frontView ? null : (
+            <>
+              <Bone w={420} h={18} style={{ margin: '18px 0 12px' }} />
+              <TableSkeleton form rows={3} cols={[56, '1fr', 160]} rowHeight={56} />
+              <Bone w={420} h={18} style={{ margin: '22px 0 12px' }} />
+              <TableSkeleton form rows={4} cols={[56, '1fr', 60, 60, 60, 60, 60, 60, 60]} rowHeight={56} />
+            </>
+          )}
+        </Loading>
+      )}
+
       {data && !frontView && data.canEdit && (
         <DocumentBar label="Import" status={editing ? 'check, then Save.' : 'Excel or PDF fills the tables below.'}>
           <TemplateButton path="/api/program-outcomes/template.xlsx" name="PO-PEO-template.xlsx" onError={setError} />
@@ -365,6 +381,15 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
 
       {programs !== null && programs.length === 0 && !error && (
         <div className={pageStyles.contextBar}><span>No program is assigned to you yet. Ask the Dean to assign one.</span></div>
+      )}
+
+      {/* nothing uploaded: say what the exports use instead of leaving the page empty */}
+      {frontView && data && front === null && (
+        <EmptyState
+          icon={<FileText size={22} strokeWidth={1.6} />}
+          title="No front pages uploaded"
+          hint="Exports use the generated pages: the university, the program, its PEOs and POs. Upload the first three syllabus pages as one PDF to use those instead."
+        />
       )}
 
       {frontView && front?.bytes && <PdfViewer bytes={front.bytes} fileName={`${programName || 'Program'} front pages.pdf`} kind="Front pages" title={programName} detail="University, Program and PEOs, POs and PEOs" />}

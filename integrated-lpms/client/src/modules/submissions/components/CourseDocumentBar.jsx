@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { alertDialog, confirmDialog } from '../utils/appDialog.jsx'
 import { toast } from '../utils/toast.jsx'
-import { Download, FileText, Upload, Zap } from 'lucide-react'
+import { Download, FileText, Lock, Upload, Zap } from 'lucide-react'
 import { fetchJson, apiErrorMessage } from '../utils/api.js'
 import { downloadFromApi, openCourseDocument } from '../utils/courseDocuments.js'
 import { getSession } from '../utils/session.js'
 import ScanReviewModal from './ScanReviewModal.jsx'
+import { BarSkeleton } from './LoadingSkeleton.jsx'
 import pageStyles from '../styles/ProgramHeadWorkspace.module.sass'
 
 // The Program Head's own file for one course offering, beside the table generated from the instructor's plan:
@@ -14,11 +15,14 @@ import pageStyles from '../styles/ProgramHeadWorkspace.module.sass'
 
 // The bar every Program Documents tab uses: what is uploaded, then its buttons (Template, Upload, View, Remove).
 export const DocumentBar = ({ label, status, error, children }) => (
-  <div className={pageStyles.contextBar} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-    <FileText size={16} aria-hidden="true" />
-    <span style={{ flex: '1 1 240px', minWidth: 0 }}><strong>{label}:</strong> {status}</span>
+  <div className={pageStyles.docBar}>
+    <span className={pageStyles.docBarIcon} aria-hidden="true"><FileText size={18} /></span>
+    <span className={pageStyles.docBarText}>
+      <span className={pageStyles.docBarLabel}>{label}</span>
+      <span className={pageStyles.docBarStatus}>{status}</span>
+    </span>
     {/* Buttons sit at the right edge on every tab, wherever the sentence ends. */}
-    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', marginLeft: 'auto' }}>{children}</div>
+    <div className={pageStyles.docBarActions}>{children}</div>
     {error && <span role="alert" style={{ color: 'var(--danger)', flexBasis: '100%' }}>{error}</span>}
   </div>
 )
@@ -43,6 +47,8 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   const [saving, setSaving] = useState(false)
   const [scanError, setScanError] = useState('')
   const canEdit = getSession()?.role === 'program-head'
+  // the plan is assigned to its instructor: an uploaded file stays as it is (no Replace, Scan or Remove)
+  const [locked, setLocked] = useState(false)
 
   const load = useCallback(async () => {
     if (!pcId) return
@@ -50,6 +56,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
     try {
       const info = await fetchJson(`/api/course-documents/${pcId}`)
       setDoc(info[kind] || null)
+      setLocked(Boolean(info.locked))
     } catch {
       setDoc(null)
     }
@@ -106,16 +113,20 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   }
 
   if (!pcId) return null
+  if (doc === undefined) return <BarSkeleton />
   return (
     <DocumentBar label={label} error={error} status={
-      doc === undefined ? 'checking…'
-        : !doc ? 'none, built from the plan.'
+      !doc ? 'none, built from the plan.'
           : doc.parsed ? `${doc.fileName}, shown below.`
             : `${doc.fileName}, opened by Export.`
     }>
       {canEdit && <TemplateButton path={`/api/course-documents/template/${kind}`} name={`${kind === 'coaep' ? 'COAEP' : 'CO-PO'}-template.xlsx`} onError={setError} />}
       {doc && <button type="button" className="btn btn-secondary btn-sm" onClick={() => openCourseDocument(pcId, kind, doc).catch(() => setError('The file could not be opened.'))}>View</button>}
-      {canEdit && (
+      {canEdit && doc && locked && (
+        <span role="img" aria-label="Locked: the plan is assigned to its instructor" title="Locked: the plan is assigned to its instructor, so this file can no longer be replaced or removed"
+          style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--ink-muted, #64748B)', padding: '0 4px', cursor: 'help' }}><Lock size={15} /></span>
+      )}
+      {canEdit && !(doc && locked) && (
         <>
           <input ref={fileRef} type="file" accept=".pdf,.xlsx,.xls,application/pdf" hidden aria-label={`${label} file`} onChange={(e) => upload(e.target.files?.[0])} />
           <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => fileRef.current?.click()}>

@@ -251,3 +251,65 @@
   max-height: none
   flex: 0 0 auto
   overflow-y: visible
+
+// Program Documents: the title, tabs and Export stay at the top while the page scrolls.
+.flowPage > .pageHeader
+  // The shell pads the page 16px at the top (CoreSkeleton $page-pad-top); the header covers that strip when it
+  // sticks, so rows never show above it.
+  position: sticky
+  top: -16px
+  z-index: 5
+  background: white
+  margin-top: -16px
+  padding: 16px 0 10px
+
+// The Program Documents file bar: an icon tile, the document's name over what is used, the buttons at the right.
+.docBar
+  width: 100%
+  min-width: 0
+  box-sizing: border-box
+  display: flex
+  align-items: center
+  flex-wrap: wrap
+  gap: 10px 14px
+  padding: 12px 14px
+  border: 1px solid var(--line)
+  border-radius: 10px
+  background: #fff
+
+.docBarIcon
+  flex: 0 0 auto
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 36px
+  height: 36px
+  border-radius: 8px
+  background: #F1F5F9
+  color: #475569
+
+.docBarText
+  flex: 1 1 240px
+  min-width: 0
+  display: flex
+  flex-direction: column
+  gap: 2px
+
+.docBarLabel
+  font-size: 14px
+  font-weight: 600
+  color: var(--ink, #18191A)
+
+.docBarStatus
+  font-size: 12px
+  color: #64748B
+  overflow-wrap: anywhere
+  &::first-letter
+    text-transform: uppercase
+
+.docBarActions
+  display: flex
+  flex-wrap: wrap
+  gap: 8px
+  justify-content: flex-end
+  margin-left: auto

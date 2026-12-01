@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
+import editStyles from '../styles/SectionEditActions.module.sass';
 import { Inbox } from "react-feather";
 
 const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson = defaultFetchJson, isReadOnly = false }) => {
@@ -126,15 +127,15 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
                     </div>
                     
                     {!isReadOnly && (
-                    <div style={{ display: "flex", gap: "10px" }}>
+                    <div className={editStyles.sectionEditActions}>
                         {isEditing && (
-                            <button type="button" className="matrix-cancel-btn" onClick={() => { setIsEditing(false); setShowConfirm(false); }}>
+                            <button type="button" className={editStyles.cancelEditBtn} onClick={() => { setIsEditing(false); setShowConfirm(false); }}>
                                 Cancel
                             </button>
                         )}
                         <button 
                             type="button"
-                            className={"matrix-edit-btn " + (isEditing ? "save-mode" : "")} 
+                            className={isEditing ? editStyles.saveEditBtn : editStyles.editSectionBtn} 
                             onClick={handleEditToggle}
                             disabled={isEditing && !hasChanges}
                         >

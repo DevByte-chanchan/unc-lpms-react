@@ -230,7 +230,7 @@ const AssessmentForm = () => {
         <Skeleton bleed
             header={<Header role={'Instructor'} name={'NORTON, MONICA'} />}
             content={
-                <div className={styles.container}>
+                <div className={styles.containerFlush}>
                     <FormNavigation
                         goBack={goBackHandler}
                         onSave={() => {

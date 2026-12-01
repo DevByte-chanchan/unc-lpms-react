@@ -4,6 +4,7 @@ import { BellRing } from 'lucide-react'
 import TableScrollRegion from './TableScrollRegion.jsx'
 import dt, { TwoLine, useTableFit } from '../../../shared/table/DataTable.jsx'
 import SortableTh from './SortableTh.jsx'
+import { SkeletonRows } from './LoadingSkeleton.jsx'
 import { nextSort, sortRows } from '../utils/tableSort.js'
 import { shortDay, statusLabel, lastReminderShort, remindedToday, courseSubline, programCode, niceName } from '../utils/missingSubmissions.js'
 
@@ -46,7 +47,8 @@ const columnsFor = (showProgram) => [
   { key: 'reminders', label: 'REMINDERS', sortable: false, className: dt.cActions }
 ]
 
-const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, busyId = null, today = '' }) => {
+// `loading`: the real header with placeholder rows.
+const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, busyId = null, today = '', loading = false }) => {
   const showProgram = new Set(given.map(row => row.programId)).size > 1
   const columns = columnsFor(showProgram)
   const [sort, setSort] = React.useState({ sortKey: null, sortDir: 'asc' })
@@ -63,6 +65,7 @@ const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, b
           </tr>
         </thead>
         <tbody>
+          {loading && <SkeletonRows rows={5} cols={columns.map(col => (col.key === 'course' ? 'two' : 'text'))} classes={columns.map(col => col.className)} />}
           {rows.map(row => (
             <tr key={row.offeringId}>
               <td className={dt.cMain}>

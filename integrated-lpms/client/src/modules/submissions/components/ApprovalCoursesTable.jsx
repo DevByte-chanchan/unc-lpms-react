@@ -22,7 +22,7 @@ import { usePageSearch, matchesSearch, setPageSearch } from '../utils/pageSearch
 import NotSubmittedPanel from './NotSubmittedPanel.jsx';
 import ApprovalDetailsPopup from './ApprovalDetailsPopup.jsx';
 import Reveal from './Reveal.jsx';
-import { Loading, TableSkeleton } from './LoadingSkeleton.jsx';
+import { Loading, CardGridSkeleton, SkeletonRows } from './LoadingSkeleton.jsx';
 import { buildApproverStatus, canExportRow, computeOverallStatus, latestSubmissionAt } from '../utils/assignmentStatus.js';
 import { filterAssignmentsByCourse, readAssignedCourseFilters } from '../utils/referenceCourseNavigation.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
@@ -537,7 +537,7 @@ const ApprovalCoursesTable = ({
 
             {!notSubmitted && layoutMode === 'grid' && (
                 effectiveLoading
-                    ? <Loading label="Loading learning plans…"><TableSkeleton rows={3} cols={['1fr', '1fr', '1fr']} /></Loading>
+                    ? <Loading label="Loading learning plans…"><CardGridSkeleton count={6} className={styles.gridContainer} /></Loading>
                     : effectiveLoadError
                         ? <table><tbody><EmptyState colSpan={1} icon={<XCircle size={22} strokeWidth={1.6} />} title="Could not load the learning plans"
                             hint="The list could not be loaded. Try again."
@@ -574,7 +574,12 @@ const ApprovalCoursesTable = ({
                     table meant the empty state ("No learning plans waiting for
                     you") was on screen at the same time as "Loading…", which
                     tells the reader two contradictory things. */}
-                {effectiveLoading && <Loading label="Loading learning plans…"><TableSkeleton rows={6} cols={[165, 130, '1fr', 165, 230]} /></Loading>}
+                {effectiveLoading && <Loading label="Loading learning plans…">
+                    <table className={`${styles.truncate} ${dt.table}`}>
+                        <thead><tr>{COLUMNS.map(col => <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={() => {}} />)}</tr></thead>
+                        <tbody><SkeletonRows rows={5} cols={COLUMNS.map(col => (col.key === 'code' ? 'two' : col.key === 'actions' ? 'actions' : 'text'))} classes={COLUMNS.map(col => col.className)} /></tbody>
+                    </table>
+                </Loading>}
 
                 {!effectiveLoading && effectiveLoadError && (
                     <EmptyState

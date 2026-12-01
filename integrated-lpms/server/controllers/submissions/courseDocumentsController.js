@@ -16,7 +16,7 @@
 // Only the Program Head of the offering's program changes them; reading follows the offering access rules.
 
 const db = require('../../models');
-const { parseCourseSheet, templateBook, bookFromData } = require('../../utils/courseDocumentSheets');
+const { parseCourseSheet, templateBook, bookFromData, sheetsOf } = require('../../utils/courseDocumentSheets');
 const { scanDocument, courseDocumentProblem, ScanError } = require('../../utils/documentScan');
 const { blankCoaepTemplate } = require('../../utils/coaepWorkbook');
 
@@ -52,11 +52,86 @@ const headsOffering = async (req, res, pcId) => {
   return true;
 };
 
-const parsedOf = (row) => {
-  if (row.parsed_json) { try { return JSON.parse(row.parsed_json); } catch { return null; } }
+// Once the plan is assigned to an instructor, an uploaded COAEP / CO-PO stays as it is: it can no longer be replaced,
+// rescanned over or removed (Program Head feedback, Nov 2026). The first upload is still allowed.
+const assignedToInstructor = async (pcId) => Boolean(await db.CourseOfferingAssignment.findOne({ where: { pc_offering_id: pcId }, attributes: ['co_assign_id'] }));
+const lockedProblem = async (p) => {
+  const doc = await db.CourseDocument.findOne({ where: { pc_offering_id: p.pcId, kind: p.kind }, attributes: ['course_document_id'] });
+  if (doc && await assignedToInstructor(p.pcId)) {
+    return 'This learning plan is already assigned to its instructor, so the uploaded file can no longer be replaced or removed.';
+  }
+  return null;
+};
+
+// Rows saved as JSON (the seed, or POST /course-documents from the Composition sync) hold the sync's own shape
+// ({ course_outcomes } / { alignments }); the page and the exports read the uploaded-sheet shape, so turn one into
+// the other. COAEP: { cos: [{ statement, ilos: [{ outcome, assessments, performanceTarget }] }] }, without the
+// orientation ILO. CO-PO: { cos: [{ description, poMappings }] }, PO columns in the program's PO order.
+const stripCo = (text) => String(text || '').replace(/^(CO\s*\d+\s*:\s*)+/i, '').trim();
+const fromSyncJson = async (row, json) => {
+  if (row.kind === 'coaep') {
+    const cos = (json.course_outcomes || json.courseOutcomes || json.cos || []).map((co) => ({
+      statement: stripCo(co.description || co.statement || co.co_description),
+      ilos: (co.ilos || []).filter((i) => !i.is_orientation).map((i) => ({
+        outcome: String(i.description || i.outcome || '').trim(),
+        assessments: i.assessment_tool ? String(i.assessment_tool).split(/[\n;]+/).map((name) => ({ name: name.trim() })).filter((a) => a.name) : (i.assessments || []),
+        performanceTarget: i.performanceTarget || '',
+      })),
+    })).filter((co) => co.statement || co.ilos.length);
+    return cos.length ? { cos } : null;
+  }
+  // CO-PO: the course outcomes come from the plan, the PO numbers from the program's outcomes in order
+  const offering = await db.ProgramCourseOffering.findByPk(row.pc_offering_id, { attributes: ['program_id'], raw: true });
+  const [planCos, pos] = await Promise.all([
+    db.CourseOutcome.findAll({ where: { pc_offering_id: row.pc_offering_id }, order: [['co_id', 'ASC']], raw: true }),
+    db.ProgramOutcome.findAll({ where: { program_id: offering?.program_id || 0 }, order: [['po_id', 'ASC']], attributes: ['po_id'], raw: true }),
+  ]);
+  const poNumber = new Map(pos.map((po, i) => [Number(po.po_id), i + 1]));
+  const width = Math.max(pos.length, 1);
+  const marks = planCos.map(() => Array(width).fill(''));
+  const put = (coIdx, poId, level) => {
+    const n = poNumber.get(Number(poId)) || Number(poId);
+    const lvl = String(level || '').trim().toUpperCase().charAt(0);
+    if (marks[coIdx] && n >= 1 && n <= width && ['I', 'E', 'D'].includes(lvl)) marks[coIdx][n - 1] = lvl;
+  };
+  for (const [i, item] of (json.alignments || []).entries()) {
+    if (Array.isArray(item)) item.forEach((cell) => put(i, cell.po_id, cell.level || cell.attainment_level));
+    else put(Number(item.coIdx ?? item.co_index ?? 0), item.po_id, item.attainment_level || item.level);
+  }
+  const cos = planCos.map((co, i) => ({ description: `CO${i + 1}: ${stripCo(co.co_description)}`, poMappings: marks[i] }));
+  return cos.length ? { cos } : null;
+};
+
+const parsedOf = async (row) => {
+  if (row.parsed_json) {
+    let json;
+    try { json = JSON.parse(row.parsed_json); } catch { return null; }
+    return Array.isArray(json?.cos) ? json : fromSyncJson(row, json);
+  }
   if (row.content_type === 'application/pdf' || !row.data) return null;
   const parsed = parseCourseSheet(row.kind, Buffer.from(row.data));
   return parsed && !parsed.error ? parsed : null;
+};
+
+// The Excel file for a JSON row: the official COAEP workbook, or the CO-PO template filled in.
+const jsonRowWorkbook = async (p, parsed) => {
+  if (p.kind === 'coaep') {
+    const { buildCoaepWorkbook } = require('../../utils/coaepWorkbook');
+    const offering = await db.ProgramCourseOffering.findByPk(p.pcId, { include: [{ model: db.Course, as: 'course' }] });
+    return buildCoaepWorkbook({
+      header: { course: [offering?.course?.course_no, offering?.course?.course_title].filter(Boolean).join(' - '), schoolYear: offering?.school_year || '', semester: offering?.semester || '' },
+      cos: parsed.cos, approved: true,
+    });
+  }
+  const ExcelJS = require('exceljs');
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(await require('../../utils/programFormTemplates').coPoTemplate());
+  const ws = book.getWorksheet('CO-PO');
+  parsed.cos.forEach((co, i) => {
+    ws.getCell(4 + i, 1).value = co.description;
+    co.poMappings.slice(0, 10).forEach((mark, j) => { ws.getCell(4 + i, 2 + j).value = mark || null; });
+  });
+  return Buffer.from(await book.xlsx.writeBuffer());
 };
 
 const store = (req, p, bytes, contentType, fileName) => db.sequelize.transaction(async (transaction) => {
@@ -71,9 +146,13 @@ exports.info = async (req, res, next) => {
   try {
     const rows = await db.CourseDocument.findAll({ where: { pc_offering_id: asInt(req.params.pcId) }, raw: true });
     const out = Object.fromEntries(KINDS.map((k) => [k, null]));
+    // the bar hides Replace, Scan and Remove when this is true
+    out.locked = await assignedToInstructor(asInt(req.params.pcId));
     for (const r of rows) {
       if (!KINDS.includes(r.kind)) continue;
-      out[r.kind] = { fileName: r.file_name, contentType: r.content_type, updatedAt: r.updatedAt, parsed: parsedOf(r) };
+      const json = r.content_type === 'application/json';
+      // a JSON row is shown and downloaded as the form's Excel file
+      out[r.kind] = { fileName: json ? String(r.file_name || r.kind).replace(/\.json$/i, '.xlsx') : r.file_name, contentType: json ? XLSX_TYPE : r.content_type, updatedAt: r.updatedAt, parsed: await parsedOf(r) };
     }
     return res.json(out);
   } catch (err) { return next(err); }
@@ -85,16 +164,54 @@ exports.download = async (req, res, next) => {
     if (!p) return undefined;
     const row = await db.CourseDocument.findOne({ where: { pc_offering_id: p.pcId, kind: p.kind }, raw: true });
     if (!row) return res.status(404).json({ error: 'No file uploaded.' });
+    // A JSON row is not a file anyone uploaded: build the form's Excel from it (the COAEP in the official workbook).
+    if (row.content_type === 'application/json') {
+      const parsed = await parsedOf(row);
+      if (!parsed) return res.status(404).json({ error: 'This document has no content to download.' });
+      const name = String(row.file_name || p.kind).replace(/\.json$/i, '').replace(/[^\w.\- ]/g, '_');
+      res.set('Content-Type', XLSX_TYPE);
+      res.set('Content-Disposition', `attachment; filename="${name}.xlsx"`);
+      return res.send(await jsonRowWorkbook(p, parsed));
+    }
     res.set('Content-Type', row.content_type || 'application/octet-stream');
     res.set('Content-Disposition', `attachment; filename="${String(row.file_name || p.kind).replace(/[^\w.\- ]/g, '_')}"`);
     return res.send(Buffer.from(row.data || ''));
   } catch (err) { return next(err); }
 };
 
+// Whether a read file belongs to this plan: it names no other course, it has the plan's number of COs, its PO
+// marks stay inside the program's POs, and in a COAEP every CO has an ILO. Answers the problem, or null.
+const codeOf = (text) => String(text || '').toUpperCase().replace(/[\s-]/g, '');
+const planProblem = async (p, parsed, texts = []) => {
+  const offering = await db.ProgramCourseOffering.findByPk(p.pcId, { include: [{ model: db.Course, as: 'course' }] });
+  const own = codeOf(offering?.course?.course_no);
+  if (own) {
+    const named = new Set();
+    for (const t of texts) for (const m of String(t || '').toUpperCase().matchAll(/(?<![A-Z0-9])([A-Z]{2,5})\s?-?(\d{3}[A-Z]?)(?![A-Z0-9])/g)) named.add(m[1] + m[2]);
+    if (named.size && !named.has(own)) return `This file is for ${[...named].slice(0, 2).join(', ')}, not ${offering.course.course_no}. Check that it is the right course.`;
+  }
+  const planCos = await db.CourseOutcome.count({ where: { pc_offering_id: p.pcId } });
+  if (planCos && parsed.cos.length !== planCos) {
+    return `This file has ${parsed.cos.length} course outcome${parsed.cos.length === 1 ? '' : 's'}; the plan of ${offering?.course?.course_no || 'this course'} has ${planCos}. Check that it is the right course and revision.`;
+  }
+  if (p.kind === 'co-po') {
+    const programPos = await db.ProgramOutcome.count({ where: { program_id: offering?.program_id || 0 } });
+    const highest = Math.max(0, ...parsed.cos.map((co) => co.poMappings.reduce((top, mark, i) => (mark ? i + 1 : top), 0)));
+    if (programPos && highest > programPos) return `PO${highest} is marked, but the program has only ${programPos} program outcomes.`;
+    if (!parsed.cos.some((co) => co.poMappings.some(Boolean))) return 'No PO is marked. Mark each CO with I, E or D under the POs it serves.';
+  } else {
+    const bare = parsed.cos.findIndex((co) => !co.ilos.length);
+    if (bare >= 0) return `CO${bare + 1} has no intended learning outcome under it.`;
+  }
+  return null;
+};
+
 exports.upload = async (req, res, next) => {
   try {
     const p = params(req, res);
     if (!p || !(await headsOffering(req, res, p.pcId))) return undefined;
+    const locked = await lockedProblem(p);
+    if (locked) return res.status(409).json({ error: locked });
     const bytes = req.body;
     if (!Buffer.isBuffer(bytes) || !bytes.length) return res.status(400).json({ error: 'Choose a file.' });
     if (bytes.length > MAX_BYTES) return res.status(400).json({ error: 'The file is larger than 10 MB.' });
@@ -104,6 +221,10 @@ exports.upload = async (req, res, next) => {
       // An Excel file has to be readable: it replaces the generated table on the page and in the export.
       const parsed = parseCourseSheet(p.kind, bytes);
       if (parsed.error) return res.status(400).json({ error: parsed.error });
+      let texts = [sentFileName(req)];
+      try { texts = texts.concat(sheetsOf(bytes).flat(2)); } catch { /* already read once above */ }
+      const problem = await planProblem(p, parsed, texts);
+      if (problem) return res.status(400).json({ error: problem });
     } else {
       // A PDF is kept as it is, but it has to be this form, not any PDF.
       const problem = await courseDocumentProblem(bytes, p.kind);
@@ -119,6 +240,8 @@ exports.remove = async (req, res, next) => {
   try {
     const p = params(req, res);
     if (!p || !(await headsOffering(req, res, p.pcId))) return undefined;
+    const locked = await lockedProblem(p);
+    if (locked) return res.status(409).json({ error: locked });
     await db.CourseDocument.destroy({ where: { pc_offering_id: p.pcId, kind: p.kind } });
     return res.json({ removed: true });
   } catch (err) { return next(err); }
@@ -139,10 +262,14 @@ exports.saveScanned = async (req, res, next) => {
   try {
     const p = params(req, res);
     if (!p || !(await headsOffering(req, res, p.pcId))) return undefined;
+    const locked = await lockedProblem(p);
+    if (locked) return res.status(409).json({ error: locked });
     const built = bookFromData(p.kind, req.body?.data);
     if (built.error) return res.status(400).json({ error: built.error });
     const parsed = parseCourseSheet(p.kind, built.bytes);
     if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const problem = await planProblem(p, parsed);
+    if (problem) return res.status(400).json({ error: problem });
     const fileName = `${p.kind === 'coaep' ? 'COAEP' : 'CO-PO'}-scanned.xlsx`;
     await store(req, p, built.bytes, XLSX_TYPE, fileName);
     return res.status(201).json({ fileName, parsed });

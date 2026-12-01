@@ -8,7 +8,7 @@ import CourseDocumentBar from '../../../components/CourseDocumentBar.jsx';
 import { downloadFromApi, openCourseDocument } from '../../../utils/courseDocuments.js';
 import EmptyState from '../../../components/EmptyState.jsx';
 import HeadBodyTable from '../../../components/HeadBodyTable.jsx';
-import { Loading, TableSkeleton } from '../../../components/LoadingSkeleton.jsx';
+import { Loading, TableSkeleton, BarSkeleton } from '../../../components/LoadingSkeleton.jsx';
 import { buildCoaepHtml } from '../../../utils/syllabusPdfHtml.js';
 import { courseOptions } from '../../../utils/offeringLabels.js';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
@@ -148,12 +148,6 @@ const COAEPView = ({ tabs = null }) => {
 
           {error && <div role="alert" className={styles.alert}>{error}</div>}
 
-          {generatedRecord && !generatedRecord.approved && (
-            <div role="status" className={styles.draftBanner}>
-              {generatedRecord.banner} — this plan has not been fully approved, so this COAEP is a draft and is not final.
-            </div>
-          )}
-
           {generatedRecord ? (
             <div style={{ minWidth: 0 }}><HeadBodyTable flow label="COURSE ASSESSMENT & EVALUATION PLAN (COAEP)" tableClass={cc.ccTable}
               widths={[40, 250, 300, 260, 220]}
@@ -186,7 +180,7 @@ const COAEPView = ({ tabs = null }) => {
                 </tbody>
             </HeadBodyTable></div>
           ) : (courses === null && !error) || (serverCoaep === undefined && courseCode) ? (
-            <Loading label="Loading the plan…"><TableSkeleton rows={5} cols={[40, 250, '1fr', 260, 220]} rowHeight={80} /></Loading>
+            <Loading label="Loading the plan…">{!offeringId && <div style={{ marginBottom: 10 }}><BarSkeleton /></div>}<TableSkeleton form rows={4} cols={[40, '250fr', '300fr', '260fr', '220fr']} rowHeight={64} /></Loading>
           ) : courses !== null && courses.length === 0 ? (
             <EmptyState
               icon={<FileText size={22} strokeWidth={1.6} />}
