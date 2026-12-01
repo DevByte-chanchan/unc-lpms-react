@@ -1,4 +1,3 @@
-import Select from './Select.jsx'
 import { alertDialog, confirmDialog } from '../utils/appDialog.jsx'
 import { toast } from '../utils/toast.jsx'
 import React, { useEffect, useState, useRef } from 'react'
@@ -986,12 +985,6 @@ ${suggestionLine}` : text,
             {resolvedCourse?.name && <span>{resolvedCourse.name}</span>}
           </div>
 
-          <div className={styles['section-select']}>
-            <Select value={selectedSection} onChange={handleSectionChange} aria-label="Learning plan section" block>
-              {visibleSections.map((s) => <option key={s} value={s}>{sectionLabels[s]}</option>)}
-            </Select>
-          </div>
-
           {/* approval controls — direct children of .navi like instructor */}
           {(() => {
             if (effectiveStatus !== 'approved' && roleKey === 'instructor') {
@@ -1096,6 +1089,18 @@ ${suggestionLine}` : text,
             return null
           })()}
           {effectiveStatus !== 'approved' && roleKey !== 'vpaa' && exportMenu(false)}
+        </div>
+      )}
+      {/* The sections as tabs under the title, as on the instructor's learning plan page (no dropdown). */}
+      {!embedded && (
+        <div className={styles.sectionRail} role="tablist" aria-label="Learning plan section">
+          {visibleSections.map((s) => (
+            <button key={s} type="button" role="tab" aria-selected={selectedSection === s}
+              className={`${styles.railTab} ${selectedSection === s ? styles.railTabActive : ''}`}
+              onClick={() => handleSectionChange({ target: { value: s } })}>
+              {sectionLabels[s]}
+            </button>
+          ))}
         </div>
       )}
 
