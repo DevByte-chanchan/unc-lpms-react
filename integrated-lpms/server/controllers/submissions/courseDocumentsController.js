@@ -17,7 +17,7 @@
 
 const db = require('../../models');
 const { parseCourseSheet, templateBook, bookFromData, sheetsOf } = require('../../utils/courseDocumentSheets');
-const { scanDocument, courseDocumentProblem, ScanError } = require('../../utils/documentScan');
+const { scanDocument, readPdfText, courseDocumentProblem, ScanError } = require('../../utils/documentScan');
 const { blankCoaepTemplate } = require('../../utils/coaepWorkbook');
 
 const KINDS = ['co-po', 'coaep'];
@@ -135,11 +135,11 @@ const jsonRowWorkbook = async (p, parsed) => {
   return Buffer.from(await book.xlsx.writeBuffer());
 };
 
-const store = (req, p, bytes, contentType, fileName) => db.sequelize.transaction(async (transaction) => {
+const store = (req, p, bytes, contentType, fileName, parsedJson = null) => db.sequelize.transaction(async (transaction) => {
   await db.CourseDocument.destroy({ where: { pc_offering_id: p.pcId, kind: p.kind }, transaction });
   await db.CourseDocument.create({
     pc_offering_id: p.pcId, kind: p.kind, file_name: fileName, content_type: contentType, data: bytes,
-    parsed_json: null, uploaded_by: req.user.user_id, updatedAt: new Date(),
+    parsed_json: parsedJson, uploaded_by: req.user.user_id, updatedAt: new Date(),
   }, { transaction });
 });
 
@@ -216,6 +216,7 @@ exports.upload = async (req, res, next) => {
     if (bytes.length > MAX_BYTES) return res.status(400).json({ error: 'The file is larger than 10 MB.' });
     const type = sniff(bytes);
     if (!type) return res.status(400).json({ error: 'Upload a PDF or an Excel file (.xlsx or .xls).' });
+    let pdfParsed = null;
     if (type.ext !== 'pdf') {
       // An Excel file has to be readable: it replaces the generated table on the page and in the export.
       const parsed = parseCourseSheet(p.kind, bytes);
@@ -228,9 +229,19 @@ exports.upload = async (req, res, next) => {
       // A PDF is kept as it is, but it has to be this form, not any PDF.
       const problem = await courseDocumentProblem(bytes, p.kind);
       if (problem) return res.status(400).json({ error: problem });
+      // A PDF with text (a COAEP / CO-PO exported from here, last term's for example) is also read, so the table
+      // shows it and it is checked like an Excel file (right course, marks, ILOs). A scanned PDF stays a file.
+      const read = await readPdfText(bytes, p.kind);
+      const built = read && bookFromData(p.kind, read.data);
+      const parsed = built && !built.error ? parseCourseSheet(p.kind, built.bytes) : null;
+      if (parsed && !parsed.error) {
+        const wrong = await planProblem(p, parsed, [sentFileName(req), read.text]);
+        if (wrong) return res.status(400).json({ error: wrong });
+        pdfParsed = JSON.stringify(parsed);
+      }
     }
     const fileName = `${(sentFileName(req).replace(/\.[^.]*$/, '') || p.kind).slice(0, 180)}.${type.ext}`;
-    await store(req, p, bytes, type.type, fileName);
+    await store(req, p, bytes, type.type, fileName, pdfParsed);
     return res.status(201).json({ fileName, contentType: type.type });
   } catch (err) { return next(err); }
 };

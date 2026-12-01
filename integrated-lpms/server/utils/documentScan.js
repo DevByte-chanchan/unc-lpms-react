@@ -558,6 +558,17 @@ const fromAi = (kind, raw) => {
 
 // ───────────────────────────── entry point ─────────────────────────────
 
+// A PDF's text layer read as `kind` (an exported COAEP / CO-PO, for example), or null when the PDF has no text layer
+// or nothing usable: no OCR, so an upload stays quick (a scanned PDF goes through Scan instead).
+const readPdfText = async (buffer, kind) => {
+    if (!KINDS.includes(kind) || sniffKind(buffer) !== 'pdf') return null;
+    let pages;
+    try { pages = await pdfWords(buffer); } catch { return null; }
+    if (!pages.some(p => p.length > 10)) return null;
+    const data = READERS[kind](withoutChrome(pages.flatMap(p => linesOf(p))));
+    return usable(kind, data) ? { data, text: pages.flatMap(p => p.map(w => w.text || w.str || '')).join(' ') } : null;
+};
+
 const scanDocument = async (buffer, kind, { ai } = {}) => {
     if (!KINDS.includes(kind)) throw new ScanError('Unknown document.');
     if (!Buffer.isBuffer(buffer) || !buffer.length) throw new ScanError('Choose a file.');
@@ -654,4 +665,4 @@ const courseDocumentProblem = async (buffer, kind) => {
     }
 };
 
-module.exports = { scanDocument, frontPageCheck, frontPagesProblem, courseDocumentProblem, sniffKind, linesOf, readPoPeo, readCoPo, readCoaep, fromAi, configuredAi, closeOcr, ScanError, KINDS };
+module.exports = { scanDocument, readPdfText, frontPageCheck, frontPagesProblem, courseDocumentProblem, sniffKind, linesOf, readPoPeo, readCoPo, readCoaep, fromAi, configuredAi, closeOcr, ScanError, KINDS };
