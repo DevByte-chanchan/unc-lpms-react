@@ -130,12 +130,12 @@ async function run() {
     const bit302 = courses.find((c) => c.course_no === 'BIT302');
     assert.ok(bit302, 'Seeded course BIT302 not found');
 
-    // Seam #1: Program Head assigns BIT302 to Kristine San Lorenzo (as Instructor) -> auto-creates ProgramCourseOffering!
+    // Seam #1: Program Head adds BIT302 with no lead yet -> auto-creates ProgramCourseOffering. Its COAEP is uploaded
+    // now: the Program Documents lock once an instructor is assigned (courseDocumentsController lockedProblem).
     const createAssign = await api('POST', '/api/course-assignments', {
       token: tokens.ph,
       body: {
         course_id: bit302.course_id,
-        faculty_id: kristineFac.faculty_id,
         academic_period_id: activePeriod.academic_period_id,
         section: 'BSIT-3A',
       },
@@ -144,6 +144,66 @@ async function run() {
     const newPcId = createAssign.body.offering?.pc_offering_id || createAssign.body.assignment?.pc_offering_id;
     assert.ok(newPcId, `offeringSyncService did not return pc_offering_id: ${JSON.stringify(createAssign.body)}`);
     record('SEAM #1: PH POST /api/course-assignments (BIT302)', `auto-created pc_offering_id=${newPcId}`);
+
+    // Upload COAEP for newly created BIT302 offering -> verify sync into Composition ILOs & Criteria
+    const coaepSync = await api('POST', `/api/course-documents/${newPcId}/coaep`, {
+      token: tokens.ph,
+      body: {
+        title: 'BIT302 COAEP SY 2026-2027',
+        parsed_data: {
+          courseOutcomes: [
+            {
+              co_number: 1,
+              co_code: 'CO1',
+              statement: 'Explain core CIA triad principles and threat landscapes.',
+              period: 'Prelim',
+              weight: 50,
+              ilos: [
+                {
+                  ilo_code: 'ILO1.1',
+                  statement: 'Identify confidentiality, integrity, and availability controls.',
+                  assessment_tool: 'Written Quiz',
+                  performance_target: '80% of students score >= 75%',
+                  hours: 20,
+                  weeks: 4,
+                },
+              ],
+            },
+            {
+              co_number: 2,
+              co_code: 'CO2',
+              statement: 'Apply cryptographic controls and access governance.',
+              period: 'Final',
+              weight: 50,
+              ilos: [
+                {
+                  ilo_code: 'ILO2.1',
+                  statement: 'Configure symmetric and asymmetric encryption policies.',
+                  assessment_tool: 'Lab Practical',
+                  performance_target: '85% of students score >= 75%',
+                  hours: 20,
+                  weeks: 4,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    assert.ok(coaepSync.status === 200 || coaepSync.status === 201, `COAEP sync failed: ${coaepSync.status} ${JSON.stringify(coaepSync.body)}`);
+    const bit302Ilos = await api('GET', `/api/ilos/${newPcId}/1`, { token: tokens.ph });
+    assert.strictEqual(bit302Ilos.status, 200);
+    const bit302Json = JSON.stringify(bit302Ilos.body);
+    assert.ok(bit302Json.includes('CIA triad'), `Synced COAEP CO1 statement missing in BIT302 ILOs: ${bit302Json.slice(0, 300)}`);
+    assert.ok(bit302Json.includes('confidentiality, integrity'), `Synced COAEP ILO1.1 statement missing in BIT302 ILOs`);
+    record('SEAM #4a/#5: M3 COAEP Upload -> Live Sync to M2 BIT302', `CIA triad CO & ILO synced`);
+
+    // Then the Program Head assigns Kristine San Lorenzo (as Instructor) as the lead: the COAEP is locked from now on.
+    const setLead = await api('PUT', `/api/course-assignments/${createAssign.body.co_assign_id}`, { token: tokens.ph, body: { faculty_id: kristineFac.faculty_id } });
+    assert.strictEqual(setLead.status, 200, `Assign lead failed: ${setLead.status} ${JSON.stringify(setLead.body)}`);
+    const lockedSync = await api('POST', `/api/course-documents/${newPcId}/coaep`, { token: tokens.ph, body: { parsed: { course_outcomes: [] } } });
+    assert.strictEqual(lockedSync.status, 409, `Expected the COAEP locked after the lead is assigned, got ${lockedSync.status}`);
+    record('PH assigns the lead -> Program Documents locked', 'COAEP upload HTTP 409');
 
     // Verify BIT302 immediately shows up on Instructor's Composition Dashboard
     const instDash = await api('GET', '/api/dashboard/summary', { token: tokens.instructor });
@@ -217,58 +277,6 @@ async function run() {
     assert.strictEqual(libHealth.status, 200);
     record('Library Director GET /api/references & /health', `count=${refArr.length}`);
 
-    // Upload COAEP for newly created BIT302 offering -> verify sync into Composition ILOs & Criteria
-    const coaepSync = await api('POST', `/api/course-documents/${newPcId}/coaep`, {
-      token: tokens.ph,
-      body: {
-        title: 'BIT302 COAEP SY 2026-2027',
-        parsed_data: {
-          courseOutcomes: [
-            {
-              co_number: 1,
-              co_code: 'CO1',
-              statement: 'Explain core CIA triad principles and threat landscapes.',
-              period: 'Prelim',
-              weight: 50,
-              ilos: [
-                {
-                  ilo_code: 'ILO1.1',
-                  statement: 'Identify confidentiality, integrity, and availability controls.',
-                  assessment_tool: 'Written Quiz',
-                  performance_target: '80% of students score >= 75%',
-                  hours: 20,
-                  weeks: 4,
-                },
-              ],
-            },
-            {
-              co_number: 2,
-              co_code: 'CO2',
-              statement: 'Apply cryptographic controls and access governance.',
-              period: 'Final',
-              weight: 50,
-              ilos: [
-                {
-                  ilo_code: 'ILO2.1',
-                  statement: 'Configure symmetric and asymmetric encryption policies.',
-                  assessment_tool: 'Lab Practical',
-                  performance_target: '85% of students score >= 75%',
-                  hours: 20,
-                  weeks: 4,
-                },
-              ],
-            },
-          ],
-        },
-      },
-    });
-    assert.ok(coaepSync.status === 200 || coaepSync.status === 201, `COAEP sync failed: ${coaepSync.status} ${JSON.stringify(coaepSync.body)}`);
-    const bit302Ilos = await api('GET', `/api/ilos/${newPcId}/1`, { token: tokens.instructor });
-    assert.strictEqual(bit302Ilos.status, 200);
-    const bit302Json = JSON.stringify(bit302Ilos.body);
-    assert.ok(bit302Json.includes('CIA triad'), `Synced COAEP CO1 statement missing in BIT302 ILOs: ${bit302Json.slice(0, 300)}`);
-    assert.ok(bit302Json.includes('confidentiality, integrity'), `Synced COAEP ILO1.1 statement missing in BIT302 ILOs`);
-    record('SEAM #4a/#5: M3 COAEP Upload -> Live Sync to M2 BIT302', `CIA triad CO & ILO synced`);
 
     /* 6. FULL 8-STEP APPROVAL WORKFLOW, GATES, EDIT LOCK & DEFERRED REVISION INCREMENT */
     console.log('\n--- 6. Full 8-Step Approval Workflow (HCI BIT313L pc_offering_id=2) ---');

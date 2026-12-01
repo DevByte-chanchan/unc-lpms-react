@@ -1,4 +1,5 @@
 import CoursePicker from '../../../components/CoursePicker.jsx'
+import TermSelect from '../../../components/TermSelect.jsx'
 import { useEffect, useState } from 'react';
 import { Download, FileText } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
@@ -145,6 +146,8 @@ const COAEPView = ({ tabs = null }) => {
           </div>
 
           <div className={pageStyles.toolbarControls}>
+            {/* the term first: the course list is that term's offerings */}
+            <TermSelect />
             <CoursePicker options={courses || []} value={offeringId} onChange={setOfferingId} status={status} loading={courses === null} />
           </div>
 

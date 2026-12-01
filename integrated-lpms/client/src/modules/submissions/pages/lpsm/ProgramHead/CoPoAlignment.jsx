@@ -1,4 +1,5 @@
 import CoursePicker from '../../../components/CoursePicker.jsx';
+import TermSelect from '../../../components/TermSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Download } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
@@ -89,6 +90,7 @@ const CoPoAlignment = ({ tabs = null }) => {
       </div>
 
       <div className={pageStyles.toolbarControls}>
+        <TermSelect />
         <CoursePicker options={offerings || []} value={offeringId} onChange={setOfferingId} loading={offerings === null} />
       </div>
 
