@@ -381,7 +381,7 @@ router.get('/course-documents', requireAuth, (req, res, next) => {
   req.query.pcId = req.query.pc_offering_id;
   return next();
 }, requireOfferingAccess, progDocCtrl.listCourseDocuments);
-router.post('/course-documents', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), progDocCtrl.saveCourseDocument);
+router.post('/course-documents', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), courseDocCtrl.refuseWhenLocked, progDocCtrl.saveCourseDocument);
 // before /course-documents/:pcId/coaep, which would read 'export' as an offering id
 router.post('/course-documents/export/coaep', requireAuth, coaepCtrl.exportCoaep);
 router.get('/coaep-status', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), coaepCtrl.coaepStatus);
@@ -395,7 +395,7 @@ router.put('/course-documents/:pcId/:kind', requireAuth, requireRole('Program He
 router.delete('/course-documents/:pcId/:kind', requireAuth, requireRole('Program Head'), courseDocCtrl.remove);
 router.post('/course-documents/:pcId/:kind/scan', requireAuth, requireRole('Program Head'), rawFile, courseDocCtrl.scan);
 router.put('/course-documents/:pcId/:kind/scanned', requireAuth, requireRole('Program Head'), courseDocCtrl.saveScanned);
-router.post('/course-documents/:pcId/coaep', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), (req, res, next) => {
+router.post('/course-documents/:pcId/coaep', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), courseDocCtrl.refuseWhenLocked, (req, res, next) => {
   req.body = { ...req.body, pc_offering_id: req.params.pcId, kind: 'coaep' };
   return progDocCtrl.saveCourseDocument(req, res, next);
 });
