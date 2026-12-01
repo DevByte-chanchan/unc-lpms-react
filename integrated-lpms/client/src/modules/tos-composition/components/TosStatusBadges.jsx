@@ -1,0 +1,61 @@
+import React from 'react';
+import { AlertTriangle, Lock } from 'react-feather';
+import { shortDate } from '../../../shared/table/DataTable.jsx';
+import styles from '../styles/TosCourseList.module.sass';
+
+// Badges shown beside a TOS in the course lists (instructor, Program Head, Dean). Same content and
+// rules the lists always had; only gathered here so the three lists render them identically.
+
+const TONES = {
+    danger: styles.badgeDanger,
+    info: styles.badgeInfo,
+    neutral: styles.badgeNeutral,
+    good: styles.badgeGood,
+};
+
+export const Badge = ({ tone = 'neutral', title, children }) => (
+    <span className={`${styles.badge} ${TONES[tone] || ''}`} title={title}>{children}</span>
+);
+
+export const OverdueBadge = ({ deadline }) => {
+    const dueLabel = deadline ? shortDate(deadline) : '';
+    return (
+        <Badge tone="danger" title={dueLabel ? `Due ${dueLabel}` : 'Past due date'}>
+            <AlertTriangle size={11} aria-hidden="true" />
+            {dueLabel ? `Overdue · Due ${dueLabel}` : 'Overdue'}
+        </Badge>
+    );
+};
+
+/** Resubmitted / Return N / open comments / Overdue for one row. `long` uses the card wording. */
+export const TosRowBadges = ({ row, selectedStatus, long = false }) => {
+    const items = [];
+    if (selectedStatus === 'pending' && row.returnCount >= 1) {
+        items.push(
+            <Badge key="resubmitted" tone="info" title={`Resubmitted after ${row.returnCount} ${row.returnCount === 1 ? 'return' : 'returns'}`}>
+                Resubmitted
+            </Badge>
+        );
+    }
+    if (selectedStatus === 'returned') {
+        items.push(
+            <Badge key="comments" tone={row.openComments > 0 ? 'danger' : 'good'}>
+                {row.openComments > 0
+                    ? (long ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}` : `${row.openComments} open`)
+                    : (long ? 'All comments resolved' : 'All resolved')}
+            </Badge>
+        );
+        if (row.returnCount >= 2) items.push(<Badge key="return" tone="neutral">Return {row.returnCount}</Badge>);
+    }
+    if (row.isOverdue) items.push(<OverdueBadge key="overdue" deadline={row.deadline} />);
+    if (items.length === 0) return null;
+    return <span className={styles.badges}>{items}</span>;
+};
+
+/** The "Learning Plan not approved" style lock in place of Compose. */
+export const LockedNote = ({ reason, card = false }) => (
+    <span className={card ? styles.lockCard : styles.lockRow} title={reason}>
+        <Lock size={13} aria-hidden="true" />
+        <span>{String(reason || '').replace(/^Locked:\s*/i, '')}</span>
+    </span>
+);

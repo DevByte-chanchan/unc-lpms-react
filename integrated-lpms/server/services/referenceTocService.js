@@ -1060,6 +1060,42 @@ async function resolveCourseReferencesTocs({
 }
 
 /**
+ * Formats a TOC entry into a readable chapter/section citation string.
+ */
+function formatTocCitation(entry) {
+  if (!entry) return '';
+  const chap = String(entry.chapter || '').trim();
+  const title = String(entry.title || '').trim();
+  if (chap && title && !title.toLowerCase().startsWith(chap.toLowerCase())) {
+    return `${chap}: ${title}`;
+  }
+  return title || chap;
+}
+
+/**
+ * Lowercase words (>2 chars) for lightweight lexical overlap matching against TOC entries.
+ */
+function extractKeywords(text) {
+  const stop = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'using', 'based', 'course', 'week', 'introduction', 'overview']);
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 2 && !stop.has(w));
+}
+
+function scoreKeywordOverlap(textA, textB) {
+  const kwA = new Set(extractKeywords(textA));
+  const kwB = extractKeywords(textB);
+  if (kwA.size === 0 || kwB.length === 0) return 0;
+  let hits = 0;
+  for (const w of kwB) {
+    if (kwA.has(w)) hits += 1;
+  }
+  return hits;
+}
+
+/**
  * Saves a manually pasted TOC for a specific reference (unlocks `toc_status = 'manual'`).
  */
 async function saveManualReferenceToc(referenceId, { rawText, toc_entries } = {}) {
@@ -1107,4 +1143,6 @@ module.exports = {
   formatReferenceWithToc,
   resolveCourseReferencesTocs,
   saveManualReferenceToc,
+  formatTocCitation,
+  scoreKeywordOverlap,
 };

@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { X, RefreshCw, Plus, Loader, Sliders } from 'react-feather';
+import { X, RefreshCw, Plus, Loader, Sliders, AlertCircle } from 'react-feather';
+// The Anti-Hallucination Notice uses the Learning Plan AI suggestion styles, so both look the same.
+import lpAi from '../../composition/styles/AiTopicSuggestModal.module.sass';
 import { suggestAssessmentItems } from '../services/api.js';
 import { OBJECTIVE_ITEM_TYPES } from '../utils/assessmentTool.js';
+import { formatReferenceSource } from '../utils/referenceSource.js';
 import { getRubricPointBands, getScaleLabels, normalizeCriteriaLevels } from '../utils/localAlignment.js';
 import { GeminiStar } from './AiAlignmentPanel.jsx';
 import AutoResizeTextarea from './AutoResizeTextarea.jsx';
@@ -17,6 +20,39 @@ const AI_TASK_SCORING_OPTIONS = [
     { value: 'points_guide', label: 'Points + guide' }
 ];
 
+// The last AI result per ILO and section. Same inputs show it again instead of asking the AI anew;
+// Regenerate asks for new suggestions. An ILO's context (its items, points, outcome text) changing
+// makes it stale. Kept in localStorage so it survives a page refresh; per signed-in account, and only
+// the most recent entries are kept.
+const STORAGE_KEY = 'lpms.tos_ai_suggestions.v1';
+const MAX_ENTRIES = 40;
+const keyOf = (value) => JSON.stringify(value);
+const accountId = () => {
+    try { return localStorage.getItem('userId') || '0'; } catch { return '0'; }
+};
+const readStore = () => {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch { return {}; }
+};
+const lastSuggestions = {
+    get(cacheId) {
+        const entry = readStore()[`${accountId()}|${cacheId}`];
+        return entry && Array.isArray(entry.items) ? entry : undefined;
+    },
+    set(cacheId, entry) {
+        try {
+            const store = readStore();
+            store[`${accountId()}|${cacheId}`] = { ...entry, savedAt: Date.now() };
+            // Drop the oldest entries beyond the cap.
+            const keys = Object.keys(store).sort((a, b) => (store[b].savedAt || 0) - (store[a].savedAt || 0));
+            for (const k of keys.slice(MAX_ENTRIES)) delete store[k];
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+        } catch { /* storage full or unavailable: the AI is simply asked again next time */ }
+    },
+};
+
 const AiSuggestModal = ({
     isOpen,
     onClose,
@@ -26,6 +62,7 @@ const AiSuggestModal = ({
     co,
     coDescription,
     ilo,
+    iloId = null,
     iloDescription,
     topics = [],
     toolInfo,
@@ -60,12 +97,52 @@ const AiSuggestModal = ({
     const [error, setError] = useState('');
     const [suggestions, setSuggestions] = useState([]);
     const [demoMode, setDemoMode] = useState(false);
+    const [referencesInfo, setReferencesInfo] = useState(null);
     const [selectedIdx, setSelectedIdx] = useState(new Set());
     const [configCollapsed, setConfigCollapsed] = useState(false);
     const [showLevelsIdx, setShowLevelsIdx] = useState({});
+    const [fromCache, setFromCache] = useState(false);
+
+    const cacheId = `${iloId || ilo}|${co}|${isRubric ? 'rubric' : 'objective'}`;
+    const existingTextsBase = existingItems.map(q => q.instruction || q.question || '').filter(Boolean);
+    const contextKey = keyOf({
+        courseCode, co, coDescription, ilo, iloId, iloDescription, topics,
+        tool: toolInfo?.toolName || '', isRubric, allowedLevels, remNum, targetNum, existing: existingTextsBase,
+    });
+
+    // Show a cached result: its form settings and suggestions, without calling the AI.
+    const restoreCached = (cached) => {
+        const s = cached.settings;
+        setObjCount(s.objCount);
+        setPtsPerItem(s.ptsPerItem);
+        setSelectedObjTypes(s.selectedObjTypes);
+        setTfModified(s.tfModified);
+        setTaskCount(s.taskCount);
+        setTaskTotalPts(s.taskTotalPts);
+        setScoringMethod(s.scoringMethod);
+        setCriteriaPerTask(s.criteriaPerTask);
+        setScaleLevels(s.scaleLevels);
+        setBloomFocus(s.bloomFocus);
+        setFocusNote(s.focusNote);
+        setSuggestions(cached.items);
+        setDemoMode(cached.demoMode);
+        setReferencesInfo(cached.references);
+        setSelectedIdx(new Set(cached.items.map((_, i) => i)));
+        setShowLevelsIdx({});
+        setConfigCollapsed(cached.items.length > 0);
+        setError('');
+        setFromCache(true);
+    };
 
     useEffect(() => {
         if (!isOpen) return;
+        // Reopened with nothing changed for this ILO: show the last suggestions again.
+        const cached = lastSuggestions.get(cacheId);
+        if (cached && cached.contextKey === contextKey) {
+            restoreCached(cached);
+            return;
+        }
+        setFromCache(false);
         const budget = remNum > 0 ? remNum : Math.max(1, targetNum || (isRubric ? 6 : 3));
         const initPtsPer = !isRubric && budget > 12 ? 2 : 1;
         const initCount = !isRubric
@@ -83,6 +160,7 @@ const AiSuggestModal = ({
         setBloomFocus('balanced');
         setFocusNote('');
         setSuggestions([]);
+        setReferencesInfo(null);
         setSelectedIdx(new Set());
         setConfigCollapsed(false);
         setShowLevelsIdx({});
@@ -104,12 +182,21 @@ const AiSuggestModal = ({
         });
     };
 
-    const handleGenerate = async () => {
+    // force: Regenerate (always ask the AI). Otherwise identical inputs reuse the last result.
+    const handleGenerate = async (force = false) => {
+        const settings = { objCount, ptsPerItem, selectedObjTypes, tfModified, taskCount, taskTotalPts, scoringMethod, criteriaPerTask, scaleLevels, bloomFocus, focusNote };
+        const requestKey = keyOf({ contextKey, settings });
+        const cached = lastSuggestions.get(cacheId);
+        if (!force && cached && cached.requestKey === requestKey) {
+            restoreCached(cached);
+            return;
+        }
+
         setLoading(true);
         setError('');
         try {
             const existingTexts = [
-                ...existingItems.map(q => q.instruction || q.question || ''),
+                ...existingTextsBase,
                 ...suggestions.map(s => s.instruction || '')
             ].filter(Boolean);
 
@@ -119,6 +206,7 @@ const AiSuggestModal = ({
                 co,
                 coDescription,
                 ilo,
+                iloId,
                 iloDescription,
                 topics,
                 assessmentTool: toolInfo?.toolName || '',
@@ -141,9 +229,19 @@ const AiSuggestModal = ({
             const list = Array.isArray(data?.items) ? data.items : [];
             setSuggestions(list);
             setDemoMode(Boolean(data?.demoMode));
+            setReferencesInfo(data?.references || null);
             setSelectedIdx(new Set(list.map((_, i) => i)));
             setShowLevelsIdx({});
+            setFromCache(false);
             if (list.length > 0) setConfigCollapsed(true);
+            lastSuggestions.set(cacheId, {
+                contextKey,
+                requestKey,
+                settings,
+                items: list,
+                demoMode: Boolean(data?.demoMode),
+                references: data?.references || null,
+            });
         } catch (err) {
             setError(err.message || 'Failed to generate suggestions.');
         } finally {
@@ -167,8 +265,20 @@ const AiSuggestModal = ({
     };
 
     const updateSuggestedPrompt = (idx, nextText) => {
-        setSuggestions(prev => prev.map((it, i) => i === idx ? { ...it, instruction: nextText } : it));
+        setSuggestions(prev => {
+            const next = prev.map((it, i) => i === idx ? { ...it, instruction: nextText } : it);
+            // Keep edits when the same result is shown again later.
+            const cached = lastSuggestions.get(cacheId);
+            if (cached && cached.contextKey === contextKey) lastSuggestions.set(cacheId, { ...cached, items: next });
+            return next;
+        });
     };
+
+    // Same notice as the Learning Plan AI topic suggestions: references whose table of contents could
+    // not be verified are left out so chapters are never made up.
+    const excludedRefs = referencesInfo?.used && Array.isArray(referencesInfo.excluded) ? referencesInfo.excluded : [];
+    const unverifiedTextbooks = excludedRefs.filter(r => r.isTextbook);
+    const unverifiedSupporting = excludedRefs.filter(r => !r.isTextbook);
 
     const selectedItems = suggestions.filter((_, i) => selectedIdx.has(i));
     const selectedPoints = selectedItems.reduce((s, it) => s + (Number(it.points) || 0), 0);
@@ -248,7 +358,7 @@ const AiSuggestModal = ({
                                 <button
                                     type="button"
                                     className={styles.primaryBtnSm}
-                                    onClick={handleGenerate}
+                                    onClick={() => handleGenerate(true)}
                                     disabled={loading}
                                 >
                                     <RefreshCw size={12} /> Regenerate
@@ -455,7 +565,7 @@ const AiSuggestModal = ({
                                 <button
                                     type="button"
                                     className={styles.primaryBtn}
-                                    onClick={handleGenerate}
+                                    onClick={() => handleGenerate(suggestions.length > 0)}
                                     disabled={loading}
                                 >
                                     {loading ? <Loader size={14} className={styles.spin} /> : (suggestions.length ? <RefreshCw size={14} /> : <GeminiStar size={13} />)}
@@ -508,6 +618,27 @@ const AiSuggestModal = ({
                                 </div>
                             )}
 
+                            {excludedRefs.length > 0 && (
+                                <div className={lpAi.honestExclusionBanner} style={{ marginBottom: 10 }}>
+                                    <AlertCircle size={15} className={lpAi.honestExclusionIcon} />
+                                    <div className={lpAi.honestExclusionText}>
+                                        <strong>Anti-Hallucination Notice:</strong>{' '}
+                                        {unverifiedTextbooks.length > 0 && (
+                                            <span>
+                                                {unverifiedTextbooks.length} Textbook{unverifiedTextbooks.length === 1 ? '' : 's'} ({unverifiedTextbooks.map(b => `"${b.title}"`).join(', ')})
+                                            </span>
+                                        )}
+                                        {unverifiedTextbooks.length > 0 && unverifiedSupporting.length > 0 && ' and '}
+                                        {unverifiedSupporting.length > 0 && (
+                                            <span>
+                                                {unverifiedSupporting.length} supporting resource{unverifiedSupporting.length === 1 ? '' : 's'}
+                                            </span>
+                                        )}{' '}
+                                        could not be verified online and {excludedRefs.length === 1 ? 'is' : 'are'} excluded from AI generation so chapters are never fabricated.
+                                    </div>
+                                </div>
+                            )}
+
                             <div className={styles.suggestList}>
                                 {suggestions.map((item, idx) => {
                                     const checked = selectedIdx.has(idx);
@@ -551,6 +682,14 @@ const AiSuggestModal = ({
                                                     ) : (
                                                         <span className={styles.metaPill}>
                                                             {typeLabel}{item.itemType === 'true_false' && d.tfModified ? ' (Modified)' : ''}
+                                                        </span>
+                                                    )}
+                                                    {d.referenceSource && (
+                                                        <span
+                                                            className={`${styles.metaPill} ${styles.metaPillSource}`}
+                                                            title={`Source: ${formatReferenceSource(d.referenceSource)}`}
+                                                        >
+                                                            {formatReferenceSource(d.referenceSource)}
                                                         </span>
                                                     )}
                                                 </div>
@@ -728,6 +867,12 @@ const AiSuggestModal = ({
                                 })}
                             </div>
 
+                            {fromCache && (
+                                <p className={styles.demoNote}>Showing your last suggestions for this ILO (nothing has changed since). Click Regenerate for new ones.</p>
+                            )}
+                            {referencesInfo && !referencesInfo.used && referencesInfo.note && (
+                                <p className={styles.demoNote}>{referencesInfo.note}</p>
+                            )}
                             {demoMode && (
                                 <p className={styles.demoNote}>Showing offline sample suggestions.</p>
                             )}

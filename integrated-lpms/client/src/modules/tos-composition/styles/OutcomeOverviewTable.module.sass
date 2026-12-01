@@ -1,0 +1,53 @@
+// TOS Outcome Overview: the shared table design (shared/table/DataTable) plus CO group rows.
+// The shared table's rules use `.table.table.table` (3 classes); these repeat the class 4 times so
+// the few Outcome Overview tweaks below take precedence.
+
+.card
+  margin-top: 4px
+
+.table.table.table.table
+  // "No. of hours" needs more room than the standard number column
+  th.hoursCol, td.hoursCol
+    width: 124px
+    --dt-min: 124px
+
+  // "COs & ILOs" needs a little more room than the standard code column
+  th.codeCol
+    width: 132px
+    --dt-min: 132px
+
+  // No. of hours, %, Points: centred (header and values)
+  th.center, td.center
+    text-align: center
+
+  // CO rows: a light band that starts each group
+  tbody tr.coRow
+    background: #F8FAFC
+    border-top: 1px solid #E2E8F0
+
+    &:first-child
+      border-top: none
+
+    &:hover
+      background: #F1F5F9
+
+    td
+      color: #0F172A
+      font-weight: 600
+
+  tbody tr.iloRow td
+    padding-top: 12px
+    padding-bottom: 12px
+
+  // ILO rows sit one step in under their CO
+  tbody tr.iloRow td.iloCode
+    padding-left: 34px
+    color: #64748B
+    font-weight: 600
+
+  td.iloText
+    color: #334155
+    line-height: 1.45
+
+  td.muted
+    color: #64748B

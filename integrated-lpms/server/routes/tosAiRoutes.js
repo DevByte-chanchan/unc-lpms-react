@@ -6,8 +6,50 @@ const db = require('../models');
 const { classifyAssessmentTool, ALL_OBJECTIVE_TYPES } = require('../utils/tos/assessmentTool');
 const { parseUploadedFile } = require('../utils/tos/fileParser');
 const { normalizeExamPeriod } = require('../services/tos/tosService');
+const {
+    loadTosReferenceContext,
+    hasReferences,
+    buildSuggestReferenceBlock,
+    buildAuditReferenceBlock,
+    resolveItemSource,
+    scrubSourceMentions
+} = require('../services/tos/tosReferenceContext');
 
 const router = Router();
+
+/** What the client shows about reference grounding for a suggestion run. */
+function summarizeReferenceContext(ctx) {
+    if (!hasReferences(ctx)) {
+        return { used: false, scope: 'none', references: [], note: 'No verified textbook for this course, so suggestions are based on the CO, ILO and topics only.' };
+    }
+    return {
+        used: true,
+        scope: ctx.scope,
+        references: ctx.all.map(r => ({ referenceId: r.reference_id, title: r.title, isTextbook: r.is_textbook, chapterCount: r.chapterCount })),
+        // Unverified references left out of generation (shown as the Anti-Hallucination Notice)
+        excluded: (ctx.excluded || []).map(r => ({ referenceId: r.reference_id, title: r.title, isTextbook: r.is_textbook }))
+    };
+}
+
+/**
+ * Attaches a validated `details.referenceSource` to each suggested item and strips any source
+ * mention that slipped into student-facing text.
+ */
+function applyReferenceGrounding(items, rawItems, ctx) {
+    if (!hasReferences(ctx)) return items;
+    return items.map((it, idx) => {
+        const raw = rawItems[idx] || {};
+        const d = { ...(it.details || {}) };
+        const scrub = (v) => scrubSourceMentions(v, ctx);
+        if (d.title) d.title = scrub(d.title);
+        if (d.answerGuide) d.answerGuide = scrub(d.answerGuide);
+        if (Array.isArray(d.choices)) d.choices = d.choices.map(scrub);
+        const instruction = scrub(it.instruction || '');
+        const itemText = `${instruction} ${d.title || ''} ${(d.choices || []).join(' ')}`;
+        d.referenceSource = resolveItemSource(raw.source || raw.details?.source, ctx, itemText);
+        return { ...it, instruction, details: d };
+    });
+}
 const uploadDir = path.resolve(__dirname, '..', 'storage', 'tos-uploads');
 
 const GEMINI_MODELS = [
@@ -143,8 +185,9 @@ function rotateChoices(choices, correctIdx, shift) {
     return { choices: rotated, answerKey: letters[newCorrectIdx] || 'A' };
 }
 
+// TOS AI has its own Gemini key (TOS_GEMINI_API_KEY); without it, the shared GEMINI_API_KEY is used.
 function getApiKey() {
-    const raw = (process.env.GEMINI_API_KEY || '').trim();
+    const raw = (process.env.TOS_GEMINI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
     const valid = raw.length > 20 && (raw.startsWith('AIza') || raw.startsWith('AQ.'));
     return valid ? raw : null;
 }
@@ -610,8 +653,14 @@ router.post('/suggest-items', async (req, res) => {
             criteriaPerTask = 3,
             scaleLevels = 3,
             focusNote = '',
-            existingItems = []
+            existingItems = [],
+            iloId = null,
+            pcOfferingId = null
         } = req.body || {};
+
+        const refCtx = await loadTosReferenceContext({ iloId, pcOfferingId });
+        const refBlock = buildSuggestReferenceBlock(refCtx);
+        const referencesInfo = summarizeReferenceContext(refCtx);
 
         const toolInfo = classifyAssessmentTool(assessmentTool, ilo);
         const allowedLevels = Array.isArray(allowedCognitiveLevels) && allowedCognitiveLevels.length > 0
@@ -739,6 +788,7 @@ ${bloomGuide}
    ${bloomBalanceNote}
 ${cleanFocus ? `8. Instructor Focus: "${cleanFocus}"` : ''}
 ${existingList.length ? `\nDO NOT REPEAT OR RECYCLE THESE EXISTING TASKS:\n${existingList.map(x => `- ${x}`).join('\n')}\n` : ''}
+${refBlock ? `\n${refBlock}\n` : ''}
 
 CRITICAL QUALITY & COMPLETENESS RULES (NEVER VIOLATE):
 - 100% SELF-CONTAINED & DOABLE: A student must be able to complete the task immediately using ONLY the text inside "instruction".
@@ -768,6 +818,7 @@ ${bloomGuide}
 8. Target Count & Points: EXACTLY ${count} question block(s)${safePtsPerItem > 0 ? ` (${safePtsPerItem} pt(s) per item/pair)` : ''}, aiming for ${effectiveTargetPts} points total.
 ${cleanFocus ? `9. Instructor Focus: "${cleanFocus}"` : ''}
 ${existingList.length ? `\nDO NOT REPEAT OR RECYCLE THESE EXISTING QUESTIONS:\n${existingList.map(x => `- ${x}`).join('\n')}\n` : ''}
+${refBlock ? `\n${refBlock}\n` : ''}
 
 STRICT QUALITY & COMPLETENESS RULES (NEVER VIOLATE):
 - 100% SELF-CONTAINED & SOLVABLE: Every question must be completely answerable using ONLY the text in "instruction" (and choices/pairs). NEVER reference an unprovided diagram, figure, table, transcript, passage, or code block ("based on the figure above", "from the provided transcript", "in the diagram below"). If a short scenario or snippet is needed, include it directly inside "instruction".
@@ -899,7 +950,7 @@ Return strictly valid JSON:
                     };
                 });
 
-                return res.json({ demoMode: false, model: aiResp.model, mode: 'rubric', items: normalized });
+                return res.json({ demoMode: false, model: aiResp.model, mode: 'rubric', items: applyReferenceGrounding(normalized, rawItems, refCtx), references: referencesInfo });
             }
 
             const hasBlockTypes = finalObjTypes.includes('matching') || finalObjTypes.includes('enumeration');
@@ -976,7 +1027,7 @@ Return strictly valid JSON:
                 }
             }
 
-            return res.json({ demoMode: false, model: aiResp.model, mode: 'objective', items: normalized });
+            return res.json({ demoMode: false, model: aiResp.model, mode: 'objective', items: applyReferenceGrounding(normalized, rawItems, refCtx), references: referencesInfo });
         }
 
         const fallback = buildFallbackSuggestions({
@@ -997,7 +1048,7 @@ Return strictly valid JSON:
             criteriaPerTask: safeCriteriaCount,
             existingItems: existingList
         });
-        return res.json(fallback);
+        return res.json({ ...fallback, references: referencesInfo });
     } catch (err) {
         console.error('[TOS AI] suggest-items error:', err);
         res.status(500).json({ error: 'Failed to generate AI suggestions' });
@@ -1096,6 +1147,7 @@ async function evaluateSingleFileWithAi({
     ilo,
     iloDescription,
     topicLines,
+    referenceBlock = '',
     toolInfo,
     allowedLevels,
     targetPoints
@@ -1153,7 +1205,7 @@ TARGET SPECIFICATION:
 - ILO (${ilo}): "${iloDescription || 'N/A'}"
 - CO Syllabus Topics (evaluate against ONLY the 1–3 topics most directly relevant to ${ilo}'s statement):
 ${topicLines.length ? topicLines.map((t, i) => `  ${i + 1}. ${t}`).join('\n') : '  - Not specified'}
-- COAEP Tool (Course Outcomes and Assessment Evaluation Plan): "${toolInfo.toolName}" (${toolInfo.mode === 'mixed' ? 'Mixed Objective & Non-Objective' : toolInfo.mode === 'rubric' ? 'Non-Objective Task / Rubric' : 'Closed-Ended Objective Test'})
+${referenceBlock ? `${referenceBlock}\n` : ''}- COAEP Tool (Course Outcomes and Assessment Evaluation Plan): "${toolInfo.toolName}" (${toolInfo.mode === 'mixed' ? 'Mixed Objective & Non-Objective' : toolInfo.mode === 'rubric' ? 'Non-Objective Task / Rubric' : 'Closed-Ended Objective Test'})
 - Allowed Bloom's Levels: ${allowedLevels.join(', ')}
 
 UPLOADED FILE TO INSPECT: ${att.filename}
@@ -1168,7 +1220,7 @@ CRITICAL ANTI-RUBBER-STAMP RULES:
 EVALUATE THESE 6 CATEGORIES ("aligned", "warning", or "mismatch") and provide a 1-line rationale (<= 12 words) in "categoryNotes" for EVERY category:
 1. "co": Does the actual file content genuinely assess ${co}?
 2. "ilo": Does it directly measure ${ilo}?
-3. "topics": Does it cover the 1–3 CO topics relevant to ${ilo}?
+3. "topics": Does it cover the 1–3 CO topics relevant to ${ilo}?${referenceBlock ? ' Is its content consistent with the matching chapters of the course references (flag content that contradicts them or is outside them)?' : ''}
 4. "coaep": Is it a valid assessment matching "${toolInfo.toolName}"?
 5. "bloom": Does the actual cognitive demand match [${allowedLevels.join(', ')}]?
 6. "scoring": Does the file have a fair, clear scoring/rubric system (proportionate point weights, measurable criteria)? Do NOT flag total ILO point allocation or remaining/exceeded totals (handled separately by the UI).
@@ -1284,6 +1336,7 @@ async function evaluateBuiltItemsWithAi({
     ilo,
     iloDescription,
     topicLines,
+    referenceBlock = '',
     toolInfo,
     allowedLevels,
     targetPoints
@@ -1328,7 +1381,7 @@ TARGET SPECIFICATION:
 - ILO (${ilo}): "${iloDescription || 'N/A'}"
 - CO Syllabus Topics (evaluate against ONLY the 1–3 topics most directly relevant to ${ilo}'s statement):
 ${topicLines.length ? topicLines.map((t, i) => `  ${i + 1}. ${t}`).join('\n') : '  - Not specified'}
-- COAEP Tool: "${toolInfo.toolName}" (${toolInfo.mode === 'mixed' ? 'Mixed Objective & Non-Objective' : toolInfo.mode === 'rubric' ? 'Non-Objective Task / Rubric' : 'Closed-Ended Objective Test'})
+${referenceBlock ? `${referenceBlock}\n` : ''}- COAEP Tool: "${toolInfo.toolName}" (${toolInfo.mode === 'mixed' ? 'Mixed Objective & Non-Objective' : toolInfo.mode === 'rubric' ? 'Non-Objective Task / Rubric' : 'Closed-Ended Objective Test'})
 - Allowed Bloom's Levels: ${allowedLevels.join(', ')}
 
 AUTHORED ITEMS FOR ${ilo}:
@@ -1337,7 +1390,7 @@ ${itemSummaryLines.join('\n')}
 EVALUATE THESE 6 CATEGORIES ("aligned", "warning", or "mismatch") and provide a 1-line rationale (<= 12 words) in "categoryNotes" for EVERY category:
 1. "co": Do the items genuinely assess ${co}?
 2. "ilo": Do they directly measure ${ilo} with complete, unambiguous, student-ready prompts?
-3. "topics": Are they grounded in the 1–3 CO topics most relevant to ${ilo}?
+3. "topics": Are they grounded in the 1–3 CO topics most relevant to ${ilo}?${referenceBlock ? ' Is their content consistent with the matching chapters of the course references (flag content that contradicts them or is outside them)?' : ''}
 4. "coaep": Do item formats match "${toolInfo.toolName}"?
 5. "bloom": Does each item's actual phrasing match its tagged Bloom's level and [${allowedLevels.join(', ')}]? (If flagging a bloom mismatch, detectedBloom MUST differ from taggedBloom.)
 6. "scoring": Are individual item point weights and rubric criterion weights proportionate to cognitive complexity and core CO/ILO mastery (fair, clear, measurable)? Do NOT comment on total ILO point allocation, missing/remaining points, or exceeded targets (handled separately by deterministic UI rules).
@@ -1611,6 +1664,7 @@ router.post('/check-alignment', async (req, res) => {
             ilo,
             iloDescription,
             topicLines,
+            referenceBlock: buildAuditReferenceBlock(await loadTosReferenceContext({ iloId, pcOfferingId })),
             toolInfo,
             allowedLevels,
             targetPoints
@@ -1812,9 +1866,18 @@ router.post('/check-tos-alignment', async (req, res) => {
         }
 
         const iloBlocks = [];
+        const refBlockCache = new Map();
+        let anyRefs = false;
         for (const entry of safeIlos) {
             const toolInfo = classifyAssessmentTool(entry.assessmentTool, entry.ilo);
             const topicText = normalizeTopicsText(entry.topics || []).join('; ');
+            const refKey = `${entry.iloId || ''}|${entry.coId || ''}`;
+            if (!refBlockCache.has(refKey)) {
+                const ctx = await loadTosReferenceContext({ iloId: entry.iloId, coId: entry.coId, pcOfferingId });
+                refBlockCache.set(refKey, buildAuditReferenceBlock(ctx, { maxEntries: 10, indent: '  ' }));
+            }
+            const refLines = refBlockCache.get(refKey);
+            if (refLines) anyRefs = true;
             const itemLines = (entry.items || []).map(it => {
                 if (it.source === 'builder') {
                     const d = it.details || {};
@@ -1859,6 +1922,7 @@ router.post('/check-tos-alignment', async (req, res) => {
                 + (entry.coDescription ? `  CO: "${truncateWords(entry.coDescription, 130)}"\n` : '')
                 + `  ILO: "${truncateWords(entry.iloDescription || '', 140)}"\n`
                 + (topicText ? `  CO Topics: ${truncateWords(topicText, 180)}\n` : '')
+                + (refLines ? `${refLines}\n` : '')
                 + (itemLines.length ? itemLines.join('\n') + '\n' : '')
                 + (fileLines.length ? fileLines.join('\n') + '\n' : '')
             );
@@ -1871,7 +1935,8 @@ IMPORTANT FAIRNESS & CLARITY RULES:
 - CRITICAL COMPLETENESS RULE: For [In-App ...] questions and tasks, inspect instructions carefully. If ANY in-app instruction is cut off mid-sentence/mid-word, incomplete, or too vague for a student to answer, you MUST mark that ILO as "mismatch", include "ilo" in "flaggedCategories", and explain which item is incomplete. NEVER rubber-stamp truncated in-app items as "aligned".
 - Do NOT flag or comment on total ILO point allocation sums (already verified before submit). For "scoring", check only whether individual point weights look unreasonable.
 - Write clear, plain-English "note" explanations (1 sentence, <= 22 words) that an instructor can immediately understand: state specifically WHAT looks misaligned and WHY, or if aligned, confirm clearly why it passes. Never use vague jargon.
-- Only include categories in "flaggedCategories" if status is "warning" or "mismatch" (empty [] when aligned).
+- Only include categories in "flaggedCategories" if status is "warning" or "mismatch" (empty [] when aligned).${anyRefs ? `
+- For "topics", also check that in-app content is consistent with the matching chapters of the listed Course References (flag content that contradicts them or is clearly outside them).` : ''}
 
 TOS ITEMS TO REVIEW:
 ${iloBlocks.join('\n')}

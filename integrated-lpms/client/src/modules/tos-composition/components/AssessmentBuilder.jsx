@@ -20,6 +20,7 @@ import { GeminiStar } from './AiAlignmentPanel.jsx';
 import AiSuggestModal from './AiSuggestModal.jsx';
 import styles from '../styles/AssessmentBuilder.module.sass';
 import aiStyles from '../styles/AiAssistant.module.sass';
+import { formatReferenceSource } from '../utils/referenceSource.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
@@ -434,7 +435,12 @@ const AssessmentBuilder = ({
                         }
             };
         });
-        onAddItems(mapped);
+        // Keep the course reference each suggestion was based on (shown beside the item, not in its text)
+        const withSources = mapped.map((m, i) => {
+            const src = importedList[i]?.details?.referenceSource;
+            return src ? { ...m, details: { ...m.details, referenceSource: src } } : m;
+        });
+        onAddItems(withSources);
     };
 
     const updateDetails = (item, patch) => {
@@ -684,6 +690,11 @@ const AssessmentBuilder = ({
                         {isAiItem && (
                             <span className={styles.aiItemBadge} title="Generated with AI — you can edit freely">
                                 <GeminiStar size={10} /> AI-assisted
+                            </span>
+                        )}
+                        {details.referenceSource?.title && (
+                            <span className={styles.referenceBadge} title={`Based on: ${formatReferenceSource(details.referenceSource)}`}>
+                                {formatReferenceSource(details.referenceSource)}
                             </span>
                         )}
                     </span>
@@ -1455,6 +1466,11 @@ const AssessmentBuilder = ({
                                 <GeminiStar size={10} /> AI-assisted
                             </span>
                         )}
+                        {details.referenceSource?.title && (
+                            <span className={styles.referenceBadge} title={`Based on: ${formatReferenceSource(details.referenceSource)}`}>
+                                {formatReferenceSource(details.referenceSource)}
+                            </span>
+                        )}
                     </span>
 
                     <div className={styles.itemHeaderControls}>
@@ -2114,6 +2130,7 @@ const AssessmentBuilder = ({
                 co={coData?.co}
                 coDescription={coData?.description}
                 ilo={iloData?.id}
+                iloId={iloData?.iloDbId}
                 iloDescription={iloData?.description}
                 topics={topicsList}
                 toolInfo={sectionToolInfo}

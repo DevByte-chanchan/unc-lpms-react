@@ -497,8 +497,11 @@ const CoursesTable = () => {
                 <div className={styles.headerLeft}>
                     <h1 className={titleClass}>Assigned Learning Plans</h1>
                 </div>
+            </div>
 
-                <div className={styles.headerRight}>
+            {/* Current Term row under the title (shared/TermBar.jsx), with the status filter on its right. */}
+            <TermBar
+                right={
                     <div className={styles['filter-container']}>
                         <div className={styles['segmented-control']}>
                             {statuses.map((status) => {
@@ -517,11 +520,8 @@ const CoursesTable = () => {
                             })}
                         </div>
                     </div>
-                </div>
-            </div>
-
-            {/* Current Term row under the title (shared/TermBar.jsx), as on every page. */}
-            <TermBar />
+                }
+            />
 
             {/* EXTRACTED SEARCH AND VIEW CHANGERS BLOCK */}
             <div className={styles.tableControlsOuter}>

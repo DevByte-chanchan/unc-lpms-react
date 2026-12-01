@@ -1,41 +1,21 @@
 import React, {useState, useEffect} from 'react';
 import {Link, useLocation} from 'react-router-dom'
-import styles from '../styles/CoursesTable.module.sass';
-import { ChevronRight, Download, AlertTriangle, Lock, Search, List, Grid } from 'react-feather';
+// Same list design as the Learning Plan "Assigned Learning Plans" page (composition CoursesTable).
+import styles from '../../composition/styles/CoursesTable.module.sass';
+import Select from '../../composition/components/Select.jsx';
+import tos from '../styles/TosCourseList.module.sass';
+import { ChevronRight, Download, Edit, Eye, List, Grid } from 'react-feather';
 import { fetchCourses } from '../services/api.js';
-import PeriodSelector from '../../../shared/PeriodSelector.jsx';
+import TermBar from '../../../shared/TermBar.jsx';
+import dt, { TwoLine, SearchBox, ShowingCount, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { titleClass } from '../../../shared/PageTitle.jsx';
 import { usePeriod } from '../../../shared/period.jsx';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
+import { TosRowBadges, LockedNote } from './TosStatusBadges.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
-const OverdueBadge = ({ deadline }) => {
-    const dueLabel = deadline
-        ? new Date(deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-        : '';
-    return (
-        <span
-            title={dueLabel ? `Due ${dueLabel}` : 'Past due date'}
-            style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                padding: '2px 8px',
-                fontSize: 11,
-                fontWeight: 600,
-                color: '#DC2626',
-                background: '#FEF2F2',
-                border: '1px solid #FECACA',
-                borderRadius: 9999,
-                whiteSpace: 'nowrap'
-            }}
-        >
-            <AlertTriangle size={11} color="#DC2626" aria-hidden="true" />
-            {dueLabel ? `Overdue · Due ${dueLabel}` : 'Overdue'}
-        </span>
-    );
-};
 
 const TOSCoursesTable = () => {
+    const fit = useTableFit();
     const { currentPeriod, isCurrentTermActive } = usePeriod();
     const [courses, setCourses] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -106,7 +86,7 @@ const TOSCoursesTable = () => {
         setSelectedStatus(e.target.value)
     }
 
-        const displayedCourses = courses.map(c => {
+    const mappedCourses = courses.map(c => {
         const tos = examType === 'Midterm' ? c.midtermTos : c.finalsTos;
         const deadline = examType === 'Midterm' ? c.midtermDeadline : c.finalsDeadline;
         const openComments = examType === 'Midterm' ? (c.midtermOpenComments || 0) : (c.finalsOpenComments || 0);
@@ -136,13 +116,11 @@ const TOSCoursesTable = () => {
             dateSubmitted: tos ? fmt(tos.submittedAt) : '',
             dateStatus: tos ? fmt(tos.status === 'approved' ? tos.approvedAt : tos.returnedAt) : ''
         };
-    }).filter(c => {
-        if (selectedStatus === 'draft' && c.status !== 'draft') return false;
-        if (selectedStatus === 'pending' && c.status !== 'pending') return false;
-        if (selectedStatus === 'returned' && c.status !== 'returned') return false;
-        if (selectedStatus === 'approved' && c.status !== 'approved') return false;
-        return true;
     });
+    const displayedCourses = mappedCourses.filter(c =>
+        !['draft', 'pending', 'returned', 'approved'].includes(selectedStatus) || c.status === selectedStatus);
+    // Tab counts for the selected exam period, as on the Learning Plan list.
+    const statusCounts = mappedCourses.reduce((acc, c) => { acc[c.status] = (acc[c.status] || 0) + 1; return acc; }, {});
 
     const normalizedSearch = searchQuery.trim().toLowerCase();
     const filteredCourses = normalizedSearch
@@ -203,296 +181,198 @@ const TOSCoursesTable = () => {
         ? 'Submitted'
         : 'Assigned';
 
+    const tosLink = (row) => ({
+        to: `/instructor/tos/${row.pcOfferingId}?period=${encodeURIComponent(examType)}`,
+        state: { pcOfferingId: row.pcOfferingId, courseCode: row.code, tosStatus: row.status, courseName: row.name, examType, schoolYear: row.schoolYear || schoolYear, semester: row.semester || semester, role: 'instructor' },
+    });
+    const lockFor = (row) => (examType === 'Midterm' ? row.midtermLock : row.finalsLock);
+    const reviewerOf = (row) => row.reviewerName || (row.reviewerRole === 'dean' ? row.deanName : row.programHeadName) || 'Reviewer';
+    const actionLabel = (row) => (row.status === 'draft' ? 'Compose' : row.status === 'returned' ? 'Revise' : 'View');
+    const exportLabel = (row) => (exportingRowId && exportingRowId === row.code ? 'Exporting…' : 'Export');
+
+    // Row actions in the Learning Plan list's button style: the main action solid, View outlined.
+    const rowActions = (row) => {
+        const lock = lockFor(row);
+        const link = tosLink(row);
+        const solid = row.status === 'draft' || row.status === 'returned';
+        return (
+            <div className={dt.rowActions}>
+                <TosRowBadges row={row} selectedStatus={selectedStatus} />
+                {row.status === 'draft' && lock?.locked ? (
+                    <LockedNote reason={lock.reason} />
+                ) : (
+                    <Link className={`${dt.btn} ${solid ? dt.btnSolid : dt.btnOutline}`} style={{ textDecoration: 'none' }} to={link.to} state={link.state}>
+                        {solid ? <Edit size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />} {actionLabel(row)}
+                    </Link>
+                )}
+                {selectedStatus === 'approved' && (
+                    <button type="button" className={`${dt.btn} ${dt.btnSolid}`} title="Export Table of Specifications"
+                        disabled={Boolean(exportingRowId)} onClick={() => handleExportDemoPdf(row)}>
+                        <Download size={14} aria-hidden="true" /> {exportLabel(row)}
+                    </button>
+                )}
+            </div>
+        );
+    };
+
+    const showReviewer = selectedStatus === 'returned' || selectedStatus === 'approved';
+    const colCount = 3 + (showReviewer ? 2 : 0) + (!nonDraft ? 1 : 0);
+    const emptyMessage = errorMsg
+        ? errorMsg
+        : displayedCourses.length === 0 ? 'No courses in this status.' : 'No courses found matching your search.';
+
     return (
         <div className={styles['courses-table']}>
+            <div className={`${styles.header} ${styles.listHeader}`}>
+                <div className={styles.headerLeft}>
+                    <h1 className={titleClass}>Assigned Table of Specifications</h1>
+                </div>
+            </div>
 
-            <div className={`${styles.header} ${styles.ctToolbar}`}>
-                <div className={styles.ctToolbarLeft}>
-                    <h1 className={`${titleClass} ${styles.ctTitle}`}>Assigned Table of Specifications</h1>
-                    <div className={`${styles.filterA} ${styles.ctSelectorsPill}`}>
-                        <PeriodSelector prominent={false} />
-                        <select className={styles['header-select']} value={examType} onChange={e => setExamType(e.target.value)} aria-label="Exam period">
-                            <option key="Midterm" value="Midterm">Midterm</option>
-                            <option key="Finals" value="Finals">Finals</option>
-                        </select>
+            {/* Current Term row under the title (shared/TermBar.jsx): exam period beside it, status filter on the right. */}
+            <TermBar
+                right={
+                    <div className={styles['filter-container']}>
+                        <div className={styles['segmented-control']} role="tablist" aria-label="Filter by status">
+                            {statusTabs.map(tab => (
+                                <button
+                                    key={tab.value}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={selectedStatus === tab.value}
+                                    className={`${styles['control-item']} ${selectedStatus === tab.value ? styles['active'] : ''}`}
+                                    onClick={() => handleStatusChange({ target: { value: tab.value } })}
+                                >
+                                    <span>{tab.label}</span>
+                                    <span className={styles.itemBadge}>{loading ? '' : (statusCounts[tab.value] || 0)}</span>
+                                </button>
+                            ))}
+                        </div>
                     </div>
-                </div>
+                }
+            >
+                <Select variant="pill" value={examType} onChange={e => setExamType(e.target.value)} aria-label="Exam period">
+                    <option value="Midterm">Midterm</option>
+                    <option value="Finals">Finals</option>
+                </Select>
+            </TermBar>
 
-                <div className={styles.ctStatusTabs} role="tablist" aria-label="Filter by status">
-                    {statusTabs.map(tab => (
-                        <button
-                            key={tab.value}
-                            type="button"
-                            role="tab"
-                            aria-selected={selectedStatus === tab.value}
-                            className={`${styles.ctStatusTab} ${selectedStatus === tab.value ? styles.ctStatusTabActive : ''}`}
-                            onClick={() => handleStatusChange({ target: { value: tab.value } })}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
-            </div>
+            <div className={styles.tableControlsOuter}>
+                <SearchBox value={searchQuery} onChange={setSearchQuery} placeholder="Search course code or name…" label="Search course code or name" />
+                {!loading && !errorMsg && <ShowingCount count={filteredCourses.length} noun="courses" />}
 
-            <div className={styles.ctControlsRow}>
-                <div className={styles.ctSearchBox}>
-                    <Search size={16} className={styles.ctSearchIcon} aria-hidden="true" />
-                    <input
-                        type="text"
-                        className={styles.ctSearchInput}
-                        placeholder="Search course code or name..."
-                        aria-label="Search course code or name"
-                        value={searchQuery}
-                        onChange={e => setSearchQuery(e.target.value)}
-                    />
-                </div>
-                <div className={styles.ctViewToggle} role="group" aria-label="View mode">
+                <div className={styles.layoutToggles}>
                     <button
                         type="button"
-                        className={`${styles.ctViewBtn} ${viewMode === 'list' ? styles.ctViewBtnActive : ''}`}
-                        aria-label="List view"
-                        aria-pressed={viewMode === 'list'}
+                        className={`${styles.toggleBtn} ${viewMode === 'list' ? styles.active : ''}`}
                         onClick={() => setViewMode('list')}
+                        title="List View"
+                        aria-pressed={viewMode === 'list'}
                     >
-                        <List size={16} aria-hidden="true" />
+                        <List size={18} />
                     </button>
                     <button
                         type="button"
-                        className={`${styles.ctViewBtn} ${viewMode === 'cards' ? styles.ctViewBtnActive : ''}`}
-                        aria-label="Card view"
-                        aria-pressed={viewMode === 'cards'}
+                        className={`${styles.toggleBtn} ${viewMode === 'cards' ? styles.active : ''}`}
                         onClick={() => setViewMode('cards')}
+                        title="Grid View"
+                        aria-pressed={viewMode === 'cards'}
                     >
-                        <Grid size={16} aria-hidden="true" />
+                        <Grid size={18} />
                     </button>
                 </div>
             </div>
 
-                        <div className={styles['table-container']}>
-                {loading ? (
-                    <div className={styles.loadingCell}>Loading courses...</div>
-                ) : errorMsg ? (
-                    <div className={styles.loadingCell} style={{color: 'red'}}>{errorMsg}</div>
-                ) : displayedCourses.length === 0 ? (
-                    <div className={styles.loadingCell} style={{color: '#6B7280'}}>No courses in this status.</div>
-                ) : filteredCourses.length === 0 ? (
-                    <div className={styles.loadingCell} style={{color: '#6B7280'}}>No courses found</div>
-                ) : viewMode === 'cards' ? (
-                <div className={styles.ctCardGrid}>
-                    {filteredCourses.map((row, index) => {
+            {loading && <div style={{ padding: '0 10px', color: '#666' }}>Loading...</div>}
+
+            {!loading && viewMode === 'list' && (
+                <div className={`${styles['table-container']} ${dt.card}`}>
+                    <table ref={fit} className={dt.table}>
+                        <thead>
+                        <tr>
+                            <th className={dt.cDate}>{nonDraft ? 'DATE SUBMITTED' : 'DATE ASSIGNED'}</th>
+                            <th className={dt.cMain}>COURSE</th>
+                            {showReviewer && <th className={dt.cDate}>{statusHeader}</th>}
+                            {showReviewer && <th className={dt.cPerson}>{reviewerHeader}</th>}
+                            {!nonDraft && <th className={dt.cDate}>LAST UPDATED</th>}
+                            <th className={dt.cActions} aria-label="Actions"></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {!errorMsg && filteredCourses.map((row, index) => (
+                            <tr key={index}>
+                                <td className={dt.cDate}>{shortDate(nonDraft ? row.dateSubmitted : row.dateAssigned)}</td>
+                                <td className={dt.cMain} title={`${row.code} — ${row.name}`}><TwoLine primary={row.code} secondary={row.name} /></td>
+                                {showReviewer && <td className={dt.cDate}>{shortDate(row.dateStatus || row.dateSubmitted)}</td>}
+                                {showReviewer && <td className={dt.cPerson} title={reviewerOf(row)}>{reviewerOf(row)}</td>}
+                                {!nonDraft && <td className={dt.cDate}>{shortDate(row.update)}</td>}
+                                <td className={dt.cActions}>{rowActions(row)}</td>
+                            </tr>
+                        ))}
+                        {(errorMsg || filteredCourses.length === 0) && (
+                            <tr>
+                                <td colSpan={colCount} className={dt.empty} style={errorMsg ? { color: '#DC2626' } : undefined}>{emptyMessage}</td>
+                            </tr>
+                        )}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+
+            {!loading && viewMode === 'cards' && (
+                <div className={styles.gridContainer}>
+                    {!errorMsg && filteredCourses.map((row, index) => {
                         const cardDate = !nonDraft
                             ? row.dateAssigned
                             : selectedStatus === 'pending'
                             ? row.dateSubmitted
                             : (row.dateStatus || row.dateSubmitted);
+                        const lock = lockFor(row);
+                        const link = tosLink(row);
                         return (
-                            <div key={index} className={styles.ctCard}>
-                                <div className={styles.ctCardHeader}>
-                                    <span className={styles.ctCodePill}>{row.code}</span>
-                                    <span className={styles.ctCardDate} title={`${dateLabel}: ${cardDate}`}>
-                                        <span className={styles.ctCardDateLabel}>{dateLabel}:</span>
-                                        {cardDate}
-                                    </span>
-                                </div>
-                                <div className={styles.ctCardBody}>
-                                    <h3 className={styles.ctCardTitle} title={row.name}>{row.name}</h3>
-                                    {(selectedStatus === 'returned' || selectedStatus === 'approved') && (
-                                        <div style={{ fontSize: 12, color: '#6B7280', marginTop: 4 }}>
-                                            {(() => {
-                                                const reviewer = row.reviewerName || (row.reviewerRole === 'dean' ? row.deanName : row.programHeadName) || 'Reviewer';
-                                                return selectedStatus === 'returned' ? `Returned by ${reviewer}` : `Approved by ${reviewer}`;
-                                            })()}
-                                        </div>
+                            <div key={index} className={styles.gridCard}>
+                                <div className={styles.cardMain}>
+                                    <div className={styles.cardHeader}>
+                                        <span className={styles.cardCode}>{row.code}</span>
+                                        <span className={styles.cardDate} title={`${dateLabel}: ${shortDate(cardDate)}`}>
+                                            <span className={tos.dateLabel}>{dateLabel}</span>{shortDate(cardDate)}
+                                        </span>
+                                    </div>
+                                    <div className={styles.cardTitle} title={row.name}>{row.name}</div>
+                                    {showReviewer && (
+                                        <div className={tos.cardMeta}>{selectedStatus === 'returned' ? 'Returned by' : 'Approved by'} {reviewerOf(row)}</div>
                                     )}
-                                    {selectedStatus === 'pending' && row.returnCount >= 1 && (
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                                            <span
-                                                title={`Resubmitted after ${row.returnCount} ${row.returnCount === 1 ? 'return' : 'returns'}`}
-                                                style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    padding: '2px 8px',
-                                                    borderRadius: 9999,
-                                                    fontSize: 11,
-                                                    fontWeight: 600,
-                                                    background: '#EEF2FF',
-                                                    border: '1px solid #C7D2FE',
-                                                    color: '#4338CA'
-                                                }}
-                                            >
-                                                Resubmitted
-                                            </span>
-                                        </div>
+                                    {(row.isOverdue || selectedStatus === 'returned' || (selectedStatus === 'pending' && row.returnCount >= 1)) && (
+                                        <div className={tos.cardBadges}><TosRowBadges row={row} selectedStatus={selectedStatus} long /></div>
                                     )}
-                                    {selectedStatus === 'returned' && (
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                                            <span style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                padding: '2px 8px',
-                                                borderRadius: 9999,
-                                                fontSize: 11,
-                                                fontWeight: 600,
-                                                background: row.openComments > 0 ? '#FEF2F2' : '#ECFDF5',
-                                                border: `1px solid ${row.openComments > 0 ? '#FECACA' : '#A7F3D0'}`,
-                                                color: row.openComments > 0 ? '#DC2626' : '#059669'
-                                            }}>
-                                                {row.openComments > 0
-                                                    ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
-                                                    : 'All comments resolved'}
-                                            </span>
-                                            {row.returnCount >= 2 && (
-                                                <span style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    padding: '2px 8px',
-                                                    borderRadius: 9999,
-                                                    fontSize: 11,
-                                                    fontWeight: 600,
-                                                    background: '#F1F5F9',
-                                                    border: '1px solid #E2E8F0',
-                                                    color: '#475569'
-                                                }}>
-                                                    Return {row.returnCount}
-                                                </span>
+                                    <div className={styles.cardFooter}>
+                                        <div className={styles.cardActionsGroup}>
+                                            {row.status === 'draft' && lock?.locked ? (
+                                                <LockedNote reason={lock.reason} card />
+                                            ) : (
+                                                <Link className={styles.gridActionBtn} to={link.to} state={link.state}>
+                                                    {actionLabel(row)}
+                                                    <ChevronRight size={16} />
+                                                </Link>
+                                            )}
+                                            {selectedStatus === 'approved' && (
+                                                <button type="button" className={styles.gridExportBtn} title="Export Table of Specifications"
+                                                    disabled={Boolean(exportingRowId)} onClick={() => handleExportDemoPdf(row)}>
+                                                    {exportLabel(row)}
+                                                    <Download size={14} />
+                                                </button>
                                             )}
                                         </div>
-                                    )}
-                                </div>
-                                <div className={styles.ctCardFooter}>
-                                    <div className={styles.ctCardActions}>
-                                        {selectedStatus === 'approved' && (
-                                            <button type="button" className={`${styles.exportBtn} ${styles.ctExportPill}`} onClick={() => handleExportDemoPdf(row)}>
-                                                Export <Download size={16} />
-                                            </button>
-                                        )}
-                                        {row.status === 'draft' ? (
-                                            (examType === 'Midterm' ? row.midtermLock?.locked : row.finalsLock?.locked) ? (
-                                                <div
-                                                    className={styles.ctLockPill}
-                                                    title={examType === 'Midterm' ? row.midtermLock?.reason : row.finalsLock?.reason}
-                                                >
-                                                    <Lock size={13} aria-hidden="true" />
-                                                    <span>{((examType === 'Midterm' ? row.midtermLock?.reason : row.finalsLock?.reason) || '').replace(/^Locked:\s*/i, '')}</span>
-                                                </div>
-                                            ) : (
-                                                <span className={styles.ctActionPill}>
-                                                    <Link className="actionLink" to={`/instructor/tos/${row.pcOfferingId}?period=${encodeURIComponent(examType)}`} state={{ pcOfferingId: row.pcOfferingId, courseCode: row.code, tosStatus: row.status, courseName: row.name, examType, schoolYear: row.schoolYear || schoolYear, semester: row.semester || semester, role: 'instructor' }}>
-                                                        Compose
-                                                        <ChevronRight size={18} />
-                                                    </Link>
-                                                </span>
-                                            )
-                                        ) : row.status === 'returned' ? (
-                                            <span className={styles.ctActionPill}>
-                                                <Link className="actionLink" to={`/instructor/tos/${row.pcOfferingId}?period=${encodeURIComponent(examType)}`} state={{ pcOfferingId: row.pcOfferingId, courseCode: row.code, tosStatus: row.status, courseName: row.name, examType, schoolYear: row.schoolYear || schoolYear, semester: row.semester || semester, role: 'instructor' }}>
-                                                    Revise
-                                                    <ChevronRight size={18} />
-                                                </Link>
-                                            </span>
-                                        ) : (
-                                            <span className={styles.ctActionPill}>
-                                                <Link className="actionLink" to={`/instructor/tos/${row.pcOfferingId}?period=${encodeURIComponent(examType)}`} state={{ pcOfferingId: row.pcOfferingId, courseCode: row.code, tosStatus: row.status, courseName: row.name, examType, schoolYear: row.schoolYear || schoolYear, semester: row.semester || semester, role: 'instructor' }}>
-                                                    View
-                                                    <ChevronRight size={18} />
-                                                </Link>
-                                            </span>
-                                        )}
                                     </div>
-                                    {row.isOverdue && <OverdueBadge deadline={row.deadline} />}
                                 </div>
                             </div>
                         );
                     })}
+                    {(errorMsg || filteredCourses.length === 0) && (
+                        <div style={{ padding: '20px', color: errorMsg ? '#DC2626' : '#666', gridColumn: '1 / -1' }}>{emptyMessage}</div>
+                    )}
                 </div>
-                ) : (
-                <table>
-                    <thead>
-                    <tr>
-                        <th width={125}>{nonDraft ? 'DATE SUBMITTED' : 'DATE ASSIGNED'}</th>
-                        <th width={105}>CODE</th>
-                        <th width={240}>COURSE NAME</th>
-                        {nonDraft && selectedStatus !== 'pending' && <th width={125}>{statusHeader}</th>}
-                        {nonDraft && selectedStatus !== 'pending' && <th width={135} style={{ whiteSpace: 'nowrap' }}>{reviewerHeader}</th>}
-                        {!nonDraft && <th width={130}>LAST UPDATED</th>}
-                        <th className={styles.fill}></th>
-                    </tr>
-                    </thead>
-
-                    <tbody>
-                    {filteredCourses
-                        .map((row, index) => (
-                            <tr key={index}>
-                                <td width={125}>{nonDraft ? row.dateSubmitted : row.dateAssigned}</td>
-                                <td width={105}>{row.code}</td>
-                                <td width={240}>{row.name}</td>
-                                {nonDraft && selectedStatus !== 'pending' && (
-                                    <td width={125}>{row.dateStatus || row.dateSubmitted}</td>
-                                )}
-                                {nonDraft && selectedStatus !== 'pending' && (
-                                    <td width={135} style={{ whiteSpace: 'nowrap' }}>
-                                        {row.reviewerName || (row.reviewerRole === 'dean' ? row.deanName : row.programHeadName) || 'Reviewer'}
-                                    </td>
-                                )}
-                                {!nonDraft && <td width={130}>{row.update}</td>}
-                                <td className={styles.fill} style={{ gap: 12 }}>
-                                    {selectedStatus === 'pending' && row.returnCount >= 1 && (
-                                        <span
-                                            title={`Resubmitted after ${row.returnCount} ${row.returnCount === 1 ? 'return' : 'returns'}`}
-                                            style={{ padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: '#EEF2FF', border: '1px solid #C7D2FE', color: '#4338CA', whiteSpace: 'nowrap' }}
-                                        >
-                                            Resubmitted
-                                        </span>
-                                    )}
-                                    {selectedStatus === 'returned' && row.returnCount >= 2 && (
-                                        <span style={{ padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: '#F1F5F9', border: '1px solid #E2E8F0', color: '#475569', whiteSpace: 'nowrap' }}>
-                                            Return {row.returnCount}
-                                        </span>
-                                    )}
-                                    {selectedStatus === 'returned' && (
-                                        <span style={{ padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: row.openComments > 0 ? '#FEF2F2' : '#ECFDF5', border: `1px solid ${row.openComments > 0 ? '#FECACA' : '#A7F3D0'}`, color: row.openComments > 0 ? '#DC2626' : '#059669', whiteSpace: 'nowrap' }}>
-                                            {row.openComments > 0 ? `${row.openComments} open` : 'All resolved'}
-                                        </span>
-                                    )}
-                                    {row.isOverdue && <OverdueBadge deadline={row.deadline} />}
-                                    {selectedStatus === 'approved' && (
-                                        <button className={styles.exportBtn} onClick={() => handleExportDemoPdf(row)}>
-                                            Export <Download size={16} />
-                                        </button>
-                                    )}
-                                    {row.status === 'draft' ? (
-                                        (examType === 'Midterm' ? row.midtermLock?.locked : row.finalsLock?.locked) ? (
-                                            <div
-                                                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#9CA3AF', fontSize: 13, fontStyle: 'italic', cursor: 'not-allowed' }}
-                                                title={examType === 'Midterm' ? row.midtermLock?.reason : row.finalsLock?.reason}
-                                            >
-                                                <Lock size={13} aria-hidden="true" />
-                                                <span>{((examType === 'Midterm' ? row.midtermLock?.reason : row.finalsLock?.reason) || '').replace(/^Locked:\s*/i, '')}</span>
-                                            </div>
-                                        ) : (
-                                        <Link className="actionLink" to={`/instructor/tos/${row.pcOfferingId}?period=${encodeURIComponent(examType)}`} state={{ pcOfferingId: row.pcOfferingId, courseCode: row.code, tosStatus: row.status, courseName: row.name, examType, schoolYear: row.schoolYear || schoolYear, semester: row.semester || semester, role: 'instructor' }}>
-                                            Compose
-                                            <ChevronRight size={18} />
-                                        </Link>
-                                        )
-                                    ) : row.status === 'returned' ? (
-                                        <Link className="actionLink" to={`/instructor/tos/${row.pcOfferingId}?period=${encodeURIComponent(examType)}`} state={{ pcOfferingId: row.pcOfferingId, courseCode: row.code, tosStatus: row.status, courseName: row.name, examType, schoolYear: row.schoolYear || schoolYear, semester: row.semester || semester, role: 'instructor' }}>
-                                            Revise
-                                            <ChevronRight size={18} />
-                                        </Link>
-                                    ) : (
-                                        <Link className="actionLink" to={`/instructor/tos/${row.pcOfferingId}?period=${encodeURIComponent(examType)}`} state={{ pcOfferingId: row.pcOfferingId, courseCode: row.code, tosStatus: row.status, courseName: row.name, examType, schoolYear: row.schoolYear || schoolYear, semester: row.semester || semester, role: 'instructor' }}>
-                                            View
-                                            <ChevronRight size={18} />
-                                        </Link>
-                                    )}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-                )}
-            </div>
+            )}
 
             {docFile && (
                 <DocumentViewerModal
