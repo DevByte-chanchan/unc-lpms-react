@@ -18,6 +18,7 @@ import { fetchFormInfo } from '../../../utils/formSettings.js';
 import { buildGeneratedCoaepRecord } from '../../../utils/generatedCoaepRecord.js';
 import unclogo from '../../../assets/unclogo.png';
 import cc from '../../../styles/SyllabusPreview.module.sass';
+import tbl from '../../../styles/AlignmentTables.module.sass';
 import pageStyles from '../../../styles/ProgramHeadWorkspace.module.sass';
 import styles from '../../../styles/PoPeoAlignment.module.sass';
 import { titleClass } from '../../../../../shared/PageTitle.jsx';
@@ -159,7 +160,7 @@ const COAEPView = ({ tabs = null }) => {
               hint={`${incomplete} of the plan's learning outcomes ${incomplete === 1 ? 'has' : 'have'} no assessment tool. It shows here once the instructor adds them, or upload the complete COAEP above (Template gives the layout).`}
             />
           ) : generatedRecord ? (
-            <div style={{ minWidth: 0 }}><HeadBodyTable flow label="COURSE ASSESSMENT & EVALUATION PLAN (COAEP)" tableClass={cc.ccTable}
+            <div style={{ minWidth: 0 }}><HeadBodyTable flow label="COURSE ASSESSMENT & EVALUATION PLAN (COAEP)" tableClass={`${cc.ccTable} ${tbl.plain}`} className={tbl.plainWrap}
               widths={[40, 250, 300, 260, 220]}
               head={(
                 // The official form's columns (UNC-FM-VPAA-02): the CO number shares the statement's header.
