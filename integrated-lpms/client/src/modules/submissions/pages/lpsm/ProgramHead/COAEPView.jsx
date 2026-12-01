@@ -1,4 +1,4 @@
-import Select from '../../../components/Select.jsx'
+import CoursePicker from '../../../components/CoursePicker.jsx'
 import { useEffect, useState } from 'react';
 import { Download, FileText } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
@@ -32,6 +32,8 @@ const COAEPView = ({ tabs = null }) => {
   const [error, setError] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploaded, setUploaded] = useState(null);
+  // { [offeringId]: { complete, missing } } for the picker's filter and badges (server: coaepController.coaepStatus)
+  const [status, setStatus] = useState(null);
 
   // The Program Head's assigned offerings, one entry per term and revision (like the CO and PO tab),
   // so the COAEP of an older term can be opened too.
@@ -44,6 +46,7 @@ const COAEPView = ({ tabs = null }) => {
         const { options, selected } = courseOptions(rows);
         setCourses(options);
         setOfferingId(selected);
+        if (options.length) fetchJson(`/api/coaep-status?ids=${options.map(o => o.id).join(',')}`).then(s => { if (active) setStatus(s); }).catch(() => {});
       })
       .catch(err => { if (active) { setCourses([]); setError(apiErrorMessage(err, 'Could not load your courses.')); } });
     return () => { active = false; };
@@ -75,6 +78,12 @@ const COAEPView = ({ tabs = null }) => {
     courseName: course?.name,
     payload: sheet ? { ...(serverCoaep || {}), cos: sheet } : (serverCoaep || null),
   });
+
+  // How many ILOs (or COs without one) lack an assessment tool: such a COAEP is not shown or exported as finished.
+  const incomplete = generatedRecord
+    ? generatedRecord.cos.filter(co => !co.ilos?.length).length
+      + generatedRecord.cos.flatMap(co => co.ilos || []).filter(ilo => !(ilo.assessments || []).some(a => String(a.name || '').trim())).length
+    : 0;
 
   // The same COAEP as the PDF, as an Excel file in the form's layout (server: utils/coaepWorkbook.js).
   const exportExcel = async () => {
@@ -121,7 +130,7 @@ const COAEPView = ({ tabs = null }) => {
         <div className={`${pageStyles.page} ${pageStyles.flowPage}`}>
           <div className={pageStyles.pageHeader}>
             {tabs || <h2 className={titleClass}>Course Assessment &amp; Evaluation Plan (COAEP)</h2>}
-            {(generatedRecord || uploaded) && (
+            {((generatedRecord && !incomplete) || uploaded) && (
               <div className={pageStyles.pageHeaderActions}>
                 {generatedRecord && (
                   <HeaderButton onClick={exportExcel} icon={<Download />}>Export Excel</HeaderButton>
@@ -132,23 +141,21 @@ const COAEPView = ({ tabs = null }) => {
           </div>
 
           <div className={pageStyles.toolbarControls}>
-            <Select
-              variant="pill"
-              prefix="Course:"
-              value={offeringId}
-              onChange={event => setOfferingId(event.target.value)}
-              placeholder={courses === null ? 'Loading…' : 'Select…'}
-              aria-label="Select course"
-            >
-              {(courses || []).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </Select>
+            <CoursePicker options={courses || []} value={offeringId} onChange={setOfferingId} status={status} loading={courses === null} />
           </div>
 
           <CourseDocumentBar pcId={offeringId} kind="coaep" label="COAEP" onChange={setUploaded} />
 
           {error && <div role="alert" className={styles.alert}>{error}</div>}
 
-          {generatedRecord ? (
+          {generatedRecord && incomplete ? (
+            // An incomplete COAEP is not shown as a table (a form full of "—" reads as finished): say what is missing.
+            <EmptyState
+              icon={<FileText size={22} strokeWidth={1.6} />}
+              title="This COAEP is not complete yet"
+              hint={`${incomplete} of the plan's learning outcomes ${incomplete === 1 ? 'has' : 'have'} no assessment tool. It shows here once the instructor adds them, or upload the complete COAEP above (Template gives the layout).`}
+            />
+          ) : generatedRecord ? (
             <div style={{ minWidth: 0 }}><HeadBodyTable flow label="COURSE ASSESSMENT & EVALUATION PLAN (COAEP)" tableClass={cc.ccTable}
               widths={[40, 250, 300, 260, 220]}
               head={(

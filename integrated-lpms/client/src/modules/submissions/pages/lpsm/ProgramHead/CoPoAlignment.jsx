@@ -1,4 +1,4 @@
-import Select from '../../../components/Select.jsx'
+import CoursePicker from '../../../components/CoursePicker.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Download } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
@@ -86,9 +86,7 @@ const CoPoAlignment = ({ tabs = null }) => {
       </div>
 
       <div className={pageStyles.toolbarControls}>
-        <Select variant="pill" prefix="Course:" value={offeringId} onChange={event => setOfferingId(event.target.value)} placeholder={offerings === null ? 'Loading…' : 'Select…'} aria-label="Select course">
-            {(offerings || []).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </Select>
+        <CoursePicker options={offerings || []} value={offeringId} onChange={setOfferingId} loading={offerings === null} />
       </div>
 
       <CourseDocumentBar pcId={offeringId} kind="co-po" label="CO and PO alignment" onChange={setUploaded} />

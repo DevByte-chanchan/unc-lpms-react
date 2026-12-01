@@ -290,3 +290,6 @@ exports.template = async (req, res, next) => {
     return res.send(kind === 'coaep' ? await blankCoaepTemplate() : await require('../../utils/programFormTemplates').coPoTemplate());
   } catch (err) { return next(err); }
 };
+
+// for the COAEP status of the course picker (coaepController.coaepStatus)
+exports.parsedOfRow = parsedOf;

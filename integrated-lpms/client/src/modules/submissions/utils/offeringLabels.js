@@ -11,8 +11,11 @@ export const revisionLabel = (offering = {}) => {
   return revision ? `Rev ${revision}` : 'Working copy'
 }
 
+// "1st" -> "1st sem"; a semester already written out ("1st Semester", "Summer") is kept as it is.
 export const termLabel = (offering = {}) =>
-  offering.school_year && offering.semester ? `${offering.school_year} · ${offering.semester} sem` : ''
+  offering.school_year && offering.semester
+    ? `${offering.school_year} · ${/sem|summer/i.test(offering.semester) ? offering.semester : `${offering.semester} sem`}`
+    : ''
 
 // The same, for the revisions-history entries (camelCase).
 export const historyRevisionLabel = (entry = {}) => {

@@ -1,0 +1,154 @@
+// The Program Documents course picker (components/CoursePicker.jsx): the same pill as the other filters, a panel
+// with a search box, status filters and the course list.
+.root
+  position: relative
+  display: inline-block
+  max-width: 100%
+
+.trigger
+  display: inline-flex
+  align-items: center
+  gap: 8px
+  max-width: 100%
+  min-height: 40px
+  padding: 0 14px
+  border: 1px solid var(--line)
+  border-radius: 8px
+  background: #fff
+  color: var(--ink, #18191A)
+  font: inherit
+  font-size: 13px
+  cursor: pointer
+  &:hover
+    border-color: #C7CDD6
+  &:focus-visible
+    outline: 2px solid var(--primary)
+    outline-offset: 1px
+
+.prefix
+  color: #64748B
+
+.value
+  min-width: 0
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+
+.term
+  margin-left: 8px
+  color: #64748B
+  font-size: 12px
+
+.chevron
+  flex: 0 0 auto
+  color: #64748B
+
+.panel
+  position: absolute
+  z-index: 30
+  top: calc(100% + 6px)
+  left: 0
+  width: min(560px, 92vw)
+  padding: 10px
+  border: 1px solid var(--line)
+  border-radius: 10px
+  background: #fff
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12)
+
+.search
+  display: flex
+  align-items: center
+  gap: 8px
+  height: 38px
+  padding: 0 10px
+  border: 1px solid var(--line)
+  border-radius: 8px
+  color: #64748B
+  input
+    flex: 1
+    min-width: 0
+    border: 0
+    outline: 0
+    font: inherit
+    font-size: 13px
+    color: var(--ink, #18191A)
+  &:focus-within
+    border-color: var(--primary)
+
+.filters
+  display: flex
+  gap: 6px
+  margin-top: 8px
+
+.filter
+  padding: 4px 10px
+  border: 1px solid var(--line)
+  border-radius: 999px
+  background: #fff
+  color: #475569
+  font: inherit
+  font-size: 12px
+  cursor: pointer
+
+.filterOn
+  border-color: #18191A
+  background: #18191A
+  color: #fff
+  .count
+    color: #CBD5E1
+
+.count
+  margin-left: 4px
+  color: #94A3B8
+
+.list
+  max-height: 320px
+  margin: 8px 0 0
+  padding: 0
+  overflow-y: auto
+  list-style: none
+
+.option
+  display: flex
+  align-items: center
+  gap: 10px
+  padding: 8px 10px
+  border-radius: 8px
+  font-size: 13px
+  cursor: pointer
+
+.optionActive
+  background: #F1F5F9
+
+.optionMain
+  flex: 1
+  min-width: 0
+  display: flex
+  flex-direction: column
+  gap: 2px
+  .term
+    margin-left: 0
+
+.badge
+  flex: 0 0 auto
+  padding: 2px 8px
+  border-radius: 999px
+  font-size: 11px
+  font-weight: 600
+
+.badgeOk
+  background: #ECFDF3
+  color: #067647
+
+.badgeWarn
+  background: #FFFAEB
+  color: #B54708
+
+.check
+  flex: 0 0 auto
+  color: #18191A
+
+.empty
+  padding: 14px 10px
+  color: #64748B
+  font-size: 13px

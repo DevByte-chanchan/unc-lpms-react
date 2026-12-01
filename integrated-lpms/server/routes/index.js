@@ -384,6 +384,7 @@ router.get('/course-documents', requireAuth, (req, res, next) => {
 router.post('/course-documents', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), uploadSingle('file'), progDocCtrl.saveCourseDocument);
 // before /course-documents/:pcId/coaep, which would read 'export' as an offering id
 router.post('/course-documents/export/coaep', requireAuth, coaepCtrl.exportCoaep);
+router.get('/coaep-status', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), coaepCtrl.coaepStatus);
 router.get('/coaep/:pcId', requireAuth, requireOfferingAccess, coaepCtrl.getCoaep);
 // A course's uploaded COAEP / CO-PO file: Excel read into the table, PDF kept, picture or PDF scanned (courseDocumentsController)
 const rawFile = express.raw({ type: () => true, limit: '11mb' });

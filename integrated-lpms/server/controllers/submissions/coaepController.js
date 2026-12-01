@@ -138,3 +138,43 @@ exports.exportCoaep = async (req, res, next) => {
     return next(err);
   }
 };
+
+// Whether each offering's COAEP is complete, for the course picker: every CO has an ILO and every ILO an assessment
+// tool. From the uploaded COAEP when there is one, else from the plan (its TLA assessments).
+//   GET /api/coaep-status?ids=1,2,3  ->  { [pcId]: { complete, source: 'upload' | 'plan' | 'none', cos, ilos, missing } }
+// Counts only: no content, so it needs no per-offering access check beyond the approver roles on the route.
+exports.coaepStatus = async (req, res, next) => {
+  try {
+    const ids = String(req.query.ids || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 300);
+    if (!ids.length) return res.json({});
+    const { parsedOfRow } = require('./courseDocumentsController');
+    const uploads = await db.CourseDocument.findAll({ where: { pc_offering_id: ids, kind: 'coaep' }, raw: true });
+    const ilos = await select(
+      `SELECT co.pc_offering_id, co.co_id, ilo.ilo_id, COUNT(ta.method_id) AS tools
+         FROM CourseOutcomes co
+         LEFT JOIN IntendedLearningOutcomes ilo ON ilo.co_id = co.co_id AND COALESCE(ilo.is_orientation, 0) = 0
+         LEFT JOIN TLAAssessments ta ON ta.ilo_id = ilo.ilo_id
+        WHERE co.pc_offering_id IN (?)
+        GROUP BY co.pc_offering_id, co.co_id, ilo.ilo_id`, [ids]);
+    const out = {};
+    for (const id of ids) {
+      const upload = uploads.find((u) => Number(u.pc_offering_id) === id);
+      const parsed = upload ? await parsedOfRow(upload) : null;
+      if (parsed?.cos) {
+        const all = parsed.cos.flatMap((co) => co.ilos);
+        const missing = all.filter((i) => !(i.assessments || []).some((a) => String(a.name || '').trim())).length
+          + parsed.cos.filter((co) => !co.ilos.length).length;
+        out[id] = { complete: parsed.cos.length > 0 && missing === 0, source: 'upload', cos: parsed.cos.length, ilos: all.length, missing };
+        continue;
+      }
+      const rows = ilos.filter((r) => Number(r.pc_offering_id) === id);
+      const cos = new Set(rows.map((r) => r.co_id)).size;
+      const withIlo = rows.filter((r) => r.ilo_id);
+      const missing = withIlo.filter((r) => !Number(r.tools)).length + rows.filter((r) => !r.ilo_id).length;
+      out[id] = { complete: cos > 0 && missing === 0, source: cos ? 'plan' : 'none', cos, ilos: withIlo.length, missing };
+    }
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+};
