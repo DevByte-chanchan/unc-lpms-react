@@ -7,7 +7,7 @@ import styles from '../styles/CoursePicker.module.sass'
 // picks, Escape closes. Replaces a long native dropdown that had to be scrolled through.
 //   options  [{ id, code, name, label }] (utils/offeringLabels.js courseOptions)
 //   status   optional { [id]: { complete, missing } }: adds the All / Complete / Incomplete filter and a badge
-const FILTERS = [['all', 'All'], ['complete', 'Complete'], ['incomplete', 'Incomplete']]
+const FILTERS = [['all', 'All'], ['complete', 'Uploaded'], ['incomplete', 'Not uploaded']]
 
 const termOf = (o) => o.label.split(' · ').slice(1).join(' · ')
 
@@ -81,7 +81,7 @@ const CoursePicker = ({ options = [], value, onChange, status = null, loading = 
                     <span><strong>{o.code}</strong> {o.name}</span>
                     <span className={styles.term}>{termOf(o)}</span>
                   </span>
-                  {state && <span className={`${styles.badge} ${state === 'complete' ? styles.badgeOk : styles.badgeWarn}`}>{state === 'complete' ? 'Complete' : `${status[o.id].missing} missing`}</span>}
+                  {state && <span className={`${styles.badge} ${state === 'complete' ? styles.badgeOk : styles.badgeWarn}`}>{state === 'complete' ? 'Uploaded' : status[o.id].source === 'none' ? 'Not uploaded' : `${status[o.id].missing} missing`}</span>}
                   {o.id === value && <Check size={15} aria-hidden="true" className={styles.check} />}
                 </li>
               )

@@ -150,8 +150,6 @@ exports.info = async (req, res, next) => {
     // { coaep, 'co-po' }: true once an instructor is assigned; the bar then hides Upload, Replace, Scan and Remove
     const assigned = await assignedToInstructor(asInt(req.params.pcId));
     out.locks = Object.fromEntries(KINDS.map((k) => [k, assigned]));
-    // the scan review window says when a read count differs from this (the save needs the same number)
-    out.planCos = await db.CourseOutcome.count({ where: { pc_offering_id: asInt(req.params.pcId) } });
     for (const r of rows) {
       if (!KINDS.includes(r.kind)) continue;
       const json = r.content_type === 'application/json';
@@ -194,10 +192,7 @@ const planProblem = async (p, parsed, texts = []) => {
     for (const t of texts) for (const m of String(t || '').toUpperCase().matchAll(/(?<![A-Z0-9])([A-Z]{2,5})\s?-?(\d{3}[A-Z]?)(?![A-Z0-9])/g)) named.add(m[1] + m[2]);
     if (named.size && !named.has(own)) return `This file is for ${[...named].slice(0, 2).join(', ')}, not ${offering.course.course_no}. Check that it is the right course.`;
   }
-  const planCos = await db.CourseOutcome.count({ where: { pc_offering_id: p.pcId } });
-  if (planCos && parsed.cos.length !== planCos) {
-    return `This file has ${parsed.cos.length} course outcome${parsed.cos.length === 1 ? '' : 's'}; the plan of ${offering?.course?.course_no || 'this course'} has ${planCos}. Check that it is the right course and revision.`;
-  }
+  // No check against the plan's number of COs: the COAEP / CO-PO comes before the learning plan and sets it.
   if (p.kind === 'co-po') {
     const programPos = await db.ProgramOutcome.count({ where: { program_id: offering?.program_id || 0 } });
     const highest = Math.max(0, ...parsed.cos.map((co) => co.poMappings.reduce((top, mark, i) => (mark ? i + 1 : top), 0)));

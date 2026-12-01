@@ -49,7 +49,6 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   const canEdit = getSession()?.role === 'program-head'
   // an instructor is assigned to the offering: the document stays as it is (no Upload, Replace, Scan or Remove)
   const [locked, setLocked] = useState(false)
-  const [planCos, setPlanCos] = useState(null)
 
   const load = useCallback(async () => {
     if (!pcId) return
@@ -58,7 +57,6 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
       const info = await fetchJson(`/api/course-documents/${pcId}`)
       setDoc(info[kind] || null)
       setLocked(Boolean(info.locks?.[kind]))
-      setPlanCos(info.planCos || null)
     } catch {
       setDoc(null)
     }
@@ -125,7 +123,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   if (doc === undefined) return <BarSkeleton />
   return (
     <DocumentBar label={label} error={error} status={
-      !doc ? 'none, built from the plan.'
+      !doc ? 'not uploaded yet.'
           : doc.parsed ? `${doc.fileName}, shown below.`
             : `${doc.fileName}, opened by Export.`
     }>
@@ -148,7 +146,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
           {doc && <button type="button" className="btn btn-danger-outline btn-sm" disabled={busy} onClick={remove}>Remove</button>}
         </>
       )}
-      {scan && <ScanReviewModal kind={kind} file={scan.file} result={scan.result} planCos={planCos} busy={saving} error={scanError}
+      {scan && <ScanReviewModal kind={kind} file={scan.file} result={scan.result} busy={saving} error={scanError}
         onCancel={() => setScan(null)} onUse={saveScan} />}
     </DocumentBar>
   )
