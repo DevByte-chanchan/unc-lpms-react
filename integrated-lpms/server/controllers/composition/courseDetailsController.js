@@ -46,6 +46,21 @@ async function getCourseDetailsByPcOffering(req, res) {
             prerequisites = prereqTitles.length ? prereqTitles.join(', ') : '';
         }
 
+        const formatOfferingTerm = (offering, fallback) => {
+            if (offering?.semester && offering?.school_year) {
+                const raw = String(offering.semester).trim();
+                const semLabel = /^1(st)?(\s+sem(ester)?)?$/i.test(raw)
+                    ? '1st Semester'
+                    : /^2(nd)?(\s+sem(ester)?)?$/i.test(raw)
+                        ? '2nd Semester'
+                        : /^(3|summer|mid-?year)$/i.test(raw)
+                            ? 'Summer'
+                            : raw;
+                return `${semLabel} SY ${offering.school_year}`;
+            }
+            return fallback || '';
+        };
+
         // 3. Construct the response payload
         const response = {
             code: course ? course.course_no : '',
@@ -58,7 +73,7 @@ async function getCourseDetailsByPcOffering(req, res) {
             cmo: course ? course.cmo : '',
             revision: pco.revision_number,
             year: course ? course.year_lvl : '',
-            sem: course ? course.term : ''
+            sem: formatOfferingTerm(pco, course ? course.term : '')
         };
 
         return res.json(response);
