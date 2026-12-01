@@ -78,6 +78,7 @@ async function submitLearningPlan(req, res, next) {
     const actorUserId = req.user?.user_id || assignment.stakeholder_id || 1;
     const actorName = req.user?.name || assignment.faculty_name || 'Instructor';
 
+    let ownPlan = null;
     await db.sequelize.transaction(async (t) => {
       await assignment.update({ date_submitted: now, date_updated: now }, { transaction: t });
 
@@ -96,7 +97,7 @@ async function submitLearningPlan(req, res, next) {
         updatedAt: now,
       }, { transaction: t });
       // A Program Head submitting a plan of their own program: their review step is passed (utils/reviewScope.js).
-      await passOwnReview(assignment, offering, req.user, t);
+      ownPlan = await passOwnReview(assignment, offering, req.user, t);
 
       // The return snapshot is kept: the approvers compare the resubmitted plan with it (utils/planChanges.js).
     });
@@ -116,7 +117,8 @@ async function submitLearningPlan(req, res, next) {
     };
     await Promise.all([
       notifyUsersByRole('Director of Libraries', notifPayload),
-      notifyResponsible('Program Head', offering, notifPayload),
+      // not the Program Head who wrote it: their step is already passed, nothing waits on them
+      ownPlan ? null : notifyResponsible('Program Head', offering, notifPayload),
     ]);
 
     return res.status(200).json({

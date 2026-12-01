@@ -685,6 +685,7 @@ exports.performWorkflowAction = async (req, res, next) => {
       }
     }
 
+    let selfReviewed = null;
     const result = await db.sequelize.transaction(async (t) => {
       const log = await db.AssignmentWorkflowLog.create({
         co_assign_id: assignment.co_assign_id,
@@ -706,8 +707,8 @@ exports.performWorkflowAction = async (req, res, next) => {
 
       // The Program Head of this program wrote it: their step is passed (utils/reviewScope.js passOwnReview).
       if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
-        const passed = await passOwnReview(assignment, offering, req.user, t);
-        if (passed) updatedLogs.push(passed);
+        selfReviewed = await passOwnReview(assignment, offering, req.user, t);
+        if (selfReviewed) updatedLogs.push(selfReviewed);
       }
       const nextWf = computeWorkflowState(updatedLogs, offering);
 
@@ -761,7 +762,8 @@ exports.performWorkflowAction = async (req, res, next) => {
     // Fire cross-module notifications outside transaction
     const courseLabel = `${offering.course?.course_no || assignment.course_code || ''} — ${offering.course?.course_title || assignment.course_name || ''}`;
     if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
-      await notifyResponsible('Program Head', offering, {
+      // not the Program Head who wrote it: their step is already passed, nothing waits on them
+      if (!selfReviewed) await notifyResponsible('Program Head', offering, {
         type: 'submitted',
         title: `Learning Plan Submitted: ${offering.course?.course_no || ''}`,
         message: `${req.user.name} submitted ${courseLabel} for review.`,
