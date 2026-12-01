@@ -2,7 +2,6 @@
 
 const db = require('../../models');
 const { syncCoaepToOffering, syncCoPoToOffering } = require('../../services/coaepSyncService');
-const documentLocks = require('../../utils/documentLocks');
 
 /**
  * Program Documents, PO-PEO, Front Pages, Course Documents (CO-PO & COAEP), and Form Settings Controller
@@ -30,6 +29,7 @@ exports.getProgramOutcomes = async (req, res, next) => {
       db.ProgramFrontPage.findByPk(programId, { attributes: ['program_id', 'file_name', 'uploaded_by', 'updatedAt'] }),
     ]);
 
+    const locked = await require('./programOutcomeFilesController').programLocked(programId);
     return res.json({
       program,
       programOutcomes: outcomes.map((o) => ({
@@ -41,8 +41,9 @@ exports.getProgramOutcomes = async (req, res, next) => {
       frontPage: frontPage || null,
       // the page shows Edit and the front-page upload only to who may change them
       canEdit: await mayEditProgram(req.user, programId),
-      // { front, 'po-peo' }: { lockedAt } once the Program Head confirmed and locked it this term (utils/documentLocks.js)
-      locks: { front: await documentLocks.lockOf('front', programId), 'po-peo': await documentLocks.lockOf('po-peo', programId) },
+      // { front, 'po-peo' }: true once an instructor is assigned to a course of the program this term
+      // (programOutcomeFilesController.programLocked); the page then hides the uploads and Edit
+      locks: { front: locked, 'po-peo': locked },
     });
   } catch (err) {
     return next(err);
