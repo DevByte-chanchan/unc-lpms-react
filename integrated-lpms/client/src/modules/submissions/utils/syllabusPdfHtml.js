@@ -996,6 +996,9 @@ const markPendingDean = (html) => html.replace(/(<div class="page[^"]*">)/g, `$1
 // (allowed once the Director of Libraries and the Program Head have) is marked pending.
 export function buildSyllabusHtml(syllabus, courseCode, workflow, logoBase64, options = {}) {
   setActiveForm(options.formInfo, 'syllabus')
+  // The footer's Revision No. is this syllabus's revision, the same number as "Syllabus Revision No." in Course
+  // Details (it showed the form settings' 0 on every page). A plan with no revision yet keeps the form's.
+  if (syllabus?.revision != null && String(syllabus.revision).trim() !== '') FORM = { ...FORM, revisionNo: syllabus.revision }
   if (!syllabus) {
     return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
