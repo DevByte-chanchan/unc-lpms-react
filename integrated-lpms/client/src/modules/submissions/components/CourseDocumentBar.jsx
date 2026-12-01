@@ -47,8 +47,9 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   const [saving, setSaving] = useState(false)
   const [scanError, setScanError] = useState('')
   const canEdit = getSession()?.role === 'program-head'
-  // the plan is assigned to its instructor: an uploaded file stays as it is (no Replace, Scan or Remove)
+  // the instructor has submitted the plan: an uploaded file stays as it is (no Replace, Scan or Remove)
   const [locked, setLocked] = useState(false)
+  const [planCos, setPlanCos] = useState(null)
 
   const load = useCallback(async () => {
     if (!pcId) return
@@ -57,6 +58,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
       const info = await fetchJson(`/api/course-documents/${pcId}`)
       setDoc(info[kind] || null)
       setLocked(Boolean(info.locked))
+      setPlanCos(info.planCos || null)
     } catch {
       setDoc(null)
     }
@@ -123,7 +125,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
       {canEdit && <TemplateButton path={`/api/course-documents/template/${kind}`} name={`${kind === 'coaep' ? 'COAEP' : 'CO-PO'}-template.xlsx`} onError={setError} />}
       {doc && <button type="button" className="btn btn-secondary btn-sm" onClick={() => openCourseDocument(pcId, kind, doc).catch(() => setError('The file could not be opened.'))}>View</button>}
       {canEdit && doc && locked && (
-        <span role="img" aria-label="Locked: the plan is assigned to its instructor" title="Locked: the plan is assigned to its instructor, so this file can no longer be replaced or removed"
+        <span role="img" aria-label="Locked: the instructor has submitted the plan" title="Locked: the instructor has submitted the plan, so this file can no longer be replaced or removed"
           style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--ink-muted, #64748B)', padding: '0 4px', cursor: 'help' }}><Lock size={15} /></span>
       )}
       {canEdit && !(doc && locked) && (
@@ -139,7 +141,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
           {doc && <button type="button" className="btn btn-danger-outline btn-sm" disabled={busy} onClick={remove}>Remove</button>}
         </>
       )}
-      {scan && <ScanReviewModal kind={kind} file={scan.file} result={scan.result} busy={saving} error={scanError}
+      {scan && <ScanReviewModal kind={kind} file={scan.file} result={scan.result} planCos={planCos} busy={saving} error={scanError}
         onCancel={() => setScan(null)} onUse={saveScan} />}
     </DocumentBar>
   )

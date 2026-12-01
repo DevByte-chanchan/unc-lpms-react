@@ -54,11 +54,13 @@ const headsOffering = async (req, res, pcId) => {
 
 // Once the plan is assigned to an instructor, an uploaded COAEP / CO-PO stays as it is: it can no longer be replaced,
 // rescanned over or removed (Program Head feedback, Nov 2026). The first upload is still allowed.
-const assignedToInstructor = async (pcId) => Boolean(await db.CourseOfferingAssignment.findOne({ where: { pc_offering_id: pcId }, attributes: ['co_assign_id'] }));
+// Locked once the instructor has submitted the plan (date_submitted is set): before that the Program Head can still
+// fix a wrong upload; after it, reviewers work from the file as it is.
+const submittedByInstructor = async (pcId) => Boolean(await db.CourseOfferingAssignment.findOne({ where: { pc_offering_id: pcId, date_submitted: { [db.Sequelize.Op.ne]: null } }, attributes: ['co_assign_id'] }));
 const lockedProblem = async (p) => {
   const doc = await db.CourseDocument.findOne({ where: { pc_offering_id: p.pcId, kind: p.kind }, attributes: ['course_document_id'] });
-  if (doc && await assignedToInstructor(p.pcId)) {
-    return 'This learning plan is already assigned to its instructor, so the uploaded file can no longer be replaced or removed.';
+  if (doc && await submittedByInstructor(p.pcId)) {
+    return 'The instructor has already submitted this learning plan, so the uploaded file can no longer be replaced or removed.';
   }
   return null;
 };
@@ -147,7 +149,9 @@ exports.info = async (req, res, next) => {
     const rows = await db.CourseDocument.findAll({ where: { pc_offering_id: asInt(req.params.pcId) }, raw: true });
     const out = Object.fromEntries(KINDS.map((k) => [k, null]));
     // the bar hides Replace, Scan and Remove when this is true
-    out.locked = await assignedToInstructor(asInt(req.params.pcId));
+    out.locked = await submittedByInstructor(asInt(req.params.pcId));
+    // the scan review window says when a read count differs from this (the save needs the same number)
+    out.planCos = await db.CourseOutcome.count({ where: { pc_offering_id: asInt(req.params.pcId) } });
     for (const r of rows) {
       if (!KINDS.includes(r.kind)) continue;
       const json = r.content_type === 'application/json';
