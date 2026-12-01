@@ -81,6 +81,14 @@ async function ensureOfferingScaffold(offering, transaction = null) {
   });
 
   if (prior) {
+    // A new term starts empty except for the COAEP: the uploaded COAEP file carries over with the COs, ILOs and
+    // assessments below (the weekly content, topics, TLAs and references are not copied).
+    const priorCoaep = await db.CourseDocument.findOne({ where: { pc_offering_id: prior.pc_offering_id, kind: 'coaep' }, ...txOpt });
+    if (priorCoaep) {
+      const { course_document_id: _id, pc_offering_id: _pc, ...doc } = priorCoaep.get({ plain: true });
+      await db.CourseDocument.create({ ...doc, pc_offering_id: offering.pc_offering_id, updatedAt: new Date() }, txOpt);
+    }
+
     const priorCos = await db.CourseOutcome.findAll({
       where: { pc_offering_id: prior.pc_offering_id },
       order: [['co_id', 'ASC']],
