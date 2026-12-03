@@ -744,15 +744,15 @@ const AcademicTerms = () => {
 
   // Collapsed/expanded toggle for the Current Term card's details panel.
   const [isExpanded, setIsExpanded] = React.useState(false);
-  // Full view: the Current Term card fills the whole dashboard (the term list and
-  // the charts are hidden) until it's closed (button or Esc).
-  const [termFull, setTermFull] = React.useState(false);
+  // Taller view of the Past Academic Terms card: it takes the whole side column
+  // (the Current Term card steps aside; the charts stay) until it's closed (button or Esc).
+  const [pastFull, setPastFull] = React.useState(false);
   React.useEffect(() => {
-    if (!termFull) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setTermFull(false); };
+    if (!pastFull) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setPastFull(false); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [termFull]);
+  }, [pastFull]);
   // Opening/closing the details animates: the pane fades and slides out (termClosing),
   // then the other pane fades in. While the details are open, the other panels dim + blur.
   const [termClosing, setTermClosing] = React.useState(false);
@@ -1055,7 +1055,7 @@ const AcademicTerms = () => {
   const pastViewOpen = Boolean(focus && focus.startsWith('past-view-'));
   const pastEditOpen = Boolean(focus && focus.startsWith('past-edit-'));
   // The open School Calendar view (detailsOpen; the rest is dimmed) takes most of the column too.
-  const currentFlex = isNarrow ? 'none' : formOpen ? '2.6 1 0' : (termFull || isExpanded) && !anyFocus ? '1 1 0' : pastViewOpen ? '1 1 0' : '2 1 0';  // the calendar card gets about two thirds of the side column
+  const currentFlex = isNarrow ? 'none' : formOpen ? '2.6 1 0' : isExpanded && !anyFocus ? '1 1 0' : pastViewOpen ? '1 1 0' : '2 1 0';  // the calendar card gets about two thirds of the side column
   const pastFlex = isNarrow ? 'none' : pastViewOpen ? '1.5 1 0' : '1 1 0';
 
   // KPI tiles: the same numbers the charts draw (TermDashboardAPI.counts), plus the next
@@ -1089,7 +1089,7 @@ const AcademicTerms = () => {
       )}
 
       {/* An open form (Edit / Update / a past term's Edit) widens the side column; the charts are dimmed meanwhile. */}
-      <div className={vd.layout} style={termFull && !anyFocus ? { gridTemplateColumns: 'minmax(0, 1fr)' } : (!isNarrow && (formOpen || pastEditOpen) ? { gridTemplateColumns: 'minmax(360px, 1.5fr) minmax(0, 1fr)' } : undefined)}>
+      <div className={vd.layout} style={!isNarrow && (formOpen || pastEditOpen) ? { gridTemplateColumns: 'minmax(360px, 1.5fr) minmax(0, 1fr)' } : undefined}>
         <div className={vd.side}>
 
         {/* ───── Current term ─────
@@ -1099,7 +1099,7 @@ const AcademicTerms = () => {
         <div className={formOpen ? vd.thinScroll : undefined} style={{
           ...(formOpen ? { ...formCard, padding: 20, overflowY: 'auto' } : (currentTerm ? termCardShell : displayCard)),
           flex: currentFlex, minHeight: isNarrow ? undefined : 0,
-          ...(pastEditOpen ? { display: 'none' } : null),
+          ...(pastEditOpen || (pastFull && !anyFocus && !isNarrow) ? { display: 'none' } : null),
         }}>
           {!currentTerm && !isFocused('current-update') && (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'center' }}>
@@ -1144,14 +1144,6 @@ const AcademicTerms = () => {
                 <div className={tc.binderHoleLeft} />
                 <div className={tc.binderRingRight} />
                 <div className={tc.binderHoleRight} />
-                <button type="button" onClick={() => setTermFull((v) => !v)}
-                  title={termFull ? 'Exit full view (Esc)' : 'Full view'} aria-label={termFull ? 'Exit full view' : 'Show the current term in full view'} aria-pressed={termFull}
-                  style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 4, width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    background: '#FFFFFF', border: '1px solid #E5E7EB', borderRadius: 8, color: SLATE_600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(15,23,42,0.06)' }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = '#F3F4F6'; e.currentTarget.style.color = SLATE_900; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = SLATE_600; }}>
-                  {termFull ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-                </button>
 
                 {!isExpanded ? (
                   <>
@@ -1423,11 +1415,11 @@ const AcademicTerms = () => {
                 <button
                   onClick={saveEdit} disabled={saving || !editValid}
                   style={{
-                    background: (saving || !editValid) ? '#9CA3AF' : ACCENT,
+                    background: (saving || !editValid) ? '#D1D5DB' : ACCENT,
                     color: '#FFFFFF', border: 'none', cursor: (saving || !editValid) ? 'not-allowed' : 'pointer',
-                    padding: '0 24px', height: 44, borderRadius: 12, fontSize: 14, fontWeight: 600,
-                    display: 'inline-flex', alignItems: 'center', gap: 8,
-                    boxShadow: (saving || !editValid) ? 'none' : '0 4px 12px rgba(15,23,42,0.18)',
+                    padding: '0 18px', height: 38, borderRadius: 10, fontSize: 13.5, fontWeight: 600,
+                    display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
+                    boxShadow: 'none',
                     transition: 'background 0.15s ease, box-shadow 0.15s ease',
                   }}
                   onMouseEnter={(e) => { if (!saving && editValid) e.currentTarget.style.background = ACCENT_HOVER; }}
@@ -1445,9 +1437,9 @@ const AcademicTerms = () => {
             const headerTitle   = isSemMode
               ? ('Next semester · ' + updateBuf.year_from + '-' + updateBuf.year_to)
               : 'Term details';
-            const primaryLabel  = isSemMode ? 'Save Sem' : 'Save New Term';
+            const primaryLabel  = isSemMode ? 'Save Semester' : 'Save Term';
             return (
-              <div className="termCardPane" style={{ display: 'flex', flexDirection: 'column' }}>
+              <div className="termCardPane" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: '100%' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div>
                     <div style={{ ...eyebrow(SLATE_500), textAlign: 'left' }}>{headerEyebrow}</div>
@@ -1559,7 +1551,7 @@ const AcademicTerms = () => {
                   )}
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 18, marginTop: 16, paddingTop: 12, borderTop: '1px solid ' + SLATE_100 }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, marginTop: 'auto', paddingTop: 14, paddingBottom: 2, borderTop: '1px solid ' + SLATE_100, position: 'sticky', bottom: -20, background: '#FFFFFF', zIndex: 2 }}>
                   <button
                     onClick={cancelFocus} disabled={saving}
                     style={{
@@ -1575,11 +1567,11 @@ const AcademicTerms = () => {
                   <button
                     onClick={saveUpdate} disabled={saving || !updateValid}
                     style={{
-                      background: (saving || !updateValid) ? '#9CA3AF' : ACCENT,
+                      background: (saving || !updateValid) ? '#D1D5DB' : ACCENT,
                       color: '#FFFFFF', border: 'none', cursor: (saving || !updateValid) ? 'not-allowed' : 'pointer',
-                      padding: '0 24px', height: 44, borderRadius: 12, fontSize: 14, fontWeight: 600,
-                      display: 'inline-flex', alignItems: 'center', gap: 8,
-                      boxShadow: (saving || !updateValid) ? 'none' : '0 4px 12px rgba(15,23,42,0.18)',
+                      padding: '0 18px', height: 38, borderRadius: 10, fontSize: 13.5, fontWeight: 600,
+                      display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
+                      boxShadow: 'none',
                       transition: 'background 0.15s ease, box-shadow 0.15s ease',
                     }}
                     onMouseEnter={(e) => { if (!saving && updateValid) e.currentTarget.style.background = ACCENT_HOVER; }}
@@ -1599,14 +1591,24 @@ const AcademicTerms = () => {
             Shares the side column with the Current Term card; its list scrolls inside
             the card. While a past term is edited it takes the whole column. */}
         <div className={vd.card} style={{ flex: pastFlex, ...(isNarrow ? { maxHeight: 420 } : null),
-          // Full view, or the School Calendar view (down arrow) open: the term list steps aside
+          // Full view, the School Calendar view (down arrow), or the add/update term form open: the term list steps aside
           // so the calendar gets the whole column.
-          ...(!isNarrow && !anyFocus && (termFull || isExpanded) ? { display: 'none' } : null) }}>
+          ...(!isNarrow && ((!anyFocus && isExpanded) || formOpen) ? { display: 'none' } : null) }}>
           <div className={vd.cardHead} style={{ marginBottom: 8 }}>
             <div>
               <h3 className={vd.cardTitle}>{upcomingTerm ? 'Upcoming & Past Academic Terms' : 'Past Academic Terms'}</h3>
               <div className={vd.cardSub}>History · {pastTerms.length} {pastTerms.length === 1 ? 'term' : 'terms'}</div>
             </div>
+            {!isNarrow && !anyFocus && (
+              <button type="button" onClick={() => setPastFull((v) => !v)}
+                title={pastFull ? 'Show less (Esc)' : 'Expand'} aria-label={pastFull ? 'Show less of the past terms' : 'Expand the past terms list'} aria-pressed={pastFull}
+                style={{ flexShrink: 0, width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  background: '#FFFFFF', border: '1px solid #E5E7EB', borderRadius: 8, color: SLATE_600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(15,23,42,0.06)' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = '#F3F4F6'; e.currentTarget.style.color = SLATE_900; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = SLATE_600; }}>
+                {pastFull ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </button>
+            )}
           </div>
 
           {/* ── Past-edit dedicated body — fills the card, buttons at bottom ── */}
@@ -1849,7 +1851,7 @@ const AcademicTerms = () => {
         </div>{/* side */}
 
         {/* ───── Main: KPI tiles over the charts ───── */}
-        <div className={vd.main} style={termFull && !anyFocus ? { display: 'none' } : undefined}>
+        <div className={vd.main}>
           <div className={vd.kpis}>
             <KpiTile label="Learning plans submitted"
               value={kpiLoading ? '…' : (lpTotal ?? '—')}
