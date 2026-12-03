@@ -17,7 +17,7 @@
  */
 const path = require('path');
 const db = require('../models');
-const { saveTermDeadlines } = require('../services/termDueDates');
+const { termDeadlines } = require('../services/termDueDates');
 const curricula = require('../services/curriculumService');
 const { parseProgramOfStudyWorkbook } = require('../utils/m1/programOfStudyWorkbook');
 const { programCoursePrefixes, matchesPrefixes } = require('../utils/m1/courseCodeRules');
@@ -27,8 +27,9 @@ const BSIT_WORKBOOK = path.join(__dirname, 'data', 'program-of-study', 'Rev_2__B
 
 async function seedDeadlines(term, vpaa) {
   if (await db.TermDueDate.count({ where: { academic_period_id: term.academic_period_id } })) return 'kept';
-  await saveTermDeadlines(term.academic_period_id, { learning_plan: 7, tos: 14, questionnaire: 14, program_head_review: 7 }, vpaa);
-  return 'learning plan 7, TOS 14, questionnaire 14 days';
+  // One rule (utils/deadlineHelper.js): learning plan 7 days before Start of classes, TOS 7 days before each exam.
+  await termDeadlines(term.academic_period_id);
+  return 'from the one deadline rule (learning plan / TOS: 7 days before Start of classes / each exam)';
 }
 
 async function seedBsitCurriculum(term, head) {

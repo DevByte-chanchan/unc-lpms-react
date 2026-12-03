@@ -70,12 +70,18 @@ test('the Program Head prepares the next term; the VPAA creating it keeps everyt
   const program = await db.Program.create({ code: 'BSIT', name: 'BS Information Technology', dept_id: dept.dept_id, stakeholder_id: head.user_id });
   const current = await db.AcademicPeriod.create({
     label: '1st Semester SY 2026-2027', school_year: '2026-2027', semester: '1st Semester', is_active: true, status: 'Active', sort_order: 1,
-    start_date: '2026-06-01', end_date: '2099-10-30',
+    start_date: '2026-06-01', end_date: '2099-10-30', final_exam: '2099-10-20',
   });
   const asHead = { user_id: head.user_id, name: head.name, roles: ['Program Head'], activeRole: 'Program Head' };
   const asVpaa = { user_id: vpaa.user_id, name: vpaa.name, roles: ['VPAA'], activeRole: 'VPAA' };
 
-  // 1. The Program Head opens the next term (no OVPAA term yet): a Planned placeholder.
+  // 1. Locked until the current term's final exam has passed (DevByte-chanchan, a9e4cf8).
+  const locked = await call(periods.openNextPeriod, { user: asHead, body: {} });
+  assert.equal(locked.status, 403);
+  assert.equal(locked.body.code, 'NEXT_TERM_LOCKED');
+  await current.update({ final_exam: '2026-10-20' });
+
+  // Then the Program Head opens it (no OVPAA term yet): the one early-opened period (Planned).
   const opened = await call(periods.openNextPeriod, { user: asHead, body: {} });
   assert.equal(opened.status, 201, JSON.stringify(opened.body));
   assert.deepEqual([opened.body.status, opened.body.is_active, opened.body.semester, opened.body.school_year], ['Planned', false, '2nd Semester', '2026-2027']);
@@ -84,11 +90,13 @@ test('the Program Head prepares the next term; the VPAA creating it keeps everyt
   const again = await call(periods.openNextPeriod, { user: asHead, body: {} });
   assert.equal(again.body.academic_period_id, plannedId, 'only one placeholder');
 
-  // Only Program Heads see it.
+  // Program Heads (who prepare it) and the VPAA (who completes it) see it; nobody else.
   const headList = await call(periods.listPeriods, { user: asHead });
   const vpaaList = await call(periods.listPeriods, { user: asVpaa });
+  const deanList = await call(periods.listPeriods, { user: { ...asVpaa, roles: ['Dean'], activeRole: 'Dean' } });
   assert.ok(headList.body.some((p) => p.academic_period_id === plannedId));
-  assert.ok(!vpaaList.body.some((p) => p.academic_period_id === plannedId));
+  assert.ok(vpaaList.body.some((p) => p.academic_period_id === plannedId));
+  assert.ok(!deanList.body.some((p) => p.academic_period_id === plannedId));
 
   // 2. Course Offerings uploaded into the placeholder: its 2nd-semester courses, not the current term's.
   const up = await call(uploadCourses, { user: asHead, files: upload(), body: { period_id: plannedId }, query: {} });

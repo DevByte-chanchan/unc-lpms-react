@@ -20,7 +20,6 @@ const { computeWorkflowState } = require('../utils/workflowRules');
 const { createNotification } = require('./notifyService');
 const { sendMail, currentMode } = require('./mailer');
 const { yearsRule, healthCounts, healthText } = require('../utils/referenceHealth');
-const { learningPlanDueDates } = require('./termDueDates');
 const { deriveLearningPlanDeadline } = require('../utils/deadlineHelper');
 
 const BEFORE_DUE = [7, 3, 1, 0];
@@ -154,11 +153,8 @@ const email = (to, courseCode, text) => sendMail({
 
 // Every plan with its people, stage, academic period calendar, and term deadline (the newest assignment of each offering).
 const loadPlans = async () => {
-  const [deadlines, termDue, periods, assigns] = await Promise.all([
+  const [deadlines, periods, assigns] = await Promise.all([
     db.TermDeadline.findAll({ raw: true }),
-    // The VPAA's learning-plan due date per term (services/termDueDates.js): used when the
-    // program has no due date of its own in TermDeadlines.
-    learningPlanDueDates(),
     db.AcademicPeriod.findAll({ raw: true }),
     db.CourseOfferingAssignment.findAll({
       where: { pc_offering_id: { [Op.ne]: null } },
@@ -180,17 +176,13 @@ const loadPlans = async () => {
     const off = a.offering;
     const logs = [...(a.logs || [])].sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt) || x.log_id - y.log_id);
     const wf = computeWorkflowState(logs, off);
-    const own = deadlines.find((d) => Number(d.program_id) === Number(off.program_id)
+    const deadline = deadlines.find((d) => Number(d.program_id) === Number(off.program_id)
       && String(d.school_year || '').trim() === String(off.school_year || '').trim() && semesterKey(d.semester) === semesterKey(off.semester)) || null;
-    // The program's own due date (TermDeadlines), else the VPAA's for the term (term_due_dates).
-    const vpaaDue = termDue.get(Number(off.academic_period_id));
-    const deadline = own || (vpaaDue ? { syllabus_due: vpaaDue, start_date: null, remind_before: '7,3,1,0', overdue_every: 3 } : null);
     const period = periods.find((per) => (off.academic_period_id && Number(per.academic_period_id) === Number(off.academic_period_id))
       || (a.academic_period_id && Number(per.academic_period_id) === Number(a.academic_period_id))
       || (String(per.school_year || '').trim() === String(off.school_year || '').trim() && semesterKey(per.semester) === semesterKey(off.semester))) || null;
     // Not yet set by the OVPAA (Planned): no deadlines, no reminders.
     if (period && period.status === 'Planned') continue;
-    // The calendar milestones (deadlineHelper): the VPAA's days for the term when set.
     const lp = deriveLearningPlanDeadline(period);
     const lastOf = (test) => [...logs].reverse().find(test) || null;
     const user = a.instructorUser;

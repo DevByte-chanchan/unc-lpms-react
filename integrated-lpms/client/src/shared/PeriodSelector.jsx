@@ -99,16 +99,18 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false, variant = 'l
     return { earlyPeriods: early, pastPeriods: past };
   }, [periods, activeTerm]);
 
-  // The next term on the Program Head's pages (enableNextTerm): always offered above Current, even
-  // before the OVPAA creates it. Picking it opens a placeholder (status 'Planned', POST /academic-periods/
-  // open-next) the Program Head prepares; the VPAA's Update Term for the same term completes it.
-  // The term AFTER it stays locked until the next term is the current one (one placeholder at a time).
+  // Next-term lock/unlock progression (DevByte-chanchan, a9e4cf8):
+  //   - Before/on activeTerm.final_exam (or unset): 1 disabled locked next term sits on top of Current.
+  //   - After activeTerm.final_exam (or already opened): that next term is unlocked/clickable above Current,
+  //     and a new disabled locked option for the term AFTER it takes over on top.
+  // Opening it (POST /academic-periods/open-next) makes the one early-opened period (status Planned) the
+  // Program Head prepares; the VPAA's Update Term for the same term promotes it in place.
   const nextTermState = React.useMemo(() => {
     if (!enableNextTerm || !activeTerm) return null;
     const nextSpec = nextTermSpec(activeTerm);
     if (!nextSpec) return null;
     const existingNext = earlyPeriods.find((p) => sameTermIdentity(p, nextSpec)) || null;
-    const unlocked = true;
+    const unlocked = Boolean(existingNext || isFinalExamEnded(activeTerm, today));
     if (!unlocked) {
       return {
         lockedOption: {
@@ -125,14 +127,18 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false, variant = 'l
     return {
       lockedOption: afterNextSpec ? {
         spec: afterNextSpec,
-        tooltip: `Opens once ${termName(baseForNextLock)} is the current term`,
+        tooltip: `Unlocks after ${termName(baseForNextLock)} Final Exam`,
       } : null,
       unlockedOption: {
         spec: nextSpec,
         existingPeriod: existingNext,
-        tooltip: existingNext && existingNext.status !== 'Planned'
-          ? 'Upcoming term opened by the OVPAA'
-          : 'Upcoming term, not yet set by the OVPAA: prepare its offerings and assignments now',
+        tooltip: existingNext
+          ? (existingNext.status === 'Planned'
+            ? "Open for early course assignment — OVPAA hasn't set calendar dates yet"
+            : 'Upcoming term opened by the OVPAA')
+          : (activeTerm.final_exam
+            ? `Unlocked after Final Exam (${fmtReadableDate(activeTerm.final_exam)}) — click to open for early course assignment`
+            : 'Click to open next term for early course assignment'),
       },
     };
   }, [enableNextTerm, activeTerm, earlyPeriods, today]);

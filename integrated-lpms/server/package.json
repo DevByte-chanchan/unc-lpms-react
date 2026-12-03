@@ -17,6 +17,7 @@
     "ph:check": "node scripts/programHeadCheck.js",
     "demo:prep": "node scripts/demoPrep.js",
     "smoke-test": "node scripts/smokeTest.js",
+    "test": "node --test tests/",
     "test:revisions": "node scripts/defenseRevisionsTest.js",
     "demo:passwords": "node scripts/setDemoPasswords.js",
     "fix:email": "node scripts/fixFacultyEmail.js"

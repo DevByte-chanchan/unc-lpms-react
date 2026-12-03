@@ -9,7 +9,7 @@ const { reviewScope, inScope, headedProgramIds, passOwnReview } = require('../..
 const { pastTermProblem } = require('../../services/termGuard');
 const { checkSubmission, planSubmissionBlockers, lateSubmission } = require('../../utils/planSubmission');
 const { snapshotOnReturn, planChanges } = require('../../utils/planChanges');
-const { deriveLearningPlanDeadline, isLearningPlanOverdue } = require('../../utils/deadlineHelper');
+const { deriveLearningPlanDeadline, isLearningPlanOverdue, isDeadlineOverdue } = require('../../utils/deadlineHelper');
 
 function normalizeSemKey(semester) {
   const s = String(semester || '').trim().toLowerCase();

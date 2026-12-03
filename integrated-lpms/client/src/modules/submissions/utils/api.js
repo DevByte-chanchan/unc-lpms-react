@@ -1,5 +1,6 @@
 import { actingRole, expireSession, getSession, setSession } from './session.js';
 import { API_BASE as SHARED_API_BASE, getStoredToken } from '../../../shared/api.js';
+import { isLearningPlanOverdue } from '../../../shared/deadlines.js';
 
 export const API_BASE = SHARED_API_BASE || '';
 
@@ -442,9 +443,13 @@ async function adaptedRequest(endpoint, opts = {}) {
         : null;
       const lastReminderAt = m.lastReminderAt ?? m.last_reminder_at ?? null;
       const lastReminderDay = lastReminderAt ? String(lastReminderAt).slice(0, 10) : null;
-      const computedStatus = daysLeft == null
-        ? 'no-deadline'
-        : (daysLeft < 0 ? 'overdue' : (daysLeft <= 7 ? 'due-soon' : 'on-track'));
+      // The one deadline rule (shared/deadlines.js): an unapproved plan is Overdue once Start of classes
+      // (overdue_date) is reached; past its submission date but before that, it is still due soon.
+      const overdueFrom = m.overdue_date || m.overdueDate || m.classes_start || null;
+      const overdue = isLearningPlanOverdue(overdueFrom ? { overdueDate: String(overdueFrom).slice(0, 10) } : null, false,
+        new Date(`${String(today).slice(0, 10)}T00:00:00+08:00`));
+      const computedStatus = overdue ? 'overdue'
+        : (daysLeft == null ? 'no-deadline' : (daysLeft <= 7 ? 'due-soon' : 'on-track'));
       return {
         ...m,
         offeringId: m.offeringId ?? m.pc_offering_id,

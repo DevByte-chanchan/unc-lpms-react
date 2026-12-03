@@ -7,7 +7,6 @@ const { fillTermFromPending } = require('../../services/courseTermService');
 const { currentTerm, upcomingTerm, plannedTerm, rollTerms, hasEnded } = require('../../services/termGuard');
 const { termDeadlines, saveTermDeadlines } = require('../../services/termDueDates');
 const curricula = require('../../services/curriculumService');
-const { daysFor } = require('../../utils/deadlineHelper');
 
 /**
  * A new term's curriculum per year level (moved up one year level in a new school year)
@@ -61,23 +60,16 @@ function makeLabel(semester, schoolYear) {
   return `${sem} SY ${sy}`.trim();
 }
 
-// Each term carries the VPAA's deadline days, so the client's deadline helper (shared/deadlines.js)
-// gives the same dates as the server's.
-function withDeadlineDays(p) {
-  const j = typeof p.toJSON === 'function' ? p.toJSON() : p;
-  return { ...j, lp_days_before: daysFor(j, 'learning_plan'), tos_days_before: daysFor(j, 'tos_midterm') };
-}
-
 exports.listPeriods = async (req, res, next) => {
   try {
     await rollQuietly();
     const periods = await db.AcademicPeriod.findAll({
       order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
     });
-    // A Planned term (prepared by a Program Head, not yet set by the OVPAA) is not a real term
-    // for anyone else: only Program Heads see it.
-    const headView = req.user && req.user.activeRole === 'Program Head';
-    return res.json(periods.filter((p) => headView || p.status !== 'Planned').map(withDeadlineDays));
+    // The early-opened next term (status Planned, not yet set by the OVPAA): the Program Heads who
+    // prepare it and the VPAA who completes it (Academic Terms) see it; it is not a term for anyone else.
+    const headView = req.user && ['Program Head', 'VPAA'].includes(req.user.activeRole);
+    return res.json(periods.filter((p) => headView || p.status !== 'Planned')); 
   } catch (err) {
     return next(err);
   }
@@ -87,7 +79,7 @@ exports.getCurrentPeriod = async (_req, res, next) => {
   try {
     await rollQuietly();
     const active = await currentTerm();
-    if (active) return res.json(withDeadlineDays(active));
+    if (active) return res.json(active);
     const latest = await db.AcademicPeriod.findOne({ order: [['academic_period_id', 'DESC']] });
     return res.json(latest || null);
   } catch (err) {
@@ -98,8 +90,10 @@ exports.getCurrentPeriod = async (_req, res, next) => {
 /**
  * POST /api/academic-periods/open-next
  *
- * A Program Head prepares the immediate next academic term (Course Offerings, Course
- * Assignment, Industry Consultants, Program Documents) before the OVPAA has created it.
+ * A Program Head (or Dean / VPAA) opens the immediate next academic term for early setup
+ * (Course Offerings, Course Assignment, Industry Consultants, Program Documents) once the
+ * current term's final exam date has passed, even if the OVPAA hasn't created it yet
+ * (DevByte-chanchan, a9e4cf8: locked until then).
  *
  * If the OVPAA already opened the next term (status 'Upcoming'), that term is returned.
  * Otherwise a placeholder is created for that school year + semester: status 'Planned',
@@ -113,6 +107,14 @@ exports.openNextPeriod = async (req, res, next) => {
     const current = await currentTerm();
     if (!current) {
       return res.status(404).json({ error: 'There is no current academic term yet.', code: 'NO_CURRENT_TERM' });
+    }
+
+    // Locked until the current term's final exam has passed.
+    if (!isFinalExamEnded(current)) {
+      const msg = current.final_exam
+        ? `The next term unlocks after the current term's final exam (${current.final_exam}).`
+        : 'The next term cannot unlock until the current term has a final exam date that has passed.';
+      return res.status(403).json({ error: msg, code: 'NEXT_TERM_LOCKED', final_exam: current.final_exam || null });
     }
 
     const nextSpec = nextTermSpec(current);

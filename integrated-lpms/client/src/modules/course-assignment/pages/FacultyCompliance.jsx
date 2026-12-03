@@ -14,6 +14,7 @@ import ConfirmModal from '../components/ConfirmModal.jsx';
 import { ComplianceAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import { shortDate } from '../../../shared/table/DataTable.jsx';
 
 const SLATE900 = '#0F172A';
 const SLATE700 = '#334155';
@@ -33,21 +34,33 @@ const STATE_TONE = {
   submitted: { bg: '#EFF6FF', fg: '#1D4ED8' },
   approved: { bg: '#ECFDF5', fg: '#047857' },
 };
-const fmt = (d) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+// Dates and the Overdue pill as on the Learning Plan / TOS lists (shared/table/DataTable.jsx shortDate,
+// the inlineOverduePill colours): one look for a deadline everywhere.
+const fmt = (d) => (d ? shortDate(String(d).slice(0, 10)) : '');
+const OVERDUE_PILL = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 9px', borderRadius: 9999, background: '#FEF2F2', border: '1px solid #FECACA', color: '#DC2626', fontSize: 11.5, fontWeight: 600 };
 const FILTERS = [['all', 'All'], ['overdue', 'Overdue'], ['compliant', 'Compliant']];
 const FACULTY_COL = '200px';
 const COURSE_COLS = 'minmax(200px, 1.3fr) repeat(3, minmax(150px, 1fr))';
 const COLS = FACULTY_COL + ' ' + COURSE_COLS;
 
-const ItemCell = ({ cell, canIssue, onIssue, busy }) => {
+const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
   if (!cell || !cell.state) return <span style={{ color: SLATE500 }} title="The TOS data could not be read.">—</span>;
-  const tone = cell.overdue ? { bg: '#FEF2F2', fg: RED } : (STATE_TONE[cell.state] || STATE_TONE.not_started);
+  const tone = STATE_TONE[cell.state] || STATE_TONE.not_started;
+  const isPlan = itemKey === 'learning_plan';
+  // The same wording as the Learning Plan lists: "Submission due …", and on the Overdue pill
+  // "Overdue — classes started … (submission due …)".
+  const overdueTitle = isPlan && cell.overdue_date
+    ? `Overdue — classes started ${fmt(cell.overdue_date)}${cell.due_date ? ` (submission due ${fmt(cell.due_date)})` : ''}`
+    : (cell.due_date ? `Overdue — due ${fmt(cell.due_date)}` : 'Overdue');
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: tone.bg, color: tone.fg, borderRadius: 9999, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>
-        {cell.overdue && <AlertTriangle size={12} />}{cell.label}{cell.overdue ? ' · Overdue' : ''}
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: tone.bg, color: tone.fg, borderRadius: 9999, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>
+          {cell.label}
+        </span>
+        {cell.overdue && <span style={OVERDUE_PILL} title={overdueTitle}><AlertTriangle size={12} aria-hidden="true" />Overdue</span>}
       </span>
-      {cell.due_date && <span style={{ fontSize: 12, color: cell.overdue ? RED : SLATE500 }}>due {fmt(cell.due_date)}</span>}
+      {cell.due_date && <span style={{ fontSize: 12, color: cell.overdue ? '#DC2626' : SLATE500 }}>{isPlan ? 'Submission due' : 'Due'} {fmt(cell.due_date)}</span>}
       {cell.nte ? (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: SLATE700 }} title={'Issued by ' + (cell.nte.issued_by || '')}>
           <Check size={12} /> NTE issued · {fmt(cell.nte.issued_at)}
@@ -191,7 +204,7 @@ const FacultyCompliance = () => {
                       </div>
                       {ITEMS.map((i) => (
                         <div key={i.key} role="cell" style={{ padding: '10px 12px' }}>
-                          <ItemCell cell={c.items[i.key]} canIssue={data.can_issue_nte} busy={busy}
+                          <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte} busy={busy}
                             onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
                         </div>
                       ))}
@@ -212,7 +225,7 @@ const FacultyCompliance = () => {
       <ConfirmModal
         open={!!ask}
         title="Issue a Notice to Explain?"
-        message={ask ? `Issue a Notice to Explain to ${ask.faculty.name} for ${ask.course.course_no} (${ask.item.noun} overdue since ${fmt(ask.course.items[ask.item.key].due_date)})? They get an email with the NTE form attached, and it can't be issued again for this item.` : ''}
+        message={ask ? `Issue a Notice to Explain to ${ask.faculty.name} for ${ask.course.course_no} (${ask.item.noun} overdue since ${fmt(ask.course.items[ask.item.key].overdue_date || ask.course.items[ask.item.key].due_date)})? They get an email with the NTE form attached, and it can't be issued again for this item.` : ''}
         confirmLabel="Issue NTE"
         tone="destructive"
         onConfirm={issue}

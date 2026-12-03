@@ -79,10 +79,8 @@ if (require.main === module) {
       const roll = () => require('./services/termGuard').rollTerms()
         .then((r) => (r.started ? require('./services/carryOverService').carryOverAllPrograms(r.started, null) : null))
         .catch((err) => console.error('[terms] auto-close failed:', err.message));
-      // The VPAA's deadline days per term (term_due_dates) for every deadline computed in code.
-      const refreshDays = () => require('./services/termDueDates').refreshDeadlineDays();
-      roll().then(refreshDays);
-      setInterval(() => roll().then(refreshDays), 60 * 60 * 1000).unref();
+      roll();
+      setInterval(roll, 60 * 60 * 1000).unref();
       app.listen(PORT, () => {
         console.log(`[UNC-LPMS Unified Server] Listening on http://localhost:${PORT} (DB: ${db.sequelize.config.database})`);
       });

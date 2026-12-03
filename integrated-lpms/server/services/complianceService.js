@@ -12,8 +12,10 @@
  *   TOS             TosStatuses (pc_offering_id, exam_period Midterm | Finals)
  *
  * States: not_started | draft | returned | submitted | approved, plus "overdue":
- *   learning plan   due = approved by; overdue when not approved after the due date
- *   TOS             due = submitted by; overdue when not submitted after the due date
+ *   learning plan   due = submitted by (7 days before Start of classes); Overdue when not
+ *                   approved once Start of classes is reached (utils/deadlineHelper.js)
+ *   TOS             due = 7 days before the exam (or its own override); Overdue when not
+ *                   approved after the due date (utils/deadlineHelper.js)
  * Late items stay editable everywhere: overdue is only a mark.
  *
  * issueNte(): one NTE per faculty member, course and item (nte_records, unique), only
@@ -25,6 +27,9 @@ const { Op } = require('sequelize');
 const db = require('../models');
 const { computeWorkflowState } = require('../utils/workflowRules');
 const { termDeadlines } = require('./termDueDates');
+const {
+  deriveLearningPlanDeadline, deriveTosDeadline, isLearningPlanOverdue, isDeadlineOverdue,
+} = require('../utils/deadlineHelper');
 const { manilaToday } = require('./termGuard');
 
 const ITEMS = [
@@ -48,11 +53,18 @@ function tosState(row) {
   return { draft: 'draft', returned: 'returned', pending: 'submitted', approved: 'approved' }[row.status] || 'draft';
 }
 
-/** Overdue: the due date has passed and the item isn't done (approved / submitted). */
-function isOverdue(itemKey, state, dueDate, today) {
-  if (!dueDate || !(today > String(dueDate).slice(0, 10))) return false;
-  if (itemKey === 'learning_plan') return state !== 'approved';
-  return !['submitted', 'approved'].includes(state);
+/**
+ * Overdue, by the one deadline rule (utils/deadlineHelper.js); only "approved" is done.
+ *   learning plan   `date` = Start of classes (overdueDate): Overdue from that day
+ *   TOS             `date` = its deadline: Overdue the day after
+ *   today           'YYYY-MM-DD' in Manila
+ */
+function isOverdue(itemKey, state, date, today) {
+  if (!date) return false;
+  const approved = state === 'approved';
+  const now = new Date(`${String(today).slice(0, 10)}T00:00:00+08:00`);
+  if (itemKey === 'learning_plan') return isLearningPlanOverdue({ overdueDate: String(date).slice(0, 10) }, approved, now);
+  return isDeadlineOverdue(String(date).slice(0, 10), approved, now);
 }
 
 const nameOf = (a) => (a.leadFaculty && a.leadFaculty.name) || a.faculty_name || (a.instructorUser && a.instructorUser.name) || null;
@@ -123,13 +135,23 @@ async function complianceFor({ periodId, programIds, today = manilaToday() }) {
       tos_midterm: out.tos_readable ? tosState(tos.find((t) => t.pc_offering_id === o.pc_offering_id && t.exam_period === 'Midterm')) : null,
       tos_final: out.tos_readable ? tosState(tos.find((t) => t.pc_offering_id === o.pc_offering_id && t.exam_period === 'Finals')) : null,
     };
+    // The dates of this course (deadlineHelper): the learning plan's from Start of classes, each
+    // TOS's from its exam or its own override.
+    const lpDates = deriveLearningPlanDeadline(period);
+    const tosRow = (exam) => tos.find((t) => t.pc_offering_id === o.pc_offering_id && t.exam_period === exam) || null;
+    const dates = {
+      learning_plan: { due: lpDates.deadlineDate, overdueFrom: lpDates.overdueDate },
+      tos_midterm: { due: deriveTosDeadline(period, 'Midterm', tosRow('Midterm')).deadlineDate },
+      tos_final: { due: deriveTosDeadline(period, 'Finals', tosRow('Finals')).deadlineDate },
+    };
     const items = {};
     for (const it of ITEMS) {
       const state = states[it.key];
-      const overdue = state ? isOverdue(it.key, state, due[it.key], today) : false;
+      const d = dates[it.key] || { due: due[it.key] };
+      const overdue = state ? isOverdue(it.key, state, it.key === 'learning_plan' ? d.overdueFrom : d.due, today) : false;
       const nte = ntes.find((n) => n.pc_offering_id === o.pc_offering_id && n.item === it.key && n.faculty_name === name) || null;
       items[it.key] = {
-        state, label: state ? STATE_LABEL[state] : '—', due_date: due[it.key] || null, overdue,
+        state, label: state ? STATE_LABEL[state] : '—', due_date: d.due || null, overdue_date: d.overdueFrom || null, overdue,
         nte: nte ? { issued_at: nte.nte_issued_at, issued_by: nte.issued_by_name } : null,
       };
       if (overdue) f.overdue += 1;

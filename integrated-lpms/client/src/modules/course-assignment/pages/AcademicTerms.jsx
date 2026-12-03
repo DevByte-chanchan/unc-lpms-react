@@ -26,7 +26,7 @@
  * ends naturally moves the row into the Past list.
  */
 import React from 'react';
-import { Plus, Lock, AlertTriangle, ChevronRight, ChevronDown, ChevronUp, Edit2, RefreshCw, X, Save, Calendar, Check, CheckCircle } from 'react-feather';
+import { Plus, Lock, AlertTriangle, ChevronRight, ChevronDown, ChevronUp, Edit2, RefreshCw, X, Save, Calendar, Check, CheckCircle, Maximize2, Minimize2 } from 'react-feather';
 import { PeriodsAPI, TermDashboardAPI } from '../services/api.js';
 import { prettifyLabel } from '../services/periodLabel.js';
 import { usePeriod, currentTermOf, isEarlyNextPeriod, sameTermIdentity } from '../services/period.jsx';
@@ -691,7 +691,14 @@ const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
                         {d.count}
                       </span>
                       {on && (
-                        <span role="tooltip" style={{ position: 'absolute', zIndex: 3, bottom: 'calc(50% + 12px)', left: `min(${pct(d.count)}%, calc(100% - 40px))`, transform: 'translateX(-20%)', padding: '5px 9px', borderRadius: 6, background: SLATE_900, color: '#FFFFFF', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', pointerEvents: 'none', boxShadow: '0 4px 12px rgba(15,23,42,0.18)' }}>
+                        <span role="tooltip" style={{
+                          position: 'absolute', zIndex: 3, bottom: 'calc(50% + 12px)',
+                          // Kept inside the card: a short bar's tooltip starts at the bar's end;
+                          // a long bar's tooltip is pinned to the right edge and grows leftwards.
+                          ...(pct(d.count) <= 50 ? { left: pct(d.count) + '%' } : { right: 0 }),
+                          maxWidth: 'min(320px, 100%)', width: 'max-content',
+                          padding: '5px 9px', borderRadius: 6, background: SLATE_900, color: '#FFFFFF', fontSize: 12, fontWeight: 500, lineHeight: 1.35,
+                          whiteSpace: 'normal', pointerEvents: 'none', boxShadow: '0 4px 12px rgba(15,23,42,0.18)' }}>
                           <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: `linear-gradient(90deg, ${tint(color, 0.55)}, ${color})`, marginRight: 6 }} />
                           {tip}
                         </span>
@@ -737,6 +744,15 @@ const AcademicTerms = () => {
 
   // Collapsed/expanded toggle for the Current Term card's details panel.
   const [isExpanded, setIsExpanded] = React.useState(false);
+  // Full view: the Current Term card fills the whole dashboard (the term list and
+  // the charts are hidden) until it's closed (button or Esc).
+  const [termFull, setTermFull] = React.useState(false);
+  React.useEffect(() => {
+    if (!termFull) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setTermFull(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [termFull]);
   // Opening/closing the details animates: the pane fades and slides out (termClosing),
   // then the other pane fades in. While the details are open, the other panels dim + blur.
   const [termClosing, setTermClosing] = React.useState(false);
@@ -1039,7 +1055,7 @@ const AcademicTerms = () => {
   const pastViewOpen = Boolean(focus && focus.startsWith('past-view-'));
   const pastEditOpen = Boolean(focus && focus.startsWith('past-edit-'));
   // The open School Calendar view (detailsOpen; the rest is dimmed) takes most of the column too.
-  const currentFlex = isNarrow ? 'none' : formOpen ? '2.6 1 0' : (isExpanded && !anyFocus) ? '5 1 0' : pastViewOpen ? '1 1 0' : '2 1 0';  // the calendar card gets about two thirds of the side column
+  const currentFlex = isNarrow ? 'none' : formOpen ? '2.6 1 0' : (termFull || isExpanded) && !anyFocus ? '1 1 0' : pastViewOpen ? '1 1 0' : '2 1 0';  // the calendar card gets about two thirds of the side column
   const pastFlex = isNarrow ? 'none' : pastViewOpen ? '1.5 1 0' : '1 1 0';
 
   // KPI tiles: the same numbers the charts draw (TermDashboardAPI.counts), plus the next
@@ -1073,7 +1089,7 @@ const AcademicTerms = () => {
       )}
 
       {/* An open form (Edit / Update / a past term's Edit) widens the side column; the charts are dimmed meanwhile. */}
-      <div className={vd.layout} style={!isNarrow && (formOpen || pastEditOpen) ? { gridTemplateColumns: 'minmax(360px, 1.5fr) minmax(0, 1fr)' } : undefined}>
+      <div className={vd.layout} style={termFull && !anyFocus ? { gridTemplateColumns: 'minmax(0, 1fr)' } : (!isNarrow && (formOpen || pastEditOpen) ? { gridTemplateColumns: 'minmax(360px, 1.5fr) minmax(0, 1fr)' } : undefined)}>
         <div className={vd.side}>
 
         {/* ───── Current term ─────
@@ -1128,6 +1144,14 @@ const AcademicTerms = () => {
                 <div className={tc.binderHoleLeft} />
                 <div className={tc.binderRingRight} />
                 <div className={tc.binderHoleRight} />
+                <button type="button" onClick={() => setTermFull((v) => !v)}
+                  title={termFull ? 'Exit full view (Esc)' : 'Full view'} aria-label={termFull ? 'Exit full view' : 'Show the current term in full view'} aria-pressed={termFull}
+                  style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 4, width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    background: '#FFFFFF', border: '1px solid #E5E7EB', borderRadius: 8, color: SLATE_600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(15,23,42,0.06)' }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#F3F4F6'; e.currentTarget.style.color = SLATE_900; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = SLATE_600; }}>
+                  {termFull ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                </button>
 
                 {!isExpanded ? (
                   <>
@@ -1574,7 +1598,10 @@ const AcademicTerms = () => {
         {/* ───── Past terms ─────
             Shares the side column with the Current Term card; its list scrolls inside
             the card. While a past term is edited it takes the whole column. */}
-        <div className={vd.card} style={{ flex: pastFlex, ...(isNarrow ? { maxHeight: 420 } : null) }}>
+        <div className={vd.card} style={{ flex: pastFlex, ...(isNarrow ? { maxHeight: 420 } : null),
+          // Full view, or the School Calendar view (down arrow) open: the term list steps aside
+          // so the calendar gets the whole column.
+          ...(!isNarrow && !anyFocus && (termFull || isExpanded) ? { display: 'none' } : null) }}>
           <div className={vd.cardHead} style={{ marginBottom: 8 }}>
             <div>
               <h3 className={vd.cardTitle}>{upcomingTerm ? 'Upcoming & Past Academic Terms' : 'Past Academic Terms'}</h3>
@@ -1822,7 +1849,7 @@ const AcademicTerms = () => {
         </div>{/* side */}
 
         {/* ───── Main: KPI tiles over the charts ───── */}
-        <div className={vd.main}>
+        <div className={vd.main} style={termFull && !anyFocus ? { display: 'none' } : undefined}>
           <div className={vd.kpis}>
             <KpiTile label="Learning plans submitted"
               value={kpiLoading ? '…' : (lpTotal ?? '—')}

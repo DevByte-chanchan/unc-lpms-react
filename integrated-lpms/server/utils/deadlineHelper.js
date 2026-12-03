@@ -20,26 +20,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DAYS_BEFORE_DEADLINE = 7;
 const DAYS_BEFORE_LP_REMINDER = 14;
 
-/*
- * The VPAA's deadlines per term (Academic Terms → Deadlines; services/termDueDates.js keeps
- * this registry filled from term_due_dates): days before Start of classes for the learning
- * plan, before the Midterm / Final exam for the TOS. A term without them uses the defaults
- * above. A period record may also carry them itself (lp_days_before, tos_days_before).
- */
-const termDays = new Map();   // academic_period_id → { learning_plan, tos_midterm, tos_final }
-function setTermDays(map) {
-  termDays.clear();
-  for (const [id, days] of map) termDays.set(Number(id), days);
-}
-function daysFor(periodRecord, item) {
-  const own = item === 'learning_plan' ? periodRecord?.lp_days_before : periodRecord?.tos_days_before;
-  if (own !== undefined && own !== null && own !== '' && Number.isFinite(Number(own))) return Number(own);
-  const id = Number(periodRecord?.academic_period_id ?? periodRecord?.id);
-  const set = id ? termDays.get(id) : null;
-  const v = set ? set[item] : undefined;
-  return Number.isFinite(Number(v)) && v !== null ? Number(v) : DAYS_BEFORE_DEADLINE;
-}
-
 const MANILA_DAY_FMT = new Intl.DateTimeFormat('en-CA', {
   timeZone: process.env.LPMS_TIMEZONE || 'Asia/Manila',
   year: 'numeric',
@@ -133,7 +113,7 @@ function deriveLearningPlanDeadline(periodRecord) {
       overdueAt: null,
     };
   }
-  const submissionDueDate = subtractCalendarDays(classesStartDate, daysFor(periodRecord, 'learning_plan'));
+  const submissionDueDate = subtractCalendarDays(classesStartDate, DAYS_BEFORE_DEADLINE);
   const advanceReminderDate = subtractCalendarDays(classesStartDate, DAYS_BEFORE_LP_REMINDER);
   const submissionDeadline = endOfManilaDayIso(submissionDueDate);
   const overdueAt = startOfManilaDayIso(classesStartDate);
@@ -164,7 +144,7 @@ function deriveTosDeadline(periodRecord, examPeriod, statusRow = null) {
   const rawDate = (s === 'finals' || s === 'final')
     ? periodRecord?.final_exam
     : periodRecord?.midterm_exam;
-  return deriveDeadlineFromDate(rawDate, daysFor(periodRecord, (s === 'finals' || s === 'final') ? 'tos_final' : 'tos_midterm'));
+  return deriveDeadlineFromDate(rawDate, DAYS_BEFORE_DEADLINE);
 }
 
 /**
@@ -267,8 +247,6 @@ module.exports = {
   deriveDeadlineFromDate,
   deriveLearningPlanDeadline,
   deriveTosDeadline,
-  setTermDays,
-  daysFor,
   computeTermDeadlines,
   isDeadlineOverdue,
   isLearningPlanOverdue,

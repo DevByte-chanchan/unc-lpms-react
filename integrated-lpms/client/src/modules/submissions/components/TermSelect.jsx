@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
-import { usePeriod, rankPeriod, termName, isEarlyNextPeriod, nextTermSpec, sameTermIdentity } from '../../../shared/period.jsx'
+import { usePeriod, rankPeriod, termName, isEarlyNextPeriod, nextTermSpec, sameTermIdentity, isFinalExamEnded } from '../../../shared/period.jsx'
 import TermPicker, { TermStatus } from '../../../shared/TermPicker.jsx'
 
 // The term beside the Program Documents pickers (Program Head): the TOS-style term pill
 // (shared/TermPicker.jsx), like every Course Assignment page. It sets the app-wide Current Term
 // (shared/period.jsx), as the header selector does. The current term first, then the others,
-// newest first; and, when the OVPAA hasn't created it yet, the next term to prepare (a
-// placeholder, status Planned, opened on first pick).
+// newest first; and, when the OVPAA hasn't created it yet, the next term: locked until the
+// current term's final exam has passed, then opened on first pick (POST /academic-periods/open-next,
+// the one early-opened period; DevByte-chanchan, a9e4cf8).
 const TermSelect = () => {
   const { periods, currentPeriod, activeTerm, setCurrentPeriodId, openNextTerm } = usePeriod()
   const [opening, setOpening] = useState(false)
@@ -35,12 +36,13 @@ const TermSelect = () => {
     onSelect: () => setCurrentPeriodId(p.id),
   }))
   if (nextMissing) {
+    const unlocked = isFinalExamEnded(activeTerm)
     options.unshift({
       key: 'next',
       label: termName(nextSpec),
-      disabled: opening,
-      title: 'Upcoming term, not yet set by the OVPAA: prepare its documents now',
-      right: <TermStatus>{opening ? 'Opening…' : 'Upcoming · not yet set by OVPAA'}</TermStatus>,
+      disabled: opening || !unlocked,
+      title: unlocked ? "Open for early setup — OVPAA hasn't set calendar dates yet" : "Unlocks after the current term's Final Exam",
+      right: <TermStatus>{opening ? 'Opening…' : (unlocked ? 'Upcoming · not yet set by OVPAA' : 'Locked')}</TermStatus>,
       onSelect: async () => {
         setOpening(true)
         try { await openNextTerm() } finally { setOpening(false) }

@@ -26,6 +26,7 @@ import { isAllowedEmail, DOMAIN_MESSAGE, ALLOWED_EMAIL_DOMAIN } from '../service
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 import { emailFromName } from '../../../shared/emailFromName.js';
+import TermOpenNote from '../components/TermOpenNote.jsx';
 
 
 // A consultant's assigned course codes: prefer the many-to-many join
@@ -656,6 +657,9 @@ const ProgramHeadIndustryConsultant = () => {
       </>} />
 
       {noProgramAssigned ? blockedState : (<>
+
+      {/* The next term opened early (not yet set by the OVPAA): what can be done in it now. */}
+      <TermOpenNote what="this semester's industry consultants" />
 
       {!isCurrentTermActive && currentPeriod && (
         <div style={{ marginBottom: 12, padding: '10px 14px', background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: 8, color: '#92400E', fontSize: 13, lineHeight: '1.4' }}>

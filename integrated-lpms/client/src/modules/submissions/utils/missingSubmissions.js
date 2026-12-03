@@ -5,19 +5,22 @@
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-// "2026-11-05" -> "5 Nov 2026". Anything that is not such a day is shown as it came, or a dash.
+// "2026-11-05" -> "Nov 5, 2026", as every deadline in the system (shared/table/DataTable.jsx shortDate).
+// Anything that is not such a day is shown as it came, or a dash.
 export const dayLabel = (value) => {
   const text = String(value ?? '').slice(0, 10)
   const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(text)
   if (!match) return value ? String(value) : '—'
-  return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1] || match[2]} ${match[1]}`
+  return `${MONTHS[Number(match[2]) - 1] || match[2]} ${Number(match[3])}, ${match[1]}`
 }
 
-// How a plan stands against its due date, in words.
+// How a plan stands against its due date, in words (the one deadline rule, shared/deadlines.js):
+// Overdue from Start of classes; between the submission date and then, the approval week.
 export const statusLabel = (row) => {
   if (row.status === 'no-deadline') return 'No due date'
   const days = row.daysLeft
-  if (row.status === 'overdue') return `${-days} day${days === -1 ? '' : 's'} overdue`
+  if (row.status === 'overdue') return 'Overdue'
+  if (days < 0) return 'Submission date passed'
   if (days === 0) return 'Due today'
   if (days === 1) return 'Due tomorrow'
   return `Due in ${days} days`

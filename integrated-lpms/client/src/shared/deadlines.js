@@ -77,13 +77,9 @@ export const endOfManilaDayIso = (dateOnly) => {
  * - `advanceReminderDate`: 2 weeks before `classes_start`
  * - `classesStartDate` / `overdueDate` / `overdueAt`: start of `classes_start` (00:00:00+08:00)
  */
-// The VPAA's days for the term (the server sends lp_days_before / tos_days_before with each
-// term, from term_due_dates), else the defaults above.
-const termDays = (v) => (v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : DAYS_BEFORE_DEADLINE);
-
 export const deriveLearningPlanDeadline = (term) => {
   const classesStartDate = toManilaDay(term?.classes_start);
-  const deadlineDate = subtractDays(classesStartDate, termDays(term?.lp_days_before));
+  const deadlineDate = subtractDays(classesStartDate, DAYS_BEFORE_DEADLINE);
   const advanceReminderDate = subtractDays(classesStartDate, DAYS_BEFORE_LP_REMINDER);
   const deadline = endOfManilaDayIso(deadlineDate);
   const overdueAt = startOfManilaDayIso(classesStartDate);
@@ -103,7 +99,7 @@ export const deriveLearningPlanDeadline = (term) => {
 export const deriveTosDeadline = (term, examPeriod = 'Midterm') => {
   const isFinals = String(examPeriod || '').trim().toLowerCase().startsWith('final');
   const baseDate = isFinals ? term?.final_exam : term?.midterm_exam;
-  const deadlineDate = subtractDays(baseDate, termDays(term?.tos_days_before));
+  const deadlineDate = subtractDays(baseDate, DAYS_BEFORE_DEADLINE);
   return {
     deadlineDate,
     deadline: endOfManilaDayIso(deadlineDate),
