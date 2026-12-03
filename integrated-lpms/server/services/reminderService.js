@@ -188,6 +188,8 @@ const loadPlans = async () => {
     const period = periods.find((per) => (off.academic_period_id && Number(per.academic_period_id) === Number(off.academic_period_id))
       || (a.academic_period_id && Number(per.academic_period_id) === Number(a.academic_period_id))
       || (String(per.school_year || '').trim() === String(off.school_year || '').trim() && semesterKey(per.semester) === semesterKey(off.semester))) || null;
+    // Not yet set by the OVPAA (Planned): no deadlines, no reminders.
+    if (period && period.status === 'Planned') continue;
     // The calendar milestones (deadlineHelper): the VPAA's days for the term when set.
     const lp = deriveLearningPlanDeadline(period);
     const lastOf = (test) => [...logs].reverse().find(test) || null;

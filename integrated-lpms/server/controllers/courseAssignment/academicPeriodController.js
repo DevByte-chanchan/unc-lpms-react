@@ -4,7 +4,7 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 const { carryOverAllPrograms } = require('../../services/carryOverService');
 const { fillTermFromPending } = require('../../services/courseTermService');
-const { currentTerm, upcomingTerm, rollTerms, hasEnded } = require('../../services/termGuard');
+const { currentTerm, upcomingTerm, plannedTerm, rollTerms, hasEnded } = require('../../services/termGuard');
 const { termDeadlines, saveTermDeadlines } = require('../../services/termDueDates');
 const curricula = require('../../services/curriculumService');
 const { daysFor } = require('../../utils/deadlineHelper');
@@ -68,13 +68,16 @@ function withDeadlineDays(p) {
   return { ...j, lp_days_before: daysFor(j, 'learning_plan'), tos_days_before: daysFor(j, 'tos_midterm') };
 }
 
-exports.listPeriods = async (_req, res, next) => {
+exports.listPeriods = async (req, res, next) => {
   try {
     await rollQuietly();
     const periods = await db.AcademicPeriod.findAll({
       order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
     });
-    return res.json(periods.map(withDeadlineDays));
+    // A Planned term (prepared by a Program Head, not yet set by the OVPAA) is not a real term
+    // for anyone else: only Program Heads see it.
+    const headView = req.user && req.user.activeRole === 'Program Head';
+    return res.json(periods.filter((p) => headView || p.status !== 'Planned').map(withDeadlineDays));
   } catch (err) {
     return next(err);
   }
@@ -95,14 +98,15 @@ exports.getCurrentPeriod = async (_req, res, next) => {
 /**
  * POST /api/academic-periods/open-next
  *
- * Program Heads (and Deans / VPAA) open the immediate next academic term for early
- * Course Assignment once the current term's final exam date has passed, even if the
- * VPAA hasn't created it yet.
+ * A Program Head prepares the immediate next academic term (Course Offerings, Course
+ * Assignment, Industry Consultants, Program Documents) before the OVPAA has created it.
  *
- * It is the same row the VPAA opens from Academic Terms: status 'Upcoming', is_active
- * false (services/termGuard.js). The current term stays current until its end date
- * (then rollTerms makes this one current), or until the VPAA's Update Term promotes it;
- * either way, the early assignments stay on this row.
+ * If the OVPAA already opened the next term (status 'Upcoming'), that term is returned.
+ * Otherwise a placeholder is created for that school year + semester: status 'Planned',
+ * is_active false, no calendar (migration 028; services/termGuard.js). It isn't the
+ * current term and has no deadlines or notices; when the VPAA creates the same term
+ * (createPeriod), this row is completed in place and keeps everything prepared in it.
+ * There is only one: the term after the current one.
  */
 exports.openNextPeriod = async (req, res, next) => {
   try {
@@ -129,11 +133,9 @@ exports.openNextPeriod = async (req, res, next) => {
       return res.json({ ...opened.toJSON(), already_existed: true });
     }
 
-    if (!isFinalExamEnded(current)) {
-      const msg = current.final_exam
-        ? `The next term unlocks after the current term's final exam (${current.final_exam}).`
-        : 'The next term cannot unlock until the current term has a final exam date that has passed.';
-      return res.status(403).json({ error: msg, code: 'NEXT_TERM_LOCKED', final_exam: current.final_exam || null });
+    const already = await plannedTerm();
+    if (already) {
+      return res.json({ ...already.toJSON(), already_existed: true });
     }
 
     const maxSort = (await db.AcademicPeriod.max('sort_order')) || 0;
@@ -142,7 +144,7 @@ exports.openNextPeriod = async (req, res, next) => {
       school_year: nextSpec.school_year,
       semester: nextSpec.semester,
       is_active: false,
-      status: 'Upcoming',
+      status: 'Planned',
       sort_order: maxSort + 1,
       start_date: null,
       end_date: null,
@@ -179,6 +181,28 @@ exports.openNextPeriod = async (req, res, next) => {
   }
 };
 
+/**
+ * GET /api/academic-periods/planned (VPAA): the term Program Heads are preparing before the
+ * OVPAA created it, and which programs have put something in it.
+ * → null | { academic_period_id, label, school_year, semester, programs: ['BSIT', …] }
+ */
+exports.getPlannedTerm = async (_req, res, next) => {
+  try {
+    const p = await plannedTerm();
+    if (!p) return res.json(null);
+    const [rows] = await db.sequelize.query(
+      `SELECT DISTINCT pr.code FROM Programs pr
+        WHERE pr.program_id IN (SELECT program_id FROM ProgramCourseOfferings WHERE academic_period_id = :id)
+           OR pr.program_id IN (SELECT program_id FROM CourseOfferingAssignments WHERE academic_period_id = :id)
+        ORDER BY pr.code`,
+      { replacements: { id: p.academic_period_id } },
+    );
+    return res.json({ academic_period_id: p.academic_period_id, label: p.label, school_year: p.school_year, semester: p.semester, programs: rows.map((r) => r.code) });
+  } catch (err) {
+    return next(err);
+  }
+};
+
 exports.createPeriod = async (req, res, next) => {
   try {
     const school_year = String(req.body?.school_year || req.body?.schoolYear || '').trim();
@@ -199,7 +223,7 @@ exports.createPeriod = async (req, res, next) => {
     // The next term opened early (by a Program Head or the VPAA) is completed in place, so
     // the assignments made in it stay.
     const canPromoteEarly = Boolean(
-      existing && !existing.is_active && (existing.status === 'Upcoming' || existing.status === 'Active')
+      existing && !existing.is_active && ['Upcoming', 'Active', 'Planned'].includes(existing.status)
       && (!current || isEarlyNextPeriod(existing, current))
     );
     if (existing && !canPromoteEarly) {

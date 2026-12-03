@@ -238,6 +238,8 @@ export const PeriodsAPI = {
     return (Array.isArray(rows) ? rows : []).map(normPeriod);
   },
   openNext: async () => normPeriod(await request('/academic-periods/open-next', { method: 'POST' })),
+  // The term Program Heads prepare before the OVPAA created it (VPAA): null | { label, programs: [code] }.
+  planned: () => request('/academic-periods/planned'),
   create: async (data) => normPeriod(await request('/academic-periods', { method: 'POST', body: data })),
   update: async (id, patch) => normPeriod(await request(`/academic-periods/${id}`, { method: 'PUT', body: patch })),
   close: async (id) => normPeriod(await request(`/academic-periods/${id}/close`, { method: 'POST' })),

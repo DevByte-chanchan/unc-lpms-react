@@ -99,16 +99,16 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false, variant = 'l
     return { earlyPeriods: early, pastPeriods: past };
   }, [periods, activeTerm]);
 
-  // Next-term lock/unlock progression (Course Assignment):
-  //   - Before/on activeTerm.final_exam (or unset): 1 disabled locked next term sits on top of Current.
-  //   - After activeTerm.final_exam (or already opened): that next term is unlocked/clickable above Current,
-  //     and a new disabled locked option for the term AFTER it takes over on top.
+  // The next term on the Program Head's pages (enableNextTerm): always offered above Current, even
+  // before the OVPAA creates it. Picking it opens a placeholder (status 'Planned', POST /academic-periods/
+  // open-next) the Program Head prepares; the VPAA's Update Term for the same term completes it.
+  // The term AFTER it stays locked until the next term is the current one (one placeholder at a time).
   const nextTermState = React.useMemo(() => {
     if (!enableNextTerm || !activeTerm) return null;
     const nextSpec = nextTermSpec(activeTerm);
     if (!nextSpec) return null;
     const existingNext = earlyPeriods.find((p) => sameTermIdentity(p, nextSpec)) || null;
-    const unlocked = Boolean(existingNext || isFinalExamEnded(activeTerm, today));
+    const unlocked = true;
     if (!unlocked) {
       return {
         lockedOption: {
@@ -125,16 +125,14 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false, variant = 'l
     return {
       lockedOption: afterNextSpec ? {
         spec: afterNextSpec,
-        tooltip: `Unlocks after ${termName(baseForNextLock)} Final Exam`,
+        tooltip: `Opens once ${termName(baseForNextLock)} is the current term`,
       } : null,
       unlockedOption: {
         spec: nextSpec,
         existingPeriod: existingNext,
-        tooltip: existingNext
-          ? "Open for early course assignment — OVPAA hasn't set calendar dates yet"
-          : (activeTerm.final_exam
-            ? `Unlocked after Final Exam (${fmtReadableDate(activeTerm.final_exam)}) — click to open for early course assignment`
-            : 'Click to open next term for early course assignment'),
+        tooltip: existingNext && existingNext.status !== 'Planned'
+          ? 'Upcoming term opened by the OVPAA'
+          : 'Upcoming term, not yet set by the OVPAA: prepare its offerings and assignments now',
       },
     };
   }, [enableNextTerm, activeTerm, earlyPeriods, today]);
@@ -191,7 +189,7 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false, variant = 'l
           role="status"
           style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#1D4ED8', background: '#DBEAFE', border: '1px solid #BFDBFE', borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 500 }}
         >
-          <Unlock size={12} aria-hidden="true" /> Next term · open early
+          <Unlock size={12} aria-hidden="true" /> {currentPeriod && currentPeriod.status === 'Planned' ? 'Upcoming · not yet set by OVPAA' : 'Next term · open early'}
         </span>
       )}
 
@@ -240,15 +238,15 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false, variant = 'l
         selected: sel(existing),
         disabled: openingNext,
         title: nextTermState.unlockedOption.tooltip,
-        right: <TermStatus>{openingNext ? 'Opening…' : (existing ? 'Upcoming' : 'Open early')}</TermStatus>,
+        right: <TermStatus>{openingNext ? 'Opening…' : (existing && existing.status !== 'Planned' ? 'Upcoming' : 'Upcoming · not yet set by OVPAA')}</TermStatus>,
         onSelect: handleSelectUnlockedNext,
       });
     }
     for (const p of otherEarlyPeriods) {
       options.push({
         key: p.id, label: termName(p), selected: sel(p),
-        title: 'Open for early setup — OVPAA dates not set yet',
-        right: <TermStatus>Upcoming</TermStatus>,
+        title: p.status === 'Planned' ? 'Upcoming term, not yet set by the OVPAA' : 'Upcoming term',
+        right: <TermStatus>{p.status === 'Planned' ? 'Upcoming · not yet set by OVPAA' : 'Upcoming'}</TermStatus>,
         onSelect: () => pick(p.id),
       });
     }

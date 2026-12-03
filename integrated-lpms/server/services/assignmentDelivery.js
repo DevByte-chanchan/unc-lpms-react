@@ -55,6 +55,10 @@ async function notifyPerson(row, facultyId, actor = null) {
   const person = people.find((p) => Number(p.faculty_id) === Number(facultyId));
   if (!person) return { status: 400, message: 'That person is not on this course.' };
   if (!COUNTED.includes(row.status)) return { status: 409, message: 'Only an Active assignment can be sent.' };
+  const termOfRow = await db.AcademicPeriod.findByPk(row.academic_period_id, { attributes: ['status', 'label'] });
+  if (termOfRow && termOfRow.status === 'Planned') {
+    return { status: 409, message: `${termOfRow.label} is not yet set by the OVPAA. Send it once the OVPAA opens the term.` };
+  }
   const fac = await facultyFor(person);
   const user = await accountForFaculty(fac);
   if (!user) return { status: 400, message: `${person.faculty_name} has no LPMS account yet. Create it on the Faculty page first.` };

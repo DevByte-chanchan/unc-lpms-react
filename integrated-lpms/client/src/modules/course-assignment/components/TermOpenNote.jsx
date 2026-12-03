@@ -11,12 +11,14 @@ import { prettifyLabel, termDatesPending } from '../services/periodLabel.js';
 const TermOpenNote = ({ what }) => {
   const { currentPeriod, isCurrentTermActive, isEarlyNextTerm } = usePeriod();
   if (!currentPeriod || !isCurrentTermActive || !termDatesPending(currentPeriod)) return null;
+  // A Planned term (prepared before the OVPAA created it) has its own banner (shared/TermBar.jsx).
+  if (currentPeriod.status === 'Planned') return null;
   return (
     <div role="status" style={{ marginBottom: 12, padding: '10px 14px', background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, color: '#1E3A8A', fontSize: 13, lineHeight: 1.45, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
       <Info size={16} style={{ flexShrink: 0, marginTop: 1 }} />
       {isEarlyNextTerm ? (
         <span>
-          <strong>{prettifyLabel(currentPeriod.label)} is open for early assignment.</strong> The current term&apos;s final exam has ended, so you can already add and update {what} even before the OVPAA sets this term&apos;s official calendar dates.
+          <strong>{prettifyLabel(currentPeriod.label)} is open for early assignment.</strong> You can already add and update {what} even before the OVPAA sets this term&apos;s official calendar dates.
         </span>
       ) : (
         <span>

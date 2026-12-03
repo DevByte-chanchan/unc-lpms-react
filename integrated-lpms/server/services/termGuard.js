@@ -12,6 +12,9 @@
  *              (POST /academic-periods/open-next). Program Heads prepare it (Course
  *              Offerings, Course Assignment) and instructors can start composing.
  *              The VPAA's Update Term promotes that same row.
+ *   planned    the next term prepared by a Program Head before the OVPAA created it (status
+ *              'Planned', migration 028): writable, no calendar, seen only by Program Heads; the
+ *              VPAA's Update Term for the same school year + semester completes it in place
  *   past       everything else: read-only
  *
  * An early-opened row from before this rule (status 'Active', is_active false, after the
@@ -45,7 +48,18 @@ async function upcomingTerm() {
 }
 
 /** True for the current term and the next one opened early (the terms that can be written). */
-const isWritableTerm = (period) => Boolean(period) && (Boolean(period.is_active) || period.status === 'Upcoming');
+const isWritableTerm = (period) => Boolean(period) && (Boolean(period.is_active) || period.status === 'Upcoming' || period.status === 'Planned');
+
+/**
+ * A term a Program Head prepared before the OVPAA created it (status 'Planned', migration 028):
+ * no calendar, so no deadlines, Overdue labels or NTEs, and no notices to instructors yet.
+ */
+const isPlannedTerm = (period) => Boolean(period) && period.status === 'Planned';
+
+/** The Planned term, if any (there is at most one: the term after the current one). */
+async function plannedTerm() {
+  return db.AcademicPeriod.findOne({ where: { status: 'Planned' }, order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']] });
+}
 
 /** True when writes are permitted for `period` given the current term. */
 function isPeriodWritable(period, current) {
@@ -103,4 +117,4 @@ async function rollTerms({ now = new Date() } = {}) {
   return { closed: current.label, started: next || null };
 }
 
-module.exports = { currentTerm, upcomingTerm, isWritableTerm, isPeriodWritable, pastTermProblem, rollTerms, hasEnded, manilaToday };
+module.exports = { currentTerm, upcomingTerm, plannedTerm, isPlannedTerm, isWritableTerm, isPeriodWritable, pastTermProblem, rollTerms, hasEnded, manilaToday };

@@ -285,9 +285,11 @@ async function confirmRows({ periodId, programId, ids = null, actor = null }) {
 /** Tell the people on a confirmed row, once. Returns how many people were emailed. */
 async function notifyConfirmedRow(row, actor) {
   if (row.carry_notified_at || row.status === 'Unassigned' || !row.faculty_id) return 0;
+  const period = await db.AcademicPeriod.findByPk(row.academic_period_id);
+  // Not yet set by the OVPAA (Planned): nobody is told until it is (then the Program Head sends it).
+  if (period && period.status === 'Planned') return 0;
   const offering = await db.ProgramCourseOffering.findByPk(row.pc_offering_id);
   const course = row.course_id ? await db.Course.findByPk(row.course_id) : null;
-  const period = await db.AcademicPeriod.findByPk(row.academic_period_id);
   await ensureAssignmentInitialLogAndNotify(row, offering, course, actor);
 
   const people = [{ facultyId: row.faculty_id, role: 'Lead Faculty' }];

@@ -405,7 +405,10 @@ async function ensureAssignmentInitialLogAndNotify(assignment, offering, course,
     }, txOpt);
   }
 
-  if (assignment.stakeholder_id && offering) {
+  // A Planned term (not yet set by the OVPAA) tells nobody yet: the Program Head sends the
+  // notices once the OVPAA has opened it (Course Assignment, "not notified").
+  const notifyPeriod = await db.AcademicPeriod.findByPk(assignment.academic_period_id || offering?.academic_period_id || 0, { attributes: ['status'], ...txOpt });
+  if (assignment.stakeholder_id && offering && !(notifyPeriod && notifyPeriod.status === 'Planned')) {
     await createNotification({
       recipientUserId: assignment.stakeholder_id,
       academicPeriodId: assignment.academic_period_id || offering.academic_period_id,

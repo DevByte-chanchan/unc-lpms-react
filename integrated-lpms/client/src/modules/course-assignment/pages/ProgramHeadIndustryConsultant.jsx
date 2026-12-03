@@ -651,7 +651,7 @@ const ProgramHeadIndustryConsultant = () => {
       {/* Top toolbar — the Current Term selector stays visible even when the
           user has no program this term, so they can always switch back to a
           term where they're assigned (View Archived hides while blocked). */}
-      <TermBar compact right={<>
+      <TermBar compact enableNextTerm right={<>
         {!noProgramAssigned && <ViewArchivedButton moduleType="consultants" onEditStatus={onEditStatus} />}
       </>} />
 

@@ -139,6 +139,7 @@ router.post('/notifications/:logId/view', requireAuth, notificationCtrl.markLogV
 router.get('/academic-periods', academicPeriodCtrl.listPeriods);
 router.get('/academic-periods/current', academicPeriodCtrl.getCurrentPeriod);
 router.post('/academic-periods/open-next', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), academicPeriodCtrl.openNextPeriod);
+router.get('/academic-periods/planned', requireAuth, requireRole('VPAA'), academicPeriodCtrl.getPlannedTerm);
 router.post('/academic-periods', requireAuth, requireRole('VPAA'), academicPeriodCtrl.createPeriod);
 router.put('/academic-periods/:id', requireAuth, requireRole('VPAA'), academicPeriodCtrl.updatePeriod);
 router.post('/academic-periods/:id/close', requireAuth, requireRole('VPAA'), academicPeriodCtrl.closePeriod);

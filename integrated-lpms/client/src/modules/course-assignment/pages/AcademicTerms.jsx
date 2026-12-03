@@ -39,6 +39,7 @@ import {
 } from '../services/termCalendar.js';
 import SchoolCalendarFill, { SchoolCalendarLink } from '../components/SchoolCalendarFill.jsx';
 import { deptColor, tint } from '../../../shared/deptColors.js';
+import PlannedTermNote from '../components/PlannedTermNote.jsx';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 // The Current Term card wears the Instructor Dashboard card's styles (the reference look, one source).
 import tc from '../../composition/styles/Dashboard.module.sass';
@@ -1061,6 +1062,7 @@ const AcademicTerms = () => {
           <div className={subtitleClass}>
             Manage the current academic term and review past terms. Terms auto-close when their end date passes.
           </div>
+          <PlannedTermNote />
         </div>
       </div>
 

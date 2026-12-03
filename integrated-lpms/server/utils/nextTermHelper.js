@@ -129,7 +129,7 @@ function isEarlyNextPeriod(period, activeTerm) {
   if (period.is_active) return false;
   // The next term opened early is status 'Upcoming' (one row, from the VPAA or a Program Head);
   // rows opened before that rule are status 'Active' with is_active false.
-  if (period.status !== 'Upcoming' && period.status !== 'Active') return false;
+  if (period.status !== 'Upcoming' && period.status !== 'Active' && period.status !== 'Planned') return false;
   return rankPeriod(period) > rankPeriod(activeTerm);
 }
 

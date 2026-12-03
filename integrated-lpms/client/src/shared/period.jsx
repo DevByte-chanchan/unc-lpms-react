@@ -110,7 +110,7 @@ export const isEarlyNextPeriod = (period, activeTerm) => {
   if (period.is_active) return false;
   // The next term opened early is status 'Upcoming' (one row, from the VPAA or a Program Head);
   // rows opened before that rule are status 'Active' with is_active false.
-  if (period.status !== 'Upcoming' && period.status !== 'Active') return false;
+  if (period.status !== 'Upcoming' && period.status !== 'Active' && period.status !== 'Planned') return false;
   return rankPeriod(period) > rankPeriod(activeTerm);
 };
 
@@ -130,7 +130,7 @@ export const currentTermOf = (periods) => {
 // Heads prepare it, instructors start composing). Every other term is view only.
 const isWritable = (period, periods) => {
   if (!period) return true;
-  if (period.status === 'Upcoming') return true;
+  if (period.status === 'Upcoming' || period.status === 'Planned') return true;
   const current = currentTermOf(periods);
   if (!current) return false;
   return current.id === period.id || isEarlyNextPeriod(period, current);

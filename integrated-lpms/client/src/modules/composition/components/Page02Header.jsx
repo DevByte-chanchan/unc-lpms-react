@@ -37,6 +37,8 @@ const Page02Header = ({
     const orderedPeriods = useMemo(() => {
         if (!Array.isArray(periods)) return [];
         const rest = periods
+            // A Program Head's placeholder for the next term (Planned) is not a term on these pages.
+            .filter((p) => p.status !== 'Planned')
             .filter((p) => !activeTerm || p.id !== activeTerm.id)
             .sort((a, b) => rankPeriod(b) - rankPeriod(a));
         return activeTerm ? [activeTerm, ...rest] : rest;
