@@ -551,6 +551,9 @@ module.exports = {
   transcriptFromPdfPages,
   pdfPageImages,
   closeOcr,
+  // The same English worker for the list screenshots (utils/m1/ocrTable.js).
+  ocrWorker,
+  scheduleIdleClose,
   AI_SCHEMA,
   AI_INSTRUCTION,
   cleanAiTranscript,
