@@ -83,11 +83,15 @@ async function getCourseDetailsByPcOffering(req, res) {
             prerequisites = prereqTitles.length ? prereqTitles.join(', ') : '';
         }
 
-        // 3. Classification and description default to the built-in catalog (the registrar's
-        //    Program of Study) while the plan has none; what the instructor typed always wins.
+        // 3. The built-in catalog (course_catalog_info: the registrar's Program of Study, as
+        //    uploaded on Course Offerings / Program Documents) for this program and course.
+        //    - Classification: ALWAYS the catalog's (read-only in the plan); the course row's
+        //      own value only when the catalog has none. Every view of a plan reads it here:
+        //      Course Details (Composition), the approver view, the preview and the PDF export.
+        //    - Description: the catalog's while the plan has none; what the instructor typed wins.
         let catalog = null;
         const noDescription = isPlaceholderDescription(pco.course_description);
-        if (course && (!course.classification || noDescription)) {
+        if (course) {
             const codes = await programCodesById([pco.program_id]);
             catalog = (await catalogResolver())(codes.get(Number(pco.program_id)) || null, course.course_no);
         }
@@ -115,7 +119,7 @@ async function getCourseDetailsByPcOffering(req, res) {
             credits: course ? course.credit : '',
             contact: course ? course.contact_hrs : '',
             prerequisites,
-            class: (course && course.classification) || (catalog && catalog.classification) || '',
+            class: (catalog && catalog.classification) || (course && course.classification) || '',
             cmo: course ? course.cmo : '',
             revision: pco.revision_number,
             year: course ? course.year_lvl : '',

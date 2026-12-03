@@ -50,7 +50,7 @@ const { uploadTerm, headProgramFor } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch } = require('../importController');
 const { catalogResolver } = require('../../../services/courseCatalog');
 const curricula = require('../../../services/curriculumService');
-const { planProgramUpdate, applyProgramUpdate } = require('../../../services/courseCatalog');
+const { planProgramUpdate, applyProgramUpdate, syncCourseClassifications } = require('../../../services/courseCatalog');
 const {
   parseProgramOfStudy, readWorkbookSheets, readDocxTables, sheetKind, looksLikeProgramOfStudyWorkbook, workbookKinds,
 } = require('../../../utils/m1/programOfStudyWorkbook');
@@ -727,6 +727,8 @@ async function uploadProgramOfStudy(req, res, { period, program, files, workbook
     try {
       const catalogPlan = await planProgramUpdate(program, wb);
       catalogUpdate = await applyProgramUpdate(program, catalogPlan, { filename: file0Name(parsed), revision: wb.revision, fillPlans: false });
+      // The courses just written take the new classifications too (they were written before the catalog changed).
+      catalogUpdate.coursesClassified = await syncCourseClassifications(program.code, own.map((c) => c.code));
     } catch (err) {
       console.error('[program-of-study] the classifications/descriptions were not updated:', err.message);
     }

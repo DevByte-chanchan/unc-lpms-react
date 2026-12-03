@@ -244,6 +244,26 @@ async function fillOfferingDescriptions({ programCode = null, previous = null, t
 }
 
 /** Programs by id → code, for pages that hold program ids. */
+/**
+ * Each listed course gets its program's classification from the catalog (the Program of
+ * Study), so Courses.classification matches what every page shows. A course the catalog
+ * doesn't know keeps its value. → number of courses changed
+ */
+async function syncCourseClassifications(programCode, courseNos, { transaction } = {}) {
+  const lookup = await catalogResolver({ transaction });
+  let changed = 0;
+  for (const no of [...new Set((courseNos || []).filter(Boolean))]) {
+    const info = lookup(programCode || null, no);
+    if (!info || !info.classification) continue;
+    const [n] = await db.Course.update({ classification: info.classification }, {
+      where: { course_no: no, [db.Sequelize.Op.or]: [{ classification: null }, { classification: { [db.Sequelize.Op.ne]: info.classification } }] },
+      transaction,
+    });
+    changed += n;
+  }
+  return changed;
+}
+
 async function programCodesById(ids) {
   const list = [...new Set((ids || []).filter(Boolean).map(Number))];
   if (!list.length) return new Map();
@@ -329,19 +349,9 @@ async function applyProgramUpdate(program, plan, { filename, revision, fillPlans
     }));
     const written = await writeCatalogRows(rows, { transaction });
 
-    let coursesUpdated = 0;
-    const changedClass = todo.filter((it) => it.after.classification && (!it.before || it.before.classification !== it.after.classification));
-    if (changedClass.length) {
-      const courses = await db.Course.findAll({ where: { course_no: changedClass.map((it) => it.course_code) }, transaction });
-      for (const course of courses) {
-        const it = changedClass.find((x) => codeKey(x.course_code) === codeKey(course.course_no));
-        if (!it) continue;
-        const current = course.classification || null;
-        if (current && (!it.before || current !== it.before.classification)) continue;   // typed by hand
-        await course.update({ classification: it.after.classification }, { transaction });
-        coursesUpdated += 1;
-      }
-    }
+    // The courses take the new classifications: they come from the Program of Study only
+    // (read-only in the learning plan), so an older value is replaced.
+    const coursesUpdated = await syncCourseClassifications(program.code, todo.map((it) => it.course_code), { transaction });
     // Learning plans still showing the placeholder or the old catalog text take the new description.
     const previous = new Map(todo.filter((it) => it.before && it.before.description)
       .map((it) => [codeKey(it.course_code), it.before.description]));
@@ -352,6 +362,7 @@ async function applyProgramUpdate(program, plan, { filename, revision, fillPlans
 }
 
 module.exports = {
+  syncCourseClassifications,
   DATA_DIR,
   SOURCES,
   isProgramCourse,

@@ -880,7 +880,7 @@ async function seedCourse(data, ctx, t) {
       course_title: data.meta.course_title,
       credit: data.meta.credit,
       contact_hrs: data.meta.contact_hrs,
-      classification: 'Professional Courses',
+      classification: data.meta.classification || 'Professional Courses',
       cmo: data.meta.cmo,
       year_lvl: data.meta.year_lvl,
       prerequisites_text: data.meta.prerequisites_text,
@@ -893,8 +893,9 @@ async function seedCourse(data, ctx, t) {
     if (/Software Egineering/i.test(String(course.course_title || ''))) {
       courseFixes.course_title = data.meta.course_title;
     }
-    if (!course.classification) {
-      courseFixes.classification = 'Professional Courses';
+    // The catalog's classification (data.meta), also over an older seeded value.
+    if (data.meta.classification && course.classification !== data.meta.classification) {
+      courseFixes.classification = data.meta.classification;
     }
     if (Object.keys(courseFixes).length > 0) {
       await course.update(courseFixes, { transaction: t });

@@ -22,7 +22,8 @@ const OOP_COURSE_META = {
   course_title: 'Object-Oriented Programming',
   credit: '2 LEC, 1 LAB',
   contact_hrs: '2 Hrs Lec, 3 Hrs Lab',
-  classification: 'Professional Courses',
+  // Classification: the catalog's (seeders/data/program-of-study, BSIT "(4)Course Grouping").
+  classification: 'Professional Electives',
   cmo: 'CMO No. 25 S. 2015',
   year_lvl: 'SECOND YEAR',
   prerequisites_text: 'None',
@@ -1183,7 +1184,8 @@ const ADV_OOP_COURSE_META = {
   course_title: 'Advanced Object-Oriented Programming',
   credit: '2 LEC, 1 LAB',
   contact_hrs: '2 Hrs Lec, 3 Hrs Lab',
-  classification: 'Professional Courses',
+  // Classification: the catalog's (seeders/data/program-of-study, BSIT "(4)Course Grouping").
+  classification: 'Additional Professional/Domain Courses',
   cmo: 'CMO No. 25 S. 2015',
   year_lvl: 'SECOND YEAR',
   prerequisites_text: 'BIT213L',

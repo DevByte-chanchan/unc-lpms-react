@@ -18,6 +18,8 @@ const meta = {
   short: 'SE',
   credit: '2 LEC, 1 LAB',
   contact_hrs: '2 Hrs Lec, 3 Hrs Lab',
+  // Classification: the catalog's (seeders/data/program-of-study, BSIT "(4)Course Grouping").
+  classification: 'Professional Courses',
   year_lvl: 'THIRD YEAR',
   cmo: 'CMO No. 25 S. 2015',
   prerequisites_text: 'BIT313L, BIT314L',

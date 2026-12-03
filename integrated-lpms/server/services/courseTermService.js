@@ -251,8 +251,9 @@ async function writeCoursesToTerm({ rows, program, period, revisionNumber = null
     if (course) {
       await freezeOtherTerms(course, period.academic_period_id);
       const oldYear = course.year_lvl;
-      // A classification already on the course (typed in the learning plan) stays.
-      await course.update({ ...fields, classification: course.classification || fields.classification, archived: false });
+      // The classification comes from the Program of Study (the catalog); it isn't typed
+      // anywhere any more, so the catalog's value replaces an older one. None in the catalog: kept.
+      await course.update({ ...fields, classification: fields.classification || course.classification, archived: false });
       if (oldYear !== fields.year_lvl) await pushYearLevel(course, period.academic_period_id, fields.year_lvl);
       result.updated += 1; result.updatedCourses.push({ code: r.course_no, title: fields.course_title });
     } else {
