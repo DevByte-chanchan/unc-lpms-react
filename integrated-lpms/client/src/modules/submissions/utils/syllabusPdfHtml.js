@@ -1467,9 +1467,8 @@ export function buildCoaepHtml(coaepData, logoBase64, options = {}) {
 
   // One row per ILO, in the official form's four columns (UNC-FM-VPAA-02): statement, ILO, assessment tool, target.
   const cell = 'border:1px solid #000; padding:5px 6px; vertical-align:top; line-height:1.3;'
-  const list = (items) => items.length
-    ? `<ul style="margin:0; padding-left:11px;">${items.map(item => `<li>${item}</li>`).join('')}</ul>`
-    : '—'
+  // One tool per line, no bullets: the same as the official form and the Excel export (server: utils/coaepWorkbook.js).
+  const list = (items) => items.join('<br>')
   const iloCells = (ilo) => {
     const assessments = list((ilo.assessments || []).map(a => safe(a.name)))
     return `<td style="${cell} font-size:9pt;">${safe(ilo.outcome)}</td>
