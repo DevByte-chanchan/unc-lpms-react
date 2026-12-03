@@ -260,6 +260,9 @@
   top: -24px
   z-index: 5
   background: white
+  // its own compositing layer: over a tall table (the COAEP) the browser repainted it while scrolling, so it flashed
+  transform: translateZ(0)
+  will-change: transform
   margin-top: -24px
   padding: 24px 0 10px
 
