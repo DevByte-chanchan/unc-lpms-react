@@ -513,10 +513,10 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
   const revisionInfo = {
     revision, is_new: !sameRev, previous: previousRev ? curricula.revLabel(previousRev) : null, years: yearsOnThisRev,
     message: sameRev
-      ? `Rev ${revision.replace(/^0+(?=d)/, '')} is already this program's revision: its courses are refreshed from this file (${yearText(yearsOnThisRev)} in this term).`
+      ? `${curricula.revLabel({ revision })} is already this program's revision: its courses are refreshed from this file (${yearText(yearsOnThisRev)} in this term).`
       : (previousRev
-        ? `New revision Rev ${revision.replace(/^0+(?=d)/, '')}${header.cmo ? ' (' + header.cmo + ')' : ''}. ${curricula.revLabel(previousRev)} is kept. In this term ${yearText(yearsOnThisRev)} follow${yearsOnThisRev.length === 1 ? 's' : ''} the new revision; the other year levels stay on theirs, and it moves up one year level each school year. You can change this on Course Offerings → Curriculum per year level.`
-        : `First revision of this program: Rev ${revision.replace(/^0+(?=d)/, '')}${header.cmo ? ' (' + header.cmo + ')' : ''}, for all year levels.`),
+        ? `New revision ${curricula.revLabel({ revision })}${header.cmo ? ' (' + header.cmo + ')' : ''}. ${curricula.revLabel(previousRev)} is kept. In this term ${yearText(yearsOnThisRev)} follow${yearsOnThisRev.length === 1 ? 's' : ''} the new revision; the other year levels stay on theirs, and it moves up one year level each school year. You can change this on Course Offerings → Curriculum per year level.`
+        : `First revision of this program: ${curricula.revLabel({ revision })}${header.cmo ? ' (' + header.cmo + ')' : ''}, for all year levels.`),
   };
   const plan = await termPlanFor(rows, period);
 
@@ -569,6 +569,8 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
   const resolved = Object.fromEntries(Object.entries(targetMap).map(([y, id]) => [y, id === NEW ? curriculum.curriculum_id : id]));
   for (const t of plan.filter((x) => (x.status === 'current' || x.status === 'open') && x.period)) {
     await curricula.setMapping(program.program_id, t.period.academic_period_id, resolved, req.user);
+    // The year levels on this revision show its courses: the old revision's own courses there are archived (this term only).
+    if (previousRev) await curricula.applyMappingToTerm({ program, period: t.period, actor: req.user, years: yearsOnThisRev });
   }
   const byNo = await courseIndex();
 

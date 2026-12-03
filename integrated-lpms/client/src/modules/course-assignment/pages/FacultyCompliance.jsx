@@ -35,6 +35,9 @@ const STATE_TONE = {
 };
 const fmt = (d) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 const FILTERS = [['all', 'All'], ['overdue', 'Overdue'], ['compliant', 'Compliant']];
+const FACULTY_COL = '200px';
+const COURSE_COLS = 'minmax(200px, 1.3fr) repeat(3, minmax(150px, 1fr))';
+const COLS = FACULTY_COL + ' ' + COURSE_COLS;
 
 const ItemCell = ({ cell, canIssue, onIssue, busy }) => {
   if (!cell || !cell.state) return <span style={{ color: SLATE500 }} title="The TOS data could not be read.">—</span>;
@@ -166,44 +169,43 @@ const FacultyCompliance = () => {
         </div>
       )}
 
+      {/* A grid, not a <table>: the app shell styles tables for its own lists. */}
       {data && (
-        <div style={{ border: '1px solid ' + SLATE200, borderRadius: 12, overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-            <thead>
-              <tr style={{ background: '#F8FAFC', textAlign: 'left', fontSize: 12, color: SLATE500, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                <th style={{ padding: '10px 12px' }}>Faculty</th>
-                <th style={{ padding: '10px 12px' }}>Course</th>
-                {ITEMS.map((i) => <th key={i.key} style={{ padding: '10px 12px' }}>{i.label}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((f) => f.courses.map((c, idx) => (
-                <tr key={f.key + '-' + c.pc_offering_id} style={{ borderTop: '1px solid ' + SLATE200, verticalAlign: 'top' }}>
-                  {idx === 0 && (
-                    <td rowSpan={f.courses.length} style={{ padding: '10px 12px', fontWeight: 600, color: SLATE900, minWidth: 180 }}>
-                      {f.name}
-                      <div style={{ fontSize: 12, fontWeight: 500, color: f.overdue ? RED : '#047857' }}>{f.overdue ? `${f.overdue} overdue` : 'Compliant'}</div>
-                    </td>
-                  )}
-                  <td style={{ padding: '10px 12px', minWidth: 160 }}>
-                    <div style={{ fontWeight: 600, color: SLATE900 }}>{c.course_no}</div>
-                    <div style={{ fontSize: 12, color: SLATE500 }}>{c.course_title}</div>
-                  </td>
-                  {ITEMS.map((i) => (
-                    <td key={i.key} style={{ padding: '10px 12px', minWidth: 150 }}>
-                      <ItemCell cell={c.items[i.key]} canIssue={data.can_issue_nte} busy={busy}
-                        onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
-                    </td>
+        <div role="table" aria-label="Faculty compliance" style={{ border: '1px solid ' + SLATE200, borderRadius: 12, overflowX: 'auto' }}>
+          <div style={{ minWidth: 860 }}>
+            <div role="row" style={{ display: 'grid', gridTemplateColumns: COLS, background: '#F8FAFC', fontSize: 12, fontWeight: 600, color: SLATE500, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              {['Faculty', 'Course', ...ITEMS.map((i) => i.label)].map((h) => <div key={h} role="columnheader" style={{ padding: '10px 12px' }}>{h}</div>)}
+            </div>
+            {rows.map((f) => (
+              <div key={f.key} role="rowgroup" style={{ display: 'grid', gridTemplateColumns: FACULTY_COL + ' 1fr', borderTop: '1px solid ' + SLATE200 }}>
+                <div role="rowheader" style={{ padding: '10px 12px', fontWeight: 600, color: SLATE900 }}>
+                  {f.name}
+                  <div style={{ fontSize: 12, fontWeight: 500, color: f.overdue ? RED : '#047857' }}>{f.overdue ? `${f.overdue} overdue` : 'Compliant'}</div>
+                </div>
+                <div>
+                  {f.courses.map((c, idx) => (
+                    <div key={c.pc_offering_id} role="row" style={{ display: 'grid', gridTemplateColumns: COURSE_COLS, borderTop: idx ? '1px solid ' + SLATE200 : 'none' }}>
+                      <div role="cell" style={{ padding: '10px 12px' }}>
+                        <div style={{ fontWeight: 600, color: SLATE900 }}>{c.course_no}</div>
+                        <div style={{ fontSize: 12, color: SLATE500 }}>{c.course_title}</div>
+                      </div>
+                      {ITEMS.map((i) => (
+                        <div key={i.key} role="cell" style={{ padding: '10px 12px' }}>
+                          <ItemCell cell={c.items[i.key]} canIssue={data.can_issue_nte} busy={busy}
+                            onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
+                        </div>
+                      ))}
+                    </div>
                   ))}
-                </tr>
-              )))}
-              {!rows.length && (
-                <tr><td colSpan={2 + ITEMS.length} style={{ padding: 16, color: SLATE500 }}>
-                  {data.faculty.length ? 'Nobody matches this filter.' : (data.departments && !deptId ? 'Choose a department.' : 'No faculty are assigned in this term yet. Course Assignment assigns them.')}
-                </td></tr>
-              )}
-            </tbody>
-          </table>
+                </div>
+              </div>
+            ))}
+            {!rows.length && (
+              <div style={{ padding: 16, color: SLATE500, borderTop: '1px solid ' + SLATE200, fontSize: 14 }}>
+                {data.faculty.length ? 'Nobody matches this filter.' : (data.departments && !deptId ? 'Choose a department.' : 'No faculty are assigned in this term yet. Course Assignment assigns them.')}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

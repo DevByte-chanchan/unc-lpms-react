@@ -67,7 +67,7 @@ const TermDeadlinesPanel = ({ terms }) => {
 
   if (!list.length) return null;
   return (
-    <section aria-labelledby="term-deadlines-title" style={{ marginTop: 16, border: '1px solid ' + SLATE200, borderRadius: 14, background: '#FFFFFF', padding: 20, boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+    <div role="region" aria-labelledby="term-deadlines-title" style={{ flexShrink: 0, marginTop: 16, border: '1px solid ' + SLATE200, borderRadius: 14, background: '#FFFFFF', padding: 20, boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h3 id="term-deadlines-title" style={{ margin: 0, fontSize: 16, fontWeight: 700, color: SLATE900 }}>Deadlines</h3>
@@ -143,7 +143,7 @@ const TermDeadlinesPanel = ({ terms }) => {
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 };
 

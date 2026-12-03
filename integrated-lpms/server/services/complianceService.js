@@ -168,7 +168,10 @@ async function issueNte({ periodId, pcOfferingId, item, actor, renderPdf, send, 
   }
   if (!course) throw new NteError('No one is assigned to that course.', 404);
   const state = course.items[item];
-  if (state.nte) throw new NteError(`An NTE was already issued for this item on ${String(state.nte.issued_at).slice(0, 10)}.`, 409);
+  if (state.nte) {
+    const on = new Date(state.nte.issued_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' });
+    throw new NteError(`An NTE was already issued for this item on ${on}.`, 409);
+  }
   if (!state.overdue) throw new NteError('An NTE can only be issued for an overdue item.', 409);
 
   const { ntePdfHtml, nteFilename } = require('../templates/nteTemplate');

@@ -62,25 +62,26 @@ test('two revisions side by side; each year level shows its own revision\'s cour
 
   // Rev 4 for every year level.
   const rev4 = await cs.recordRevision({ programId: program.program_id, header: { revision: '04', cmo: 'CMO No. 25 s. 2015' }, actor: null, filename: 'rev4.pdf',
-    rows: [row('BIT111L', 'Intro to Computing', 1, 1), row('BIT211L', 'Database 1', 2, 1), row('BIT314L', 'Information Systems', 3, 1), row('BIT411L', 'IAS 2', 4, 1)] });
+    rows: [row('BIT111L', 'Intro to Computing', 1, 1), row('MMW', 'Mathematics in the Modern World', 1, 1), row('BIT211L', 'Database 1', 2, 1), row('BIT314L', 'Information Systems', 3, 1), row('BIT411L', 'IAS 2', 4, 1)] });
   assert.equal(rev4.isNew, true);
   await cs.setMapping(program.program_id, term.academic_period_id, { 1: rev4.curriculum.curriculum_id, 2: rev4.curriculum.curriculum_id, 3: rev4.curriculum.curriculum_id, 4: rev4.curriculum.curriculum_id });
   await cs.applyMappingToTerm({ program, period: term });
   let page = await listTermCourses({ periodId: term.academic_period_id, programId: program.program_id });
-  assert.deepEqual(page.map((c) => c.course_no).sort(), ['BIT111L', 'BIT211L', 'BIT314L', 'BIT411L']);
+  assert.deepEqual(page.map((c) => c.course_no).sort(), ['BIT111L', 'BIT211L', 'BIT314L', 'BIT411L', 'MMW']);
 
   // Rev 5: a different 1st Year course, BIT314L renamed. Rev 4 is kept; only 1st Year moves.
   const rev5 = await cs.recordRevision({ programId: program.program_id, header: { revision: '05', cmo: 'CMO No. 25 s. 2015' }, actor: null, filename: 'rev5.pdf',
     rows: [row('BIT110L', 'Computing Essentials', 1, 1, '2 LEC, 1 LAB'), row('BIT211L', 'Database 1', 2, 1), row('BIT314L', 'Intelligent Systems', 3, 1), row('BIT411L', 'IAS 2', 4, 1)] });
   assert.equal(rev5.isNew, true);
   assert.equal(await db.ProgramCurriculum.count({ where: { program_id: program.program_id } }), 2);
-  assert.equal(await db.CurriculumCourse.count({ where: { curriculum_id: rev4.curriculum.curriculum_id } }), 4, 'Rev 4 untouched');
+  assert.equal(await db.CurriculumCourse.count({ where: { curriculum_id: rev4.curriculum.curriculum_id } }), 5, 'Rev 4 untouched');
   const map = cs.mappingForNewRevision(await cs.mappingOf(program.program_id, term.academic_period_id), rev5.curriculum.curriculum_id, rev4.curriculum.curriculum_id);
   await cs.setMapping(program.program_id, term.academic_period_id, map);
   const applied = await cs.applyMappingToTerm({ program, period: term, years: [1] });
   assert.deepEqual(applied.archived, ['BIT111L']);
   page = await listTermCourses({ periodId: term.academic_period_id, programId: program.program_id });
-  assert.deepEqual(page.map((c) => c.course_no).sort(), ['BIT110L', 'BIT211L', 'BIT314L', 'BIT411L']);
+  // MMW is a shared GE course: never archived by a Program of Study revision.
+  assert.deepEqual(page.map((c) => c.course_no).sort(), ['BIT110L', 'BIT211L', 'BIT314L', 'BIT411L', 'MMW']);
   assert.equal(page.find((c) => c.course_no === 'BIT110L').credit, '2 LEC, 1 LAB', '1st Year details from Rev 5');
   assert.equal(page.find((c) => c.course_no === 'BIT314L').course_title, 'Information Systems', '3rd Year stays on Rev 4');
   const summary = (await cs.curriculaFor(program.program_id, term.academic_period_id)).summary;

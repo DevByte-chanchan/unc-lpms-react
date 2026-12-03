@@ -18,13 +18,16 @@
  * Course Offerings for a year level are that revision's courses for the term's
  * semester (applyMappingToTerm): written with the revision's details (units, hours,
  * CMO, prerequisites) into the term's own copy of each course, so Course
- * Assignment and the learning plan read that revision. A course of that year level
- * the revision doesn't have is archived in this term only, unless someone is
- * assigned to it (then it is kept and reported).
+ * Assignment and the learning plan read that revision. One of the program's own
+ * courses (BIT… for BSIT) of that year level that the revision doesn't have is
+ * archived in this term only, unless someone is assigned to it (then it is kept and
+ * reported). Shared GE / PE / NSTP courses aren't in a Program of Study upload and
+ * are never archived by it.
  */
 
 const db = require('../models');
 const { termRank, schoolYearOf, semesterNumber, writeCoursesToTerm, courseIndex } = require('./courseTermService');
+const { programCoursePrefixes, matchesPrefixes } = require('../utils/m1/courseCodeRules');
 
 const YEAR_LONG = ['', 'FIRST YEAR', 'SECOND YEAR', 'THIRD YEAR', 'FOURTH YEAR'];
 const YEARS = [1, 2, 3, 4];
@@ -170,12 +173,14 @@ async function applyMappingToTerm({ program, period, actor = null, years = YEARS
 
   // A course of a written year level that its revision doesn't have: archived here (not if assigned).
   const want = new Set(rows.map((x) => key(x.course_no)));
+  const prefixes = programCoursePrefixes(program.code);
   const offerings = await db.ProgramCourseOffering.findAll({
     where: { program_id: program.program_id, academic_period_id: period.academic_period_id, archived: false },
     include: [{ model: db.Course, as: 'Course', attributes: ['course_no', 'year_lvl'] }],
   });
   for (const o of offerings) {
     if (!o.Course || want.has(key(o.Course.course_no))) continue;
+    if (!matchesPrefixes(key(o.Course.course_no), prefixes)) continue;   // shared GE / PE / NSTP: not the revision's
     let snapYear = null;
     try { snapYear = (typeof o.course_snapshot === 'string' ? JSON.parse(o.course_snapshot) : o.course_snapshot || {}).year_lvl; } catch { snapYear = null; }
     const y = yearNum(snapYear || o.Course.year_lvl);
