@@ -1050,10 +1050,10 @@ const AcademicTerms = () => {
 
   // Dim helpers per panel.
   const dimCurrent = anyFocus && !(isFocused('current-edit') || isFocused('current-update'));
-  // The open Current Term details also dim + blur the other panels (click one to close).
+  // The open Current Term details (School Calendar view) leave the other panels clear: no dim, no blur.
   const detailsOpen = isExpanded && !termClosing && !anyFocus;
-  const dimPast    = (anyFocus && !(focus && focus.startsWith('past-'))) || detailsOpen;
-  const dimCharts  = anyFocus || detailsOpen;
+  const dimPast    = anyFocus && !(focus && focus.startsWith('past-'));
+  const dimCharts  = anyFocus;
 
   // ─────────────────────────── render ───────────────────────────
   // Layout (VpaaDashboard.module.sass): a side column (Current Term over Past Terms)
