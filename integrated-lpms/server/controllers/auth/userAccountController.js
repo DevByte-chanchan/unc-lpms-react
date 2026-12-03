@@ -5,6 +5,7 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 const { normalizeEmail, normalizeRoleList, pickDefaultActiveRole, toKebabRole } = require('../../utils/roles');
 const { grantRole, mailNotice, accessByUserId, sendNewTempPassword, handleAccountError } = require('../../services/accountService');
+const { programHeadRoleProblem } = require('../../services/programHeadService');
 
 exports.listAccounts = async (req, res, next) => {
   try {
@@ -54,6 +55,8 @@ exports.createAccount = async (req, res, next) => {
     if (!name || !email) {
       return res.status(400).json({ error: 'Name and email are required.' });
     }
+    const roleProblem = await programHeadRoleProblem(null, roles);
+    if (roleProblem) return res.status(400).json({ error: roleProblem, code: 'PROGRAM_HEAD_ROLE' });
 
     const existing = await db.User.findOne({ where: { email } });
     if (existing) {
@@ -117,6 +120,9 @@ exports.updateAccount = async (req, res, next) => {
     if (req.body?.email) updates.email = normalizeEmail(req.body.email);
     if (req.body?.roles || req.body?.role) {
       const roles = normalizeRoleList(req.body.roles || req.body.role);
+      // One Program Head per program: the role follows "Assign Program Head", not a role edit.
+      const problem = await programHeadRoleProblem(user, roles);
+      if (problem) return res.status(400).json({ error: problem, code: 'PROGRAM_HEAD_ROLE' });
       updates.roles = roles;
       updates.role = roles[0];
       updates.active_role = pickDefaultActiveRole(roles, req.body.active_role || user.active_role);
