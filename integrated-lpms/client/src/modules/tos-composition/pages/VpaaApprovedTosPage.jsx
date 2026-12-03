@@ -303,7 +303,7 @@ function VpaaApprovedTosRepository() {
       </div>
 
       {/* Current Term selector matching Approved Learning Plans */}
-      <TermBar style={{ marginBottom: 0 }} />
+      <TermBar compact style={{ marginBottom: 0 }} />
 
       {/* Body — cross-fades between Department Grid and ApprovedFileTable */}
       <div
