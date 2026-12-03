@@ -5,7 +5,7 @@
 // Submissions module (composition branch v2: iedRule, assessmentWeights, lateSubmission).
 //   - at least one course outcome, and grading weights that total 100% in each term (the composition module's rule;
 //     v2's I/E/D-per-CO and 20/30/50 rules were dropped for the integrated system, Nov 2026)
-//   - an active industry consultant for the course (panel feedback, Nov 2026: every course must have one)
+//   (no industry consultant is needed: one is assigned only after the Dean approves the plan; team decision, Dec 2026)
 //   - a first submission after the program's due date for the term needs the instructor's reason (panel feedback)
 
 const db = require('../models');
@@ -48,7 +48,6 @@ const planSubmissionBlockers = async (offeringId) => {
     ? await select(`SELECT ${TERM_PERIODS.map((p) => p.column).join(', ')} FROM IntendedLearningOutcomes WHERE co_id IN (?)`, [coIds])
     : [];
   return [
-    ...((await consultantMissing(offeringId)) ? [NO_CONSULTANT] : []),
     ...(coIds.length ? [] : ['This learning plan has no course outcomes yet.']),
     ...(coIds.length ? findWeightProblems(ilos) : []),
   ];

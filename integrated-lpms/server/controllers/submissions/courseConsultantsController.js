@@ -1,11 +1,13 @@
 'use strict';
 
 // The Program Head's "Industry consultant" window on a plan (client: ConsultantDialog.jsx; ported from the
-// Submissions module, composition branch v2). A consultant is a user with the Industry Consultant role; every course
-// needs one before its plan can be submitted (utils/planSubmission.js). The record is deactivated, never deleted.
+// Submissions module, composition branch v2). A consultant is a user with the Industry Consultant role. A consultant is
+// assigned only once the plan is approved by the Dean (team decision, Dec 2026: assigning one during the review
+// conflicted with the approval flow). The record is deactivated, never deleted.
 //   GET /api/course-consultants/candidates     { courses: the PH's courses, consultants: active consultant accounts }
 //   GET /api/course-consultants/course/:courseId   that course's active consultants
-//   POST /api/course-consultants               { course_id, consultant_user_id }   assign (or reactivate)
+//   POST /api/course-consultants               { course_id, consultant_user_id, pc_offering_id }   assign (or reactivate);
+//                                              the plan (pc_offering_id) must be Dean-approved
 //   PUT /api/course-consultants/:id/deactivate  end the assignment
 
 const { Op } = require('sequelize');
@@ -55,6 +57,11 @@ exports.assign = async (req, res, next) => {
     if (!course) return res.status(404).json({ error: 'Course not found.' });
     if (!(await headsCourse(courseId, req.user.user_id))) return res.status(403).json({ error: 'Only the head of a program that offers this course can assign its consultant.' });
     if (!(await consultantUsers()).some((u) => u.user_id === consultantId)) return res.status(400).json({ error: 'That account is not an active industry consultant.' });
+    // Only for a plan the Dean has approved: the consultant reviews the finished plan, never one still in review.
+    const offering = await db.ProgramCourseOffering.findByPk(Number(req.body?.pc_offering_id) || 0, { attributes: ['course_id', 'approved_at'] });
+    if (!offering || Number(offering.course_id) !== courseId || !offering.approved_at) {
+      return res.status(409).json({ error: 'An industry consultant can be assigned once the Dean has approved this learning plan.' });
+    }
     const existing = await db.CourseConsultant.findOne({ where: { course_id: courseId, consultant_user_id: consultantId } });
     if (existing?.is_active) return res.status(409).json({ error: 'This consultant is already assigned to the course.' });
     const row = existing

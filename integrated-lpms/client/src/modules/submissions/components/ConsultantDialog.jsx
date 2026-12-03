@@ -10,7 +10,7 @@ import useDialogFocus from '../utils/useDialogFocus.js'
 // The Program Head's window for this course's industry consultant: who is assigned, assign another, remove one.
 // The server allows it only for the head of a program that offers the course, and assigning only once the course has a
 // Dean-approved plan (the consultant reviews approved plans only). An assigned consultant can always be removed.
-const ConsultantDialog = ({ open, onClose, courseCode }) => {
+const ConsultantDialog = ({ open, onClose, courseCode, pcId, approved = false }) => {
   const [course, setCourse] = useState(null)
   const [consultants, setConsultants] = useState([])
   const [assigned, setAssigned] = useState([])
@@ -50,7 +50,7 @@ const ConsultantDialog = ({ open, onClose, courseCode }) => {
   }
   const assign = () => act(() => fetchJson('/api/course-consultants', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ course_id: course.course_id, consultant_user_id: Number(pick) })
+    body: JSON.stringify({ course_id: course.course_id, consultant_user_id: Number(pick), pc_offering_id: Number(pcId) })
   }), 'Consultant added.')
   const remove = (row) => act(() => fetchJson(`/api/course-consultants/${row.course_consultant_id}/deactivate`, { method: 'PUT' }), 'Consultant removed.')
 
@@ -83,17 +83,17 @@ const ConsultantDialog = ({ open, onClose, courseCode }) => {
                   </div>
                 ))}
               </div>
-              {assigned.length === 0 && <div className={styles.hint}>Every course needs an industry consultant: the instructor cannot submit the learning plan until one is assigned.</div>}
+              {!approved && <div className={styles.hint}>An industry consultant can be assigned once the Dean has approved this learning plan.</div>}
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="consultant-pick">Add a consultant</label>
                 <div style={{ display: 'flex', gap: 10 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <Select id="consultant-pick" block value={pick} onChange={(event) => setPick(event.target.value)} disabled={busy || available.length === 0}>
+                    <Select id="consultant-pick" block value={pick} onChange={(event) => setPick(event.target.value)} disabled={!approved || busy || available.length === 0}>
                       <option value="">{available.length === 0 ? 'No other consultant accounts' : 'Select a consultant'}</option>
                       {available.map(c => <option key={c.user_id} value={c.user_id}>{c.name}</option>)}
                     </Select>
                   </div>
-                  <button type="button" className="btn btn-primary" disabled={busy || !pick} onClick={assign}>Assign</button>
+                  <button type="button" className="btn btn-primary" disabled={!approved || busy || !pick} onClick={assign}>Assign</button>
                 </div>
               </div>
             </>

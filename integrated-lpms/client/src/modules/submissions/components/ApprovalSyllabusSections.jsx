@@ -1462,7 +1462,7 @@ ${suggestionLine}` : text,
 
       <PlanChangesDialog open={planChangesOpen} onClose={() => setPlanChangesOpen(false)} data={planChanges} courseCode={codeToUse} />
 
-      <ConsultantDialog open={isConsultantOpen} onClose={() => setIsConsultantOpen(false)} courseCode={codeToUse} />
+      <ConsultantDialog open={isConsultantOpen} onClose={() => setIsConsultantOpen(false)} courseCode={codeToUse} pcId={validPcId} approved={effectiveStatus === 'approved'} />
 
       {/* ── REVISIONS OVERLAY ──────────────────────────────────────────────── */}
       {isRevisionsOpen && (
