@@ -26,7 +26,7 @@
  * ends naturally moves the row into the Past list.
  */
 import React from 'react';
-import { Plus, Lock, AlertTriangle, ChevronRight, ChevronDown, ChevronUp, Edit2, RefreshCw, X, Save, Calendar, Check, CheckCircle, Clock } from 'react-feather';
+import { Plus, Lock, AlertTriangle, ChevronRight, ChevronDown, ChevronUp, Edit2, RefreshCw, X, Save, Calendar, Check, CheckCircle } from 'react-feather';
 import { PeriodsAPI, TermDashboardAPI } from '../services/api.js';
 import { prettifyLabel } from '../services/periodLabel.js';
 import { usePeriod } from '../services/period.jsx';
@@ -38,11 +38,12 @@ import {
   calendarChecks, calendarRows, manilaToday, nextCalendarDate, progressText, termProgress, termWeeks,
 } from '../services/termCalendar.js';
 import SchoolCalendarFill, { SchoolCalendarLink } from '../components/SchoolCalendarFill.jsx';
-import TermDeadlinesPanel from '../components/TermDeadlinesPanel.jsx';
 import { deptColor, tint } from '../../../shared/deptColors.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 // The Current Term card wears the Instructor Dashboard card's styles (the reference look, one source).
 import tc from '../../composition/styles/Dashboard.module.sass';
+// The VPAA dashboard's own layout, cards, tiles and thin scrollbars (this page only).
+import vd from '../styles/VpaaDashboard.module.sass';
 
 const thisYear = new Date().getFullYear();
 const YEARS = Array.from({ length: 16 }, (_, i) => thisYear - 5 + i);
@@ -122,6 +123,11 @@ const fmtDate = (d) => {
   if (!y || !m || !day || m < 1 || m > 12) return String(d);
   return MONTHS[m - 1] + ' ' + day + ', ' + y;
 };
+// "Dec 9" for a KPI tile.
+const fmtShortDate = (d) => {
+  const [, m, day] = String(d || '').slice(0, 10).split('-').map(Number);
+  return m >= 1 && m <= 12 && day ? MONTHS[m - 1].slice(0, 3) + ' ' + day : '—';
+};
 
 // MM/DD/YYYY for the input field overlay (forces US format regardless
 // of browser locale, since native <input type="date"> uses the OS locale
@@ -141,16 +147,8 @@ const FIELD_GRID = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, min
 // The cards size to their content and the page scrolls: none of them has a
 // fixed height or clips what's inside, so no button can end up out of reach.
 
-// White card shell.
-const whiteCard = {
-  background: '#FFFFFF', border: '1px solid ' + SLATE_200, borderRadius: 12,
-  padding: 18, display: 'flex', flexDirection: 'column',
-  boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 1px 3px rgba(15,23,42,0.04)',
-  position: 'relative',
-};
-
 // Current Term card — a white card with black type, wearing the SAME border as
-// every other card on this page (whiteCard above): 1px slate, same radius, same
+// every other card on this page (VpaaDashboard.module.sass .card): 1px slate, same radius, same
 // shadow. It was a solid red slab, then briefly a red outline; the dashboard is
 // monochrome now and the card carries its own emphasis through the 64px year.
 // Edit / Update modes morph to formCard so the dense form reads cleanly.
@@ -196,7 +194,6 @@ const eyebrow = (color = SLATE_400) => ({
   // Mirror styles.label from AddRecordModal: 13px / 500 / slate-500.
   fontSize: 13, fontWeight: 500, color, letterSpacing: 0,
 });
-const chartTitleStyle = { margin: 0, fontSize: 14, fontWeight: 600, color: SLATE_900, letterSpacing: '-0.01em' };
 
 // Soft dim overlay — slate tint + backdrop blur. Sits inside its panel
 // to fade just that one out without affecting the rest of the screen.
@@ -598,119 +595,121 @@ const CalendarChecks = ({ term }) => {
   );
 };
 
-// SVG bar chart — thick pill-shaped bars in a muted crimson, light
-// diagonal hatched fill, faint dashed gridlines, and a floating value
-// pill crowning the top-performing department. `data` is [{ dept, count }];
-// when every count is 0, `emptyText` is shown over the (empty) grid.
-const TermChart = ({ title, data, subtitle, emptyText, loading }) => {
-  // Three gridlines; the scale grows with the largest count.
-  const peak = data.reduce((m, d) => Math.max(m, d.count), 0);
-  const step = Math.max(1, Math.ceil(peak / 3));
-  const max = step * 3;
-  const W = 560, H = 220;
-  const padL = 32, padR = 10, padT = 22, padB = 28;
-  const innerW = W - padL - padR;
-  const innerH = H - padT - padB;
-  const slot = innerW / Math.max(1, data.length);
-  // Thick pillar bars — wider than before, clamped at 42 SVG units so 7
-  // columns at viewBox width still leave breathing room between pills.
-  const barW = Math.min(42, slot * 0.78);
-  const yFor = (v) => padT + innerH - (v / max) * innerH;
+// ─────────────────────── VPAA dashboard: tiles and charts ───────────────────────
 
-  // Unique gradient id per chart instance so the two SVGs on the same
-  // page don't collide on SVG's document-wide id space.
-  const uid = React.useId().replace(/[:]/g, '');
-  const gradId = 'barGrad-' + uid;
+// Value axis from 0 with whole-number steps (at most ~5 ticks).
+const niceScale = (peak) => {
+  if (!(peak > 0)) return { max: 1, ticks: [0, 1] };
+  const raw = peak / 4;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw && Number.isInteger(s)) || Math.ceil(raw));
+  const max = Math.ceil(peak / step) * step;
+  const ticks = [];
+  for (let v = 0; v <= max; v += step) ticks.push(v);
+  return { max, ticks };
+};
 
-  // Identify the top-performing bar — gets a floating value pill above.
-  const topIdx = data.length ? data.reduce((best, d, i) => (d.count > data[best].count ? i : best), 0) : 0;
-  const total  = data.reduce((s, d) => s + d.count, 0);
-  const topPct = total > 0 ? Math.round((data[topIdx].count / total) * 100) : 0;
+// A KPI tile: short label, big number, optional status line. All tiles share one height.
+// The Current Term card on this page: the Instructor Dashboard's card (tc), trimmed so it
+// shrinks with its share of the side column instead of making the page taller.
+const VPAA_STRIP = { padding: '18px 20px 12px' };
+const VPAA_FRONT_BODY = { padding: '12px 20px 14px', overflowY: 'auto' };
+const VPAA_TERM_YEAR = { fontSize: 'clamp(30px, 5.6vh, 56px)' };
+
+const KpiTile = ({ label, value, status, statusColor }) => (
+  <div className={vd.tile}>
+    <div className={vd.tileLabel} title={label}>{label}</div>
+    <div className={vd.tileValue} title={typeof value === 'string' || typeof value === 'number' ? String(value) : undefined}>{value}</div>
+    <div className={vd.tileStatus} style={statusColor ? { color: statusColor } : undefined} title={typeof status === 'string' ? status : undefined}>{status || ' '}</div>
+  </div>
+);
+
+const LABEL_W = 56;   // department code column
+const VALUE_W = 36;   // room after the longest bar for its value
+const ROW_MAX = 40;   // a bar row never grows past this; the chart centres in a tall card
+
+// Counts per department as horizontal bars: sorted by value, the department on the
+// left, the value at the end of each bar, the department's colour
+// (shared/deptColors.js). Hover (or focus) a row for the exact number.
+// `data` is [{ dept, name, count }], exactly as the API returned it.
+const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
+  const [hover, setHover] = React.useState(null);
+  const rows = [...data].sort((a, b) => (b.count - a.count) || String(a.dept).localeCompare(String(b.dept)));
+  const total = rows.reduce((s, d) => s + d.count, 0);
+  const { max, ticks } = niceScale(rows.reduce((m, d) => Math.max(m, d.count), 0));
+  const pct = (v) => (v / max) * 100;
+  // "1 learning plan", "2 learning plans"; an acronym (TOS) stays as it is.
+  const plural = (n) => n + ' ' + noun + (n === 1 || /S$/.test(noun) ? '' : 's');
+  const track = { position: 'absolute', top: 0, bottom: 0, left: LABEL_W + 8, right: VALUE_W };
 
   return (
-    <>
-      <h3 style={{ ...chartTitleStyle, marginBottom: subtitle ? 2 : 10 }}>{title}</h3>
-      {subtitle && <div style={{ fontSize: 12, color: SLATE_600, marginBottom: 8 }}>{subtitle}</div>}
-      {/* Absolutely placed so the SVG takes the room its grid row offers and never
-          sets that row's height: the row follows the Current Term card beside it. */}
-      <div style={{ flex: 1, minHeight: 160, position: 'relative' }}>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
-          <defs>
-            {/* One vertical gradient per bar: the department's colour at the top of the
-                pill (shared/deptColors.js), fading to white at the base. */}
-            {data.map((d, i) => {
-              const c = deptColor(d.dept);
-              return (
-                <linearGradient key={d.dept} id={gradId + '-' + i} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%"   stopColor={c} />
-                  <stop offset="55%"  stopColor={tint(c, 0.45)} />
-                  <stop offset="100%" stopColor="#FFFFFF" />
-                </linearGradient>
-              );
-            })}
-          </defs>
-
-          {/* Faint dashed gridlines */}
-          {[step, step * 2, step * 3].map((v) => (
-            <g key={v}>
-              <line x1={padL} y1={yFor(v)} x2={W - padR} y2={yFor(v)}
-                    stroke="#EEF2F7" strokeDasharray="3 3" />
-              <text x={padL - 6} y={yFor(v) + 3} textAnchor="end" fontSize="9" fill={SLATE_400}>{v}</text>
-            </g>
-          ))}
-
-          {/* No heavy axis borders — just the baseline as a hairline */}
-          <line x1={padL} y1={H - padB} x2={W - padR} y2={H - padB} stroke="#F1F5F9" />
-
-          {/* Pill-shaped bars — zero-count cells just render a baseline tick. */}
-          {data.map((d, i) => {
-            const cx = padL + slot * i + slot / 2;
-            const top = yFor(d.count);
-            const barH = H - padB - top;
-            const r = barW / 2;
-            const isTop = total > 0 && i === topIdx;
-            return (
-              <g key={d.dept}>
-                {d.count > 0 && (
-                  <rect x={cx - barW / 2} y={top} width={barW} height={Math.max(barH, barW)}
-                        rx={r} ry={r}
-                        fill={'url(#' + gradId + '-' + i + ')'}
-                        opacity={isTop ? 1 : 0.9} />
-                )}
-                <text x={cx} y={H - padB + 14} textAnchor="middle" fontSize="10" fill={SLATE_600} fontWeight={isTop ? 600 : 500}>
-                  {d.dept}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Floating value pill above the top bar — only when there's data. */}
-          {total > 0 && (() => {
-            const cx = padL + slot * topIdx + slot / 2;
-            const top = yFor(data[topIdx].count);
-            const pillW = 56, pillH = 18, gap = 8;
-            const py = Math.max(2, top - gap - pillH);
-            const px = Math.min(W - padR - pillW, Math.max(padL, cx - pillW / 2));
-            return (
-              <g>
-                <rect x={px} y={py} width={pillW} height={pillH} rx={pillH / 2} ry={pillH / 2}
-                      fill="#0F172A" />
-                <path d={'M ' + (cx - 4) + ' ' + (py + pillH) + ' L ' + cx + ' ' + (py + pillH + 4) + ' L ' + (cx + 4) + ' ' + (py + pillH) + ' Z'}
-                      fill="#0F172A" />
-                <text x={px + pillW / 2} y={py + 12} textAnchor="middle" fontSize="10" fill="#FFFFFF" fontWeight="600">
-                  {data[topIdx].count} · {topPct}%
-                </text>
-              </g>
-            );
-          })()}
-        </svg>
-        {(loading || total === 0) && (
-          <div role="status" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 24px', fontSize: 13, color: SLATE_600 }}>
-            <span style={{ background: 'rgba(255,255,255,0.92)', padding: '6px 12px', borderRadius: 8 }}>{loading ? 'Loading…' : emptyText}</span>
-          </div>
-        )}
+    <div className={vd.card}>
+      <div className={vd.cardHead}>
+        <div style={{ minWidth: 0 }}>
+          <h3 className={vd.cardTitle}>{title}</h3>
+          {subtitle && <div className={vd.cardSub}>{subtitle}</div>}
+        </div>
+        {!loading && total > 0 && <div className={vd.cardTotal}><strong>{total}</strong> total</div>}
       </div>
-    </>
+
+      {loading ? (
+        <div className={vd.empty} role="status">Loading…</div>
+      ) : total === 0 ? (
+        <div className={vd.empty} role="status">
+          <strong>{emptyText}</strong>
+          {rows.length > 0 && <span>{rows.length} departments · {plural(0)}</span>}
+        </div>
+      ) : (
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+          <div style={{ position: 'relative', flex: '1 1 auto', minHeight: 0, maxHeight: rows.length * ROW_MAX }}>
+            {/* Light guide lines at each tick of the value axis. */}
+            <div aria-hidden="true" style={track}>
+              {ticks.map((t) => (
+                <span key={t} style={{ position: 'absolute', top: 0, bottom: 0, left: pct(t) + '%', width: 1, background: t === 0 ? '#E2E8F0' : '#F1F5F9' }} />
+              ))}
+            </div>
+            <ul aria-label={title} style={{ listStyle: 'none', margin: 0, padding: 0, position: 'relative', height: '100%', display: 'grid', gridTemplateRows: `repeat(${rows.length}, minmax(0, 1fr))` }}>
+              {rows.map((d, i) => {
+                const share = total ? Math.round((d.count / total) * 100) : 0;
+                const tip = (d.name ? d.name + ' (' + d.dept + ')' : d.dept) + ': ' + plural(d.count) + (d.count ? ' · ' + share + '% of ' + total : '');
+                const color = deptColor(d.dept);
+                const on = hover === i;
+                return (
+                  <li key={d.dept} tabIndex={0} aria-label={tip}
+                    onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+                    onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+                    style={{ position: 'relative', minHeight: 0, outline: 'none', borderRadius: 4, background: on ? '#F8FAFC' : 'transparent' }}>
+                    <span style={{ position: 'absolute', left: 0, width: LABEL_W, top: '50%', transform: 'translateY(-50%)', fontSize: 12, fontWeight: d.count ? 600 : 500, color: d.count ? SLATE_900 : SLATE_500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {d.dept}
+                    </span>
+                    <div style={track}>
+                      {d.count > 0 && (
+                        <span aria-hidden="true" style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', height: '64%', maxHeight: 18, minHeight: 4, width: pct(d.count) + '%', minWidth: 3, background: color, borderRadius: '0 4px 4px 0', opacity: hover === null || on ? 1 : 0.55, transition: 'opacity 0.15s ease' }} />
+                      )}
+                      <span style={{ position: 'absolute', top: '50%', transform: 'translateY(-50%)', left: `calc(${pct(d.count)}% + 6px)`, fontSize: 12, fontWeight: 600, color: d.count ? SLATE_900 : SLATE_400, whiteSpace: 'nowrap' }}>
+                        {d.count}
+                      </span>
+                      {on && (
+                        <span role="tooltip" style={{ position: 'absolute', zIndex: 3, bottom: 'calc(50% + 12px)', left: `min(${pct(d.count)}%, calc(100% - 40px))`, transform: 'translateX(-20%)', padding: '5px 9px', borderRadius: 6, background: SLATE_900, color: '#FFFFFF', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', pointerEvents: 'none', boxShadow: '0 4px 12px rgba(15,23,42,0.18)' }}>
+                          <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: color, marginRight: 6 }} />
+                          {tip}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          {/* Value axis (from 0). */}
+          <div aria-hidden="true" style={{ position: 'relative', height: 16, marginTop: 4, marginLeft: LABEL_W + 8, marginRight: VALUE_W, flexShrink: 0 }}>
+            {ticks.map((t) => (
+              <span key={t} style={{ position: 'absolute', left: pct(t) + '%', transform: 'translateX(-50%)', fontSize: 12, color: SLATE_400 }}>{t}</span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -775,7 +774,8 @@ const AcademicTerms = () => {
   }, []);
 
   // Below this the two-column grid has no room: stack the cards.
-  const isNarrow = useMediaQuery('(max-width: 900px)');
+  // Under 1100px the cards stack and the page scrolls (VpaaDashboard.module.sass).
+  const isNarrow = useMediaQuery('(max-width: 1100px)');
 
 
   const [editBuf,     setEditBuf]     = React.useState({ semester: '1', ...BLANK_TERM_DATES });
@@ -844,8 +844,8 @@ const AcademicTerms = () => {
     return () => { live = false; };
   }, [currentTermId]);
   const chartTermLabel = currentTerm ? prettifyLabel(currentTerm.label) : 'this term';
-  const lpData = termCounts ? termCounts.learning_plans.by_department.map((d) => ({ dept: d.code, count: d.count })) : [];
-  const tosData = termCounts ? termCounts.tos.by_department.map((d) => ({ dept: d.code, count: d.count })) : [];
+  const lpData = termCounts ? termCounts.learning_plans.by_department.map((d) => ({ dept: d.code, name: d.name, count: d.count })) : [];
+  const tosData = termCounts ? termCounts.tos.by_department.map((d) => ({ dept: d.code, name: d.name, count: d.count })) : [];
 
   // Every term that ISN'T the current one is a past term — regardless of what its
   // status column says.
@@ -1025,11 +1025,32 @@ const AcademicTerms = () => {
   const dimCharts  = anyFocus || detailsOpen;
 
   // ─────────────────────────── render ───────────────────────────
+  // Layout (VpaaDashboard.module.sass): a side column (Current Term over Past Terms)
+  // and a main column (KPI tiles over the two charts), filling the height below the
+  // title. Nothing makes the page taller: each card shrinks and scrolls inside itself.
+  // The side column shares its height by focus: an open form or past term gets more.
+  const formOpen = isFocused('current-edit') || isFocused('current-update');
+  const pastViewOpen = Boolean(focus && focus.startsWith('past-view-'));
+  const pastEditOpen = Boolean(focus && focus.startsWith('past-edit-'));
+  // The open School Calendar view (detailsOpen; the rest is dimmed) takes most of the column too.
+  const currentFlex = isNarrow ? 'none' : formOpen ? '2.6 1 0' : (isExpanded && !anyFocus) ? '5 1 0' : pastViewOpen ? '1 1 0' : '1.3 1 0';
+  const pastFlex = isNarrow ? 'none' : pastViewOpen ? '1.5 1 0' : '1 1 0';
+
+  // KPI tiles: the same numbers the charts draw (TermDashboardAPI.counts), plus the next
+  // calendar date. (The term itself is the Current Term card beside them.)
+  const lpTotal = termCounts ? termCounts.learning_plans.total : null;
+  const deptCount = lpData.length;
+  const deptsWithPlans = lpData.filter((d) => d.count > 0);
+  const tosTotal = termCounts ? termCounts.tos.total : null;
+  const tosTracked = !termCounts || termCounts.tos.tracked !== false;
+  const kpiNext = currentTerm ? nextCalendarDate(currentTerm, today) : null;
+  const kpiLoading = countsLoading && !termCounts;
+
   return (
-    // The page scrolls here: SkeletonA's content slot clips its overflow, so a
-    // card taller than the slot would otherwise be cut off with no way to reach it.
-    <div style={{ boxSizing: 'border-box', background: '#FFFFFF', height: '100%', overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+    // Wide screens: the page fits the window (nothing should overflow; `auto` is only a
+    // safety net). Under 1100px the cards stack and the page scrolls here.
+    <div className={vd.thinScroll} style={{ boxSizing: 'border-box', background: '#FFFFFF', height: '100%', overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column', paddingBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, flexShrink: 0 }}>
         <div>
           <h1 className={titleClass}>Dashboard</h1>
           <div className={subtitleClass}>
@@ -1044,43 +1065,18 @@ const AcademicTerms = () => {
         </div>
       )}
 
-      <div style={{
-        // Grows past the viewport instead of squeezing the cards; the page scrolls.
-        flex: '1 0 auto',
-        display: 'grid',
-        gridTemplateColumns: isNarrow ? 'minmax(0, 1fr)' : 'minmax(280px, 1fr) minmax(0, 1.7fr)',
-        // Row ratio adapts to which panel is the focus, so the active
-        // panel always has room and the inactive one stays visible.
-        //   current-edit  → Current grows, Past shrinks but visible
-        //   past-view     → Past grows, Current shrinks but visible
-        //   everything else → equal split
-        // (current-update + past-edit both span both rows on their own
-        //  panel via gridRow:'1/span 2' and hide the sibling — handled
-        //  per-panel, so this row-template stays neutral for them.)
-        // The first row never goes below its content, so the Current Term card
-        // always shows its buttons. The second has a fixed floor rather than a
-        // content one: Past Terms scrolls its own list, however long it gets.
-        gridTemplateRows: isNarrow ? 'none'
-                        : (isFocused('current-edit') || isFocused('current-update')) ? 'minmax(max-content, auto) minmax(200px, 1fr)'
-                        : (focus && focus.startsWith('past-view-')) ? 'minmax(max-content, 0.55fr) minmax(280px, 1.45fr)'
-                        : 'minmax(max-content, 1fr) minmax(240px, 1fr)',
-        gap: 14,
-        transition: 'grid-template-rows 0.3s ease',
-      }}>
+      {/* An open form (Edit / Update / a past term's Edit) widens the side column; the charts are dimmed meanwhile. */}
+      <div className={vd.layout} style={!isNarrow && (formOpen || pastEditOpen) ? { gridTemplateColumns: 'minmax(300px, 1fr) minmax(0, 1.5fr)' } : undefined}>
+        <div className={vd.side}>
 
         {/* ───── Current term ─────
-            Display mode → red card. Edit / Update New Term focus →
-            morphs into a white "form mode" card with red text + black
-            field outlines so the dense form reads cleanly. The Update
-            New Term focus also spans both grid rows so nothing has to
-            scroll, and the past-terms cell hides for balance. */}
-        <div style={{
-          ...(isFocused('current-edit') || isFocused('current-update') ? formCard : (currentTerm ? termCardShell : displayCard)),
-          // Update New Term still spans both rows (lots of fields).
-          // Edit form stays in row 1 — the row ratio above expands it.
-          // Hide the Current Term card while the user is editing a past
-          // term — the Past Academic Terms card expands to fill both rows.
-          ...(focus && focus.startsWith('past-edit-') ? { display: 'none' } : null),
+            The desk-calendar card; Edit / Update New Term turn it into a white form
+            card that scrolls inside itself. Hidden while a past term is edited (the
+            Past Academic Terms card takes the whole column). */}
+        <div className={formOpen ? vd.thinScroll : undefined} style={{
+          ...(formOpen ? { ...formCard, padding: 20, overflowY: 'auto' } : (currentTerm ? termCardShell : displayCard)),
+          flex: currentFlex, minHeight: isNarrow ? undefined : 0,
+          ...(pastEditOpen ? { display: 'none' } : null),
         }}>
           {!currentTerm && !isFocused('current-update') && (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'center' }}>
@@ -1110,7 +1106,6 @@ const AcademicTerms = () => {
             const badge = progress?.daysLeft != null
               ? (progress.daysLeft === 0 ? 'Last day' : progress.daysLeft + ' days left')
               : (pText?.rest || null);
-            const next = nextCalendarDate(currentTerm, today);
             // Milestones without a date are left out.
             const rows = calendarRows(currentTerm, today).filter((r) => r.state !== 'unset');
             const checks = calendarChecks(currentTerm);
@@ -1129,7 +1124,7 @@ const AcademicTerms = () => {
 
                 {!isExpanded ? (
                   <>
-                    <div className={tc.calendarHeaderStrip}>
+                    <div className={tc.calendarHeaderStrip} style={VPAA_STRIP}>
                       <div className={tc.headerTitleGroup}>
                         <Calendar size={14} className={tc.headerCalendarIcon} />
                         <span className={tc.headerTitle}>Current Term</span>
@@ -1141,9 +1136,9 @@ const AcademicTerms = () => {
                         </div>
                       )}
                     </div>
-                    <div className={tc.frontBody}>
-                      <div className={tc.centerpiece}>
-                        <div className={tc.termYear}>{year}</div>
+                    <div className={`${tc.frontBody} ${vd.thinScroll}`} style={VPAA_FRONT_BODY}>
+                      <div className={tc.centerpiece} style={{ padding: '4px 0' }}>
+                        <div className={tc.termYear} style={VPAA_TERM_YEAR}>{year}</div>
                         <div className={tc.semesterPill}>{formatSemester(currentTerm.semester)}</div>
                           {termDatesPending(currentTerm) && (
                             <button type="button" onClick={startEdit}
@@ -1153,33 +1148,22 @@ const AcademicTerms = () => {
                             </button>
                           )}
                       </div>
+                      {/* The next milestone is the "Next milestone" KPI tile on this page. */}
                       <div className={tc.frontBottom} style={{ alignItems: 'center' }}>
-                        {next && (
-                          <div className={tc.nextMilestoneBox} style={{ alignSelf: 'stretch' }}>
-                            <div className={tc.nextMilestoneEyebrow}>
-                              <Clock size={12} />
-                              <span>Upcoming Milestone</span>
-                            </div>
-                            <div className={tc.nextMilestoneText}>
-                              Next: <strong>{next.label}</strong> · {fmtDate(next.day)}{' '}
-                              {next.hint && <span className={tc.nextHint}>({next.hint})</span>}
-                            </div>
-                          </div>
-                        )}
                         {chevron}
                       </div>
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className={tc.calendarHeaderStrip}>
+                    <div className={tc.calendarHeaderStrip} style={VPAA_STRIP}>
                       <div className={tc.headerTitleGroup}>
                         <Calendar size={14} className={tc.headerCalendarIcon} />
                         <span className={tc.headerTitle}>School Calendar</span>
                       </div>
                       <span className={tc.backTermBadge}>{year}</span>
                     </div>
-                    <div className={tc.calendarScrollArea} style={{ maxHeight: isNarrow ? 'none' : 'min(56vh, 460px)' }}>
+                    <div className={`${tc.calendarScrollArea} ${vd.thinScroll}`} style={{ maxHeight: isNarrow ? 'min(56vh, 460px)' : 'none' }}>
                       <div className={tc.progressSummaryCard}>
                         <div className={tc.progressHeaderRow}>
                           <span className={tc.progressWeekText}>
@@ -1261,7 +1245,7 @@ const AcademicTerms = () => {
                       <SchoolCalendarLink schoolYear={currentTerm.school_year} />
                     </div>
 
-                    <div className={tc.backBottom} style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                    <div className={tc.backBottom} style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '10px 20px 14px' }}>
                       {/* Action row — two distinct forms:
                           - Edit (outlined) → edits the current sem's dates only.
                           - Update Sem / Update Term (primary) → opens the
@@ -1561,25 +1545,16 @@ const AcademicTerms = () => {
           {dimCurrent && <DimOverlay />}
         </div>
 
-        {/* ───── Syllabus chart ───── */}
-        <div style={whiteCard}>
-          <TermChart title="Submitted Learning Plan" subtitle={currentTerm ? chartTermLabel : null} data={lpData} loading={countsLoading && !termCounts}
-            emptyText={currentTerm ? 'No submissions yet for ' + chartTermLabel + '.' : 'No current term.'} />
-          {dimCharts && <DimOverlay onClick={detailsOpen ? () => toggleTermDetails(false) : undefined} />}
-        </div>
-
-        {/* ───── Past terms (white) ─────
-            Expands to span both rows when the user is editing a past term
-            so the inline edit form has room to breathe; switches its body
-            into a dedicated full-card edit layout (buttons pinned bottom). */}
-        <div style={{
-          ...whiteCard,
-          // Past Terms stays visible during current-edit (just smaller).
-          // It only hides when the Update New Term form takes both rows.
-          ...(focus && focus.startsWith('past-edit-') ? { gridRow: '1 / span 2' } : null),
-        }}>
-          <div style={eyebrow(SLATE_400)}>History</div>
-          <h3 style={{ margin: '4px 0 12px', fontSize: 16, fontWeight: 700, color: SLATE_900 }}>{upcomingTerm ? 'Upcoming & Past Academic Terms' : 'Past Academic Terms'}</h3>
+        {/* ───── Past terms ─────
+            Shares the side column with the Current Term card; its list scrolls inside
+            the card. While a past term is edited it takes the whole column. */}
+        <div className={vd.card} style={{ flex: pastFlex, ...(isNarrow ? { maxHeight: 420 } : null) }}>
+          <div className={vd.cardHead} style={{ marginBottom: 8 }}>
+            <div>
+              <h3 className={vd.cardTitle}>{upcomingTerm ? 'Upcoming & Past Academic Terms' : 'Past Academic Terms'}</h3>
+              <div className={vd.cardSub}>History · {pastTerms.length} {pastTerms.length === 1 ? 'term' : 'terms'}</div>
+            </div>
+          </div>
 
           {/* ── Past-edit dedicated body — fills the card, buttons at bottom ── */}
           {focus && focus.startsWith('past-edit-') && (() => {
@@ -1682,8 +1657,8 @@ const AcademicTerms = () => {
           )}
 
           <div
-            className="dashPastScrollList"
-            style={{ overflowY: 'auto', flex: 1, paddingTop: pastTerms.length ? 4 : 0 }}
+            className={`dashPastScrollList ${vd.thinScroll}`}
+            style={{ overflowY: 'auto', flex: 1, minHeight: 0, marginRight: -6, paddingRight: 6 }}
           >
             {pastTerms.map((p) => {
               const isMostRecent = p.id === mostRecentPastId;
@@ -1708,10 +1683,9 @@ const AcademicTerms = () => {
               const viewing = focus === 'past-view-' + p.id;
               return (
                 <div key={p.id} style={{
-                  padding: 16, marginBottom: 12,
-                  borderRadius: 12, background: '#FFFFFF',
+                  padding: '10px 12px', marginBottom: 8,
+                  borderRadius: 8, background: '#FFFFFF',
                   border: '1px solid ' + SLATE_100,
-                  boxShadow: '0 1px 2px rgba(15,23,42,0.04)',
                   transition: 'background 0.15s ease, box-shadow 0.15s ease',
                   display: 'flex', flexDirection: 'column', gap: 12,
                 }}
@@ -1819,18 +1793,37 @@ const AcademicTerms = () => {
           {dimPast && <DimOverlay onClick={detailsOpen ? () => toggleTermDetails(false) : undefined} />}
         </div>
 
-        {/* ───── TOS chart ───── */}
-        <div style={whiteCard}>
-          <TermChart title="Table of Specification" subtitle={currentTerm ? chartTermLabel : null} data={tosData} loading={countsLoading && !termCounts}
-            emptyText={currentTerm ? 'No submissions yet for ' + chartTermLabel + '.' : 'No current term.'} />
+        </div>{/* side */}
+
+        {/* ───── Main: KPI tiles over the charts ───── */}
+        <div className={vd.main}>
+          <div className={vd.kpis}>
+            <KpiTile label="Learning plans submitted"
+              value={kpiLoading ? '…' : (lpTotal ?? '—')}
+              status={currentTerm ? chartTermLabel : null} />
+            <KpiTile label="Departments with plans"
+              value={kpiLoading ? '…' : (termCounts ? `${deptsWithPlans.length} / ${deptCount}` : '—')}
+              status={termCounts ? (deptsWithPlans.length ? deptsWithPlans.map((d) => d.dept).join(', ') : 'None yet') : null} />
+            <KpiTile label="TOS submitted"
+              value={kpiLoading ? '…' : (tosTotal ?? '—')}
+              status={termCounts ? (tosTracked ? chartTermLabel : 'Not counted on the dashboard yet') : null} />
+            <KpiTile label="Next milestone"
+              value={kpiNext ? fmtShortDate(kpiNext.day) : '—'}
+              status={kpiNext ? [kpiNext.label, kpiNext.hint].filter(Boolean).join(' · ') : (currentTerm ? 'No upcoming date' : null)} />
+          </div>
+
+          <div className={vd.charts}>
+            <DeptBarChart title="Learning plans submitted, by department" noun="learning plan"
+              subtitle={currentTerm ? chartTermLabel : null} data={lpData} loading={kpiLoading}
+              emptyText={currentTerm ? 'No learning plans submitted yet this term' : 'No current term'} />
+            <DeptBarChart title="TOS submitted, by department" noun="TOS"
+              subtitle={currentTerm ? chartTermLabel : null} data={tosData} loading={kpiLoading}
+              emptyText={currentTerm ? 'No TOS submitted yet this term' : 'No current term'} />
+          </div>
           {dimCharts && <DimOverlay onClick={detailsOpen ? () => toggleTermDetails(false) : undefined} />}
         </div>
       </div>
 
-      {/* The VPAA's deadlines (days before the calendar's dates) for the current and upcoming term. */}
-      {!focus && (currentTerm || upcomingTerm) && (
-        <TermDeadlinesPanel key={(currentTerm ? currentTerm.id : 0) + '-' + (upcomingTerm ? upcomingTerm.id : 0)} terms={[currentTerm, upcomingTerm]} />
-      )}
     </div>
   );
 };
