@@ -3,6 +3,7 @@
 const { Op } = require('sequelize');
 const db = require('../models');
 const { computeWorkflowState } = require('./workflowRules');
+const { computeCourseScheduleMeta } = require('./courseScheduleHelper');
 
 /**
  * Unified Version Integrity, Lineage & Deferred Revision Increment Helper
@@ -175,6 +176,8 @@ async function resolveWeekLineageContext(weekId) {
   const pco = co?.offering || co?.ProgramCourseOffering;
   if (!weekRecord || !co || !pco) return null;
   const course = pco.course || pco.Course || null;
+  const scheduleMeta = computeCourseScheduleMeta(course, pco);
+  const resolvedDefaultWeekHours = scheduleMeta.totalWeeklyHours;
 
   const allOfferingCos = await db.CourseOutcome.findAll({
     where: { pc_offering_id: pco.pc_offering_id },
@@ -206,7 +209,7 @@ async function resolveWeekLineageContext(weekId) {
         co_id: Number(coItem.co_id),
         co_number: cIdx + 1,
         week_number: globalWeekCounter,
-        hours: Number(w.hours) || 5,
+        hours: scheduleMeta.hasCourseScheduleData ? resolvedDefaultWeekHours : (Number(w.hours) || resolvedDefaultWeekHours),
       });
       if (Number(w.week_id) === numericWeekId) {
         targetGlobalWeekNumber = globalWeekCounter;
@@ -258,7 +261,7 @@ async function resolveWeekLineageContext(weekId) {
           co_id: Number(otherCo.co_id),
           co_number: cIdx + 1,
           week_number: wkCounter,
-          hours: Number(w.hours) || 5,
+          hours: scheduleMeta.hasCourseScheduleData ? resolvedDefaultWeekHours : (Number(w.hours) || resolvedDefaultWeekHours),
         });
       });
     });
@@ -289,7 +292,9 @@ async function resolveWeekLineageContext(weekId) {
   return {
     weekId: numericWeekId,
     weekNumber: targetGlobalWeekNumber,
-    weeklyHours: Number(weekRecord.hours) || 5,
+    weeklyHours: scheduleMeta.hasCourseScheduleData ? resolvedDefaultWeekHours : (Number(weekRecord.hours) || resolvedDefaultWeekHours),
+    courseHasLab: scheduleMeta.courseHasLab,
+    orientationHours: scheduleMeta.orientationHours,
     isOrientation: targetGlobalWeekNumber === 1,
     coId: Number(co.co_id),
     coNumber,

@@ -1,5 +1,9 @@
 // controllers/iloController.js
 const { Course, ProgramCourseOffering, CourseOutcome, IntendedLearningOutcome, Week } = require('../../models');
+const {
+    computeCourseScheduleMeta,
+    resolveEffectiveWeekHours
+} = require('../../utils/courseScheduleHelper');
 
 async function getILOsByPcOffering(req, res) {
     try {
@@ -23,42 +27,24 @@ async function getILOsByPcOffering(req, res) {
         if (!pco) {
             return res.status(404).json({ message: 'Program course offering version not found' });
         }
-        const course = pco.Course;
+        const course = pco.Course || {};
 
-        // 2) Parse Course Credits & Contact Hours (e.g., credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab')
-        let lecCredits = 0;
-        let labCredits = 0;
-        if (course.credit) {
-            const lecMatch = course.credit.match(/(\d+)\s*LEC/i);
-            const labMatch = course.credit.match(/(\d+)\s*LAB/i);
-            if (lecMatch) lecCredits = parseInt(lecMatch[1], 10);
-            if (labMatch) labCredits = parseInt(labMatch[1], 10);
-        }
-        if (lecCredits === 0 && labCredits === 0) {
-            // Default fallback if parse fails
-            lecCredits = 3;
-            labCredits = 0;
-        }
-
-        // 3) Calculate Academic Term Distributions (18 fixed weeks - 2 exam weeks = 16 academic weeks)
-        let lecContactHours = lecCredits * 1;
-        let labContactHours = labCredits * 3;
-        if (course.contact_hrs) {
-            const lecHrsMatch = course.contact_hrs.match(/(\d+)\s*Hrs?\s*Lec/i);
-            const labHrsMatch = course.contact_hrs.match(/(\d+)\s*Hrs?\s*Lab/i);
-            if (lecHrsMatch) lecContactHours = parseInt(lecHrsMatch[1], 10);
-            if (labHrsMatch) labContactHours = parseInt(labHrsMatch[1], 10);
-        }
-
-        const totalWeeklyContactHours = lecContactHours + labContactHours || 3;
-        const totalSemesterWeeks = 18;
-        const totalAcademicTermHours = totalWeeklyContactHours * totalSemesterWeeks;
-        const bufferWeeks = 2;
-        const bufferHours = bufferWeeks * totalWeeklyContactHours;
-        const netTeachingHours = totalAcademicTermHours - bufferHours;
-
-        // First session of Week 1 (Lecture contact hours, e.g., 2 hrs for '2 Hrs Lec, 3 Hrs Lab') is dedicated to Course Orientation
-        const defaultOrientationHours = lecContactHours > 0 ? lecContactHours : 2;
+        // 2-3) Compute authoritative 18-week term schedule & hours (handles lab and non-lab offerings)
+        const scheduleMeta = computeCourseScheduleMeta(course, pco);
+        const {
+            lecCredits,
+            labCredits,
+            lecContactHours,
+            labContactHours,
+            totalWeeklyHours: totalWeeklyContactHours,
+            orientationHours: defaultOrientationHours,
+            examWeekHours,
+            totalExamHours,
+            totalSemesterWeeks,
+            totalSemesterHours,
+            netTeachingHours,
+            courseHasLab
+        } = scheduleMeta;
 
         // 4) Get course outcomes specifically bound to this pc_offering_id
         const courseOutcomes = await CourseOutcome.findAll({
@@ -105,22 +91,30 @@ async function getILOsByPcOffering(req, res) {
         for (const ilo of ilos) {
             if (!ilosByCo[ilo.co_id]) ilosByCo[ilo.co_id] = [];
             const isOrientation = Boolean(ilo.is_orientation);
+            const resolvedOrientHrs = scheduleMeta.hasCourseScheduleData
+                ? defaultOrientationHours
+                : (ilo.hours ? Number(ilo.hours) : defaultOrientationHours);
             ilosByCo[ilo.co_id].push({
                 id: ilo.ilo_id,
                 co_id: ilo.co_id,
                 description: ilo.description,
                 isOrientation: isOrientation,
-                hours: isOrientation ? (ilo.hours ? Number(ilo.hours) : defaultOrientationHours) : (ilo.hours ? Number(ilo.hours) : 0),
+                hours: isOrientation ? resolvedOrientHrs : (ilo.hours ? Number(ilo.hours) : 0),
                 formattedWeekStr: isOrientation ? 'Week 1' : (ilo.weeks ? `Week ${ilo.weeks}` : '')
             });
         }
 
         // 6) Compute week span and total hours per Course Outcome based on Weeks table records
+        //    Fixed 18-week term: CO1 Weeks 1-4, CO2 Weeks 5-8, Midterm Week 9, CO3 Weeks 10-13, CO4 Weeks 14-17, Final Week 18
         let currentWeek = 1;
         const resultCourseOutcomes = courseOutcomes.map((co, coIndex) => {
             const coWeeks = weeksByCo[co.co_id] || [];
             const weekCount = coWeeks.length;
             const coIlos = ilosByCo[co.co_id] || [];
+
+            if (coIndex === 2 || currentWeek === 9) {
+                if (currentWeek <= 9) currentWeek = 10;
+            }
 
             let formattedWeekStr = '';
             if (weekCount > 0) {
@@ -134,11 +128,13 @@ async function getILOsByPcOffering(req, res) {
             }
 
             // Special case for Course Outcome 1 (which shares Week 1 with Course Orientation):
-            // Week 1 has two sessions (e.g. 2 hrs Lecture for Orientation + 3 hrs Lab for CO1),
-            // so CO1's total hours is (weekCount * totalWeeklyContactHours) - orientationHours (e.g. 20 - 2 = 18 hrs).
+            // With-lab (5 hrs/wk): 2 hrs Orientation + 3 hrs CO1 Week 1 -> CO1 = 20 - 2 = 18 hrs
+            // Non-lab  (3 hrs/wk): 1 hr Orientation + 2 hrs CO1 Week 1  -> CO1 = 12 - 1 = 11 hrs
             const orientationIlo = coIlos.find(i => i.isOrientation);
             const orientationDeduction = (coIndex === 0 || orientationIlo)
-                ? (orientationIlo ? Number(orientationIlo.hours) : defaultOrientationHours)
+                ? (scheduleMeta.hasCourseScheduleData
+                    ? defaultOrientationHours
+                    : (orientationIlo ? Number(orientationIlo.hours) : defaultOrientationHours))
                 : 0;
 
             const rawCoHours = weekCount * totalWeeklyContactHours;
@@ -154,9 +150,12 @@ async function getILOsByPcOffering(req, res) {
                 weeks: coWeeks.map((w, wIdx) => ({
                     week_id: w.week_id,
                     co_id: w.co_id,
-                    hours: (wIdx === 0 && orientationDeduction > 0)
-                        ? Math.max(0, Number(w.hours) - orientationDeduction)
-                        : Number(w.hours)
+                    hours: resolveEffectiveWeekHours({
+                        weekHours: w.hours,
+                        scheduleMeta,
+                        isOrientation: false,
+                        isFirstWeekOfCourse: coIndex === 0 && wIdx === 0 && orientationDeduction > 0
+                    })
                 })),
                 ilos: coIlos
             };
@@ -166,11 +165,17 @@ async function getILOsByPcOffering(req, res) {
             course: {
                 course_id: course.course_id,
                 course_no: course.course_no,
+                courseHasLab: courseHasLab,
                 lecCredits: lecCredits,
                 labCredits: labCredits,
                 lecContactHours: lecContactHours,
                 labContactHours: labContactHours,
                 weeklyContactHours: totalWeeklyContactHours,
+                orientationHours: defaultOrientationHours,
+                examWeekHours: examWeekHours,
+                totalExamHours: totalExamHours,
+                totalSemesterWeeks: totalSemesterWeeks,
+                totalSemesterHours: totalSemesterHours,
                 netTeachingHours: netTeachingHours
             },
             courseOutcomes: resultCourseOutcomes

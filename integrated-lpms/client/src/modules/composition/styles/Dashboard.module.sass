@@ -66,12 +66,46 @@
   &.isFlipped
     transform: rotateY(180deg)
 
+    .cardFront
+      z-index: 1
+      pointer-events: none
+      visibility: hidden
+
+    .cardBack
+      z-index: 3
+      pointer-events: auto
+      visibility: visible
+
+  &.settledBack
+    transform: none
+    transform-style: flat
+    transition: none
+
+    .cardFront
+      display: none
+
+    .cardBack
+      transform: none
+      position: relative
+      z-index: 3
+      pointer-events: auto
+      visibility: visible
+
+  &.restoringFlip
+    transition: none !important
+
+    .cardFront,
+    .cardBack
+      transition: none !important
+
 .cardFace
   position: absolute
   top: 0
   left: 0
   width: 100%
   height: 100%
+  min-height: 0
+  box-sizing: border-box
   backface-visibility: hidden
   -webkit-backface-visibility: hidden
   border-radius: 14px
@@ -83,11 +117,17 @@
 
 .cardFront
   transform: rotateY(0deg)
-  z-index: 2
+  z-index: 3
+  pointer-events: auto
+  visibility: visible
+  transition: visibility 0s linear 0.15s
 
 .cardBack
   transform: rotateY(180deg)
   z-index: 1
+  pointer-events: none
+  visibility: hidden
+  transition: visibility 0s linear 0.15s
 
 // Desk Calendar Binder Rings & Punch Holes
 .binderRingLeft,
@@ -343,13 +383,16 @@
     color: #DC2626
 
 .calendarScrollArea
-  flex: 1
+  flex: 1 1 0
   min-height: 0
   overflow-y: auto
-  padding: 16px 18px 16px
+  overscroll-behavior: contain
+  -webkit-overflow-scrolling: touch
+  transform: translateZ(0)
+  padding: 14px 18px 16px
   display: flex
   flex-direction: column
-  gap: 16px
+  gap: 14px
 
 .progressSummaryCard
   background: rgba(248, 250, 252, 0.85)
@@ -423,7 +466,7 @@
 .timelineSection
   display: flex
   flex-direction: column
-  flex: 1
+  flex: 0 0 auto
 
 .milestoneList
   list-style: none
@@ -571,6 +614,153 @@
   text-transform: uppercase
   letter-spacing: 0.04em
 
+// ───── Pinned Deadlines (Instructor Dashboard Calendar Card — grey & clean) ─────
+.pinnedDeadlinesSlot
+  padding: 10px 18px
+  background: #FFFFFF
+  border-bottom: 1px solid #F1F5F9
+  flex-shrink: 0
+  z-index: 2
+
+.pinnedDeadlinesFront,
+.pinnedDeadlinesBack
+  background: #F8FAFC
+  border: 1px solid rgba(226, 232, 240, 0.85)
+  border-radius: 12px
+  padding: 10px 14px
+  display: flex
+  flex-direction: column
+  gap: 6px
+  text-align: left
+
+.pinnedDeadlinesHeader
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 6px
+
+.pinnedDeadlinesTitle
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  font-size: 11px
+  font-weight: 600
+  color: #64748B
+  text-transform: uppercase
+  letter-spacing: 0.04em
+
+.pinnedIcon
+  color: #64748B
+  flex-shrink: 0
+
+.pinnedDeadlinesRows
+  display: flex
+  flex-direction: column
+  gap: 5px
+
+.pinnedDeadlineRow
+  display: flex
+  align-items: baseline
+  justify-content: space-between
+  gap: 8px
+  font-size: 12.5px
+  line-height: 1.4
+
+.pinnedDeadlineLabel
+  font-weight: 600
+  color: #0F172A
+  white-space: nowrap
+
+.pinnedDeadlineRight
+  display: inline-flex
+  align-items: baseline
+  gap: 5px
+  flex-shrink: 0
+  text-align: right
+
+.pinnedDeadlineDate
+  font-size: 12.5px
+  font-weight: 500
+  color: #334155
+  white-space: nowrap
+
+.pinnedDeadlineHint
+  font-size: 11.5px
+  color: #64748B
+  white-space: nowrap
+
+// Clean neutral inline deadline items in the milestone timeline
+.inlineDeadlineIcon
+  color: #64748B
+  margin-right: 4px
+  vertical-align: -1px
+  flex-shrink: 0
+
+.milestoneItemDeadline
+  padding: 6px 0
+
+.deadlineMarkerDot
+  width: 8px
+  height: 8px
+  border-radius: 50%
+  background: #64748B
+  box-shadow: 0 0 0 2px #E2E8F0
+
+.deadlineTimelineCard
+  flex: 1
+  min-width: 0
+  background: #F8FAFC
+  border: 1px solid #E2E8F0
+  border-radius: 10px
+  padding: 7px 10px
+  display: flex
+  flex-direction: column
+  gap: 2px
+
+.deadlineTimelineCardDone
+  background: #F8FAFC
+  border-color: #E2E8F0
+
+.deadlineTimelineHeader
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 6px
+
+.deadlineTimelineLabel
+  display: inline-flex
+  align-items: center
+  font-size: 12.5px
+  font-weight: 600
+  color: #0F172A
+
+.deadlineTimelineCardDone .deadlineTimelineLabel
+  color: #64748B
+
+.deadlineTimelineDate
+  font-size: 12px
+  color: #475569
+
+  strong
+    font-weight: 600
+    color: #334155
+
+.deadlineTag
+  display: inline-flex
+  align-items: center
+  padding: 1px 7px
+  border-radius: 9999px
+  background: #E2E8F0
+  color: #334155
+  font-size: 10px
+  font-weight: 600
+  text-transform: uppercase
+  letter-spacing: 0.04em
+
+.deadlineTagDone
+  background: #F1F5F9
+  color: #64748B
+
 .calendarChecksNote
   margin-top: 8px
   padding: 8px 12px
@@ -619,6 +809,7 @@
   height: 100%
 
 .blockCard
+  position: relative
   background: #FFFFFF
   border: 1px solid #E2E8F0
   border-radius: 14px
@@ -627,137 +818,288 @@
   flex-direction: column
   flex: 1
   min-height: 0
-  overflow: hidden
+  overflow: visible
 
-.blockHeader
+// ───── DASH-10: Document Sheet Folder Tabs Header ─────
+.h10
+  background: #F9FAFB
+  border-bottom: 1px solid #E5E7EB
+  padding: 12px 20px 0
+  border-top-left-radius: 13px
+  border-top-right-radius: 13px
+  flex-shrink: 0
+  overflow: visible
+  position: relative
+
+.h10Top
   display: flex
   align-items: center
   justify-content: space-between
   gap: 12px
-  flex-wrap: wrap
-  padding: 12px 18px
-  background: #F8FAFC
-  border-bottom: 1px solid #E2E8F0
-  border-top-left-radius: 13px
-  border-top-right-radius: 13px
-  flex-shrink: 0
+  margin-bottom: 10px
+  min-width: 0
 
-.blockTitleGroup
+.h10Left
   display: flex
   align-items: center
-  gap: 10px
+  gap: 8px
+  min-width: 0
 
-  h3
-    margin: 0
-    font-size: 15px
-    font-weight: 700
-    color: #0F172A
-    letter-spacing: -0.01em
+.panelTitle
+  margin: 0
+  font-size: 15px
+  font-weight: 700
+  color: #0F172A
+  letter-spacing: -0.01em
+  line-height: 1.3
+  white-space: nowrap
 
-.totalBadge
+.countPill
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  min-width: 22px
+  height: 20px
+  padding: 0 7px
+  border-radius: 9999px
   background: #FFFFFF
+  border: 1px solid #E5E7EB
   color: #475569
   font-size: 11.5px
   font-weight: 600
-  padding: 2px 8px
-  border-radius: 20px
-  border: 1px solid #E2E8F0
+  line-height: 1
 
-.headerActions
+.h10Right
   display: flex
   align-items: center
-  gap: 10px
-  flex-wrap: wrap
+  gap: 8px
+  flex-shrink: 0
 
-.miniTermFilters
-  display: flex
+.pastTermTag
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  padding: 2px 8px
+  border-radius: 9999px
+  background: #FEF3C7
+  border: 1px solid #FDE68A
+  color: #92400E
+  font-size: 11px
+  font-weight: 600
+  white-space: nowrap
+
+.ddWrap
+  position: relative
+  display: inline-flex
+  align-items: center
+
+.termTrigger
+  display: inline-flex
   align-items: center
   gap: 6px
+  height: 30px
+  padding: 0 10px
+  border-radius: 8px
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  color: #1F2937
+  font-size: 12.5px
+  font-weight: 500
+  line-height: 1
+  cursor: pointer
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease
+  white-space: nowrap
+  outline: none
 
-.blockBody
-  flex: 1
-  min-height: 0
-  padding: 14px 18px
+  &:hover:not(:disabled)
+    border-color: #CBD5E1
+    background: #FFFFFF
+
+  &:focus-visible
+    border-color: #94A3B8
+    box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.2)
+
+  &:disabled
+    opacity: 0.6
+    cursor: not-allowed
+
+.termTriggerOpen
+  border-color: #94A3B8
+  box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.16)
+
+.calIco
+  color: #64748B
+  flex-shrink: 0
+
+.termTriggerLabel
+  color: #111827
+  font-weight: 500
+
+.chevIco
+  color: #64748B
+  flex-shrink: 0
+
+.ddMenu
+  position: absolute
+  top: calc(100% + 5px)
+  right: 0
+  min-width: 230px
+  max-width: 320px
+  max-height: 240px
+  overflow-y: auto
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  border-radius: 10px
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05)
+  padding: 4px
+  z-index: 60
   display: flex
   flex-direction: column
-  background: #FFFFFF
-  overflow: hidden
+  gap: 2px
 
-.segmentedControl
+.ddItem
+  width: 100%
   display: flex
-  background-color: #f1f5f9
-  padding: 3px
-  border-radius: 8px
-  gap: 3px
-
-.controlItem
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+  padding: 7px 9px
   border: none
-  outline: none
-  padding: 5px 12px
-  cursor: pointer
+  border-radius: 7px
   background: transparent
-  color: #64748b
+  color: #374151
+  font-size: 12.5px
   font-weight: 500
-  border-radius: 6px
-  transition: all 0.2s ease, transform 120ms ease
-  font-size: 13px
+  text-align: left
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.12s ease, color 0.12s ease
+
+  &:hover
+    background: #F3F4F6
+    color: #0F172A
+
+.ddItemActive
+  background: #F3F4F6
+  color: #0F172A
+  font-weight: 600
+
+.ddItemLeft
   display: inline-flex
   align-items: center
   gap: 6px
 
-  &:hover
-    color: #334155
-    background: rgba(0, 0, 0, 0.03)
+.ddCheck
+  color: #0F172A
+  flex-shrink: 0
 
-  &:active
-    transform: scale(0.97)
+.ddCheckSpacer
+  width: 13px
+  flex-shrink: 0
 
-  &.active
-    background-color: #ffffff
-    color: #0f172a
-    box-shadow: 0px 1px 3px rgba(0, 0, 0, 0.08)
-    font-weight: 600
+.ddCurrentBadge
+  font-size: 10.5px
+  font-weight: 600
+  color: #166534
+  background: #DCFCE7
+  border-radius: 9999px
+  padding: 1px 7px
 
-.itemBadge
-  font-size: 11px
-  padding: 1px 6px
-  border-radius: 10px
-  background: #f1f5f9
-  color: #64748b
+.ddLockIcon
+  color: #9CA3AF
+  flex-shrink: 0
 
-.goToIconBtn
-  background: transparent !important
-  border: none !important
-  border-radius: 0 !important
-  padding: 0 !important
-  margin: 0 !important
-  width: 24px !important
-  height: 24px !important
-  min-width: 24px !important
-  min-height: 24px !important
-  box-shadow: none !important
-  outline: none !important
-  color: #334155 !important
-  cursor: pointer
-  display: inline-flex !important
+.btnExpand
+  display: inline-flex
   align-items: center
   justify-content: center
-  line-height: 1
-  transition: transform 0.2s ease, color 0.2s ease
-
-  svg
-    display: block !important
-    width: 20px !important
-    height: 20px !important
-    stroke: currentColor !important
-    stroke-width: 2.2 !important
+  width: 30px
+  height: 30px
+  padding: 0
+  border-radius: 8px
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  color: #475569
+  cursor: pointer
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease, transform 0.15s ease
+  outline: none
 
   &:hover
-    background: transparent !important
-    border: none !important
-    border-color: transparent !important
-    color: #0f172a !important
-    transform: translate(2px, -2px)
+    border-color: #CBD5E1
+    color: #0F172A
+    background: #F8FAFC
+
+  &:active
+    transform: scale(0.96)
+
+.h10Tabs
+  display: flex
+  align-items: flex-end
+  gap: 2px
+  overflow: visible
+
+.h10Tab
+  position: relative
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  padding: 7px 13px 8px
+  border: 1px solid transparent
+  border-bottom: none
+  border-radius: 8px 8px 0 0
+  background: transparent
+  color: #64748B
+  font-size: 12.5px
+  font-weight: 500
+  line-height: 1.25
+  cursor: pointer
+  outline: none
+  white-space: nowrap
+  transition: color 0.15s ease, background 0.15s ease
+
+  &:hover:not(.h10TabActive)
+    color: #1E293B
+    background: rgba(255, 255, 255, 0.6)
+
+.h10TabActive
+  background: #FFFFFF
+  color: #0F172A
+  font-weight: 600
+  border: 1px solid #E5E7EB
+  border-bottom: none
+  border-radius: 8px 8px 0 0
+  margin-bottom: -1px
+  padding-bottom: 9px
+  z-index: 2
+
+  .fNum
+    background: #F1F5F9
+    color: #0F172A
+
+.fNum
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  min-width: 18px
+  height: 17px
+  padding: 0 5px
+  border-radius: 9999px
+  background: #E5E7EB
+  color: #475569
+  font-size: 11px
+  font-weight: 600
+  line-height: 1
+
+.blockBody
+  flex: 1
+  min-height: 0
+  padding: 14px 20px
+  display: flex
+  flex-direction: column
+  background: #FFFFFF
+  border-bottom-left-radius: 13px
+  border-bottom-right-radius: 13px
+  overflow: hidden
 
 // ───── Mini Course Grid ─────
 .miniGridContainer
@@ -765,6 +1107,7 @@
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr))
   grid-auto-rows: min-content
   align-content: start
+  align-items: start
   gap: 12px
   flex: 1
   min-height: 0
@@ -772,6 +1115,7 @@
   padding: 2px 4px 2px 2px
 
 .miniCard
+  position: relative
   display: flex
   flex-direction: column
   background: #FFFFFF
@@ -780,7 +1124,7 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03)
   transition: box-shadow 0.2s, transform 0.2s
   overflow: hidden
-  min-height: 124px
+  min-height: 126px
   height: fit-content
   box-sizing: border-box
 
@@ -792,23 +1136,51 @@
   padding: 12px 14px
   display: flex
   flex-direction: column
-  min-height: 124px
-  height: 124px
+  min-height: 126px
+  height: 126px
+  border-radius: 8px
   box-sizing: border-box
 
 .miniCardHeader
   display: flex
   justify-content: space-between
   align-items: center
+  gap: 8px
   margin-bottom: 6px
 
+.miniCodeBadgeGroup
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  flex-wrap: wrap
+  min-width: 0
+
 .miniCardCode
+  display: inline-flex
+  align-items: center
   font-size: 12px
   font-weight: 600
+  color: #2c4a70
+  background: #eef4fa
+  border: 1px solid #d4e3f2
+  padding: 2px 8px
+  border-radius: 9999px
+  line-height: 1.3
+  white-space: nowrap
+
+.miniOverduePill
+  display: inline-flex
+  align-items: center
+  gap: 3px
+  padding: 2px 7px
+  border-radius: 9999px
+  background: #FEF2F2
+  border: 1px solid #FECACA
   color: #DC2626
-  background: rgba(220, 38, 38, 0.08)
-  padding: 3px 8px
-  border-radius: 20px
+  font-size: 11px
+  font-weight: 600
+  line-height: 1.3
+  white-space: nowrap
 
 .miniCardDate
   font-size: 12px
@@ -880,6 +1252,8 @@
 .cardDetails
   background: #fafafa
   border-top: 1px solid #f0f0f0
+  border-bottom-left-radius: 8px
+  border-bottom-right-radius: 8px
   padding: 12px 14px
   font-size: 12px
 

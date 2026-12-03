@@ -1,12 +1,14 @@
 import styles from '../styles/SyllabusSections.module.sass'
 import stylesB from '../styles/SyllabusPreview.module.sass';
-import {ChevronLeft, Eye, Send, MoreVertical, MessageSquare, Clock, Download, X} from 'react-feather';
+import {ChevronLeft, Eye, Send, MoreVertical, MessageSquare, Clock, Download, X, AlertTriangle} from 'react-feather';
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import { createPortal } from "react-dom";
 import {Link, useNavigate, useParams, useSearchParams} from "react-router-dom";
 import SyllabusPreview from "./SyllabusPreview.jsx";
 import Revisions from "./Revisions.jsx";
 import {fetchJson} from "../utils/api";
+import { shortDate } from '../../../shared/table/DataTable.jsx';
+import { isDeadlineOverdue, isDueToday } from '../../../shared/deadlines.js';
 
 import CourseDetails from "./CourseDetails";
 import OutcomeAlignment from './OutcomeAlignment';
@@ -232,20 +234,32 @@ const SyllabusSections = () => {
         };
     }, [isOpen]);
 
-    // Document identity (course code / title) for the header breadcrumb
-    const [courseInfo, setCourseInfo] = useState({ code: '', name: '' });
+    // Document identity (course code / title / deadline) for the header breadcrumb
+    const [courseInfo, setCourseInfo] = useState({ code: '', name: '', deadline: null, deadlineDate: null, approvedAt: null });
     useEffect(() => {
         if (!offeringID || !revisionNum) return undefined;
         let mounted = true;
         fetchJson(`/api/course-details/${offeringID}/${revisionNum}`)
             .then((data) => {
-                if (mounted) setCourseInfo({ code: data?.code ?? '', name: data?.name ?? '' });
+                if (mounted) {
+                    setCourseInfo({
+                        code: data?.code ?? '',
+                        name: data?.name ?? '',
+                        deadline: data?.deadline ?? null,
+                        deadlineDate: data?.deadlineDate ?? null,
+                        approvedAt: data?.approvedAt ?? null,
+                    });
+                }
             })
             .catch((err) => console.error('Failed to load course identity:', err));
         return () => { mounted = false; };
     }, [offeringID, revisionNum]);
 
     const statusLabel = status ? String(status).charAt(0).toUpperCase() + String(status).slice(1) : '';
+    const isPlanApproved = String(status || '').toLowerCase() === 'approved' || Boolean(courseInfo.approvedAt);
+    const isPlanOverdue = isDeadlineOverdue(courseInfo.deadline || courseInfo.deadlineDate, isPlanApproved);
+    const isPlanDueToday = isDueToday(courseInfo.deadline || courseInfo.deadlineDate, isPlanApproved);
+    const planDueLabel = courseInfo.deadlineDate ? shortDate(courseInfo.deadlineDate) : '';
 
     // Same sections, order and visibility rules as the former dropdown
     const sectionTabs = [
@@ -324,6 +338,24 @@ const SyllabusSections = () => {
                             {statusLabel && (
                                 <span className={`${styles.statusPill} ${styles[`statusPill_${String(status).toLowerCase()}`] || ''}`}>
                                     {statusLabel}
+                                </span>
+                            )}
+                            {!isPlanApproved && isPlanOverdue && (
+                                <span
+                                    className={`${styles.statusPill} ${styles.statusPill_overdue}`}
+                                    title={planDueLabel ? `Due ${planDueLabel} (must be approved by deadline)` : 'Past due date'}
+                                >
+                                    <AlertTriangle size={11} aria-hidden="true" />
+                                    {planDueLabel ? `Overdue · Due ${planDueLabel}` : 'Overdue'}
+                                </span>
+                            )}
+                            {!isPlanApproved && !isPlanOverdue && planDueLabel && (
+                                <span
+                                    className={`${styles.statusPill} ${isPlanDueToday ? styles.statusPill_dueToday : styles.statusPill_due}`}
+                                    title={`Approval deadline: ${planDueLabel}`}
+                                >
+                                    <Clock size={11} aria-hidden="true" />
+                                    {isPlanDueToday ? `Due today · ${planDueLabel}` : `Due ${planDueLabel}`}
                                 </span>
                             )}
                         </div>

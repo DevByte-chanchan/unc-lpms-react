@@ -8,6 +8,7 @@ import ForgotPassword from './shared/auth/ForgotPassword.jsx';
 import ChangePassword from './shared/auth/ChangePassword.jsx';
 import { ResetPassword, SetPassword } from './shared/auth/PasswordLinkPage.jsx';
 import ProfilePage from './shared/ProfilePage.jsx';
+import DevResetShortcut from './shared/DevResetShortcut.jsx';
 
 // Module 1: Course Assignment Pages & Context
 import { PeriodProvider } from './modules/course-assignment/services/period.jsx';
@@ -80,6 +81,7 @@ export default function App() {
     <Router>
       <PeriodProvider>
         <AuthProvider>
+          <DevResetShortcut />
           <DialogBackdrop />
           <ResizeVeil />
           <OverflowTooltip />

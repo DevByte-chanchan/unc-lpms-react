@@ -2,17 +2,16 @@ import React, {useState, useEffect} from 'react';
 import {Link, useLocation} from 'react-router-dom'
 // Same list design as the Learning Plan "Assigned Learning Plans" page (composition CoursesTable).
 import styles from '../../composition/styles/CoursesTable.module.sass';
-import Select from '../../composition/components/Select.jsx';
+import Page02Header from '../../composition/components/Page02Header.jsx';
 import tos from '../styles/TosCourseList.module.sass';
-import { ChevronRight, Download, Edit, Eye, List, Grid } from 'react-feather';
+import { ChevronRight, Download, Edit, Eye, AlertTriangle } from 'react-feather';
 import { fetchCourses } from '../services/api.js';
-import TermBar from '../../../shared/TermBar.jsx';
-import dt, { TwoLine, SearchBox, ShowingCount, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
-import { titleClass } from '../../../shared/PageTitle.jsx';
+import dt, { TwoLine, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { usePeriod } from '../../../shared/period.jsx';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
 import { TosRowBadges, LockedNote } from './TosStatusBadges.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
+import { isDeadlineOverdue } from '../../../shared/deadlines.js';
 
 const TOSCoursesTable = () => {
     const fit = useTableFit();
@@ -92,13 +91,7 @@ const TOSCoursesTable = () => {
         const openComments = examType === 'Midterm' ? (c.midtermOpenComments || 0) : (c.finalsOpenComments || 0);
         const returnCount = tos?.returnCount || 0;
         const status = tos ? tos.status : 'draft';
-        const isOverdue = (() => {
-            if (!deadline || status === 'approved') return false;
-            if (status === 'pending') {
-                return Boolean(tos?.submittedAt && new Date(tos.submittedAt) > new Date(deadline));
-            }
-            return new Date(deadline) < new Date();
-        })();
+        const isOverdue = isDeadlineOverdue(deadline, status);
         const fmt = (ts) => {
             if (!ts) return '';
             const d = new Date(ts);
@@ -197,7 +190,7 @@ const TOSCoursesTable = () => {
         const solid = row.status === 'draft' || row.status === 'returned';
         return (
             <div className={dt.rowActions}>
-                <TosRowBadges row={row} selectedStatus={selectedStatus} />
+                <TosRowBadges row={row} selectedStatus={selectedStatus} includeOverdue={false} />
                 {row.status === 'draft' && lock?.locked ? (
                     <LockedNote reason={lock.reason} />
                 ) : (
@@ -221,68 +214,59 @@ const TOSCoursesTable = () => {
         ? errorMsg
         : displayedCourses.length === 0 ? 'No courses in this status.' : 'No courses found matching your search.';
 
+    const renderCourseCodeWithOverdue = (row) => {
+        const dueLabel = row.deadline ? shortDate(row.deadline) : '';
+        return (
+            <span className={styles.codeBadgeGroup}>
+                <span className={styles.cardCode}>{row.code}</span>
+                {row.isOverdue && (
+                    <span
+                        className={styles.inlineOverduePill}
+                        title={dueLabel ? `Due ${dueLabel}` : 'Past due date'}
+                    >
+                        <AlertTriangle size={11} aria-hidden="true" />
+                        Overdue
+                    </span>
+                )}
+            </span>
+        );
+    };
+
+    const headerStatusTabs = statusTabs.map((tab) => ({
+        key: tab.value,
+        label: tab.label,
+        count: loading ? '' : (statusCounts[tab.value] || 0),
+    }));
+
     return (
         <div className={styles['courses-table']}>
-            <div className={`${styles.header} ${styles.listHeader}`}>
-                <div className={styles.headerLeft}>
-                    <h1 className={titleClass}>Assigned Table of Specifications</h1>
-                </div>
-            </div>
+            {/* PAGE-02: Two-Tier Studio Header (Term picker + Exam Period selector) */}
+            <Page02Header
+                title="Assigned Table of Specifications"
+                subtitle="Create, revise, and track your Midterm and Final tables of specifications."
+                statusTabs={headerStatusTabs}
+                selectedStatus={selectedStatus}
+                onSelectStatus={(val) => handleStatusChange({ target: { value: val } })}
+                searchValue={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search course code or name..."
+                searchLabel="Search course code or name"
+                showCount={!loading && !errorMsg}
+                visibleCount={filteredCourses.length}
+                unitNoun="courses"
+                viewMode={viewMode === 'cards' ? 'grid' : 'list'}
+                onViewModeChange={(mode) => setViewMode(mode === 'grid' ? 'cards' : 'list')}
+                examPeriod={{
+                    value: examType,
+                    options: [
+                        { value: 'Midterm', label: 'Midterm' },
+                        { value: 'Finals', label: 'Finals' },
+                    ],
+                    onChange: setExamType,
+                }}
+            />
 
-            {/* Current Term row under the title (shared/TermBar.jsx): exam period beside it, status filter on the right. */}
-            <TermBar
-                right={
-                    <div className={styles['filter-container']}>
-                        <div className={styles['segmented-control']} role="tablist" aria-label="Filter by status">
-                            {statusTabs.map(tab => (
-                                <button
-                                    key={tab.value}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={selectedStatus === tab.value}
-                                    className={`${styles['control-item']} ${selectedStatus === tab.value ? styles['active'] : ''}`}
-                                    onClick={() => handleStatusChange({ target: { value: tab.value } })}
-                                >
-                                    <span>{tab.label}</span>
-                                    <span className={styles.itemBadge}>{loading ? '' : (statusCounts[tab.value] || 0)}</span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                }
-            >
-                <Select variant="pill" value={examType} onChange={e => setExamType(e.target.value)} aria-label="Exam period">
-                    <option value="Midterm">Midterm</option>
-                    <option value="Finals">Finals</option>
-                </Select>
-            </TermBar>
-
-            <div className={styles.tableControlsOuter}>
-                <SearchBox value={searchQuery} onChange={setSearchQuery} placeholder="Search course code or name…" label="Search course code or name" />
-                {!loading && !errorMsg && <ShowingCount count={filteredCourses.length} noun="courses" />}
-
-                <div className={styles.layoutToggles}>
-                    <button
-                        type="button"
-                        className={`${styles.toggleBtn} ${viewMode === 'list' ? styles.active : ''}`}
-                        onClick={() => setViewMode('list')}
-                        title="List View"
-                        aria-pressed={viewMode === 'list'}
-                    >
-                        <List size={18} />
-                    </button>
-                    <button
-                        type="button"
-                        className={`${styles.toggleBtn} ${viewMode === 'cards' ? styles.active : ''}`}
-                        onClick={() => setViewMode('cards')}
-                        title="Grid View"
-                        aria-pressed={viewMode === 'cards'}
-                    >
-                        <Grid size={18} />
-                    </button>
-                </div>
-            </div>
-
+            <div className={styles.workspaceBody}>
             {loading && <div style={{ padding: '0 10px', color: '#666' }}>Loading...</div>}
 
             {!loading && viewMode === 'list' && (
@@ -302,7 +286,9 @@ const TOSCoursesTable = () => {
                         {!errorMsg && filteredCourses.map((row, index) => (
                             <tr key={index}>
                                 <td className={dt.cDate}>{shortDate(nonDraft ? row.dateSubmitted : row.dateAssigned)}</td>
-                                <td className={dt.cMain} title={`${row.code} — ${row.name}`}><TwoLine primary={row.code} secondary={row.name} /></td>
+                                <td className={dt.cMain} title={`${row.code} — ${row.name}`}>
+                                    <TwoLine primary={renderCourseCodeWithOverdue(row)} secondary={row.name} />
+                                </td>
                                 {showReviewer && <td className={dt.cDate}>{shortDate(row.dateStatus || row.dateSubmitted)}</td>}
                                 {showReviewer && <td className={dt.cPerson} title={reviewerOf(row)}>{reviewerOf(row)}</td>}
                                 {!nonDraft && <td className={dt.cDate}>{shortDate(row.update)}</td>}
@@ -333,7 +319,7 @@ const TOSCoursesTable = () => {
                             <div key={index} className={styles.gridCard}>
                                 <div className={styles.cardMain}>
                                     <div className={styles.cardHeader}>
-                                        <span className={styles.cardCode}>{row.code}</span>
+                                        {renderCourseCodeWithOverdue(row)}
                                         <span className={styles.cardDate} title={`${dateLabel}: ${shortDate(cardDate)}`}>
                                             <span className={tos.dateLabel}>{dateLabel}</span>{shortDate(cardDate)}
                                         </span>
@@ -342,8 +328,8 @@ const TOSCoursesTable = () => {
                                     {showReviewer && (
                                         <div className={tos.cardMeta}>{selectedStatus === 'returned' ? 'Returned by' : 'Approved by'} {reviewerOf(row)}</div>
                                     )}
-                                    {(row.isOverdue || selectedStatus === 'returned' || (selectedStatus === 'pending' && row.returnCount >= 1)) && (
-                                        <div className={tos.cardBadges}><TosRowBadges row={row} selectedStatus={selectedStatus} long /></div>
+                                    {(selectedStatus === 'returned' || (selectedStatus === 'pending' && row.returnCount >= 1)) && (
+                                        <div className={tos.cardBadges}><TosRowBadges row={row} selectedStatus={selectedStatus} long includeOverdue={false} /></div>
                                     )}
                                     <div className={styles.cardFooter}>
                                         <div className={styles.cardActionsGroup}>
@@ -381,6 +367,7 @@ const TOSCoursesTable = () => {
                     onClose={closeDoc}
                 />
             )}
+            </div>
         </div>
     );
 };

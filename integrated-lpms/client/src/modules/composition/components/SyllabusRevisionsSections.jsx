@@ -526,6 +526,8 @@ const SyllabusRevisionsSections = ({status}) => {
                                                         <option value="Pre-Class">Pre-Class</option>
                                                         <option value="In-Class">In-Class</option>
                                                         <option value="Post-Class">Post-Class</option>
+                                                        <option value="Asynchronous">Asynchronous</option>
+                                                        <option value="Synchronous">Synchronous</option>
                                                     </select>
                                                 </div>
                                             </div>

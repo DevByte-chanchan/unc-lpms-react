@@ -36,6 +36,7 @@ const ImportPreviousModal = ({
     weekId,
     weekNumber = 1,
     isOrientation = false,
+    courseHasLab = true,
     existingTopics = [],
     existingTlas = [],
     existingRefs = [],
@@ -337,7 +338,7 @@ const ImportPreviousModal = ({
                                                     <div className={styles.pillRow}>
                                                         {tla.classPhase && <span className={styles.metaPill}>{tla.classPhase}</span>}
                                                         {tla.performedBy && <span className={styles.metaPill}>{tla.performedBy}</span>}
-                                                        {tla.isLab && <span className={styles.labPill}>Lab</span>}
+                                                        {courseHasLab && tla.isLab && <span className={styles.labPill}>Lab</span>}
                                                         {(tla.assessmentType || tla.assessmentDetail) && (
                                                             <span className={styles.assPill}>
                                                                 <Award size={10} />

@@ -5,6 +5,7 @@ import { usePeriod } from '../../../shared/period.jsx';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
 import TosReviewListView from './TosReviewListView.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
+import { isDeadlineOverdue } from '../../../shared/deadlines.js';
 
 const ProgramHeadTOSCoursesTable = () => {
     const { currentPeriod, isCurrentTermActive } = usePeriod();
@@ -79,13 +80,7 @@ const ProgramHeadTOSCoursesTable = () => {
             const openComments = examType === 'Midterm' ? (row.midtermOpenComments || 0) : (row.finalsOpenComments || 0);
             const returnCount = tos?.returnCount || 0;
             const status = tos ? tos.status : 'draft';
-            const isOverdue = (() => {
-                if (!deadline || status === 'approved') return false;
-                if (status === 'pending') {
-                    return Boolean(tos?.submittedAt && new Date(tos.submittedAt) > new Date(deadline));
-                }
-                return new Date(deadline) < new Date();
-            })();
+            const isOverdue = isDeadlineOverdue(deadline, status);
             const fmt = (ts) => {
                 if (!ts) return '';
                 const d = new Date(ts);

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Calendar, RotateCw, CheckCircle, Clock, AlertTriangle } from 'react-feather';
+import { Calendar, RotateCw, CheckCircle, Clock, AlertTriangle, Bookmark } from 'react-feather';
 import styles from '../styles/Dashboard.module.sass';
 import { fmtDate, formatSemester } from '../services/periodLabel.js';
+import { shortDate } from '../../../shared/table/DataTable.jsx';
 import {
     manilaToday,
     termWeeks,
@@ -10,11 +11,81 @@ import {
     calendarRows,
     nextCalendarDate,
     calendarChecks,
+    termDeadlines,
 } from '../services/termCalendar.js';
+
+const PinnedDeadlinesList = ({ deadlines, compact = false }) => {
+    return (
+        <div className={compact ? styles.pinnedDeadlinesFront : styles.pinnedDeadlinesBack}>
+            <div className={styles.pinnedDeadlinesHeader}>
+                <div className={styles.pinnedDeadlinesTitle}>
+                    <Bookmark size={12} className={styles.pinnedIcon} />
+                    <span>Pinned Deadlines</span>
+                </div>
+            </div>
+
+            <div className={styles.pinnedDeadlinesRows}>
+                {deadlines.map((dl) => (
+                    <div
+                        key={dl.key}
+                        className={styles.pinnedDeadlineRow}
+                        title={dl.day ? `${dl.label} — ${fmtDate(dl.day)}` : `${dl.label} (not set yet)`}
+                    >
+                        <span className={styles.pinnedDeadlineLabel}>{dl.shortLabel}</span>
+                        <span className={styles.pinnedDeadlineRight}>
+                            {dl.day ? (
+                                <>
+                                    <span className={styles.pinnedDeadlineDate}>{shortDate(dl.day)}</span>
+                                    <span className={styles.pinnedDeadlineHint}>({dl.hint.toLowerCase()})</span>
+                                </>
+                            ) : (
+                                <span className={styles.unsetItalic}>Not set</span>
+                            )}
+                        </span>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
 
 const CurrentTermCard = ({ term, loading }) => {
     const [isFlipped, setIsFlipped] = useState(false);
+    const [settledBack, setSettledBack] = useState(false);
+    const [restoringFlip, setRestoringFlip] = useState(false);
     const today = manilaToday();
+
+    const handleShowCalendar = () => {
+        setRestoringFlip(false);
+        setSettledBack(false);
+        setIsFlipped(true);
+    };
+
+    const handleBackToTerm = () => {
+        if (settledBack) {
+            // Instantly re-engage 3D rotateY(180deg) with transition disabled for 1 frame,
+            // then animate smoothly from 180deg back to 0deg.
+            setRestoringFlip(true);
+            setSettledBack(false);
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    setRestoringFlip(false);
+                    setIsFlipped(false);
+                });
+            });
+        } else {
+            setIsFlipped(false);
+        }
+    };
+
+    React.useEffect(() => {
+        if (!isFlipped) {
+            setSettledBack(false);
+            return undefined;
+        }
+        const timer = setTimeout(() => setSettledBack(true), 620);
+        return () => clearTimeout(timer);
+    }, [isFlipped]);
 
     if (loading) {
         return (
@@ -40,6 +111,7 @@ const CurrentTermCard = ({ term, loading }) => {
     const nextDate = nextCalendarDate(term, today);
     const rows = calendarRows(term, today);
     const checks = calendarChecks(term);
+    const deadlines = termDeadlines(term, today);
 
     // Days left label for badge
     const daysLeftText = progress?.daysLeft != null
@@ -48,9 +120,9 @@ const CurrentTermCard = ({ term, loading }) => {
 
     return (
         <div className={styles.flipCardContainer}>
-            <div className={`${styles.flipCardInner} ${isFlipped ? styles.isFlipped : ''}`}>
+            <div className={`${styles.flipCardInner} ${isFlipped ? styles.isFlipped : ''} ${settledBack ? styles.settledBack : ''} ${restoringFlip ? styles.restoringFlip : ''}`}>
                 {/* ════════════ FRONT FACE: CURRENT TERM ════════════ */}
-                <div className={`${styles.cardFace} ${styles.cardFront}`}>
+                <div className={`${styles.cardFace} ${styles.cardFront}`} aria-hidden={isFlipped}>
                     {/* Desk Calendar Binder Rings & Punch Holes */}
                     <div className={styles.binderRingLeft} />
                     <div className={styles.binderHoleLeft} />
@@ -81,11 +153,14 @@ const CurrentTermCard = ({ term, loading }) => {
                         </div>
 
                         <div className={styles.frontBottom}>
+                            {/* Pinned Learning Plan & TOS Deadlines (grey & clean, matching Upcoming Milestone) */}
+                            <PinnedDeadlinesList deadlines={deadlines} compact />
+
                             {nextDate && (
                                 <div className={styles.nextMilestoneBox}>
                                     <div className={styles.nextMilestoneEyebrow}>
                                         <Clock size={12} />
-                                        <span>Upcoming Milestone</span>
+                                        <span>{nextDate.isDeadline ? 'Upcoming Deadline' : 'Upcoming Milestone'}</span>
                                     </div>
                                     <div className={styles.nextMilestoneText}>
                                         Next: <strong>{nextDate.label}</strong> · {fmtDate(nextDate.day)}{' '}
@@ -97,7 +172,7 @@ const CurrentTermCard = ({ term, loading }) => {
                             <button
                                 type="button"
                                 className={styles.flipBtnFront}
-                                onClick={() => setIsFlipped(true)}
+                                onClick={handleShowCalendar}
                                 title="View School Calendar"
                                 aria-label="View School Calendar"
                             >
@@ -109,7 +184,7 @@ const CurrentTermCard = ({ term, loading }) => {
                 </div>
 
                 {/* ════════════ BACK FACE: SCHOOL CALENDAR ════════════ */}
-                <div className={`${styles.cardFace} ${styles.cardBack}`}>
+                <div className={`${styles.cardFace} ${styles.cardBack}`} aria-hidden={!isFlipped}>
                     {/* Desk Calendar Binder Rings & Punch Holes */}
                     <div className={styles.binderRingLeft} />
                     <div className={styles.binderHoleLeft} />
@@ -123,6 +198,11 @@ const CurrentTermCard = ({ term, loading }) => {
                             <span className={styles.headerTitle}>School Calendar</span>
                         </div>
                         <span className={styles.backTermBadge}>{term.school_year}</span>
+                    </div>
+
+                    {/* Pinned Deadlines Strip (stays pinned above scrollable area) */}
+                    <div className={styles.pinnedDeadlinesSlot}>
+                        <PinnedDeadlinesList deadlines={deadlines} />
                     </div>
 
                     {/* Back Face Scrollable Content */}
@@ -166,7 +246,7 @@ const CurrentTermCard = ({ term, loading }) => {
                             </div>
                         </div>
 
-                        {/* Enhanced Milestone Timeline */}
+                        {/* Milestone Timeline (with clean inline deadline entries) */}
                         <div className={styles.timelineSection}>
                             <ol aria-label="School calendar milestones" className={styles.milestoneList}>
                                 {rows.map((r, i) => {
@@ -174,6 +254,7 @@ const CurrentTermCard = ({ term, loading }) => {
                                     const isDone = r.state === 'done';
                                     const isUnset = r.state === 'unset';
                                     const isUpcoming = r.state === 'upcoming';
+                                    const isDeadline = Boolean(r.isDeadline);
                                     const isLast = i === rows.length - 1;
 
                                     if (isNext) {
@@ -185,13 +266,51 @@ const CurrentTermCard = ({ term, loading }) => {
                                                 </div>
                                                 <div className={styles.standoutCard}>
                                                     <div className={styles.standoutHeader}>
-                                                        <span className={styles.standoutLabel}>{r.label}</span>
+                                                        <span className={styles.standoutLabel}>
+                                                            {isDeadline && <Bookmark size={12} className={styles.inlineDeadlineIcon} />}
+                                                            {r.label}
+                                                        </span>
                                                         <span className={styles.standoutNextBadge}>Next</span>
                                                     </div>
                                                     <div className={styles.standoutDateRow}>
                                                         <strong>{fmtDate(r.day)}</strong>
                                                         {r.hint && (
                                                             <span className={styles.standoutHint}> · {r.hint}</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </li>
+                                        );
+                                    }
+
+                                    if (isDeadline) {
+                                        return (
+                                            <li
+                                                key={r.key}
+                                                className={`${styles.milestoneItem} ${styles.milestoneItemDeadline} ${isDone ? styles.milestoneDone : ''}`}
+                                            >
+                                                {!isLast && <span aria-hidden="true" className={styles.milestoneConnector} />}
+                                                <div className={styles.milestoneMarkerCol}>
+                                                    {isDone ? (
+                                                        <CheckCircle size={15} className={styles.doneCheckIcon} />
+                                                    ) : (
+                                                        <span className={styles.deadlineMarkerDot} />
+                                                    )}
+                                                </div>
+                                                <div className={`${styles.deadlineTimelineCard} ${isDone ? styles.deadlineTimelineCardDone : ''}`}>
+                                                    <div className={styles.deadlineTimelineHeader}>
+                                                        <span className={styles.deadlineTimelineLabel}>
+                                                            <Bookmark size={11} className={styles.inlineDeadlineIcon} />
+                                                            {r.label}
+                                                        </span>
+                                                        <span className={`${styles.deadlineTag} ${isDone ? styles.deadlineTagDone : ''}`}>
+                                                            {isDone ? 'Done' : 'Deadline'}
+                                                        </span>
+                                                    </div>
+                                                    <div className={styles.deadlineTimelineDate}>
+                                                        <strong>{fmtDate(r.day)}</strong>
+                                                        {isUpcoming && r.hint && (
+                                                            <span className={styles.timelineHint}> ({r.hint})</span>
                                                         )}
                                                     </div>
                                                 </div>
@@ -252,7 +371,7 @@ const CurrentTermCard = ({ term, loading }) => {
                         <button
                             type="button"
                             className={styles.flipBtnBack}
-                            onClick={() => setIsFlipped(false)}
+                            onClick={handleBackToTerm}
                             title="Back to Term"
                             aria-label="Back to Term"
                         >

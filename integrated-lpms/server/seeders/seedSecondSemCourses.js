@@ -867,7 +867,9 @@ async function seedApprovedRevision({
 // ---------------------------------------------------------------------------
 async function seedCourse(data, ctx, t) {
   const code = data.meta.course_no;
-  const { program, actors, periodsByRev, activePeriod } = ctx;
+  const { program, actors, periodsByRev, activePeriod, seedCurrentDraft = true } = ctx;
+  const latestHistoricalPeriod = periodsByRev.get(4)?.period || Array.from(periodsByRev.values()).pop()?.period || null;
+  const courseOriginPeriod = activePeriod || latestHistoricalPeriod;
 
   let course = await db.Course.findOne({ where: { course_no: code, archived: false }, transaction: t });
   if (!course) {
@@ -881,8 +883,8 @@ async function seedCourse(data, ctx, t) {
       year_lvl: data.meta.year_lvl,
       prerequisites_text: data.meta.prerequisites_text,
       semester: 2,
-      term: activePeriod.label,
-      academic_period_id: activePeriod.academic_period_id,
+      term: courseOriginPeriod ? courseOriginPeriod.label : '2nd Semester SY 2025-2026',
+      academic_period_id: courseOriginPeriod ? courseOriginPeriod.academic_period_id : null,
     }, { transaction: t });
   } else {
     const courseFixes = {};
@@ -900,6 +902,34 @@ async function seedCourse(data, ctx, t) {
           { where: { course_id: course.course_id, course_name: { [Op.like]: '%Egineering%' } }, transaction: t },
         );
       }
+    }
+  }
+
+  // Link the Industry Consultant (e.g. Roberto Cruz) across M1 & M3 tables so future submissions are unblocked
+  if (actors.consultant) {
+    const icId = actors.consultant.industry_consultant_id || 1;
+    if (db.ConsultantCourse) {
+      await db.ConsultantCourse.findOrCreate({
+        where: { industry_consultant_id: icId, course_id: course.course_id },
+        defaults: {
+          industry_consultant_id: icId,
+          course_id: course.course_id,
+          course_code: course.course_no,
+        },
+        transaction: t,
+      });
+    }
+    if (db.CourseConsultant) {
+      await db.CourseConsultant.findOrCreate({
+        where: { course_id: course.course_id, consultant_user_id: actors.consultant.user_id },
+        defaults: {
+          course_id: course.course_id,
+          consultant_user_id: actors.consultant.user_id,
+          assigned_by_user_id: actors.programHead?.user_id || 2,
+          is_active: true,
+        },
+        transaction: t,
+      });
     }
   }
 
@@ -933,6 +963,22 @@ async function seedCourse(data, ctx, t) {
     prevOfferingId = r.offering.pc_offering_id;
     latestApprovedOffering = r.offering;
     revisionResults.push({ rev: spec.revisionNumber, offeringId: r.offering.pc_offering_id, action: r.action });
+  }
+
+  // When seeding historical baselines during master seed (before a 2nd Semester term is open),
+  // stop after Revisions 1 -> 4 Approved so no premature 2nd-Sem draft is created under 1st Sem.
+  if (!seedCurrentDraft || !activePeriod) {
+    return {
+      code,
+      title: course.course_title,
+      revisions: revisionResults,
+      currentOfferingId: null,
+      currentRevision: latestApprovedOffering ? Number(latestApprovedOffering.revision_number || 4) : 4,
+      currentStatus: 'historical-only',
+      instructor: instructorUser.name,
+      referencesCreated: refs.created,
+      referencesFiled: refs.idByKey.size,
+    };
   }
 
   // Current-term offering (2nd Semester SY 2026-2027, Revision 4 Draft)
@@ -1012,12 +1058,48 @@ async function seedCourse(data, ctx, t) {
 }
 
 // ---------------------------------------------------------------------------
-async function seedSecondSemCourses() {
+function validateAllSecondSemData() {
   for (const data of COURSES) {
     for (const spec of REVISION_TERMS) {
       validateCourseData(buildRevisionVariant(data, spec.revisionNumber), ` Rev ${spec.revisionNumber}`);
     }
   }
+}
+
+/**
+ * Seed the closed historical 2nd-Semester terms (SY 2022-2023 .. SY 2025-2026) and
+ * Approved Revisions 1 -> 4 for BIT324L (Software Engineering) and BIT322L
+ * (Applications Development and Emerging Technologies).
+ *
+ * Safe to run inside `seedIntegratedMaster()` (while 1st Semester is active) so that
+ * whenever 2nd Semester opens or those courses are assigned, their previous-term COAEP,
+ * CO-PO alignments, ILOs, references, and 16-week curriculum are already ready to inherit
+ * and import (just like HCI and OOP).
+ */
+async function seedSecondSemHistory(transaction = null) {
+  validateAllSecondSemData();
+
+  const run = async (t) => {
+    const program = await db.Program.findOne({ where: { code: 'BSIT' }, transaction: t });
+    if (!program) throw new Error('BSIT program not found.');
+
+    const actors = await resolveActors(program, t);
+    const { byRev: periodsByRev, createdCount: termsCreated } = await ensureRevisionPeriods(t);
+    const ctx = { program, actors, periodsByRev, activePeriod: null, seedCurrentDraft: false };
+
+    const results = [];
+    for (const data of COURSES) {
+      results.push(await seedCourse(data, ctx, t));
+    }
+    return { termsCreated, activePeriod: null, results };
+  };
+
+  if (transaction) return run(transaction);
+  return db.sequelize.transaction(run);
+}
+
+async function seedSecondSemCourses() {
+  validateAllSecondSemData();
 
   return db.sequelize.transaction(async (t) => {
     const program = await db.Program.findOne({ where: { code: 'BSIT' }, transaction: t });
@@ -1031,7 +1113,7 @@ async function seedSecondSemCourses() {
 
     const actors = await resolveActors(program, t);
     const { byRev: periodsByRev, createdCount: termsCreated } = await ensureRevisionPeriods(t);
-    const ctx = { program, actors, periodsByRev, activePeriod };
+    const ctx = { program, actors, periodsByRev, activePeriod, seedCurrentDraft: true };
 
     const results = [];
     for (const data of COURSES) {
@@ -1058,4 +1140,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { seedSecondSemCourses, validateCourseData };
+module.exports = { seedSecondSemCourses, seedSecondSemHistory, validateCourseData };

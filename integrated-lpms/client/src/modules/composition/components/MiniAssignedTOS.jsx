@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import PeriodSelector from '../../../shared/PeriodSelector.jsx';
 import { usePeriod, useTermFilter } from '../../../shared/period.jsx';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, ChevronRight, Edit, Lock } from 'react-feather';
+import { ChevronRight, Edit, Lock, AlertTriangle } from 'react-feather';
+import DashPanelHeader from './DashPanelHeader.jsx';
 import styles from '../styles/Dashboard.module.sass';
 import { useCurrentUser } from '../services/currentUser.jsx';
 import { fetchCourses as fetchTosCourses } from '../../tos-composition/services/api.js';
+import { shortDate } from '../../../shared/table/DataTable.jsx';
+import { isDeadlineOverdue, toManilaDay } from '../../../shared/deadlines.js';
 
 const formatDate = (dateString) => {
     if (!dateString) return '-';
@@ -70,11 +72,17 @@ const MiniAssignedTOS = () => {
                 : status === 'PENDING'
                     ? (tos?.submittedAt || c.dateAssigned)
                     : (c.dateAssigned || c.updatedAt);
+        const deadline = c.midtermDeadline || tos?.deadline || null;
+        const deadlineDate = toManilaDay(deadline);
+        const isOverdue = isDeadlineOverdue(deadline, status);
         return {
             ...c,
             status,
             locked,
             lockReason,
+            deadline,
+            deadlineDate,
+            isOverdue,
             displayDate: formatDate(dateVal),
         };
     });
@@ -116,51 +124,17 @@ const MiniAssignedTOS = () => {
     };
 
     return (
-        <div className={styles.blockCard}>
-            {/* Header Strip */}
-            <div className={styles.blockHeader}>
-                <div className={styles.blockTitleGroup}>
-                    <h3>Assigned TOS</h3>
-                    <span className={styles.totalBadge}>Total: {totalCount}</span>
-                </div>
-
-                <div className={styles.headerActions}>
-                    {/* Year & Semester dropdowns — left of status filter */}
-                    <div className={styles.miniTermFilters}>
-                        {/* The app-wide Current Term selector (same terms on every page). */}
-                        <PeriodSelector prominent={false} />
-                    </div>
-
-                    {/* Status filter tabs / segmented control */}
-                    <div className={styles.segmentedControl}>
-                        {statusTabs.map((tab) => {
-                            const active = selectedStatus === tab.key;
-                            return (
-                                <button
-                                    key={tab.key}
-                                    type="button"
-                                    className={`${styles.controlItem} ${active ? styles.active : ''}`}
-                                    onClick={() => setSelectedStatus(tab.key)}
-                                >
-                                    <span>{tab.label}</span>
-                                    <span className={styles.itemBadge}>{tab.count}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    {/* ExternalLink icon button directing to assigned TOS page */}
-                    <button
-                        type="button"
-                        className={styles.goToIconBtn}
-                        onClick={() => navigate('/instructor/assigned-tos', { state: { initialStatus: selectedStatus.toLowerCase() } })}
-                        title="Go to Assigned TOS"
-                        aria-label="Go to Assigned TOS"
-                    >
-                        <ExternalLink size={20} color="#334155" />
-                    </button>
-                </div>
-            </div>
+        <section className={styles.blockCard}>
+            {/* DASH-10: Document Sheet Folder Tabs Header */}
+            <DashPanelHeader
+                title="Assigned TOS"
+                totalCount={totalCount}
+                statusTabs={statusTabs}
+                selectedStatus={selectedStatus}
+                onSelectStatus={setSelectedStatus}
+                onExpand={() => navigate('/instructor/assigned-tos', { state: { initialStatus: selectedStatus.toLowerCase() } })}
+                expandTitle="Go to Assigned TOS"
+            />
 
             {/* Content Body */}
             <div className={styles.blockBody}>
@@ -168,11 +142,24 @@ const MiniAssignedTOS = () => {
                     <div className={styles.emptyState}>Loading assigned table of specifications...</div>
                 ) : filteredRows.length > 0 ? (
                     <div className={styles.miniGridContainer}>
-                        {filteredRows.map((row) => (
+                        {filteredRows.map((row) => {
+                            const dueLabel = row.deadlineDate ? shortDate(row.deadlineDate) : '';
+                            return (
                             <div key={row.pcOfferingId} className={styles.miniCard}>
                                 <div className={styles.miniCardMain}>
                                     <div className={styles.miniCardHeader}>
-                                        <span className={styles.miniCardCode}>{row.code}</span>
+                                        <div className={styles.miniCodeBadgeGroup}>
+                                            <span className={styles.miniCardCode}>{row.code}</span>
+                                            {row.isOverdue && (
+                                                <span
+                                                    className={styles.miniOverduePill}
+                                                    title={dueLabel ? `Due ${dueLabel}` : 'Overdue'}
+                                                >
+                                                    <AlertTriangle size={10} aria-hidden="true" />
+                                                    Overdue
+                                                </span>
+                                            )}
+                                        </div>
                                         <span className={styles.miniCardDate}>{row.displayDate}</span>
                                     </div>
                                     <div className={styles.miniCardTitle} title={row.name}>
@@ -217,7 +204,8 @@ const MiniAssignedTOS = () => {
                                     </div>
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 ) : (
                     <div className={styles.emptyState}>
@@ -225,7 +213,7 @@ const MiniAssignedTOS = () => {
                     </div>
                 )}
             </div>
-        </div>
+        </section>
     );
 };
 

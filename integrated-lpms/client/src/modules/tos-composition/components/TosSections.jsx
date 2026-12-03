@@ -21,6 +21,7 @@ import { isBuilderItemComplete, validateBuilderItem, trimBlankMcChoices } from '
 import { fetchOutcomes, fetchItems, saveOutcomes, saveItems, fetchCourse, updateCourse, updateStatus, fetchStatus, fetchComments, createComment, deleteComment, resolveComment, fetchAttachments, ACTIVE_PERIOD } from '../services/api.js';
 import { useAuth } from '../../../shared/AuthContext.jsx';
 import { initialsOf } from '../../../shared/initials.js';
+import { isDeadlineOverdue } from '../../../shared/deadlines.js';
 
 const BLOOM_LEVELS = [
     'Remembering', 'Understanding', 'Applying',
@@ -160,13 +161,7 @@ const TosSections = ({role = 'instructor'}) => {
     const reviewerDisplayName = courseReviewerName || (isDeanReviewed ? 'Dean' : 'Program Head');
     const reviewerRoleLabel = isDeanReviewed ? 'Dean' : 'Program Head';
     const [statusTimestamps, setStatusTimestamps] = useState({ createdAt: null, submittedAt: null, returnedAt: null, approvedAt: null });
-    const isOverdue = (() => {
-        if (!deadline || effectiveStatus === 'approved') return false;
-        if (effectiveStatus === 'pending') {
-            return Boolean(statusTimestamps.submittedAt && new Date(statusTimestamps.submittedAt) > new Date(deadline));
-        }
-        return new Date(deadline) < new Date();
-    })();
+    const isOverdue = isDeadlineOverdue(deadline, effectiveStatus);
     const displayCourseName = courseNameState || courseName;
     const displaySemester = semesterState || fromSemester;
     const displaySchoolYear = String(schoolYearState || fromSchoolYear || '').includes('-')

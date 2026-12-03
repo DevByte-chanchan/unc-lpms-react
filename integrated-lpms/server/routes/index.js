@@ -85,6 +85,9 @@ router.get('/auth/me', authCtrl.getMe);
 router.get('/auth/session', authCtrl.getSession);
 // Superuser only, development server only (the controller checks both).
 router.post('/auth/reset-database', requireAuth, requireRole('Superuser'), authCtrl.resetDatabase);
+if (process.env.NODE_ENV !== 'production') {
+  router.post('/dev/reset-database', authCtrl.devResetDatabase);
+}
 router.post('/auth/switch-role', requireAuth, authCtrl.switchRole);
 router.post('/auth/change-password', requireAuth, authCtrl.changePassword);
 router.post('/auth/forgot-password', authCtrl.forgotPassword);

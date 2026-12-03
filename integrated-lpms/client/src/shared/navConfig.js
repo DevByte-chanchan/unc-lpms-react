@@ -78,9 +78,9 @@ export const SIDEBAR_ITEMS = {
   ],
   'Program Head': [
     { label: 'Course Offerings', path: '/program-head/course-offerings', icon: 'book' },
+    { label: 'Program Documents', path: '/program-head/program-documents', icon: 'folder' },
     { label: 'Course Assignment', path: '/program-head/course-assignments', icon: 'clipboard', matchPaths: ['/program-head/course-assignments', '/program-head/course-assignment'] },
     { label: 'Industry Consultants', path: '/program-head/industry-consultants', icon: 'briefcase' },
-    { label: 'Program Documents', path: '/program-head/program-documents', icon: 'folder' },
     { label: 'Learning Plan Approval', path: '/program-head/learning-plans', icon: 'fileText', matchPaths: ['/program-head/learning-plans', '/submissions/review'] },
     { label: 'TOS Approval', path: '/program-head/tos', icon: 'table', matchPaths: ['/program-head/tos'] },
   ],

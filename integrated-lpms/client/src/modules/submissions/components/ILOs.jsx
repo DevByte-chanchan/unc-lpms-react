@@ -39,6 +39,7 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
                         const iloNumber = isOrientation ? 0 : iloDisplaySequence;
                         const label = isOrientation ? "Course Orientation" : `CO ${coDisplayCounter} - ILO ${iloNumber}`;
 
+                        const defaultOrientHours = data.course?.orientationHours ?? (data.course?.courseHasLab === false ? 1 : 2);
                         processedILOs.push({
                             ...ilo,
                             co_id: co.co_id,
@@ -47,7 +48,7 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
                             iloNumber: iloNumber,
                             isOrientation: isOrientation,
                             entryLabel: label,
-                            hours: isOrientation ? (ilo.hours || 2) : (ilo.hours || 0),
+                            hours: isOrientation ? (ilo.hours ?? defaultOrientHours) : (ilo.hours || 0),
                             formattedWeekStr: isOrientation ? (ilo.formattedWeekStr || 'Week 1') : (ilo.formattedWeekStr || '')
                         });
 
@@ -249,7 +250,7 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
                                                         <span className={styles.kickoffTitle}>Course Orientation</span>
                                                         <span className={styles.weekHourBadge}>
                                                             <Clock size={12} className={styles.badgeClockIcon} />
-                                                            <span>{courseOrientation.formattedWeekStr} &bull; {courseOrientation.hours} Hrs</span>
+                                                            <span>{courseOrientation.formattedWeekStr} &bull; {courseOrientation.hours} {Number(courseOrientation.hours) === 1 ? 'Hr' : 'Hrs'}</span>
                                                         </span>
                                                     </div>
                                                     {courseOrientation.description && (
@@ -281,17 +282,20 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
                                 const gridExams = [];
                                 const nextCo = array[coIndex + 1];
 
+                                const examWeekHrs = iloData.course?.examWeekHours || iloData.course?.weeklyContactHours || 5;
+                                const examHrUnit = Number(examWeekHrs) === 1 ? 'Hr' : 'Hrs';
+
                                 if (co.coNumber === 1 && (!nextCo || nextCo.coNumber === 2) && !searchTerm) {
                                     gridExams.push(renderExamMilestone('grid-prelim', 'Prelim', null));
                                 }
                                 if (co.coNumber === 2 && (!nextCo || nextCo.coNumber === 3) && !searchTerm) {
-                                    gridExams.push(renderExamMilestone('grid-midterm', 'Midterm', 'Week 9 • 5 Hr'));
+                                    gridExams.push(renderExamMilestone('grid-midterm', 'Midterm', `Week 9 • ${examWeekHrs} ${examHrUnit}`));
                                 }
                                 if (co.coNumber === 3 && (!nextCo || nextCo.coNumber === 4) && !searchTerm) {
                                     gridExams.push(renderExamMilestone('grid-semifinal', 'Semifinal', null));
                                 }
                                 if (co.coNumber === 4 && (!nextCo || nextCo.coNumber > 4) && !searchTerm) {
-                                    gridExams.push(renderExamMilestone('grid-finals', 'Final', 'Week 18 • 5 Hr'));
+                                    gridExams.push(renderExamMilestone('grid-finals', 'Final', `Week 18 • ${examWeekHrs} ${examHrUnit}`));
                                 }
 
                                 const coTotalBadges = (co.weeks || []).reduce(

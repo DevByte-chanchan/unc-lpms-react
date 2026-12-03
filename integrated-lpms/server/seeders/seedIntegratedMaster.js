@@ -15,14 +15,16 @@ const {
 } = require('./hciFoundationData');
 const { seedOopRevisions } = require('./seedOopRevisions');
 const { seedTosSamples } = require('./seedTosSamples');
+const { seedSecondSemHistory } = require('./seedSecondSemCourses');
 
 async function seedIntegratedMaster() {
   const existingUsers = await db.User.count();
   const existingOfferings = await db.ProgramCourseOffering.count();
 
   if (existingUsers >= 6 && existingOfferings >= 4) {
-    // Ensure additive TOS samples are seeded even on an already-seeded M1-M3 database
+    // Ensure additive TOS samples and 2nd-Sem historical baselines (BIT324L, BIT322L) exist
     await seedTosSamples();
+    await seedSecondSemHistory();
     console.log('[db:seed] Database already seeded (idempotent check passed). Skipping duplicate inserts.');
     return { skipped: true };
   }
@@ -208,7 +210,7 @@ async function seedIntegratedMaster() {
     await db.Course.bulkCreate([
       { course_id: 1, course_no: 'BIT313L', course_title: 'Human and Computer Interaction', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Professional Courses', cmo: 'CMO No. 25 S. 2015', year_lvl: 'THIRD YEAR', prerequisites_text: 'BIT302', term: '1st Semester SY 2026-2027', semester: 1, academic_period_id: 2 },
       { course_id: 2, course_no: 'BIT302', course_title: 'Web Development II', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Professional Courses', cmo: 'CMO No. 12 S. 2018', year_lvl: 'SECOND YEAR', prerequisites_text: 'None', term: '2nd Semester SY 2024-2025', semester: 2, academic_period_id: 2 },
-      { course_id: 4, course_no: 'BIT202', course_title: 'Software Engineering', credit: '3 LEC, 0 LAB', contact_hrs: '3 Hrs Lec, 0 Hrs Lab', classification: 'Core Courses', cmo: 'CMO No. 9 S. 2017', year_lvl: 'THIRD YEAR', prerequisites_text: 'BIT205', term: '2nd Semester SY 2024-2025', semester: 2, academic_period_id: 2 },
+      { course_id: 4, course_no: 'BIT202', course_title: 'Software Engineering', credit: '3 LEC, 0 LAB', contact_hrs: '3 Hrs Lec, 0 Hrs Lab', classification: 'Core Courses', cmo: 'CMO No. 9 S. 2017', year_lvl: 'THIRD YEAR', prerequisites_text: 'BIT205', term: '2nd Semester SY 2024-2025', semester: 2, archived: true, academic_period_id: null },
       { course_id: 5, course_no: 'BIT203', course_title: 'Mobile Application Development', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Elective', cmo: 'CMO No. 14 S. 2019', year_lvl: 'THIRD YEAR', prerequisites_text: 'BIT302', term: '1st Semester SY 2025-2026', semester: 1, academic_period_id: 2 },
       { course_id: 6, course_no: 'BIT204', course_title: 'Network Security', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Professional Courses', cmo: 'CMO No. 20 S. 2020', year_lvl: 'THIRD YEAR', prerequisites_text: 'None', term: '1st Semester SY 2025-2026', semester: 1, academic_period_id: 2 },
       { course_id: 7, course_no: 'BIT205', course_title: 'Data Structures and Algorithms', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Core Courses', cmo: 'CMO No. 7 S. 2016', year_lvl: 'SECOND YEAR', prerequisites_text: 'None', term: '2nd Semester SY 2024-2025', semester: 2, academic_period_id: 2 },
@@ -743,9 +745,17 @@ async function seedIntegratedMaster() {
     // 17. Additive TOS Composition Samples (BIT205, BIT202, BIT313L, BIT213L)
     // ------------------------------------------------------------------
     await seedTosSamples(t);
+
+    // ------------------------------------------------------------------
+    // 18. Historical 2nd-Semester Approved Revisions (Rev 1 -> 4) for
+    //     BIT324L (Software Engineering) & BIT322L (App Dev & Emerging Tech)
+    //     so COAEP, CO-PO, ILOs, references & previous-term learning plan
+    //     content are ready immediately when 2nd Semester opens or is assigned.
+    // ------------------------------------------------------------------
+    await seedSecondSemHistory(t);
   });
 
-  console.log('[db:seed] Successfully seeded unified UNC-LPMS database (6 roles, 2 periods, 5 depts, 6 programs, 9 courses, HCI BIT313L Approved baseline + Draft, OOP BIT213L Approved Rev 1 & Rev 2, and BIT223L returned twice for Edrian Lait).');
+  console.log('[db:seed] Successfully seeded unified UNC-LPMS database (6 roles, 6 periods, 7 depts, 6 programs, HCI BIT313L, OOP BIT213L, BIT223L, and historical Rev 1-4 for BIT324L & BIT322L).');
   return { skipped: false };
 }
 

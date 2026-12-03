@@ -44,7 +44,7 @@ const COAEPView = ({ tabs = null }) => {
   const termFilter = useTermFilter();
   useEffect(() => {
     let active = true;
-    fetchJson('/api/assignments?limit=500')
+    fetchJson('/api/assignments?limit=500&includeOfferings=true')
       .then(response => {
         if (!active) return;
         const rows = Array.isArray(response) ? response : (response.data || []);

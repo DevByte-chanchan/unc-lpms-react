@@ -228,9 +228,12 @@ async function writeCoursesToTerm({ rows, program, period, revisionNumber = null
   };
   const written = [];
   for (const r of rows) {
+    const cleanTitle = String(r.course_title || '')
+      .replace(/\bSoftware Egineering\b/gi, 'Software Engineering')
+      .slice(0, 150);
     const fields = {
       course_no: r.course_no,
-      course_title: String(r.course_title || '').slice(0, 150),
+      course_title: cleanTitle,
       credit: r.credit ?? null,
       contact_hrs: r.contact_hrs ?? null,
       classification: r.classification ?? null,

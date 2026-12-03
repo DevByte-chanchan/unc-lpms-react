@@ -22,7 +22,7 @@ const meta = {
   cmo: 'CMO No. 25 S. 2015',
   prerequisites_text: 'BIT313L, BIT314L',
   sections: ['BSIT 3A', 'BSIT 3B'],
-  previousInstructorEmail: 'margaret.hamilton@unc.edu.ph',
+  previousInstructorEmail: 'kristine.sanlorenzo@unc.edu.ph',
 };
 
 const description = `This course introduces the principles, methods, and professional practices of software engineering, the disciplined approach to specifying, designing, building, testing, and maintaining software systems that are reliable, secure, and fit for their purpose.

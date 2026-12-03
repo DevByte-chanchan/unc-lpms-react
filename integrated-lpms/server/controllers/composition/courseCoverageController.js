@@ -12,6 +12,12 @@ const {
     Reference,
     WeeklyReference
 } = require('../../models');
+const {
+    computeCourseScheduleMeta,
+    resolveEffectiveWeekHours,
+    normalizeClassPhase,
+    formatHoursUnit
+} = require('../../utils/courseScheduleHelper');
 
 exports.getCourseCoverage = async (req, res, next) => {
     const { pcId, revNum } = req.params;
@@ -36,32 +42,13 @@ exports.getCourseCoverage = async (req, res, next) => {
         }
 
         const course = pco && pco.Course ? pco.Course : {};
-        let lecCredits = 0;
-        let labCredits = 0;
-        if (course.credit) {
-            const lecMatch = course.credit.match(/(\d+)\s*LEC/i);
-            const labMatch = course.credit.match(/(\d+)\s*LAB/i);
-            if (lecMatch) lecCredits = parseInt(lecMatch[1], 10);
-            if (labMatch) labCredits = parseInt(labMatch[1], 10);
-        }
-        if (lecCredits === 0 && labCredits === 0) {
-            lecCredits = 2;
-            labCredits = 1;
-        }
-
-        let lecContactHours = lecCredits * 1;
-        let labContactHours = labCredits * 3;
-        if (course.contact_hrs) {
-            const lecHrsMatch = course.contact_hrs.match(/(\d+)\s*Hrs?\s*Lec/i);
-            const labHrsMatch = course.contact_hrs.match(/(\d+)\s*Hrs?\s*Lab/i);
-            if (lecHrsMatch) lecContactHours = parseInt(lecHrsMatch[1], 10);
-            if (labHrsMatch) labContactHours = parseInt(labHrsMatch[1], 10);
-        }
-
-        const totalWeeklyContactHours = (lecContactHours + labContactHours) || 5;
-        const defaultOrientationHours = (lecContactHours > 0 && lecContactHours < totalWeeklyContactHours)
-            ? lecContactHours
-            : Math.min(2, Math.max(1, totalWeeklyContactHours - 1));
+        const scheduleMeta = computeCourseScheduleMeta(course, pco);
+        const {
+            totalWeeklyHours: totalWeeklyContactHours,
+            orientationHours: defaultOrientationHours,
+            examWeekHours,
+            courseHasLab
+        } = scheduleMeta;
 
         // 2. Get CourseOutcome records linked to this pc_offering_id
         const courseOutcomes = await CourseOutcome.findAll({
@@ -256,10 +243,7 @@ exports.getCourseCoverage = async (req, res, next) => {
                     if (perfBy === 'T' || perfBy === 'Instructor' || perfBy === 'I') perfBy = 'Instructor';
                     else if (perfBy === 'S' || perfBy === 'Student') perfBy = 'Student';
 
-                    let normalizedPhase = rawPhase.trim();
-                    if (/^pre/i.test(normalizedPhase)) normalizedPhase = 'Pre-class';
-                    else if (/^post/i.test(normalizedPhase)) normalizedPhase = 'Post-class';
-                    else if (/^in/i.test(normalizedPhase)) normalizedPhase = 'In-class';
+                    const normalizedPhase = normalizeClassPhase(rawPhase) || 'In-class';
 
                     const duplicationFingerprint = `${tla.tla_id}-${normalizedPhase}-${name}`.toLowerCase();
                     if (seenTlaKeys.has(duplicationFingerprint)) return null;
@@ -273,7 +257,7 @@ exports.getCourseCoverage = async (req, res, next) => {
                         classPhase: normalizedPhase,
                         performedBy: perfBy,
                         tlaDescription: description,
-                        laboratory: Boolean(tla.laboratory || tla.is_lab || tla.is_laboratory)
+                        laboratory: courseHasLab ? Boolean(tla.laboratory || tla.is_lab || tla.is_laboratory) : false
                     };
                 })
                 .filter(Boolean);
@@ -318,9 +302,9 @@ exports.getCourseCoverage = async (req, res, next) => {
         let orientationHoursDeduction = 0;
 
         if (orientationIlo && firstWeek) {
-            const orientHours = orientationIlo.hours
-                ? Number(orientationIlo.hours)
-                : defaultOrientationHours;
+            const orientHours = scheduleMeta.hasCourseScheduleData
+                ? defaultOrientationHours
+                : (orientationIlo.hours ? Number(orientationIlo.hours) : defaultOrientationHours);
             orientationHoursDeduction = orientHours;
 
             const orientSlice = buildWeekSliceContent(firstWeek.week_id, true);
@@ -332,7 +316,7 @@ exports.getCourseCoverage = async (req, res, next) => {
                 intendedLearningOutcome: (orientationIlo.description || '').trim(),
                 deliveryWeek: 'Week 1',
                 hours: orientHours,
-                allocatedTime: `(${orientHours} hrs)`,
+                allocatedTime: `(${orientHours} ${formatHoursUnit(orientHours)})`,
                 topics: orientSlice.topics,
                 tlas: orientSlice.tlas,
                 assessments: orientSlice.assessments,
@@ -358,10 +342,12 @@ exports.getCourseCoverage = async (req, res, next) => {
             const coWeeks = weeks.filter(w => w.co_id === co.co_id);
             const structuredWeeks = coWeeks.map((w, wIdx) => {
                 const computedWeekNum = runningWeekNumber++;
-                const rawWeekHours = w.hours ? Number(w.hours) : totalWeeklyContactHours;
-                const effectiveHours = (coIdx === 0 && wIdx === 0 && orientationHoursDeduction > 0)
-                    ? Math.max(0, rawWeekHours - orientationHoursDeduction)
-                    : rawWeekHours;
+                const effectiveHours = resolveEffectiveWeekHours({
+                    weekHours: w.hours,
+                    scheduleMeta,
+                    isOrientation: false,
+                    isFirstWeekOfCourse: coIdx === 0 && wIdx === 0 && orientationHoursDeduction > 0
+                });
 
                 const weekSlice = buildWeekSliceContent(w.week_id, false);
 
@@ -372,7 +358,7 @@ exports.getCourseCoverage = async (req, res, next) => {
                     computedWeekNumber: computedWeekNum,
                     deliveryWeek: `Week ${computedWeekNum}`,
                     hours: effectiveHours,
-                    allocatedTime: `(${effectiveHours} hrs)`,
+                    allocatedTime: `(${effectiveHours} ${formatHoursUnit(effectiveHours)})`,
                     topics: weekSlice.topics,
                     tlas: weekSlice.tlas,
                     assessments: weekSlice.assessments,
@@ -395,7 +381,7 @@ exports.getCourseCoverage = async (req, res, next) => {
                     id: 'MIDTERM',
                     label: 'MIDTERM',
                     deliveryWeek: `Week ${midtermWeek}`,
-                    allocatedTime: `(${totalWeeklyContactHours} hrs)`
+                    allocatedTime: `(${examWeekHours} ${formatHoursUnit(examWeekHours)})`
                 };
             } else if (coNum === 3) {
                 examDivider = {
@@ -410,7 +396,7 @@ exports.getCourseCoverage = async (req, res, next) => {
                     id: 'FINAL',
                     label: 'FINAL',
                     deliveryWeek: `Week ${finalWeek}`,
-                    allocatedTime: `(${totalWeeklyContactHours} hrs)`
+                    allocatedTime: `(${examWeekHours} ${formatHoursUnit(examWeekHours)})`
                 };
             }
 
@@ -426,6 +412,8 @@ exports.getCourseCoverage = async (req, res, next) => {
         });
 
         return res.status(200).json({
+            courseHasLab,
+            weeklyContactHours: totalWeeklyContactHours,
             orientation: orientationRow,
             courseOutcomes: structuredCourseOutcomes,
             topics: allCompiledTopics,

@@ -358,18 +358,29 @@ function computeCoverageChunks(syllabus) {
   const weekNum = w => parseInt((w || 'Week 0').replace(/Week\s*/i, ''), 10) || 0
   const sorted = [...ilos].sort((a, b) => weekNum(a.deliveryWeek) - weekNum(b.deliveryWeek))
 
-  const PHASES = ['Pre-class', 'In-class', 'Post-class']
-  const PHASE_LABELS = { 'Pre-class': 'Pre-class', 'In-class': 'In-class', 'Post-class': 'Post-class' }
+  const PHASES = ['Pre-class', 'In-class', 'Post-class', 'Asynchronous', 'Synchronous']
+  const PHASE_LABELS = {
+    'Pre-class': 'Pre-class',
+    'In-class': 'In-class',
+    'Post-class': 'Post-class',
+    'Asynchronous': 'Asynchronous',
+    'Synchronous': 'Synchronous'
+  }
 
   const getTlasByIlo = ilo => {
-    const ph = { 'Pre-class': [], 'In-class': [], 'Post-class': [] }
+    const ph = { 'Pre-class': [], 'In-class': [], 'Post-class': [], 'Asynchronous': [], 'Synchronous': [] }
     const phaseOrder = []
     ;(ilo.topics || []).forEach(tn => {
       const topic = topMap[tn]
       if (!topic) return
       ;(topic.tlas || []).forEach(t => {
-        const p = t.classPhase || 'In-class'
-        const norm = PHASES.includes(p) ? p : 'In-class'
+        const p = String(t.classPhase || 'In-class').trim()
+        const compact = p.toLowerCase().replace(/[\s_-]+/g, '')
+        const norm = compact.includes('async') ? 'Asynchronous'
+          : compact.includes('sync') ? 'Synchronous'
+          : compact.startsWith('pre') ? 'Pre-class'
+          : compact.startsWith('post') ? 'Post-class'
+          : (PHASES.includes(p) ? p : 'In-class')
         if (!ph[norm].length) phaseOrder.push(norm)
         ph[norm].push(t)
       })
@@ -442,7 +453,7 @@ function computeCoverageChunks(syllabus) {
   }
 
   const PERIOD_NAMES = ['PRELIM', 'MIDTERM', 'SEMIFINAL', 'FINAL']
-  const PERIOD_TOP_WEEKS = [4, 8, 12, 16]
+  const PERIOD_TOP_WEEKS = [4, 8, 13, 17]
   const getPeriod = wk => PERIOD_TOP_WEEKS.findIndex(pw => wk <= pw)
 
   const toBullets = arr => arr.length > 0

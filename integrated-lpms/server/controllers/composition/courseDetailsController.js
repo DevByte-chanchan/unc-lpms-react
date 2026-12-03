@@ -1,6 +1,7 @@
 // controllers/courseDetailsController.js
-const { Course, ProgramCourseOffering, Prerequisite } = require('../../models');
+const { Course, ProgramCourseOffering, Prerequisite, AcademicPeriod } = require('../../models');
 const { findOfferingByPcIdAndRev, markOfferingModified } = require('../../utils/versionHelper');
+const { deriveLearningPlanDeadline, isDeadlineOverdue } = require('../../utils/deadlineHelper');
 
 async function getCourseDetailsByPcOffering(req, res) {
     try {
@@ -13,17 +14,43 @@ async function getCourseDetailsByPcOffering(req, res) {
 
         // 1. Fetch the specific version of the Program Course Offering
         const pco = await findOfferingByPcIdAndRev(pcId, revNum, {
-            include: [{
-                model: Course,
-                as: 'Course',
-                attributes: [
-                    'course_id', 'course_no', 'course_title', 'credit',
-                    'contact_hrs', 'classification', 'cmo', 'year_lvl', 'term'
-                ]
-            }]
+            include: [
+                {
+                    model: Course,
+                    as: 'Course',
+                    attributes: [
+                        'course_id', 'course_no', 'course_title', 'credit',
+                        'contact_hrs', 'classification', 'cmo', 'year_lvl', 'term'
+                    ]
+                },
+                {
+                    model: AcademicPeriod,
+                    as: 'period',
+                    required: false
+                }
+            ]
         });
 
         if (!pco) return res.status(404).json({ message: 'Program Course Offering version not found' });
+
+        let resolvedPeriod = pco.period || null;
+        if (!resolvedPeriod && pco.school_year && pco.semester) {
+            const periods = await AcademicPeriod.findAll({ raw: true });
+            const normSy = (s) => String(s || '').replace(/^sy\s*/i, '').replace(/\s+/g, '');
+            const normSem = (s) => {
+                const v = String(s || '').trim().toLowerCase();
+                if (v.includes('sum') || v === '3') return '3';
+                if (v.startsWith('2') || v.includes('second')) return '2';
+                if (v.startsWith('1') || v.includes('first')) return '1';
+                return v;
+            };
+            resolvedPeriod = periods.find(
+                (p) => normSy(p.school_year) === normSy(pco.school_year) && normSem(p.semester) === normSem(pco.semester)
+            ) || null;
+        }
+        const lpDeadline = deriveLearningPlanDeadline(resolvedPeriod);
+        const isApproved = Boolean(pco.approved_at);
+        const isOverdue = isDeadlineOverdue(lpDeadline.deadline, isApproved);
 
         const course = pco.Course;
 
@@ -73,7 +100,11 @@ async function getCourseDetailsByPcOffering(req, res) {
             cmo: course ? course.cmo : '',
             revision: pco.revision_number,
             year: course ? course.year_lvl : '',
-            sem: formatOfferingTerm(pco, course ? course.term : '')
+            sem: formatOfferingTerm(pco, course ? course.term : ''),
+            deadline: lpDeadline.deadline,
+            deadlineDate: lpDeadline.deadlineDate,
+            approvedAt: pco.approved_at || null,
+            isOverdue
         };
 
         return res.json(response);

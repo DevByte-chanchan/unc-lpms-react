@@ -124,4 +124,8 @@ export const AuthAPI = {
     fetchJson('/api/auth/reset-database', {
       method: 'POST',
     }),
+  devResetDatabase: () =>
+    fetchJson('/api/dev/reset-database', {
+      method: 'POST',
+    }),
 };

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Download, Eye, List, LayoutGrid as Grid, Clock, RotateCcw, CircleCheck as CheckCircle, CircleX as XCircle } from 'lucide-react';
+import { ChevronRight, Download, Eye, List, LayoutGrid as Grid, Clock, RotateCcw, CircleCheck as CheckCircle, CircleX as XCircle, TriangleAlert as AlertTriangle } from 'lucide-react';
 // Same list design as the Learning Plan approval page (submissions ApprovalCoursesTable).
 import styles from '../../submissions/styles/CoursesTable.module.sass';
 import Select from '../../submissions/components/Select.jsx';
@@ -145,8 +145,18 @@ export default function TosReviewListView({
                         <div className={styles.gridContainer}>
                             {filteredCourses.map((row, index) => {
                                 const link = tosLink(row);
+                                const dueLabel = row.deadline ? shortDate(row.deadline) : '';
                                 return (
                                     <div key={index} className={styles.gridCard}>
+                                        {row.isOverdue && (
+                                            <span
+                                                className={styles.overdueStickyNote}
+                                                title={dueLabel ? `Due ${dueLabel}` : 'Overdue'}
+                                            >
+                                                <AlertTriangle size={10} aria-hidden="true" />
+                                                Overdue
+                                            </span>
+                                        )}
                                         <div className={styles.cardMain}>
                                             <div className={styles.cardHeader}>
                                                 <span className={styles.cardCode}>{row.code}</span>
@@ -156,8 +166,8 @@ export default function TosReviewListView({
                                             </div>
                                             <div className={styles.cardTitle} title={row.name}>{row.name}</div>
                                             {row.instructor && <div className={tos.cardMeta}>{row.instructor}</div>}
-                                            {(row.isOverdue || selectedStatus === 'returned' || (selectedStatus === 'pending' && row.returnCount >= 1)) && (
-                                                <div className={tos.cardBadges}><TosRowBadges row={row} selectedStatus={selectedStatus} long /></div>
+                                            {(selectedStatus === 'returned' || (selectedStatus === 'pending' && row.returnCount >= 1)) && (
+                                                <div className={tos.cardBadges}><TosRowBadges row={row} selectedStatus={selectedStatus} long includeOverdue={false} /></div>
                                             )}
                                             <div className={styles.cardFooter}>
                                                 <div className={styles.cardActionsGroup}>

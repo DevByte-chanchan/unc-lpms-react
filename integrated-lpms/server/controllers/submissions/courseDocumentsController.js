@@ -57,7 +57,13 @@ const headsOffering = async (req, res, pcId) => {
 // lead yet) the Program Head uploads and checks it.
 const { Op } = db.Sequelize;
 const assignedToInstructor = async (pcId) => Boolean(await db.CourseOfferingAssignment.findOne({
-  where: { pc_offering_id: pcId, [Op.or]: [{ stakeholder_id: { [Op.ne]: null } }, { faculty_id: { [Op.ne]: null } }] },
+  where: {
+    pc_offering_id: pcId,
+    [Op.and]: [
+      { [Op.or]: [{ stakeholder_id: { [Op.ne]: null } }, { faculty_id: { [Op.ne]: null } }] },
+      { [Op.or]: [{ carried_over: false }, { carried_over: null }, { carry_confirmed_at: { [Op.ne]: null } }] },
+    ],
+  },
   attributes: ['co_assign_id'],
 }));
 const lockedProblem = async (p) => (await assignedToInstructor(p.pcId)

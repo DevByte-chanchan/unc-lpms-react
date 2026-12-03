@@ -38,7 +38,7 @@ const CoPoAlignment = ({ tabs = null }) => {
   const termFilter = useTermFilter();
   useEffect(() => {
     let live = true;
-    fetchJson('/api/assignments?limit=500')
+    fetchJson('/api/assignments?limit=500&includeOfferings=true')
       .then(response => {
         if (!live) return;
         const rows = Array.isArray(response) ? response : (response.data || []);

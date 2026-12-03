@@ -466,3 +466,58 @@ exports.resetDatabase = async (req, res, next) => {
     return next(err);
   }
 };
+
+/**
+ * Local developer keyboard-shortcut wipe & reseed endpoint.
+ * Strictly disabled in production and restricted to localhost requests.
+ */
+function isLocalDevRequest(req) {
+  const ip = String(req.ip || req.socket?.remoteAddress || '').trim();
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || ip === 'localhost';
+}
+
+exports.devResetDatabase = async (req, res, next) => {
+  try {
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(403).json({ error: 'Developer database reset is disabled in production.' });
+    }
+    if (!isLocalDevRequest(req)) {
+      return res.status(403).json({ error: 'Developer database reset is only allowed from localhost.' });
+    }
+
+    const { wipeAndReseedLiveDatabase } = require('../../services/resetDatabaseService');
+    const actor = req.user ? {
+      user_id: req.user.user_id,
+      name: req.user.name,
+      role: req.user.activeRole,
+    } : null;
+
+    const result = await wipeAndReseedLiveDatabase();
+
+    if (db.AuditLog) {
+      await db.AuditLog.create({
+        actor_user_id: actor?.user_id || null,
+        actor_name: actor?.name || 'Developer Shortcut',
+        actor_role: actor?.role || 'Developer',
+        action: 'POST /api/dev/reset-database',
+        entity_type: 'database',
+        entity_id: result.database,
+        outcome: 'success',
+        details: `Developer shortcut wiped ${result.droppedCount} table(s) and reseeded initial integrated-lpms data.`,
+        ip_address: req.ip || null,
+      }).catch(() => {});
+    }
+
+    clearSessionCookie(res);
+    return res.json({
+      ok: true,
+      message: 'Database wiped and reseeded with initial data.',
+      droppedCount: result.droppedCount,
+    });
+  } catch (err) {
+    if (err?.status === 409) {
+      return res.status(409).json({ error: err.message });
+    }
+    return next(err);
+  }
+};
