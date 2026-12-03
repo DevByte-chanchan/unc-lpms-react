@@ -360,11 +360,13 @@ const DeanFaculty = () => {
             <div onClick={() => fileInputRef.current && fileInputRef.current.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) setSelectedFile(f); }} style={{ border: '2px dashed #D1D5DB', borderRadius: 8, padding: 28, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <Upload size={36} color="#9CA3AF" />
               <div style={{ fontWeight: 600, color: '#18191A' }}>{selectedFile ? selectedFile.name : 'Drag & drop file here'}</div>
-              <div style={{ color: '#6B7280', fontSize: 13 }}>Upload .xlsx, .xls or .csv</div>
-              <input type="file" ref={fileInputRef} accept=".csv,.xlsx,.xls" onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) setSelectedFile(f); }} style={{ display: 'none' }} />
+              <div style={{ color: '#6B7280', fontSize: 13 }}>Upload .xlsx, .xls, .csv, .pdf, or a PNG/JPG screenshot</div>
+              <input type="file" ref={fileInputRef} accept=".csv,.xlsx,.xls,.pdf,.png,.jpg,.jpeg" onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) setSelectedFile(f); }} style={{ display: 'none' }} />
             </div>
-            <div style={{ color: '#6B7280', fontSize: 13 }}>
-              You'll see exactly what's in the file — and what would fail — before anything is saved.
+            <div style={{ color: '#6B7280', fontSize: 13, lineHeight: 1.5 }}>
+              The registrar's faculty list (Faculty ID | Faculty Name) is enough, a screenshot is fine; Role, Email and the rest are optional.
+              A missing email is formed as firstname.surname@unc.edu.ph and marked <strong>generated</strong>: you can change it, and the Role (Instructor), before Confirm.
+              You'll see exactly what's in the file, and what would fail, before anything is saved.
             </div>
             <div style={{ display: 'flex', gap: 12 }}>
               <button onClick={() => { clearPicker(); setShowModal(false); }} style={{ flex: 1, height: 40, background: '#FFFFFF', border: '1px solid #18191A', borderRadius: 8, color: '#18191A', cursor: 'pointer', fontWeight: 500 }}>Cancel</button>
@@ -433,8 +435,8 @@ const DeanFaculty = () => {
         entity="faculty"
         periodId={periodId}
         title="Upload Faculty List"
-        preview={(f) => FacultyAPI.uploadPreview(f, periodId)}
-        commit={(f) => FacultyAPI.upload(f, periodId)}
+        preview={(f, edits) => FacultyAPI.uploadPreview(f, periodId, edits)}
+        commit={(f, _preview, edits) => FacultyAPI.upload(f, periodId, edits)}
         toastNote={uploadNote}
         onBack={() => { setPendingFile(null); setShowModal(true); }}
         onCancel={() => { setPendingFile(null); clearPicker(); }}

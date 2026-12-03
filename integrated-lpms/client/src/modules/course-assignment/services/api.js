@@ -293,8 +293,9 @@ export const FacultyAPI = {
     return { updated: results.length };
   },
   remove: (id) => request(`/faculty/${id}`, { method: 'DELETE' }),
-  upload: (file, periodId) => uploadFile('/faculty/upload', file, periodId),
-  uploadPreview: (file, periodId) => uploadPreview('/faculty/upload', file, periodId),
+  // `edits`: the cells corrected in the preview, { rowNum: { Column: value } }.
+  upload: (file, periodId, edits) => uploadFile('/faculty/upload', file, periodId, edits ? { edits: JSON.stringify(edits) } : undefined),
+  uploadPreview: (file, periodId, edits) => uploadPreview('/faculty/upload', file, periodId, edits ? { edits: JSON.stringify(edits) } : undefined),
   // Creates the account (temporary password emailed) or adds the role to an existing one.
   invite: (id) => request(`/faculty/${id}/invite`, { method: 'POST' }),
   sendTempPassword: (id) => request(`/faculty/${id}/send-temp-password`, { method: 'POST' }),
@@ -436,8 +437,9 @@ export const ProgramsAPI = {
     ),
   remove: (id) => request(`/programs/${id}`, { method: 'DELETE' }),
   sendTempPassword: (id) => request(`/programs/${id}/send-temp-password`, { method: 'POST' }),
-  upload: (file, periodId) => uploadFile('/programs/upload', file, periodId),
-  uploadPreview: (file, periodId) => uploadPreview('/programs/upload', file, periodId),
+  // `edits`: the cells corrected in the preview (OCR mistakes), { rowNum: { Column: value } }.
+  upload: (file, periodId, edits) => uploadFile('/programs/upload', file, periodId, edits ? { edits: JSON.stringify(edits) } : undefined),
+  uploadPreview: (file, periodId, edits) => uploadPreview('/programs/upload', file, periodId, edits ? { edits: JSON.stringify(edits) } : undefined),
 };
 
 export const ConsultantsAPI = {

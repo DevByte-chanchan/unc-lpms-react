@@ -29,6 +29,38 @@ const normalizeFacultyName = (name) =>
     .trim();
 
 
+// The registrar Course list's programs, as the upload will save them: one per
+// program, its name, and the registrar codes (ID · Course) under it.
+const ACTION_LABEL = { new: 'New', rename: 'Name updated', unchanged: 'No change', skip: 'Not changed' };
+const RegistrarProgramsSummary = ({ programs }) => {
+  if (!Array.isArray(programs) || !programs.length) return null;
+  return (
+    <div style={{ margin: '4px 0 14px', border: '1px solid #E2E8F0', borderRadius: 10, background: '#FFFFFF' }}>
+      <div style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: '#0F172A', borderBottom: '1px solid #E2E8F0' }}>
+        {programs.length} program{programs.length === 1 ? '' : 's'} found
+      </div>
+      {programs.map((p) => (
+        <div key={p.code} style={{ padding: '10px 14px', borderTop: '1px solid #F1F5F9', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
+          <strong style={{ minWidth: 64, color: '#0F172A' }}>{p.code}</strong>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ color: '#0F172A', fontSize: 14 }}>{p.name}</div>
+            {p.action === 'rename' && p.old_name && <div style={{ fontSize: 12, color: '#64748B' }}>Was: {p.old_name}</div>}
+            {p.note && <div style={{ fontSize: 12, color: '#92400E' }}>{p.note}</div>}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+              {p.registrar.map((x) => (
+                <span key={x.course} style={{ fontSize: 12, padding: '2px 8px', borderRadius: 9999, background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#334155' }}>
+                  {x.id || '—'} · {x.course}
+                </span>
+              ))}
+            </div>
+          </div>
+          <span style={{ fontSize: 12, fontWeight: 600, color: p.action === 'new' ? '#047857' : p.action === 'skip' ? '#B91C1C' : '#334155' }}>{ACTION_LABEL[p.action] || p.action}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 const DeanPrograms = () => {
   const { currentPeriod, isCurrentTermActive } = usePeriod();
   const periodId = currentPeriod && currentPeriod.id;
@@ -356,7 +388,7 @@ const DeanPrograms = () => {
       <ConfirmModal
         open={confirmUpload}
         title="Replace program data?"
-        message={'Uploading a file will replace existing programs for ' + (currentPeriod ? currentPeriod.label : 'this period') + '. You\'ll review the file before anything is saved. Proceed?'}
+        message={'Uploading a file adds new programs and updates the names of existing ones for ' + (currentPeriod ? currentPeriod.label : 'this period') + '; nothing is deleted. You\'ll review the file before anything is saved. Proceed?'}
         confirmLabel="Continue to upload"
         onConfirm={() => { setConfirmUpload(false); setShowModal(true); }}
         onCancel={() => setConfirmUpload(false)}
@@ -373,11 +405,13 @@ const DeanPrograms = () => {
             <div onClick={() => fileInputRef.current && fileInputRef.current.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) setSelectedFile(f); }} style={{ border: '2px dashed #D1D5DB', borderRadius: 8, padding: 28, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <Upload size={36} color="#9CA3AF" />
               <div style={{ fontWeight: 600, color: '#18191A' }}>{selectedFile ? selectedFile.name : 'Drag & drop file here'}</div>
-              <div style={{ color: '#6B7280', fontSize: 13 }}>Upload .xlsx, .xls or .csv</div>
-              <input type="file" ref={fileInputRef} accept=".csv,.xlsx,.xls" onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) setSelectedFile(f); }} style={{ display: 'none' }} />
+              <div style={{ color: '#6B7280', fontSize: 13 }}>Upload .xlsx, .xls, .csv, .pdf, or a PNG/JPG screenshot</div>
+              <input type="file" ref={fileInputRef} accept=".csv,.xlsx,.xls,.pdf,.png,.jpg,.jpeg" onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) setSelectedFile(f); }} style={{ display: 'none' }} />
             </div>
-            <div style={{ color: '#6B7280', fontSize: 13 }}>
-              You'll see exactly what's in the file — and what would fail — before anything is saved.
+            <div style={{ color: '#6B7280', fontSize: 13, lineHeight: 1.5 }}>
+              The registrar system's <strong>Course</strong> list (No. | ID | Course | Description), a screenshot is fine, or the program template (Code, Name).
+              One program is made per program, not per row; its IDs and Course codes (OB, BSIT-4) are kept under it. Program Heads are not part of the upload: assign them on each program.
+              You'll see exactly what's in the file, and what would fail, before anything is saved.
             </div>
             <div style={{ display: 'flex', gap: 12 }}>
               <button onClick={() => { clearPicker(); setShowModal(false); }} style={{ flex: 1, height: 40, background: '#FFFFFF', border: '1px solid #18191A', borderRadius: 8, color: '#18191A', cursor: 'pointer', fontWeight: 500 }}>Cancel</button>
@@ -392,12 +426,13 @@ const DeanPrograms = () => {
         entity="programs"
         periodId={periodId}
         title="Upload Program List"
-        preview={(f) => ProgramsAPI.uploadPreview(f, periodId)}
-        commit={(f) => ProgramsAPI.upload(f, periodId)}
+        preview={(f, edits) => ProgramsAPI.uploadPreview(f, periodId, edits)}
+        commit={(f, _preview, edits) => ProgramsAPI.upload(f, periodId, edits)}
         onBack={() => { setPendingFile(null); setShowModal(true); }}
         onCancel={() => { setPendingFile(null); clearPicker(); }}
         onCommitted={onUploadCommitted}
         onUndone={onUploadUndone}
+        renderBefore={(d) => <RegistrarProgramsSummary programs={d && d.programs} />}
       />
 
       {/* The program's kept Program of Study (the menu item only exists when one was uploaded). */}

@@ -236,7 +236,7 @@ async function templateUpload(req, res, { period, dept, edits }) {
   await completeImportBatch(batch, { inserted, updated });
   return res.status(201).json({
     inserted, updated, skipped: errors.length, errors, headers, missing,
-    warnings: hasHeadColumn ? [{ message: HEAD_WARNING }] : [],
+    notes: hasHeadColumn ? [HEAD_WARNING] : [],
     batch_id: batch ? batch.import_batch_id : null,
   });
 }

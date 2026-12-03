@@ -23,6 +23,11 @@
  *     // commit also receives the preview payload as a 2nd arg — commit(file, preview).
  *     // Ignore it unless you need it; ProgramHeadCourses uses preview.unassigned
  *     // to open its year-level reconciliation popup before committing.
+ *     // EDITABLE CELLS: when the dry run names `editableColumns` (and optionally
+ *     // `columnOptions`, `cellFlags`), those cells are inputs; the edits
+ *     // ({ rowNum: { Column: value } }) go to preview(file, edits) on "Re-check"
+ *     // and to commit(file, preview, edits). cellFlags marks a cell 'low' (OCR
+ *     // wasn't sure), 'generated' (e.g. an email formed from the name) or 'edited'.
  *     onBack={() => setShowModal(true)}    // re-pick the file
  *     onCancel={() => setPendingFile(null)}
  *     onCommitted={async (result) => { await refresh(); bumpUploadCount(); }}
@@ -139,6 +144,11 @@ const UploadPreviewFlow = ({
   const [error, setError]       = React.useState(null);
   const [committing, setCommitting] = React.useState(false);
   const [onlyErrors, setOnlyErrors] = React.useState(false);
+  // Cells the user corrected: { rowNum: { Column: value } } (only for editableColumns).
+  const [edits, setEdits]       = React.useState({});
+  const [rechecking, setRechecking] = React.useState(false);
+  // The edits the shown preview was made with: Re-check is only offered when they differ.
+  const [checkedEdits, setCheckedEdits] = React.useState({});
   // Set the moment a commit succeeds, so the overlay can't reappear while the
   // parent is still holding the file it just imported.
   const [committed, setCommitted]   = React.useState(false);
@@ -158,6 +168,7 @@ const UploadPreviewFlow = ({
   React.useEffect(() => {
     const reset = () => {
       setData(null); setError(null); setOnlyErrors(false); setCommitted(false);
+      setEdits({}); setCheckedEdits({});
       setHandingOff(false); handoffRef.current = null;
     };
     // NOT part of reset(): undoing an upload clears the page's pending file, which
@@ -197,7 +208,7 @@ const UploadPreviewFlow = ({
       // ProgramHeadCourses needs it, because the year-level popup it must open
       // before committing is driven by this very dry run's `unassigned` rows —
       // and re-fetching the preview to get them would parse the workbook twice.
-      const result = await commit(file, data);
+      const result = await commit(file, data, edits);
 
       // Ask the server which batch that upload just created, and how long it
       // has left. This is the same endpoint the Undo button reads — one undo
@@ -258,6 +269,24 @@ const UploadPreviewFlow = ({
     setCommitting(false);
   };
 
+  // Run the dry run again with the corrections, so its checks (duplicate emails,
+  // the programs found…) reflect them before anything is saved.
+  const recheck = async () => {
+    if (!file || rechecking) return;
+    setRechecking(true); setError(null);
+    try {
+      const res = await preview(file, edits);
+      setData(res);
+      setCheckedEdits(edits);
+    } catch (err) {
+      setError(err.message || 'Could not check the corrections.');
+    } finally {
+      setRechecking(false);
+    }
+  };
+  const editsPending = JSON.stringify(edits) !== JSON.stringify(checkedEdits);
+  const setCell = (rowNum, column, value) => setEdits((prev) => ({ ...prev, [rowNum]: { ...(prev[rowNum] || {}), [column]: value } }));
+
   const doUndo = async () => {
     if (!card || !card.batch || undoing) return;
     setUndoing(true);
@@ -297,7 +326,10 @@ const UploadPreviewFlow = ({
   const validCount = data ? data.validCount : 0;
   const errorCount = data ? data.errorCount : 0;
   const shown      = onlyErrors ? rows.filter((r) => r.level === 'error') : rows;
-  const canImport  = !!data && validCount > 0 && !committing;
+  const canImport  = !!data && validCount > 0 && !committing && !rechecking;
+  const editable   = new Set((data && data.editableColumns) || []);
+  const options    = (data && data.columnOptions) || {};
+  const flagsOf    = (rowNum) => (data && data.cellFlags && data.cellFlags[rowNum]) || {};
   // The dry run never produced a payload — so THIS is the "we couldn't read your
   // file" case. An error with `data` behind it came from the commit instead, and
   // means something quite different.
@@ -446,6 +478,13 @@ const UploadPreviewFlow = ({
               <div role="note" style={{ fontSize: 13, color: '#334155', lineHeight: 1.5 }}>{data.termSummary}</div>
             )}
             {!loading && !error && data && <LeftOutCourses leftOut={data.leftOut} />}
+            {/* What the highlighted cells mean, when the dry run marked any. */}
+            {!loading && data && (data.source === 'ocr' || (data.editableColumns && data.editableColumns.length > 0)) && (
+              <div role="note" style={{ fontSize: 13, color: '#334155', lineHeight: 1.5 }}>
+                {data.source === 'ocr' && <>Read from the picture with OCR. <span style={{ background: '#FEF3C7', padding: '0 4px', borderRadius: 4 }}>Yellow</span> cells are ones OCR wasn't sure of: compare them with the picture. </>}
+                {data.editableColumns && data.editableColumns.length > 0 && <>You can correct {data.editableColumns.join(', ')} here{data.generatedEmails ? <>; emails marked <strong>generated</strong> were formed from the name</> : null}. Use Re-check to check your corrections, then Confirm.</>}
+              </div>
+            )}
           </div>
 
           <div className={styles.tableWrap}>
@@ -508,13 +547,38 @@ const UploadPreviewFlow = ({
                           const raw   = r.cells[c];
                           const blank = raw === '' || raw === null || raw === undefined;
                           const value = blank ? '' : String(raw);
+                          const flag  = flagsOf(r.rowNum)[c];
+                          if (editable.has(c)) {
+                            const edited = edits[r.rowNum] && edits[r.rowNum][c] !== undefined;
+                            const current = edited ? edits[r.rowNum][c] : value;
+                            const tone = flag === 'low' && !edited ? { background: '#FEF3C7', borderColor: '#F59E0B' }
+                              : (edited || flag === 'edited') ? { background: '#EFF6FF', borderColor: '#93C5FD' } : {};
+                            const label = flag === 'low' && !edited ? "OCR wasn't sure of this: check it against the picture"
+                              : flag === 'generated' && !edited ? 'Generated from the name: change it if it is wrong' : undefined;
+                            const inputStyle = { width: '100%', boxSizing: 'border-box', height: 30, padding: '0 6px', border: '1px solid #D1D5DB', borderRadius: 6, font: 'inherit', fontSize: 13, background: '#FFFFFF', ...tone };
+                            return (
+                              <td key={c} className={cx(styles.cell, bad && flagged.has(c) && styles.cellBad)} title={label}>
+                                {options[c] ? (
+                                  <select aria-label={c + ', row ' + r.rowNum} value={current} onChange={(e) => setCell(r.rowNum, c, e.target.value)} style={inputStyle}>
+                                    {[...new Set([current, ...options[c]].filter(Boolean))].map((o) => <option key={o} value={o}>{o}</option>)}
+                                  </select>
+                                ) : (
+                                  <input aria-label={c + ', row ' + r.rowNum} value={current} onChange={(e) => setCell(r.rowNum, c, e.target.value)} style={inputStyle} />
+                                )}
+                                {flag === 'generated' && !edited && (
+                                  <span style={{ display: 'inline-block', marginTop: 3, fontSize: 11, fontWeight: 600, color: '#6D28D9', background: '#F5F3FF', borderRadius: 9999, padding: '1px 7px' }}>generated</span>
+                                )}
+                              </td>
+                            );
+                          }
                           return (
                             <td
                               key={c}
                               className={cx(styles.cell, bad && flagged.has(c) && styles.cellBad)}
                               // Truncation is a display choice, not a data loss —
                               // the whole value is one hover away.
-                              title={value || undefined}
+                              title={flag === 'low' ? (value || '') + " — OCR wasn't sure of this" : (value || undefined)}
+                              style={flag === 'low' ? { background: '#FEF3C7' } : undefined}
                             >
                               {blank ? (flagged.has(c) ? '—' : '') : value}
                             </td>
@@ -558,6 +622,16 @@ const UploadPreviewFlow = ({
 
             <div className={styles.footerRight}>
               {error && data && <span className={styles.error}>{error}</span>}
+              {editable.size > 0 && editsPending && (
+                <button
+                  className={cx(styles.btn, styles.btnOutline)}
+                  onClick={recheck}
+                  disabled={rechecking || committing}
+                  title="Check the file again with your corrections before saving"
+                >
+                  {rechecking ? 'Checking…' : 'Re-check corrections'}
+                </button>
+              )}
               {!loading && !error && data && errorCount > 0 && validCount > 0 && (
                 <span className={styles.error}>
                   {errorCount} {errorCount === 1 ? 'row' : 'rows'} will be skipped.
