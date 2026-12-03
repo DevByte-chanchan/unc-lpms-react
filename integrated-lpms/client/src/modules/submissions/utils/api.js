@@ -305,7 +305,16 @@ async function adaptedRequest(endpoint, opts = {}) {
   // 8. Program Outcomes & Front Pages
   if (path === '/api/program-outcomes/programs' && method === 'GET') {
     const res = await rawFetchJson('/api/programs', opts);
-    const arr = Array.isArray(res) ? res : (res?.programs || res?.data || []);
+    let arr = Array.isArray(res) ? res : (res?.programs || res?.data || []);
+    // Only the programs of the user's own school (SCIS: BSIT, BSCS, BLIS, ACT), not every school's: a Program Head's
+    // is the school of the programs they head, a Dean's their department. The VPAA keeps them all.
+    const me = (await rawFetchJson('/api/auth/me', opts).catch(() => null))?.user;
+    if (me && ['Program Head', 'Dean'].includes(me.activeRole)) {
+      const uid = Number(me.user_id || me.id);
+      const depts = new Set(arr.filter((p) => [p.program_head_id, p.stakeholder_id].map(Number).includes(uid)).map((p) => Number(p.dept_id)));
+      if (me.departmentId) depts.add(Number(me.departmentId));
+      if (depts.size) arr = arr.filter((p) => depts.has(Number(p.dept_id)));
+    }
     return {
       programs: arr.map((p) => ({
         id: p.program_id ?? p.id,
