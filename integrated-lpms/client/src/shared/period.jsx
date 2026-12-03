@@ -4,7 +4,7 @@
  *   <PeriodProvider>   (App.jsx) loads the real terms from /api/academic-periods
  *   usePeriod()        → { periods, currentPeriod (the chosen one), activeTerm (THE
  *                        current term), isCurrentTermActive (false = past term,
- *                        view only), setCurrentPeriodId, refreshPeriods, apiReachable }
+ *                        view only; true for the current and the upcoming term), setCurrentPeriodId, refreshPeriods, apiReachable }
  *   useTermFilter()    → the chosen term as { year: '2027', sem: '1st Sem' } for the
  *                        lists that ask the server by school year and semester
  *   termName(p)        → "1st Semester 2027–2028"
@@ -55,8 +55,11 @@ export const currentTermOf = (periods) => {
   return actives.reduce((best, p) => (rankPeriod(p) > rankPeriod(best) ? p : best), actives[0]);
 };
 
+// Writable: the current term, and the upcoming one the VPAA opened early (Program
+// Heads prepare it, instructors start composing). Every other term is view only.
 const isWritable = (period, periods) => {
   if (!period) return true;
+  if (period.status === 'Upcoming') return true;
   const current = currentTermOf(periods);
   return !!current && current.id === period.id;
 };

@@ -128,7 +128,9 @@ test('upload, start a term, upload again, undo: each term keeps its own courses'
   const head = await db.User.create({ name: 'Test Head', email: 'head.test@unc.edu.ph', password_hash: 'x', roles: ['Program Head'] });
   const dept = await db.Department.create({ name: 'School of Computer and Information Sciences', code: 'SCIS' });
   const program = await db.Program.create({ name: 'Bachelor of Science in Information Technology', code: 'BSIT', dept_id: dept.dept_id, stakeholder_id: head.user_id });
-  const first = await db.AcademicPeriod.create({ label: '1st Semester SY 2026-2027', school_year: '2026-2027', semester: '1st Semester', is_active: true, status: 'Active', sort_order: 1 });
+  // Its end date has passed, so starting the 2nd Semester makes that one current at once
+  // (while a term is still running, the next one opens as Upcoming: tests/m1/upcomingTerm.test.js).
+  const first = await db.AcademicPeriod.create({ label: '1st Semester SY 2026-2027', school_year: '2026-2027', semester: '1st Semester', is_active: true, status: 'Active', sort_order: 1, end_date: new Date(Date.now() - 86400000).toISOString().slice(0, 10) });
   const asHead = { user_id: head.user_id, roles: ['Program Head'], activeRole: 'Program Head' };
   const asVpaa = { user_id: vpaa.user_id, roles: ['VPAA'], activeRole: 'VPAA' };
   const upload = (preview) => call(uploadCourses, { files: pdfFiles(), body: {}, query: preview ? { preview: '1' } : {}, user: asHead });

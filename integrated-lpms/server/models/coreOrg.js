@@ -11,7 +11,7 @@ module.exports = (sequelize, DataTypes) => {
     semester: { type: DataTypes.STRING(30), allowNull: false },
     is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     sort_order: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
-    status: { type: DataTypes.ENUM('Active', 'Closed'), allowNull: false, defaultValue: 'Active' },
+    status: { type: DataTypes.ENUM('Active', 'Closed', 'Upcoming'), allowNull: false, defaultValue: 'Active' },
     closed_at: { type: DataTypes.DATE, allowNull: true },
     start_date: { type: DataTypes.DATEONLY, allowNull: true },
     end_date: { type: DataTypes.DATEONLY, allowNull: true },

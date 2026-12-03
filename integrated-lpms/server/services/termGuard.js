@@ -1,8 +1,17 @@
 'use strict';
 
 /**
- * Past terms are read-only: Course Assignment writes are allowed only in the
- * current term (the one academic period with is_active = true).
+ * Which terms can be written.
+ *
+ *   current    the one academic period with is_active = true
+ *   upcoming   the next term, opened early by the VPAA (status 'Upcoming'): Program
+ *              Heads prepare it (Course Offerings, Course Assignment) and instructors
+ *              can start composing before it starts
+ *   past       everything else: read-only
+ *
+ * rollTerms() is the auto-close: once the current term's end date has passed it is
+ * closed, and the upcoming term (if any) becomes current. It runs when the server
+ * starts, every hour, and whenever the terms are listed.
  */
 
 const db = require('../models');
@@ -14,20 +23,61 @@ async function currentTerm() {
   });
 }
 
+async function upcomingTerm() {
+  return db.AcademicPeriod.findOne({
+    where: { status: 'Upcoming', is_active: false },
+    order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
+  });
+}
+
+/** True for the current term and the upcoming one (the terms that can be written). */
+const isWritableTerm = (period) => Boolean(period) && (Boolean(period.is_active) || period.status === 'Upcoming');
+
 /**
- * The 403 body when `periodId` is not the current term, or null when the
- * write may go ahead. A missing periodId means "the current term".
+ * The 403 body when `periodId` is a past term, or null when the write may go ahead.
+ * A missing periodId means "the current term".
  */
 async function pastTermProblem(periodId) {
   const current = await currentTerm();
+  const asked = periodId === undefined || periodId === null || periodId === '' ? null : Number(periodId);
+  if (asked) {
+    const period = await db.AcademicPeriod.findByPk(asked);
+    if (period && isWritableTerm(period)) return null;
+    if (!current) {
+      return { error: 'There is no current term. The VPAA opens one on the Academic Terms page.', code: 'NO_CURRENT_TERM' };
+    }
+    return {
+      error: `${period ? period.label : 'That term'} is a past term and is read-only. Changes are allowed only in the current term (${current.label}) and the upcoming one.`,
+      code: 'PAST_TERM_READ_ONLY',
+    };
+  }
   if (!current) return { error: 'There is no current term. The VPAA opens one on the Academic Terms page.', code: 'NO_CURRENT_TERM' };
-  if (periodId === undefined || periodId === null || periodId === '') return null;
-  if (Number(periodId) === Number(current.academic_period_id)) return null;
-  const period = await db.AcademicPeriod.findByPk(Number(periodId));
-  return {
-    error: `${period ? period.label : 'That term'} is a past term and is read-only. Changes are allowed only in the current term (${current.label}).`,
-    code: 'PAST_TERM_READ_ONLY',
-  };
+  return null;
 }
 
-module.exports = { currentTerm, pastTermProblem };
+/** Today in Manila as YYYY-MM-DD (term dates are calendar days there). */
+function manilaToday(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: process.env.LPMS_TIMEZONE || 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+const dateOnly = (d) => (d ? String(d instanceof Date ? d.toISOString() : d).slice(0, 10) : null);
+
+/** True when the term's end date is before `today` (a term without an end date never ends by itself). */
+const hasEnded = (period, today = manilaToday()) => Boolean(period && dateOnly(period.end_date) && dateOnly(period.end_date) < today);
+
+/**
+ * Auto-close: a current term whose end date has passed is closed; the upcoming term
+ * becomes current. → { closed: label | null, started: period | null }
+ */
+async function rollTerms({ now = new Date() } = {}) {
+  const today = manilaToday(now);
+  const current = await currentTerm();
+  if (!current || !hasEnded(current, today)) return { closed: null, started: null };
+  const next = await upcomingTerm();
+  await db.sequelize.transaction(async (transaction) => {
+    await current.update({ status: 'Closed', is_active: false, closed_at: new Date() }, { transaction });
+    if (next) await next.update({ status: 'Active', is_active: true, closed_at: null }, { transaction });
+  });
+  return { closed: current.label, started: next || null };
+}
+
+module.exports = { currentTerm, upcomingTerm, isWritableTerm, pastTermProblem, rollTerms, hasEnded, manilaToday };

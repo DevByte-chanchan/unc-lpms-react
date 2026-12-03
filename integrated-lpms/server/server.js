@@ -75,6 +75,12 @@ if (require.main === module) {
       require('./services/accountEmailWorker').startAccountEmailWorker();
       // Learning plan reminders, summaries and escalations, hourly (off when LPMS_REMINDERS=0).
       require('./services/reminderService').startReminders();
+      // Auto-close: a term past its end date closes and the upcoming one starts (now, then hourly).
+      const roll = () => require('./services/termGuard').rollTerms()
+        .then((r) => (r.started ? require('./services/carryOverService').carryOverAllPrograms(r.started, null) : null))
+        .catch((err) => console.error('[terms] auto-close failed:', err.message));
+      roll();
+      setInterval(roll, 60 * 60 * 1000).unref();
       app.listen(PORT, () => {
         console.log(`[UNC-LPMS Unified Server] Listening on http://localhost:${PORT} (DB: ${db.sequelize.config.database})`);
       });

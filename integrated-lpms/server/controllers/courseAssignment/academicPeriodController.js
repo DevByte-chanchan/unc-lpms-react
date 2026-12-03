@@ -4,6 +4,17 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 const { carryOverAllPrograms } = require('../../services/carryOverService');
 const { fillTermFromPending } = require('../../services/courseTermService');
+const { currentTerm, upcomingTerm, rollTerms, hasEnded } = require('../../services/termGuard');
+
+/** Auto-close before answering: a term past its end date is closed, the upcoming one starts. */
+async function rollQuietly() {
+  try {
+    const r = await rollTerms();
+    if (r.started) await carryOverAllPrograms(r.started, null);
+  } catch (err) {
+    console.error('[period] auto-close failed:', err.message);
+  }
+}
 
 function makeLabel(semester, schoolYear) {
   const sem = String(semester || '1st Semester').trim();
@@ -13,6 +24,7 @@ function makeLabel(semester, schoolYear) {
 
 exports.listPeriods = async (_req, res, next) => {
   try {
+    await rollQuietly();
     const periods = await db.AcademicPeriod.findAll({
       order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
     });
@@ -24,6 +36,7 @@ exports.listPeriods = async (_req, res, next) => {
 
 exports.getCurrentPeriod = async (_req, res, next) => {
   try {
+    await rollQuietly();
     const active = await db.AcademicPeriod.findOne({
       where: { [Op.or]: [{ is_active: true }, { status: 'Active' }] },
       order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
@@ -47,12 +60,24 @@ exports.createPeriod = async (req, res, next) => {
     }
 
     const maxSort = (await db.AcademicPeriod.max('sort_order')) || 0;
-    const setActive = req.body?.is_active !== false && req.body?.status !== 'Closed';
+    // While the current term hasn't ended, the next one opens as Upcoming: it becomes
+    // current at the current term's end date (rollTerms). Once it has ended, the new
+    // term is current right away, even before its classes start, and the old one closes.
+    const current = await currentTerm();
+    const early = Boolean(current) && !hasEnded(current) && req.body?.status !== 'Closed';
+    if (early) {
+      const already = await upcomingTerm();
+      if (already) {
+        return res.status(409).json({ error: `${already.label} is already the upcoming term. Edit it, or wait until ${current.label} ends.`, code: 'UPCOMING_EXISTS' });
+      }
+    }
+    const setActive = !early && req.body?.is_active !== false && req.body?.status !== 'Closed';
+    const status = early ? 'Upcoming' : (setActive ? 'Active' : 'Closed');
 
     const created = await db.sequelize.transaction(async (t) => {
       if (setActive) {
         await db.AcademicPeriod.update(
-          { is_active: false },
+          { is_active: false, status: 'Closed', closed_at: new Date() },
           { where: { is_active: true }, transaction: t }
         );
       }
@@ -61,7 +86,7 @@ exports.createPeriod = async (req, res, next) => {
         school_year,
         semester,
         is_active: setActive,
-        status: setActive ? 'Active' : 'Closed',
+        status,
         sort_order: Number(req.body?.sort_order ?? maxSort + 1),
         start_date: req.body?.start_date || null,
         end_date: req.body?.end_date || null,
@@ -82,8 +107,9 @@ exports.createPeriod = async (req, res, next) => {
       console.error('[period] could not fill the new term from the uploaded courses:', err.message);
     }
 
-    // A new current term starts with last school year's same-semester assignments, per program.
-    if (created.is_active) await carryOverAllPrograms(created, req.user);
+    // A new current or upcoming term starts with last school year's same-semester assignments,
+    // per program, so Program Heads can prepare it.
+    if (created.is_active || created.status === 'Upcoming') await carryOverAllPrograms(created, req.user);
 
     return res.status(201).json({ ...created.toJSON(), courses_filled: coursesFilled });
   } catch (err) {

@@ -861,7 +861,10 @@ const AcademicTerms = () => {
       .sort((a, b) => rank(b) - rank(a))
   ), [periods, currentTerm]);
 
-  const mostRecentPastId = pastTerms[0] && pastTerms[0].id;
+  // The next term the VPAA opened early (status Upcoming): listed first, dates editable.
+  const upcomingTerm = React.useMemo(() => periods.find((p) => p.status === 'Upcoming') || null, [periods]);
+  const mostRecentPast = pastTerms.find((p) => p.status !== 'Upcoming');
+  const mostRecentPastId = mostRecentPast && mostRecentPast.id;
 
   // True while the current term hasn't ended yet (today ≤ end_date).
   const isWithinTerm = React.useMemo(() => {
@@ -974,12 +977,14 @@ const AcademicTerms = () => {
       // Move the prior current term into the Past Academic Terms list
       // by closing it. Done after the new term is successfully created
       // so a failure here doesn't strand the user without an active term.
-      if (currentTerm && currentTerm.id !== created.id) {
+      // Not for an UPCOMING term (opened while the current one is still running):
+      // the current term stays current until its end date.
+      if (currentTerm && currentTerm.id !== created.id && created.status !== 'Upcoming') {
         try { await PeriodsAPI.close(currentTerm.id); }
         catch (e) { console.warn('[period] could not auto-close prior term:', e && e.message); }
       }
       await refreshPeriods();
-      setCurrentPeriodId(created.id);
+      if (created.status !== 'Upcoming') setCurrentPeriodId(created.id);
       setFocus(null);
     } catch (err) { setError(err.message || 'Save failed'); }
     finally { setSaving(false); }
@@ -1298,9 +1303,14 @@ const AcademicTerms = () => {
                         >
                           <Calendar size={13} /> Set dates
                         </button>
+                        ) : upcomingTerm ? (
+                          <span title="It becomes the current term when this one ends." style={{ fontSize: 12.5, color: SLATE_600, fontWeight: 500 }}>
+                            Next term opened: {formatPeriodLabel(upcomingTerm)}
+                          </span>
                         ) : (
                         <button
                           onClick={() => startUpdate(nextAction)}
+                          title={isWithinTerm ? 'Open the next term now as Upcoming: Program Heads can prepare it, and it becomes current when this term ends.' : undefined}
                           style={{
                             background: ACCENT, color: '#FFFFFF', border: 'none', cursor: 'pointer',
                             padding: '0 16px', height: 34, borderRadius: 10,
@@ -1317,7 +1327,7 @@ const AcademicTerms = () => {
                           onMouseEnter={(e) => { e.currentTarget.style.background = '#F3F4F6'; e.currentTarget.style.color = SLATE_900; }}
                           onMouseLeave={(e) => { e.currentTarget.style.background = ACCENT; e.currentTarget.style.color = '#FFFFFF'; }}
                         >
-                          <RefreshCw size={13} /> {nextAction === 'sem' ? 'Update Sem' : 'Update Term'}
+                          <RefreshCw size={13} /> {isWithinTerm ? 'Open Next Term Early' : (nextAction === 'sem' ? 'Update Sem' : 'Update Term')}
                         </button>
                         )}
                       </div>
@@ -1425,6 +1435,12 @@ const AcademicTerms = () => {
                       {headerTitle}
                     </div>
                   </div>
+                  {isWithinTerm && currentTerm && (
+                    <div role="note" style={{ fontSize: 13, lineHeight: 1.5, color: '#1E3A8A', background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 10, padding: '8px 12px' }}>
+                      Opens as <strong>Upcoming</strong>: {formatPeriodLabel(currentTerm)} stays the current term until it ends on {fmtDate(currentTerm.end_date)}.
+                      Program Heads can prepare the new term now (Course Offerings, Course Assignment), and instructors can start their learning plans.
+                    </div>
+                  )}
 
                   {/* School Year — only when creating a brand new term */}
                   {!isSemMode && (
@@ -1562,7 +1578,7 @@ const AcademicTerms = () => {
           ...(focus && focus.startsWith('past-edit-') ? { gridRow: '1 / span 2' } : null),
         }}>
           <div style={eyebrow(SLATE_400)}>History</div>
-          <h3 style={{ margin: '4px 0 12px', fontSize: 16, fontWeight: 700, color: SLATE_900 }}>Past Academic Terms</h3>
+          <h3 style={{ margin: '4px 0 12px', fontSize: 16, fontWeight: 700, color: SLATE_900 }}>{upcomingTerm ? 'Upcoming & Past Academic Terms' : 'Past Academic Terms'}</h3>
 
           {/* ── Past-edit dedicated body — fills the card, buttons at bottom ── */}
           {focus && focus.startsWith('past-edit-') && (() => {
@@ -1685,7 +1701,8 @@ const AcademicTerms = () => {
               // position alone matches the backend's intent: newest past term →
               // editable; every older term → locked and read-only.
               const isClosed  = p.status === 'Closed';
-              const canEdit   = isMostRecent;
+              const isUpcoming = p.status === 'Upcoming';
+              const canEdit   = isMostRecent || isUpcoming;
               const editing = focus === 'past-edit-' + p.id;
               const viewing = focus === 'past-view-' + p.id;
               return (
@@ -1712,6 +1729,12 @@ const AcademicTerms = () => {
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        {isUpcoming && (
+                          <span title={'Opened early: becomes the current term when ' + (currentTerm ? formatPeriodLabel(currentTerm) : 'the current term') + ' ends. Program Heads can prepare it now.'}
+                            style={{ padding: '2px 10px', borderRadius: 9999, fontSize: 11, fontWeight: 600, background: '#EFF6FF', color: '#1D4ED8' }}>
+                            Upcoming
+                          </span>
+                        )}
                         {isClosed && !isMostRecent && (
                           <span title="This term is closed — read-only."
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: SLATE_400, fontSize: 12 }}>
