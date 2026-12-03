@@ -42,8 +42,8 @@ const GROUPS = {
   // An assignment upload can create the term's offering for a course (synced to Composition).
   course_offering_assignments: [termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments')],
   // A Program Head's new Program of Study: the built-in classifications/descriptions, and the
-  // courses whose classification followed them (services/courseCatalog.js).
-  course_catalog: [whole('course_catalog_info'), whole('Courses')],
+  // courses and learning plans whose classification/description followed them (services/courseCatalog.js).
+  course_catalog: [whole('course_catalog_info'), whole('Courses'), whole('ProgramCourseOfferings')],
 };
 
 const LABELS = {

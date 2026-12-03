@@ -1,6 +1,7 @@
 // controllers/courseDetailsController.js
 const { Course, ProgramCourseOffering, Prerequisite } = require('../../models');
 const { findOfferingByPcIdAndRev, markOfferingModified } = require('../../utils/versionHelper');
+const { catalogResolver, programCodesById, isPlaceholderDescription } = require('../../services/courseCatalog');
 
 async function getCourseDetailsByPcOffering(req, res) {
     try {
@@ -46,15 +47,24 @@ async function getCourseDetailsByPcOffering(req, res) {
             prerequisites = prereqTitles.length ? prereqTitles.join(', ') : '';
         }
 
-        // 3. Construct the response payload
+        // 3. Classification and description default to the built-in catalog (the registrar's
+        //    Program of Study) while the plan has none; what the instructor typed always wins.
+        let catalog = null;
+        const noDescription = isPlaceholderDescription(pco.course_description);
+        if (course && (!course.classification || noDescription)) {
+            const codes = await programCodesById([pco.program_id]);
+            catalog = (await catalogResolver())(codes.get(Number(pco.program_id)) || null, course.course_no);
+        }
+
+        // 4. Construct the response payload
         const response = {
             code: course ? course.course_no : '',
             name: course ? course.course_title : '',
-            description: pco.course_description || '',
+            description: (noDescription && catalog && catalog.description) || pco.course_description || '',
             credits: course ? course.credit : '',
             contact: course ? course.contact_hrs : '',
             prerequisites,
-            class: course ? course.classification : '',
+            class: (course && course.classification) || (catalog && catalog.classification) || '',
             cmo: course ? course.cmo : '',
             revision: pco.revision_number,
             year: course ? course.year_lvl : '',

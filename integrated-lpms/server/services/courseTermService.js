@@ -25,6 +25,7 @@ const db = require('../models');
 const { ensureOfferingScaffold } = require('./offeringSyncService');
 const { currentTerm } = require('./termGuard');
 const { semesterFromCode } = require('../utils/m1/courseCodeRules');
+const { catalogResolver } = require('./courseCatalog');
 
 const codeKey = (s) => String(s || '').trim().toUpperCase();
 const SEMESTER_NAMES = { 1: '1st Semester', 2: '2nd Semester', 3: 'Summer' };
@@ -227,13 +228,16 @@ async function writeCoursesToTerm({ rows, program, period, revisionNumber = null
     prerequisitesLinked: 0, unresolvedPrereqs: [], offerings: [],
   };
   const written = [];
+  // Classification comes from the built-in catalog (services/courseCatalog.js), never the file.
+  const catalogOf = await catalogResolver();
   for (const r of rows) {
+    const fromCatalog = (catalogOf(program.code, r.course_no) || {}).classification || null;
     const fields = {
       course_no: r.course_no,
       course_title: String(r.course_title || '').slice(0, 150),
       credit: r.credit ?? null,
       contact_hrs: r.contact_hrs ?? null,
-      classification: r.classification ?? null,
+      classification: fromCatalog,
       cmo: r.cmo ? String(r.cmo).slice(0, 100) : null,
       year_lvl: r.year_lvl ?? null,
       term: r.term || period.label,
@@ -244,7 +248,8 @@ async function writeCoursesToTerm({ rows, program, period, revisionNumber = null
     if (course) {
       await freezeOtherTerms(course, period.academic_period_id);
       const oldYear = course.year_lvl;
-      await course.update({ ...fields, archived: false });
+      // A classification already on the course (typed in the learning plan) stays.
+      await course.update({ ...fields, classification: course.classification || fields.classification, archived: false });
       if (oldYear !== fields.year_lvl) await pushYearLevel(course, period.academic_period_id, fields.year_lvl);
       result.updated += 1; result.updatedCourses.push({ code: r.course_no, title: fields.course_title });
     } else {
@@ -378,6 +383,7 @@ async function listTermCourses({ periodId, programId = null, archived = false })
     }
     json.archived = Boolean((o && o.archived) || (!o && c.archived) || (o && !snap && c.archived));
     json.pc_offering_id = o ? o.pc_offering_id : null;
+    json.program_id = o ? o.program_id : null;
     if (!archived && json.archived) continue;
     out.push(json);
   }

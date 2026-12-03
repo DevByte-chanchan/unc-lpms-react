@@ -3,6 +3,17 @@
 const { Op } = require('sequelize');
 const db = require('../models');
 const { createNotification } = require('./notifyService');
+const { catalogResolver } = require('./courseCatalog');
+
+/** The catalog's description of a program's course (services/courseCatalog.js), or null. */
+async function catalogDescription(programCode, courseNo, transaction = null) {
+  try {
+    const info = (await catalogResolver({ transaction }))(programCode || null, courseNo);
+    return (info && info.description) || null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Cross-Module Sync Service (M1 Course Assignment -> M2 Composition & M3 Submissions)
@@ -278,7 +289,10 @@ async function syncOfferingForAssignment({
       has_modifications: false,
       is_revision_incremented: false,
       approved_at: null,
-      course_description: priorApproved?.course_description || `Course learning plan for ${course.course_no} — ${course.course_title}.`,
+      // The registrar's description (services/courseCatalog.js) when the catalog has one.
+      course_description: priorApproved?.course_description
+        || await catalogDescription(program.code, course.course_no, transaction)
+        || `Course learning plan for ${course.course_no} — ${course.course_title}.`,
     }, txOpt);
   }
 

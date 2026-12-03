@@ -4,6 +4,25 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 
 const { listTermCourses, setArchivedInTerm, freezeOtherTerms, refreshTermSnapshot } = require('../../services/courseTermService');
+const { catalogResolver, programCodesById } = require('../../services/courseCatalog');
+
+/**
+ * Classification and description come from the built-in catalog (course_catalog_info,
+ * read from the registrar's Program of Study), never from an uploaded file.
+ */
+async function withCatalog(rows, programId = null) {
+  const lookup = await catalogResolver();
+  const codes = await programCodesById([programId, ...rows.map((r) => r.program_id)]);
+  return rows.map((r) => {
+    const info = lookup(codes.get(Number(r.program_id || programId)) || null, r.course_no);
+    return {
+      ...r,
+      classification: info ? info.classification : null,
+      classification_group: info ? info.classification_group : null,
+      catalog_description: info ? info.description : null,
+    };
+  });
+}
 
 const termOf = (req) => Number(req.query?.period_id || req.query?.academic_period_id || req.body?.period_id || req.body?.academic_period_id) || null;
 const programOf = (req) => Number(req.query?.program_id || req.body?.program_id) || null;
@@ -20,7 +39,7 @@ exports.listCourses = async (req, res, next) => {
         const s = String(req.query.search).toLowerCase();
         rows = rows.filter((c) => String(c.course_no).toLowerCase().includes(s) || String(c.course_title).toLowerCase().includes(s));
       }
-      return res.json(rows);
+      return res.json(await withCatalog(rows, programOf(req)));
     }
 
     const where = {};

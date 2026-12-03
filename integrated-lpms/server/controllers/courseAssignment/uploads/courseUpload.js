@@ -7,7 +7,7 @@
  * programOfStudyController.uploadProgramOfStudy). Two kinds of file:
  *
  *   One spreadsheet (.xlsx/.xls/.csv): a flat course list (Code and Course
- *   Name required; year level, units, hours, classification, CMO, term,
+ *   Name required; year level, units, hours, CMO, term,
  *   prerequisites optional), or the registrar's Subject Offerings export (only
  *   the Program Head's program is kept, one row per course). Unrecognised year
  *   levels are set in the next step (yearLevelOverrides / skipCodes).
@@ -48,6 +48,7 @@ const { formatCredit, formatContactHrs } = require('../../../utils/m1/courseNumb
 const { codeKey, findMatch, linkCounts, programCourses, mergeCourseLinks } = require('../../../utils/m1/courseReconcile');
 const { uploadTerm, headProgramFor } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch } = require('../importController');
+const { catalogResolver } = require('../../../services/courseCatalog');
 
 const YEAR_LONG = ['', 'FIRST YEAR', 'SECOND YEAR', 'THIRD YEAR', 'FOURTH YEAR'];
 const parseJson = (s, fallback) => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
@@ -130,7 +131,7 @@ function parseCourseRows(rows) {
       term: trimOrNull(pick(row, 'term', 'semester', 'sem', 'schoolyear', 'sy', 'termsemester')),
       credit: trimOrNull(pick(row, 'credit', 'credits', 'creditunits', 'creditunit', 'units', 'unit', 'noofunits', 'totalunits')),
       contact_hrs: trimOrNull(pick(row, 'contacthours', 'contacthrs', 'contacthour', 'contact', 'hours', 'hrs', 'hoursperweek', 'hrsperweek')),
-      classification: trimOrNull(pick(row, 'classification', 'classif', 'category', 'coursecategory', 'type', 'coursetype')),
+      // A classification column is ignored: it comes from the built-in catalog (services/courseCatalog.js).
       cmo: trimOrNull(pick(row, 'cmo', 'cmono', 'cmonumber', 'cmoref', 'memo', 'chedmemo', 'ched')),
       prereqRaw: pick(row, 'prerequisites', 'prerequisite', 'prereq', 'prereqs', 'prerequisitecodes', 'prerequisitecourses'),
     };
@@ -268,9 +269,11 @@ async function uploadSheet(req, res, { period, program, file }) {
     const planOf = new Map();
     plan.forEach((t) => t.rows.forEach((r) => planOf.set(r, t)));
     if (!parsed.length && !skipped.length) throw new CourseUploadError(leftOut.length ? noOwnCoursesMessage(program, leftOut) : 'No course rows found.');
+    const catalogOf = await catalogResolver();
     const cellsFor = (p) => ({
       'Course No.': p.course_no || '', 'Course Title': p.course_title || '', Program: p.program_raw || '', 'Year Level': p.year_lvl_raw || '',
       Term: p.term || '', Credit: p.credit || '', 'Contact Hours': p.contact_hrs || '', CMO: p.cmo || '',
+      Classification: (p.course_no && catalogOf(program.code, p.course_no)?.classification) || '',
       Prerequisites: p.prereqRaw ? String(p.prereqRaw).trim() : '',
     });
     const preview = new PreviewRows();
@@ -295,7 +298,7 @@ async function uploadSheet(req, res, { period, program, file }) {
     }
     const unassigned = parsed.filter((p) => p.year_lvl === null).map((p) => ({
       row: p.rowNum, course_no: p.course_no, course_title: p.course_title, raw_year_level: p.year_lvl_raw, credit: p.credit,
-      contact_hrs: p.contact_hrs, classification: p.classification, cmo: p.cmo, term: p.term, prerequisites: p.prereqRaw || null,
+      contact_hrs: p.contact_hrs, classification: catalogOf(program.code, p.course_no)?.classification || null, cmo: p.cmo, term: p.term, prerequisites: p.prereqRaw || null,
     }));
     return previewResponse(res, {
       filename: file.originalname, headers, preview,
@@ -335,7 +338,7 @@ async function uploadSheet(req, res, { period, program, file }) {
     if (yearLvl === null && overrideByKey.has(key)) { yearLvl = overrideByKey.get(key); assignedViaPopup += 1; }
     courseRows.push({
       course_no: p.course_no, course_title: p.course_title.slice(0, 150), credit: p.credit, contact_hrs: p.contact_hrs,
-      classification: p.classification, cmo: p.cmo ? p.cmo.slice(0, 100) : null, year_lvl: yearLvl, semester: p.semester,
+      cmo: p.cmo ? p.cmo.slice(0, 100) : null, year_lvl: yearLvl, semester: p.semester,
       prerequisites_text: p.prereqRaw ? String(p.prereqRaw).trim() : null,
       prerequisites: p.prereqRaw ? String(p.prereqRaw).split(/[,;|/]+/).map((s) => s.trim()).filter(Boolean) : [],
     });
@@ -459,6 +462,7 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
   const pdfs = parsed.map((x) => x.parsed);
   const allCourses = pdfs.flatMap((p) => p.courses);
   const prefixes = programCoursePrefixes(program.code);
+  const catalogOf = await catalogResolver();
   // Both semesters are read: each course goes to its own semester's term (services/courseTermService.js).
   const sorted = [...allCourses].sort((a, b) => (a.semester - b.semester) || (a.year - b.year));
   const leftOut = leftOutCourses(sorted.map((c) => ({ baseCode: c.code, title: c.title })), prefixes);
@@ -494,7 +498,7 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
     const preview = new PreviewRows();
     own.forEach((c, i) => {
       const t = planOf.get(codeKey(c.code));
-      const cells = { 'Course No.': c.code, 'Course Title': c.title, 'Year Level': yearLabel(c.year), ...numberCells(c), Prerequisites: c.prereqRaw || '', 'Goes to': t ? goesTo(t) : '' };
+      const cells = { 'Course No.': c.code, 'Course Title': c.title, 'Year Level': yearLabel(c.year), ...numberCells(c), Classification: catalogOf(program.code, c.code)?.classification || '', Prerequisites: c.prereqRaw || '', 'Goes to': t ? goesTo(t) : '' };
       const issues = (checks.rows.get(codeKey(c.code)) || []).map((x) => ({ field: x.field, message: x.message, level: x.level }));
       if (t && t.status === 'past') issues.push({ field: 'Goes to', message: `${t.label} is a past term: this row doesn't change it.` });
       if (issues.length) preview.warning(i + 1, cells, issues); else preview.ok(i + 1, cells);

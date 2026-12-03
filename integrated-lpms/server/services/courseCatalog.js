@@ -156,7 +156,10 @@ async function writeCatalogRows(rows, { transaction } = {}) {
 async function loadCatalogFromFiles(opts = {}) {
   const programs = await parseSources(opts);
   const rows = buildCatalogRows(programs);
-  const written = await db.sequelize.transaction((transaction) => writeCatalogRows(rows, { transaction }));
+  const { written, plansFilled } = await db.sequelize.transaction(async (transaction) => ({
+    written: await writeCatalogRows(rows, { transaction }),
+    plansFilled: await fillOfferingDescriptions({ transaction }),
+  }));
   const report = programs.map((p) => (p.parsed ? {
     program: p.program_code,
     file: p.source_file,
@@ -169,7 +172,7 @@ async function loadCatalogFromFiles(opts = {}) {
     noGroup: p.parsed.noGroup,
     unmatchedDescriptions: p.parsed.unmatchedDescriptions,
   } : { program: p.program_code, missingFile: true }));
-  return { written, rows: rows.length, programs: report };
+  return { written, plansFilled, rows: rows.length, programs: report };
 }
 
 /**
@@ -194,6 +197,50 @@ async function catalogResolver({ transaction } = {}) {
       revision: pick('revision'),
     };
   };
+}
+
+/**
+ * The text a new offering got before the catalog existed (services/offeringSyncService.js):
+ * "Course learning plan for BIT313L — Human Computer Interaction." Nobody typed it, so it
+ * counts as empty.
+ */
+const isPlaceholderDescription = (text) => !String(text || '').trim()
+  || /^Course learning plan for \S+ — .*\.$/.test(String(text).trim());
+
+/**
+ * Learning plans whose Course Description is still empty or the placeholder take the
+ * catalog's description. `previous` (Map codeKey → old catalog description) also moves
+ * plans that still show the OLD catalog text to the new one. Typed text is never touched.
+ *   programCode   only that program's plans (null: every program)
+ * → number of plans updated
+ */
+async function fillOfferingDescriptions({ programCode = null, previous = null, transaction } = {}) {
+  const lookup = await catalogResolver({ transaction });
+  const where = {};
+  if (programCode) {
+    const program = await db.Program.findOne({ where: { code: programCode }, attributes: ['program_id'], transaction });
+    if (!program) return 0;
+    where.program_id = program.program_id;
+  }
+  const offerings = await db.ProgramCourseOffering.findAll({
+    where,
+    attributes: ['pc_offering_id', 'program_id', 'course_id', 'course_description'],
+    include: [{ model: db.Course, as: 'Course', attributes: ['course_no'] }],
+    transaction,
+  });
+  const codes = await programCodesById(offerings.map((o) => o.program_id));
+  let n = 0;
+  for (const o of offerings) {
+    if (!o.Course) continue;
+    const info = lookup(codes.get(Number(o.program_id)) || null, o.Course.course_no);
+    if (!info || !info.description || info.description === o.course_description) continue;
+    const old = previous ? previous.get(codeKey(o.Course.course_no)) : null;
+    const replaceable = isPlaceholderDescription(o.course_description) || (old && o.course_description === old);
+    if (!replaceable) continue;
+    await db.ProgramCourseOffering.update({ course_description: info.description }, { where: { pc_offering_id: o.pc_offering_id }, transaction });
+    n += 1;
+  }
+  return n;
 }
 
 /** Programs by id → code, for pages that hold program ids. */
@@ -267,7 +314,8 @@ async function planProgramUpdate(program, parsed) {
  * Write a plan (new + changed rows). The program's courses that still show the
  * classification the catalog had (or none) take the new one; a classification
  * someone typed by hand is left alone.
- * → { inserted, updated, coursesUpdated }
+ * Learning plans whose description is the placeholder or the old catalog text follow too.
+ * → { inserted, updated, coursesUpdated, plansUpdated }
  */
 async function applyProgramUpdate(program, plan, { filename, revision } = {}) {
   const todo = plan.items.filter((it) => it.status === 'new' || it.status === 'changed');
@@ -294,7 +342,11 @@ async function applyProgramUpdate(program, plan, { filename, revision } = {}) {
         coursesUpdated += 1;
       }
     }
-    return { inserted: written.inserted, updated: written.updated, coursesUpdated };
+    // Learning plans still showing the placeholder or the old catalog text take the new description.
+    const previous = new Map(todo.filter((it) => it.before && it.before.description)
+      .map((it) => [codeKey(it.course_code), it.before.description]));
+    const plansUpdated = await fillOfferingDescriptions({ programCode: program.code, previous, transaction });
+    return { inserted: written.inserted, updated: written.updated, coursesUpdated, plansUpdated };
   });
 }
 
@@ -308,6 +360,8 @@ module.exports = {
   loadCatalogFromFiles,
   catalogResolver,
   programCodesById,
+  isPlaceholderDescription,
+  fillOfferingDescriptions,
   planProgramUpdate,
   applyProgramUpdate,
 };
