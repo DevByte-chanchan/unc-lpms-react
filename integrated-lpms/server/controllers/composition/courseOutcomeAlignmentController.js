@@ -88,6 +88,10 @@ async function updateCourseProgramOutcomeAlignment(req, res) {
 
         const pco = await findOfferingByPcIdAndRev(pcId, revNum);
 
+        // The alignment comes from the Program Head's uploaded CO-PO document: read-only here (services/programDocumentPolicy.js).
+        const locked = pco ? await require('../../services/programDocumentPolicy').coPoEditProblem(pco.pc_offering_id) : null;
+        if (locked) return res.status(403).json({ message: locked });
+
         // Iterate through all courseOutcomes and perform an upsert on ProgramOutcomeAlignment
         for (const co of courseOutcomes) {
             for (let i = 0; i < co.poMappings.length; i++) {

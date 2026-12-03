@@ -12,7 +12,6 @@
 const xlsx = require('xlsx');
 const db = require('../../models');
 const { scanDocument, frontPageCheck, ScanError } = require('../../utils/documentScan');
-const { currentTerm } = require('../../services/termGuard');
 
 const GRADUATE_ATTRIBUTES = ['EC', 'CL', 'ERC', 'LL'];
 const asInt = (value) => (/^\d+$/.test(String(value ?? '')) ? Number(value) : null);
@@ -167,23 +166,17 @@ exports.checkFrontPages = async (req, res, next) => {
 
 exports.parseProgramOutcomes = parseProgramOutcomes;
 
-// The front pages and the PO / PEO table lock by themselves once the Program Head has assigned an instructor to any
-// of the program's course offerings in the current term (as the COAEP and CO-PO do). The save routes
+// The front pages and the PO / PEO table lock by themselves (as the COAEP and CO-PO do). The save routes
 // (PUT /program-outcomes, /programs/:programId/front-page) refuse a change then.
-const programLocked = async (programId) => {
-  const term = await currentTerm();
-  if (!term) return false;
-  const [row] = await select(`SELECT 1 AS x FROM CourseOfferingAssignments a
-    JOIN ProgramCourseOfferings o ON o.pc_offering_id = a.pc_offering_id
-    WHERE o.program_id = ? AND o.academic_period_id = ? AND (a.stakeholder_id IS NOT NULL OR a.faculty_id IS NOT NULL) LIMIT 1`,
-  [programId, term.academic_period_id]);
-  return Boolean(row);
-};
+// Dean's rule (services/programDocumentPolicy.js): final once uploaded; a new version only while no learning plan
+// of the program has been submitted in the current term.
+const { programDocumentLock } = require('../../services/programDocumentPolicy');
+const programLocked = async (programId) => Boolean(await programDocumentLock(programId));
 exports.programLocked = programLocked;
-const LOCKED = 'An instructor is already assigned to a course of this program this term, so its front pages and PO / PEO table can no longer be changed.';
 exports.refuseWhenProgramLocked = async (req, res, next) => {
   try {
     const programId = asInt(req.params?.programId || req.body?.program_id || req.query?.program_id);
-    return programId && await programLocked(programId) ? res.status(409).json({ error: LOCKED }) : next();
+    const reason = programId ? await programDocumentLock(programId) : null;
+    return reason ? res.status(409).json({ error: reason }) : next();
   } catch (err) { return next(err); }
 };

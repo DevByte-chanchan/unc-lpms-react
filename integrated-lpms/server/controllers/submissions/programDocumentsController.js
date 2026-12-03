@@ -102,6 +102,8 @@ exports.saveProgramOutcomes = async (req, res, next) => {
       }
     });
 
+    // every saved PO-PEO table is kept as a version (services/programDocumentPolicy.js)
+    await require('../../services/programDocumentPolicy').recordVersion({ kind: 'po-peo', programId, content: { programOutcomes, peos }, actor: req.user });
     return exports.getProgramOutcomes({ query: { program_id: programId }, user: req.user }, res, next);
   } catch (err) {
     return next(err);
@@ -222,6 +224,10 @@ exports.saveCourseDocument = async (req, res, next) => {
           syncResult = await syncCoPoToOffering(pcOfferingId, parsedPayload, t);
         }
       }
+      // every version is kept (services/programDocumentPolicy.js)
+      await require('../../services/programDocumentPolicy').recordVersion({
+        kind, pcOfferingId, fileName, contentType, data: fileBuffer, content: parsedPayload, actor: req.user, transaction: t,
+      });
     });
 
     return res.status(201).json({

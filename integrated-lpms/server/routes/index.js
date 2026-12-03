@@ -390,6 +390,16 @@ router.post('/programs/:programId/front-page', requireAuth, requireRole('Program
 router.get('/programs/:programId/front-page', requireAuth, progDocCtrl.getFrontPagePdf);
 router.delete('/programs/:programId/front-page', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), poFilesCtrl.refuseWhenProgramLocked, progDocCtrl.deleteFrontPage);
 
+// Every version of a Program Document (?pc_offering_id= or ?program_id=, optional &kind=): who uploaded it and when.
+router.get('/program-documents/versions', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), async (req, res, next) => {
+  try {
+    const { versions } = require('../services/programDocumentPolicy');
+    const pcOfferingId = Number(req.query.pc_offering_id) || null;
+    const programId = Number(req.query.program_id) || null;
+    if (!pcOfferingId && !programId) return res.status(400).json({ error: 'pc_offering_id or program_id is required.' });
+    return res.json({ versions: await versions({ kind: req.query.kind || null, pcOfferingId, programId }) });
+  } catch (err) { return next(err); }
+});
 // one offering's documents, under the plan access rules (?pc_offering_id= is required)
 router.get('/course-documents', requireAuth, (req, res, next) => {
   if (!req.query.pc_offering_id) return res.status(400).json({ error: 'pc_offering_id is required.' });

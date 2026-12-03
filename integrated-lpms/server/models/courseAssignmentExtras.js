@@ -433,7 +433,24 @@ module.exports = (sequelize, DataTypes) => {
     set_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
   }, { tableName: 'curriculum_year_levels', timestamps: true, underscored: true });
 
+  // Every version of a Program Document (migration 025, services/programDocumentPolicy.js).
+  const ProgramDocumentVersion = sequelize.define('ProgramDocumentVersion', {
+    program_document_version_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    kind: { type: DataTypes.STRING(20), allowNull: false },
+    pc_offering_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    program_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    version: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
+    file_name: { type: DataTypes.STRING(255), allowNull: true },
+    content_type: { type: DataTypes.STRING(100), allowNull: true },
+    data: { type: DataTypes.BLOB('long'), allowNull: true },
+    content_json: { type: DataTypes.TEXT('long'), allowNull: true },
+    uploaded_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    uploaded_by_name: { type: DataTypes.STRING(150), allowNull: true },
+    uploaded_at: { type: DataTypes.DATE, allowNull: false },
+  }, { tableName: 'program_document_versions', timestamps: true, underscored: true });
+
   return {
+    ProgramDocumentVersion,
     ProgramCurriculum,
     CurriculumCourse,
     CurriculumYearLevel,
