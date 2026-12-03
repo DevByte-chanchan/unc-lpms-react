@@ -40,6 +40,9 @@ const cleanRecord = (raw) => {
         approvedBy: text(r.approvedBy, 200), approvedByDate: text(r.approvedByDate, 60),
         approved: r.approved === true,
         docControlNo: text(r.docControlNo, 60) || 'UNC-FM-VPAA-02',
+        // the form's footer, from the VPAA's form settings (as on the PDF)
+        effectivity: text(r.effectivity, 40) || '06/01/2024',
+        revisionNo: text(r.revisionNo, 20) || '0',
     };
 };
 
@@ -85,6 +88,15 @@ const fillTemplate = async (r) => {
       const cell = book.getWorksheet(name)?.getCell('B22');
       if (cell && typeof cell.value === 'string') cell.value = cell.value.replace(/Effectivity Date:\s*November\s+8,\s*2021/, '');
     }
+    // The plan sheet's footer: the form settings' effectivity and revision, and its page count (the template left
+    // "1 of Y").
+    plan.getCell('B31').value = `Effectivity Date:  ${r.effectivity}`;
+    plan.getCell('E31').value = `Revision No.: ${r.revisionNo}`;
+    plan.getCell('G31').value = 'Page No.: 1 of 1';
+    // Opens on the filled COAEP sheet, not on the blank PO plan template that comes first in the workbook.
+    const planIndex = book.worksheets.indexOf(plan);
+    book.worksheets.forEach((ws) => { ws.views = [{ ...((ws.views || [])[0] || {}), tabSelected: ws === plan }]; });
+    book.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: planIndex, visibility: 'visible' }];
     // The other sheets copy the plan sheet by formula; their saved results are the template's, so Excel recalculates.
     book.calcProperties = { ...(book.calcProperties || {}), fullCalcOnLoad: true };
     return Buffer.from(await book.xlsx.writeBuffer());

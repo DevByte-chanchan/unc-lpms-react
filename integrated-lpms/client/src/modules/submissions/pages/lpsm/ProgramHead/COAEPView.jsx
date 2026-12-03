@@ -99,7 +99,7 @@ const COAEPView = ({ tabs = null }) => {
       const formInfo = await fetchFormInfo();
       const fileName = `${courseCode}_COAEP${generatedRecord.approved ? '' : '_DRAFT'}`;
       await downloadFromApi('/api/course-documents/export/coaep', `${fileName}.xlsx`,
-        { record: { ...generatedRecord, docControlNo: formInfo?.coaep?.docControlNo }, fileName });
+        { record: { ...generatedRecord, docControlNo: formInfo?.coaep?.docControlNo, effectivity: formInfo?.coaep?.effectivity, revisionNo: formInfo?.coaep?.revisionNo }, fileName });
     } catch {
       setError('The Excel file could not be made.');
     }
