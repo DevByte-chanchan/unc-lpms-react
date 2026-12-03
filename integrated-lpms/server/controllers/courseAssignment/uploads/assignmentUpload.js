@@ -40,6 +40,7 @@ const { findFaculty, nameMatches } = require('../../../services/facultyMatch');
 const { displayName } = require('../../../utils/m1/nameCase');
 const { uploadTerm, headProgramFor, headPrograms } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch } = require('../importController');
+const { registrarSectionPrograms } = require('../../../services/registrarCodes');
 
 const codeKey = (s) => String(s || '').trim().toUpperCase();
 const leadOf = (r) => (r && r.faculty_id ? { faculty_id: r.faculty_id, faculty_name: r.faculty_name } : null);
@@ -78,7 +79,7 @@ async function readAssignmentFile(file, program) {
   else if (looksLikeTeachingAssignment(file.path)) parsed = parseTeachingAssignment(file.path);
   else if (looksLikeSubjectOfferings(file.path)) parsed = parseSubjectOfferings(file.path);
   if (parsed) {
-    const rows = extractProgramAssignments(parsed, prefixes, { programKey }).map((e) => ({
+    const rows = extractProgramAssignments(parsed, prefixes, { programKey, sectionPrograms: await registrarSectionPrograms() }).map((e) => ({
       course_code: e.course_code, course_name: e.course_name, lead_name: e.lead_name || '', other_names: e.other_names || [],
       year_level: e.year_level, sections_by_name: e.sections_by_name || {}, sections: e.sections || [],
       meta: { semester: e.semester, shared: e.shared, leadChosen: (e.other_names || []).length > 0 },

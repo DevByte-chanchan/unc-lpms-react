@@ -348,7 +348,22 @@ module.exports = (sequelize, DataTypes) => {
     underscored: true,
   });
 
+  // The registrar's curriculum/block codes per program (migration 019): ID "OB",
+  // Course "BSIT-4". Section codes start with the ID (BIT213L-OBa → BSIT).
+  const ProgramRegistrarCode = sequelize.define('ProgramRegistrarCode', {
+    program_registrar_code_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    program_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    registrar_id: { type: DataTypes.STRING(8), allowNull: true },
+    registrar_course: { type: DataTypes.STRING(40), allowNull: false },
+    description: { type: DataTypes.STRING(200), allowNull: true },
+  }, {
+    tableName: 'program_registrar_codes',
+    timestamps: true,
+    underscored: true,
+  });
+
   return {
+    ProgramRegistrarCode,
     CourseCatalogInfo,
     TermCarryover,
     Notification,

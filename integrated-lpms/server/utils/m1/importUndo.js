@@ -35,7 +35,7 @@ const termScoped = (table) => ({ table, where: 'academic_period_id IN (:pids)' }
 const GROUPS = {
   departments: [whole('Departments')],
   faculty: [whole('faculty')],
-  programs: [whole('Programs')],
+  programs: [whole('Programs'), whole('program_registrar_codes')],
   industry_consultants: [whole('industry_consultants'), whole('consultant_courses'), whole('CourseConsultants')],
   // course_pending_terms: a course file's rows for a term that isn't open yet (services/courseTermService.js).
   courses: [whole('Courses'), whole('Prerequisites'), termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments'), whole('course_pending_terms')],

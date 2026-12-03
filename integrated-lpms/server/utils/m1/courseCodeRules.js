@@ -186,10 +186,15 @@ function semesterFromCode(baseCode) {
 }
 
 /** `OBb` → 'BSIT', `P7a` → 'LIS', `OZz` → null. Accepts the lab form `OBbL`. */
-function programFromSection(section) {
+/**
+ * The program a section belongs to, from its first two characters (OBb → OB → BSIT).
+ * `registrar` (services/registrarCodes.js) adds the registrar's own IDs from the
+ * Dean's Programs upload (KT → BSIT, H6 → LIS …) and wins over the built-in list.
+ */
+function programFromSection(section, registrar = null) {
   const { section: block } = stripLabSuffix(section);
   const key = block.slice(0, 2).toUpperCase();
-  return SECTION_PROGRAM[key] || null;
+  return (registrar && registrar[key]) || SECTION_PROGRAM[key] || null;
 }
 
 /**

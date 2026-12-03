@@ -153,7 +153,7 @@ router.delete('/departments/:id', requireAuth, requireRole('VPAA'), departmentCt
 // Faculty Directory & Accounts
 router.get('/faculty', requireAuth, facultyCtrl.listFaculty);
 router.post('/faculty', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.createFaculty);
-router.post('/faculty/upload', requireAuth, requireRole('VPAA', 'Dean'), uploadSheet, facultyUpload.uploadFaculty);
+router.post('/faculty/upload', requireAuth, requireRole('VPAA', 'Dean'), uploadSheetPdfOrImage, facultyUpload.uploadFaculty);
 router.put('/faculty/:id', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.updateFaculty);
 router.post('/faculty/:id/inactivate', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.inactivateFaculty);
 router.post('/faculty/:id/invite', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.inviteFaculty);
@@ -163,7 +163,7 @@ router.delete('/faculty/:id', requireAuth, requireRole('VPAA', 'Dean'), facultyC
 // Programs & Program Heads
 router.get('/programs', requireAuth, programCtrl.listPrograms);
 router.post('/programs', requireAuth, requireRole('VPAA', 'Dean'), programCtrl.createProgram);
-router.post('/programs/upload', requireAuth, requireRole('Dean'), uploadSheet, programUpload.uploadPrograms);
+router.post('/programs/upload', requireAuth, requireRole('Dean'), uploadSheetPdfOrImage, programUpload.uploadPrograms);
 router.put('/programs/:id', requireAuth, requireRole('VPAA', 'Dean'), programCtrl.updateProgram);
 router.post('/programs/:id/send-temp-password', requireAuth, requireRole('Dean'), programCtrl.sendProgramHeadTempPassword);
 router.delete('/programs/:id', requireAuth, requireRole('VPAA', 'Dean'), programCtrl.deleteProgram);

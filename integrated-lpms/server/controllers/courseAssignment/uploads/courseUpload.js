@@ -49,6 +49,7 @@ const { codeKey, findMatch, linkCounts, programCourses, mergeCourseLinks } = req
 const { uploadTerm, headProgramFor } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch } = require('../importController');
 const { catalogResolver } = require('../../../services/courseCatalog');
+const { registrarSectionPrograms } = require('../../../services/registrarCodes');
 
 const YEAR_LONG = ['', 'FIRST YEAR', 'SECOND YEAR', 'THIRD YEAR', 'FOURTH YEAR'];
 const parseJson = (s, fallback) => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
@@ -228,7 +229,7 @@ async function uploadSheet(req, res, { period, program, file }) {
         if (r && (!firstRowOf.has(k) || r < firstRowOf.get(k))) firstRowOf.set(k, r);
       }
       const allBases = new Set(sheet.offerings.map((o) => String(o.baseCode || '').toUpperCase()));
-      rows = offeringRowsFromSubjectOfferings(sheet, { prefixes, programKey })
+      rows = offeringRowsFromSubjectOfferings(sheet, { prefixes, programKey, sectionPrograms: await registrarSectionPrograms() })
         .map((r) => ({ courseno: r.courseno, coursetitle: r.description, units: r.units, term: r.term, yearlevel: r.yearlevel, _rowNum: firstRowOf.get(String(r.courseno).toUpperCase()) }))
         .sort((a, b) => (a._rowNum || 0) - (b._rowNum || 0));
       otherProgramCount = allBases.size - rows.length;

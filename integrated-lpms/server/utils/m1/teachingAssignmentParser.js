@@ -435,7 +435,7 @@ function filterOfferingsForProgram(offerings, options = {}) {
     if (!keepAll) {
       if (shared) {
         if (!options.includeShared || !programKey) continue;
-        if (programFromSection(block) !== programKey) continue;
+        if (programFromSection(block, options.sectionPrograms) !== programKey) continue;
       } else if (!matchesPrefixes(baseCode, pfx)) {
         // BCS111L and BIT111L are both "Introduction to Computing" and belong
         // to different programs — a shared title never merges them.

@@ -38,6 +38,7 @@ const { findScheduleConflicts } = require('../../../utils/m1/scheduleConflicts')
 const { displayName } = require('../../../utils/m1/nameCase');
 const { uploadTerm, headProgramFor } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch } = require('../importController');
+const { registrarSectionPrograms } = require('../../../services/registrarCodes');
 
 const codeKey = (s) => String(s || '').trim().toUpperCase();
 const semesterOf = (p) => {
@@ -72,12 +73,13 @@ exports.compareOfficial = async (req, res, next) => {
 
     const prefixes = programCoursePrefixes(program.code);
     const programKey = programKeyFromPrefixes(prefixes);
+    const sectionPrograms = await registrarSectionPrograms();
     const parsed = parseSubjectOfferingsMatrix(matrix);
     if (isPdf && parsed.offerings.length && !parsed.faculty.length) {
       return res.status(400).json({ error: 'This PDF has no FACULTY names in the table. If its columns were cut off onto another page, print it again with "Fit to page width" (landscape) and upload that.' });
     }
-    const extracted = extractProgramAssignments(parsed, prefixes, { programKey });
-    const offerings = filterOfferingsForProgram(parsed.offerings, { prefixes, programKey });
+    const extracted = extractProgramAssignments(parsed, prefixes, { programKey, sectionPrograms });
+    const offerings = filterOfferingsForProgram(parsed.offerings, { prefixes, programKey, sectionPrograms });
     const facultyRows = await db.Faculty.findAll();
     const facultyList = facultyRows.map((f) => ({ id: f.faculty_id, name: f.name, status: f.status }));
     const official = buildOfficialCourses(extracted, offerings, facultyList);
