@@ -129,7 +129,10 @@ const Select = ({ value, onChange, children, disabled = false, id, name, block =
 
       {open && createPortal(
         <ul ref={list} id={listId} role="listbox" aria-label={rest['aria-label']} className={styles.list} data-up={pos.up || undefined}
-          style={{ left: pos.left, minWidth: pos.width, maxWidth: 'min(560px, calc(100vw - 24px))', ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }) }}>
+          style={{ left: pos.left, minWidth: pos.width, maxWidth: 'min(560px, calc(100vw - 24px))', ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }),
+            // In a window: above it (3400, the stylesheet's). On the page: above the sticky page header (30) but under
+            // the side menu (shared/shell NavRail, 40), which opens over the page and used to be covered by the list.
+            ...(trigger.current?.closest('[role="dialog"], [aria-modal="true"]') ? {} : { zIndex: 35 }) }}>
           {options.map((option, index) => (
             <li key={`${option.value}-${index}`} role="option" title={option.label} aria-selected={current === option} aria-disabled={option.disabled || undefined}
               data-active={index === active} className={`${styles.option} ${index === active ? styles.active : ''} ${option.disabled ? styles.off : ''} ${option.clear ? styles.clear : ''}`}
