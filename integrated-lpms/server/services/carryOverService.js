@@ -81,12 +81,18 @@ function activeLookup(facultyRows) {
 /**
  * Run the carry-over for one (term, program) if it hasn't run yet.
  * `sourcePeriodId` overrides the default source (the "Copy from a previous
- * term" button); it is only allowed while the record says 'no_source' or
- * there is no record yet.
+ * term" button); it is only allowed while the record says 'no_source', there
+ * is no record yet, or the program has no assignments in the term (an automatic
+ * carry-over that found nothing to copy).
  * Resolves to the term_carryovers row plus { ran: boolean }.
  */
 async function runCarryOver({ period, programId, sourcePeriodId = null, actor = null }) {
   const existing = await db.TermCarryover.findOne({ where: { academic_period_id: period.academic_period_id, program_id: programId } });
+  if (existing && existing.status === 'copied' && sourcePeriodId) {
+    // Copying by hand into a term that still has no assignments for the program is allowed.
+    const has = await db.CourseOfferingAssignment.count({ where: { academic_period_id: period.academic_period_id, program_id: programId } });
+    if (!has) await existing.update({ status: 'no_source' });
+  }
   if (existing && existing.status === 'copied') return { record: existing, ran: false };
   if (existing && existing.status === 'no_source' && !sourcePeriodId) return { record: existing, ran: false };
 

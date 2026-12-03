@@ -28,7 +28,9 @@ async function carryOverState(period, programId) {
   const record = await db.TermCarryover.findOne({ where: { academic_period_id: period.academic_period_id, program_id: programId } });
   const pending = await db.CourseOfferingAssignment.count({ where: { academic_period_id: period.academic_period_id, program_id: programId, carried_over: true, carry_confirmed_at: null } });
   const source = record && record.source_period_id ? await db.AcademicPeriod.findByPk(record.source_period_id) : null;
-  const choices = record && record.status === 'no_source' ? await carryOver.pastTermsOfSameSemester(period) : [];
+  // "Copy from a previous term" is offered while the program has no assignments in this term.
+  const assigned = await db.CourseOfferingAssignment.count({ where: { academic_period_id: period.academic_period_id, program_id: programId } });
+  const choices = (record && record.status === 'no_source') || !assigned ? await carryOver.pastTermsOfSameSemester(period) : [];
   return {
     state: record ? record.status : 'not_run',
     source: source ? { academic_period_id: source.academic_period_id, label: source.label } : null,

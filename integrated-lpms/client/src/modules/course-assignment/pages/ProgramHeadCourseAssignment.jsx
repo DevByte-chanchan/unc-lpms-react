@@ -36,7 +36,7 @@ import RowActionsMenu from "../components/RowActionsMenu.jsx";
 import CoursePicker from "../components/CoursePicker.jsx";
 import ContributorsPicker from "../components/ContributorsPicker.jsx";
 import { DateCell, formatTimestamp } from "../components/RecordTimestamps.jsx";
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { showToast } from '../services/appToast.js';
 import { REMOVED_MESSAGE } from '../services/notificationTarget.js';
 import { HistoryTimeline } from "../components/AssignmentTracking.jsx";
@@ -637,10 +637,13 @@ const ProgramHeadCourseAssignment = () => {
           )}
         </div>
       )}
-      {carry && carry.state === 'no_source' && isCurrentTermActive && (
+      {/* "Copy from a previous term" sits beside Bulk Upload while the program has no assignments in this term. */}
+      {carry && (carry.state === 'no_source' || (carry.choices && carry.choices.length > 0)) && isCurrentTermActive && (
         <div role="status" style={{ marginBottom: 12, padding: '12px 14px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, color: '#334155', fontSize: 13, lineHeight: 1.45 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <span>There is no {currentPeriod ? currentPeriod.semester : 'same-semester'} term in the previous school year to copy from, so this term starts blank.</span>
+            <span>{carry.state === 'no_source'
+              ? <>There is no {currentPeriod ? currentPeriod.semester : 'same-semester'} term in the previous school year to copy from, so this term starts blank.</>
+              : <>This term has no course assignments for this program yet: use Bulk Upload (the registrar's Teaching Assignment), or copy them from a previous term.</>}</span>
             {carry.choices && carry.choices.length > 0 && !copyOpen && (
               <ActionBtn variant="white" onClick={() => { setCopySource(String(carry.choices[0].academic_period_id)); setCopyOpen(true); }} icon={<Clipboard size={18} color="#374151" />} label="Copy from a previous term" />
             )}
@@ -832,6 +835,11 @@ const ProgramHeadCourseAssignment = () => {
           </div>
           <div style={{ fontSize: 18, fontWeight: 600, color: '#18191A' }}>No course assignments yet</div>
           <div style={{ color: '#6B7280', textAlign: 'center', maxWidth: 480 }}>{periodId ? ('Upload the course assignment file for ' + (currentPeriod ? currentPeriod.label : 'this period') + ', or add courses one at a time. Each one is checked against Course Offerings and Faculty.') : 'Select an academic period to begin.'}</div>
+          {periodId && selectedProgramId && offered === 0 && (
+            <div role="note" style={{ color: '#92400E', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, padding: '8px 12px', fontSize: 13, textAlign: 'center', maxWidth: 480 }}>
+              Course Offerings has no courses for this program in this term yet. <Link to="/program-head/course-offerings" style={{ color: '#92400E', fontWeight: 600 }}>Upload the Program of Study on Course Offerings</Link> first.
+            </div>
+          )}
           {periodId && isCurrentTermActive && selectedProgramId && (
             <button type="button" onClick={() => setShowAddModal(true)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 4, padding: '8px 16px', height: 38, background: '#18191A', color: '#FFFFFF', border: 'none', borderRadius: 6, fontSize: 14, fontWeight: 500, cursor: 'pointer' }}>

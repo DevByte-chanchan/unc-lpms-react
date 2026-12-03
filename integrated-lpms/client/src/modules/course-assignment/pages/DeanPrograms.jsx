@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from 'react-router-dom';
 import { ShowingCount } from '../../../shared/table/DataTable.jsx';
 import ProgramsTable from "../components/ProgramsTable.jsx";
 import TermBar from "../../../shared/TermBar.jsx";
@@ -118,14 +119,13 @@ const DeanPrograms = () => {
     return s;
   }, [faculty]);
 
-  // Dropdown options for the searchable Faculty selector in Add/Edit. Only
-  // faculty whose ROLE is "Program Head" can chair a program, so the picker
-  // lists just those (active ones) — role shown as muted secondary text.
+  // Dropdown options for the searchable Faculty selector in Add/Edit: every Active
+  // faculty member (rank shown as muted secondary text). The faculty list's Role is
+  // only a rank (the registrar's list imports everyone as Instructor), so it doesn't
+  // decide who may head a program; "Assign Program Head" does, one per program.
   const facultyOptions = React.useMemo(() => (
     faculty
-      .filter((f) => f && f.name
-        && (f.status === 'Active' || !f.status)
-        && String(f.role || '').trim().toLowerCase() === 'program head')
+      .filter((f) => f && f.name && (f.status === 'Active' || !f.status))
       .map((f) => ({ value: f.name, label: f.name, sub: f.role || '' }))
   ), [faculty]);
 
@@ -302,6 +302,18 @@ const DeanPrograms = () => {
       <TermBar right={<>
         <ViewArchivedButton moduleType="programs" onEditStatus={onEditStatus} />
       </>} />
+
+      {/* Setup order: Faculty list → Programs → one Program Head per program. */}
+      {periodId && facultyOptions.length === 0 && (
+        <div role="note" style={{ marginBottom: 12, padding: '10px 14px', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, color: '#92400E', fontSize: 13 }}>
+          No Active faculty yet. <Link to="/dean/faculty" style={{ color: '#92400E', fontWeight: 600 }}>Upload the Faculty list</Link> first: each program's Program Head is chosen from it.
+        </div>
+      )}
+      {periodId && facultyOptions.length > 0 && programsList.some((p) => p.status === 'Active' && !p.program_head) && (
+        <div role="note" style={{ marginBottom: 12, padding: '10px 14px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, color: '#334155', fontSize: 13 }}>
+          {programsList.filter((p) => p.status === 'Active' && !p.program_head).map((p) => p.code).join(', ')} {programsList.filter((p) => p.status === 'Active' && !p.program_head).length === 1 ? 'has' : 'have'} no Program Head yet: Edit the program and choose one (one per program). Their Program Head can then set up Course Offerings.
+        </div>
+      )}
 
       {/* Filter bar — search, left-aligned above the table. */}
       {showTable && (
