@@ -1033,7 +1033,7 @@ const AcademicTerms = () => {
   const pastViewOpen = Boolean(focus && focus.startsWith('past-view-'));
   const pastEditOpen = Boolean(focus && focus.startsWith('past-edit-'));
   // The open School Calendar view (detailsOpen; the rest is dimmed) takes most of the column too.
-  const currentFlex = isNarrow ? 'none' : formOpen ? '2.6 1 0' : (isExpanded && !anyFocus) ? '5 1 0' : pastViewOpen ? '1 1 0' : '1.3 1 0';
+  const currentFlex = isNarrow ? 'none' : formOpen ? '2.6 1 0' : (isExpanded && !anyFocus) ? '5 1 0' : pastViewOpen ? '1 1 0' : '2 1 0';  // the calendar card gets about two thirds of the side column
   const pastFlex = isNarrow ? 'none' : pastViewOpen ? '1.5 1 0' : '1 1 0';
 
   // KPI tiles: the same numbers the charts draw (TermDashboardAPI.counts), plus the next
