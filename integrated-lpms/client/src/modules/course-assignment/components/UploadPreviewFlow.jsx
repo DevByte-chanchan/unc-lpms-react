@@ -394,14 +394,20 @@ const UploadPreviewFlow = ({
     };
   }, []);
 
+  // An editable cell is an input (or a select): room for its border, padding and
+  // the select's arrow, and for its longest option.
+  const editableCols = (data && data.editableColumns) || [];
+  const optionLists  = (data && data.columnOptions) || {};
   const colWidths = React.useMemo(() => columns.map((c) => {
     let widest = measureText(c, '600');                 // the header — never truncate it
     for (const r of rows) {
       const w = measureText(r.cells ? r.cells[c] : '', '400');
       if (w > widest) widest = w;
     }
-    return Math.round(Math.min(MAX_COL, Math.max(MIN_COL, widest + CELL_PAD)));
-  }), [columns, rows, measureText]);
+    for (const o of optionLists[c] || []) widest = Math.max(widest, measureText(o, '400'));
+    const extra = editableCols.includes(c) ? (optionLists[c] ? 40 : 22) : 0;
+    return Math.round(Math.min(MAX_COL + extra, Math.max(MIN_COL, widest + CELL_PAD + extra)));
+  }), [columns, rows, measureText, editableCols, optionLists]);
 
   // Narrower than the panel → `width: 100%` and fixed layout stretch the columns
   // proportionally to fill it, so a 3-column sheet doesn't huddle on the left.
@@ -557,7 +563,7 @@ const UploadPreviewFlow = ({
                               : flag === 'generated' && !edited ? 'Generated from the name: change it if it is wrong' : undefined;
                             const inputStyle = { width: '100%', boxSizing: 'border-box', height: 30, padding: '0 6px', border: '1px solid #D1D5DB', borderRadius: 6, font: 'inherit', fontSize: 13, background: '#FFFFFF', ...tone };
                             return (
-                              <td key={c} className={cx(styles.cell, bad && flagged.has(c) && styles.cellBad)} title={label}>
+                              <td key={c} className={cx(styles.cell, bad && flagged.has(c) && styles.cellBad)} title={label} style={{ whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip' }}>
                                 {options[c] ? (
                                   <select aria-label={c + ', row ' + r.rowNum} value={current} onChange={(e) => setCell(r.rowNum, c, e.target.value)} style={inputStyle}>
                                     {[...new Set([current, ...options[c]].filter(Boolean))].map((o) => <option key={o} value={o}>{o}</option>)}

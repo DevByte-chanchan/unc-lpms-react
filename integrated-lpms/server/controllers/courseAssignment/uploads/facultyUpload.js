@@ -50,7 +50,7 @@ const ROLES = ['Instructor', 'Assistant Professor', 'Associate Professor', 'Prof
 
 const COLUMNS = [
   { key: 'facultyNo', label: 'Faculty ID', aliases: ['facultyid', 'facultyno', 'facultynumber', 'employeeid', 'employeeno'], words: [/^faculty$/i, /^(id|no\.?)$/i] },
-  { key: 'name', label: 'Name', aliases: ['name', 'fullname', 'facultyname', 'completename', 'employeename'], words: [/^faculty$/i, /^name$/i] },
+  { key: 'name', label: 'Name', ocrLabel: 'Faculty Name', aliases: ['name', 'fullname', 'facultyname', 'completename', 'employeename'], words: [/^faculty$/i, /^name$/i] },
   { key: 'role', label: 'Role', aliases: ['role', 'position', 'designation', 'rank'], optional: true },
   { key: 'email', label: 'Email', aliases: ['email', 'emailaddress'], optional: true },
   { key: 'department', label: 'Department', aliases: ['department', 'college', 'school'], optional: true },

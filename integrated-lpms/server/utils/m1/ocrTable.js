@@ -160,7 +160,7 @@ async function readTableImage(buffer, columns, { label = 'list' } = {}) {
   const lines = toLines(words);
   const header = findHeader(lines, columns);
   if (!header) {
-    const want = columns.map((c) => c.label || c.key).join(' | ');
+    const want = columns.map((c) => c.ocrLabel || c.label || c.key).join(' | ');
     throw new OcrTableError(`The header row (${want}) wasn't found in this picture. Screenshot the whole ${label}, header included.`);
   }
   const rows = rowsFromLines(lines, header, columns).map((r) => ({

@@ -437,6 +437,7 @@ const DeanFaculty = () => {
         title="Upload Faculty List"
         preview={(f, edits) => FacultyAPI.uploadPreview(f, periodId, edits)}
         commit={(f, _preview, edits) => FacultyAPI.upload(f, periodId, edits)}
+        fileKindHint="Check that the file is a .xlsx, .xls, .csv or .pdf list, or a clear PNG/JPG screenshot of it, then try again."
         toastNote={uploadNote}
         onBack={() => { setPendingFile(null); setShowModal(true); }}
         onCancel={() => { setPendingFile(null); clearPicker(); }}

@@ -450,6 +450,7 @@ const DeanPrograms = () => {
         title="Upload Program List"
         preview={(f, edits) => ProgramsAPI.uploadPreview(f, periodId, edits)}
         commit={(f, _preview, edits) => ProgramsAPI.upload(f, periodId, edits)}
+        fileKindHint="Check that the file is a .xlsx, .xls, .csv or .pdf list, or a clear PNG/JPG screenshot of it, then try again."
         onBack={() => { setPendingFile(null); setShowModal(true); }}
         onCancel={() => { setPendingFile(null); clearPicker(); }}
         onCommitted={onUploadCommitted}
