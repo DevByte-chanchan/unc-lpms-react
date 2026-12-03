@@ -27,6 +27,10 @@ const Page02Header = ({
     viewMode = 'grid',
     onViewModeChange,
     examPeriod = null,
+    // optional: something shown left of the term picker (the VPAA's "N approved plans" count), and whether the
+    // second row (tabs, search, count, view switch) is shown at all
+    extra = null,
+    showRail = true,
 }) => {
     const { periods, currentPeriod, activeTerm, isCurrentTermActive, setCurrentPeriodId } = usePeriod();
     const emptyPeriods = !Array.isArray(periods) || periods.length === 0;
@@ -92,6 +96,7 @@ const Page02Header = ({
                         </span>
                     )}
 
+                    {extra}
                     {/* Compact Term Selector */}
                     <div className={styles.p02DdWrap} ref={termRef}>
                         <button
@@ -211,7 +216,7 @@ const Page02Header = ({
             </div>
 
             {/* Tier 2: Underline Status Tabs (Left) | Compact Search + Showing Count + View Toggle (Right) */}
-            <div className={styles.p02Rail}>
+            {showRail && <div className={styles.p02Rail}>
                 <div className={styles.p02Tabs} role="tablist" aria-label="Filter by status">
                     {statusTabs.map((tab) => {
                         const active = selectedStatus === tab.key;
@@ -275,7 +280,7 @@ const Page02Header = ({
                         </div>
                     </div>
                 </div>
-            </div>
+            </div>}
         </header>
     );
 };
