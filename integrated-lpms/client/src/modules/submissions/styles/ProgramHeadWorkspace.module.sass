@@ -259,8 +259,9 @@
   position: sticky
   top: -24px
   // above everything in the page: the COAEP table's own sticky header row (z-index 20) slid over it while scrolling,
-  // which was the flash on the COAEP tab only. Under the app's header, menus and dialogs (100 and up).
-  z-index: 40
+  // which was the flash on the COAEP tab only. Under the side menu (shared/shell NavRail, 40) when it opens over
+  // the page, and the app's header, menus and dialogs (100 and up).
+  z-index: 30
   background: white
   // its own compositing layer, so it is not repainted under the table while scrolling
   transform: translateZ(0)
