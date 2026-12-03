@@ -340,6 +340,10 @@ module.exports = (sequelize, DataTypes) => {
     classification: { type: DataTypes.STRING(100), allowNull: true },
     classification_group: { type: DataTypes.STRING(100), allowNull: true },
     description: { type: DataTypes.TEXT, allowNull: true },
+    // Title and units (migration 027): a shared or other program's course has no offering here.
+    course_title: { type: DataTypes.STRING(150), allowNull: true },
+    credit: { type: DataTypes.STRING(50), allowNull: true },
+    contact_hrs: { type: DataTypes.STRING(64), allowNull: true },
     source_file: { type: DataTypes.STRING(255), allowNull: true },
     revision: { type: DataTypes.STRING(20), allowNull: true },
   }, {

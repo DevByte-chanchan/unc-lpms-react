@@ -80,6 +80,18 @@ const valueOf = (c) => ({
   classification_group: c.parent_group || null,
   description: c.description || null,
 });
+/** Title and units as stored on a course (utils/m1/courseNumbers.js formats). */
+const numbersOf = (c) => {
+  const { formatCredit, formatContactHrs } = require('../utils/m1/courseNumbers');
+  const lec = Number(c.lec_units) || 0;
+  const lab = Number(c.lab_units) || 0;
+  const has = c.lec_units != null || c.lab_units != null;
+  return {
+    course_title: c.title ? String(c.title).slice(0, 150) : null,
+    credit: has ? formatCredit({ lec, lab, nonCredit: Boolean(c.non_credit) }) : null,
+    contact_hrs: has ? formatContactHrs({ lec, lab, hrsPerWeek: c.hrs_per_week }) : null,
+  };
+};
 const sameValue = (a, b) => a.classification === b.classification
   && a.classification_group === b.classification_group && a.description === b.description;
 
@@ -95,7 +107,7 @@ function buildCatalogRows(programs) {
     if (!p.parsed) continue;
     for (const c of p.parsed.courses) {
       if (!c.group && !c.description) continue;
-      const entry = { course_code: c.course_code, ...valueOf(c), source_file: p.source_file, revision: p.parsed.revision };
+      const entry = { course_code: c.course_code, ...valueOf(c), ...numbersOf(c), source_file: p.source_file, revision: p.parsed.revision };
       if (isProgramCourse(c.course_code, p.program_code)) {
         rows.push({ program_code: p.program_code, ...entry });
       } else {
@@ -133,6 +145,10 @@ async function writeCatalogRows(rows, { transaction } = {}) {
     const fields = {
       classification: r.classification, classification_group: r.classification_group,
       description: r.description, source_file: r.source_file, revision: r.revision,
+      // Title and units: written when the file gives them, else kept.
+      ...(r.course_title ? { course_title: r.course_title } : {}),
+      ...(r.credit ? { credit: r.credit } : {}),
+      ...(r.contact_hrs ? { contact_hrs: r.contact_hrs } : {}),
     };
     if (!had) {
       const created = await db.CourseCatalogInfo.create({ program_code: r.program_code || null, course_code: r.course_code, ...fields }, { transaction });
@@ -193,6 +209,9 @@ async function catalogResolver({ transaction } = {}) {
       classification: pick('classification'),
       classification_group: pick('classification_group'),
       description: pick('description'),
+      course_title: pick('course_title'),
+      credit: pick('credit'),
+      contact_hrs: pick('contact_hrs'),
       program_code: own ? own.program_code : null,
       revision: pick('revision'),
     };
@@ -317,6 +336,7 @@ async function planProgramUpdate(program, parsed) {
       classification: fileValue.classification || (before ? before.classification : null),
       classification_group: fileValue.classification ? fileValue.classification_group : (before ? before.classification_group : null),
       description: fileValue.description || (before ? before.description : null),
+      ...numbersOf(c),
     };
     const changes = before
       ? Object.keys(FIELD_LABELS).filter((f) => (before[f] ?? null) !== (after[f] ?? null))

@@ -69,7 +69,7 @@ export default function TermPicker({
 
   const move = (dir) => {
     if (!enabled.length) return;
-    if (!keyboard) { setKeyboard(true); if (active >= 0) return; }
+    if (!keyboard) setKeyboard(true);
     const pos = enabled.indexOf(active);
     if (dir === 'first') setActive(enabled[0]);
     else if (dir === 'last') setActive(enabled[enabled.length - 1]);

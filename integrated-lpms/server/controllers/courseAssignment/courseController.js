@@ -76,6 +76,34 @@ exports.listCourses = async (req, res, next) => {
   }
 };
 
+/**
+ * GET /api/courses/:id/requisites?period_id=&program_id=  The course page's prerequisite and
+ * co-requisite chips, each resolved across this program's terms, its curriculum and the catalog
+ * (services/prerequisiteResolver.js).
+ */
+exports.getRequisites = async (req, res, next) => {
+  try {
+    const out = await require('../../services/prerequisiteResolver').resolveRequisites({
+      courseId: Number(req.params.id), periodId: termOf(req), programId: programOf(req),
+    });
+    if (!out) return res.status(404).json({ error: 'Course not found.' });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/** GET /api/courses/reference?code=&program_id=  A course only in the curriculum or the catalog (read-only page). */
+exports.getReferenceCourse = async (req, res, next) => {
+  try {
+    const out = await require('../../services/prerequisiteResolver').referenceCourse({ code: req.query?.code, programId: programOf(req) });
+    if (!out) return res.status(404).json({ error: 'That course is not in the system.' });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+};
+
 exports.getPrereqOptions = async (_req, res, next) => {
   try {
     const courses = await db.Course.findAll({

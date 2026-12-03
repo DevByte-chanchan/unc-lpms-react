@@ -45,6 +45,8 @@ const SLATE3 = '#CBD5E1';
 const SLATE2 = '#E2E8F0';
 const SLATE1 = '#F1F5F9';
 const SLATE05 = '#F8FAFC';
+// "1st Semester 2026–2027" (no "SY"), for the notes on a course opened from another term.
+const termLabelOf = (p) => String((p && p.label) || '').replace(/\bSY\s+/i, '').replace(/(\d{4})-(\d{4})/, '$1–$2');
 
 // The term's own description (edited or written by a learning plan), not the
 // generated placeholder "Course learning plan for X — …".
@@ -282,8 +284,48 @@ const YearCard = ({ label, count, summary, onOpen }) => {
   );
 };
 
+// A prerequisite / co-requisite chip on the course page (items from GET /courses/:id/requisites).
+//   course in a term, the curriculum or the catalog  → clickable (solid)
+//   course nowhere in the system                     → dashed, "Not in the system"
+//   text requirement ("3rd Year Standing")           → plain grey chip, not a link
+const RequisiteChip = ({ item, onOpen }) => {
+  if (item.kind === 'text') {
+    return (
+      <span title="A requirement, not a course" style={{ display: 'inline-flex', alignItems: 'center', padding: '8px 14px', borderRadius: 9999, background: SLATE1, border: '1px solid ' + SLATE2, color: SLATE7, fontSize: 13, fontWeight: 500 }}>
+        {item.label || item.code}
+      </span>
+    );
+  }
+  const clickable = item.source && item.source !== 'none';
+  const where = item.source === 'other-term' && item.period ? item.period.label
+    : item.source === 'curriculum' ? 'Program of Study'
+    : item.source === 'catalog' ? (item.shared ? 'Shared course' : 'Catalog')
+    : null;
+  const tip = clickable
+    ? 'Open ' + item.code + (item.title ? ' — ' + item.title : '') + (where ? ' (' + where + ')' : '')
+    : item.code + ' isn’t in the system: no term, curriculum or catalog has it.';
+  return (
+    <button
+      type="button"
+      disabled={!clickable}
+      onClick={clickable ? () => onOpen(item) : undefined}
+      title={tip}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 9999, background: clickable ? SLATE1 : '#FFFFFF', border: '1px ' + (clickable ? 'solid ' : 'dashed ') + SLATE2, color: SLATE9, fontSize: 13, fontWeight: 600, cursor: clickable ? 'pointer' : 'not-allowed', opacity: clickable ? 1 : 0.75, transition: 'border-color 0.15s ease, background 0.15s ease' }}
+      onMouseEnter={clickable ? (e) => { e.currentTarget.style.borderColor = ACCENT; e.currentTarget.style.background = '#FFFFFF'; } : undefined}
+      onMouseLeave={clickable ? (e) => { e.currentTarget.style.borderColor = SLATE2; e.currentTarget.style.background = SLATE1; } : undefined}
+    >
+      <Link2 size={14} color={SLATE5} />
+      <span style={{ color: SLATE5, fontWeight: 600 }}>{item.code}</span>
+      {item.title && <><span style={{ color: SLATE3 }}>·</span>{item.title}</>}
+      {item.credit && <span style={{ color: SLATE5, fontWeight: 500, fontSize: 12 }}>· {item.credit}</span>}
+      {where && <span style={{ color: SLATE5, fontWeight: 500, fontSize: 12 }}>· {where}</span>}
+      {!clickable && <span style={{ color: SLATE5, fontWeight: 500, fontSize: 12 }}>· Not in the system</span>}
+    </button>
+  );
+};
+
 const ProgramHeadCourses = () => {
-  const { currentPeriod, isCurrentTermActive } = usePeriod();
+  const { currentPeriod, isCurrentTermActive, setCurrentPeriodId } = usePeriod();
   const periodId = currentPeriod && currentPeriod.id;
 
   const [courses, setCourses]   = React.useState([]);
@@ -394,7 +436,65 @@ const ProgramHeadCourses = () => {
 
   // Switching terms shows a different curriculum copy — return to the year
   // overview and drop any open detail so nothing from the previous term lingers.
-  React.useEffect(() => { setSelectedId(null); setSelectedYear(null); }, [periodId]);
+  // A prerequisite chip that opens a course in ANOTHER term switches the term first
+  // (jumpRef), then opens that course there instead of going back to the overview.
+  const jumpRef = React.useRef(null);
+  // "From 1st Semester 2026–2027": where a jump came from, with the way back.
+  const [jumpNote, setJumpNote] = React.useState(null);
+  React.useEffect(() => {
+    const jump = jumpRef.current;
+    if (jump && Number(jump.periodId) === Number(periodId)) {
+      jumpRef.current = null;
+      setSelectedId(jump.courseId);
+      return;
+    }
+    setSelectedId(null); setSelectedYear(null); setJumpNote(null);
+  }, [periodId]);
+
+  // The open course's prerequisite / co-requisite chips, each resolved across this program's
+  // terms, its curriculum and the catalog (GET /courses/:id/requisites).
+  const [requisites, setRequisites] = React.useState(null);
+  React.useEffect(() => {
+    if (selectedId == null) { setRequisites(null); return undefined; }
+    let cancelled = false;
+    setRequisites(null);
+    CoursesAPI.requisites(selectedId, periodId, selectedProgramId)
+      .then((r) => { if (!cancelled) setRequisites(r); })
+      .catch(() => { if (!cancelled) setRequisites(null); });
+    return () => { cancelled = true; };
+  }, [selectedId, periodId, selectedProgramId]);
+
+  // A course only in the curriculum or the catalog (not offered in any term): its read-only page.
+  const [reference, setReference] = React.useState(null);
+  React.useEffect(() => { setReference(null); }, [selectedId, periodId]);
+
+  // A chip's click: the same term opens the course; another term switches to that term and
+  // opens it there (view only when past); curriculum / catalog only opens the read-only page.
+  const openRequisite = async (item) => {
+    if (!item || item.kind !== 'course') return;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (item.source === 'term' && item.course_id) { setReference(null); setSelectedId(Number(item.course_id)); return; }
+    if (item.source === 'other-term' && item.course_id && item.period) {
+      const from = headerCourse ? { periodId, courseId: selectedId, code: headerCourse.course_no, label: currentPeriod ? termLabelOf(currentPeriod) : '' } : null;
+      setJumpNote({ label: item.period.label, writable: item.period.writable, back: from });
+      jumpRef.current = { periodId: item.period.id, courseId: Number(item.course_id) };
+      setCurrentPeriodId(item.period.id);
+      return;
+    }
+    if (['curriculum', 'catalog', 'course'].includes(item.source)) {
+      try {
+        const ref = await CoursesAPI.reference(item.code, selectedProgramId);
+        if (ref) setReference({ ...ref, course_id: null });
+      } catch { /* not in the system after all: nothing to open */ }
+    }
+  };
+  const goBackFromJump = () => {
+    if (!jumpNote || !jumpNote.back) return;
+    const back = jumpNote.back;
+    setJumpNote(null);
+    jumpRef.current = { periodId: back.periodId, courseId: back.courseId };
+    setCurrentPeriodId(back.periodId);
+  };
 
   React.useEffect(() => {
     if (selectedId == null) { setDetail(null); return undefined; }
@@ -407,7 +507,9 @@ const ProgramHeadCourses = () => {
   }, [selectedId, periodId, selectedProgramId]);
 
   // Instant header from the list while the detail loads.
-  const headerCourse = selectedId != null ? (courses.find((c) => c.course_id === selectedId) || detail) : null;
+  const headerCourse = reference || (selectedId != null ? (courses.find((c) => c.course_id === selectedId) || detail) : null);
+  // Editing (Archive, the description) only on a term course of a writable term, never on a reference page.
+  const canEditCourse = isCurrentTermActive && !reference;
 
   // The course description is the one editable detail (per term; the rest comes from
   // the Program of Study revision). The original stays visible under it.
@@ -974,11 +1076,37 @@ const ProgramHeadCourses = () => {
     <div data-focus-inset style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingBottom: 8 }}>
       {/* Back */}
       <button
-        onClick={() => setSelectedId(null)}
+        onClick={() => (reference ? setReference(null) : setSelectedId(null))}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 'none', color: SLATE7, fontSize: 14, fontWeight: 600, cursor: 'pointer', padding: '4px 0', marginBottom: 14 }}
       >
-        <ArrowLeft size={18} /> Back to Course Offerings
+        <ArrowLeft size={18} /> {reference && selectedId != null && detail ? 'Back to ' + detail.course_no : 'Back to Course Offerings'}
       </button>
+
+      {/* Opened from a prerequisite in another term: where it is, and the way back. */}
+      {!reference && jumpNote && (
+        <div role="note" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14, padding: '8px 12px', borderRadius: 10, background: SLATE05, border: '1px solid ' + SLATE2, fontSize: 13, color: SLATE7 }}>
+          <Clock size={14} color={SLATE5} />
+          <span>From <strong style={{ color: SLATE9 }}>{jumpNote.label}</strong>{jumpNote.writable ? '' : ' · view only'}</span>
+          {jumpNote.back && (
+            <button type="button" onClick={goBackFromJump}
+              style={{ marginLeft: 'auto', padding: 0, border: 'none', background: 'transparent', font: 'inherit', fontWeight: 600, color: SLATE9, textDecoration: 'underline', cursor: 'pointer' }}>
+              Back to {jumpNote.back.code}{jumpNote.back.label ? ' (' + jumpNote.back.label + ')' : ''}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* A course only in the curriculum or the catalog: read-only, from where it was found. */}
+      {reference && (
+        <div role="note" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 14, padding: '8px 12px', borderRadius: 10, background: SLATE05, border: '1px solid ' + SLATE2, fontSize: 13, color: SLATE7 }}>
+          <FileText size={14} color={SLATE5} />
+          {reference.source === 'curriculum'
+            ? <span>Not offered in any term yet · from the Program of Study{reference.revision ? ' Rev ' + String(reference.revision).replace(/^0+(?=\d)/, '') : ''} · view only</span>
+            : reference.shared
+              ? <span>Shared course (GE / PE / NSTP) · from the built-in catalog · view only</span>
+              : <span>Another program's course · from the built-in catalog · view only</span>}
+        </div>
+      )}
 
       {/* Header card — read-only. Course details are owned by the school's
           system and imported via Upload, so there's no edit affordance — only
@@ -991,7 +1119,7 @@ const ProgramHeadCourses = () => {
             </div>
             <h2 style={{ margin: 0, fontSize: 24, fontWeight: 600, color: SLATE9, letterSpacing: '-0.01em' }}>{headerCourse.course_title}</h2>
           </div>
-          {isCurrentTermActive && (
+          {canEditCourse && (
             <button
               type="button"
               onClick={() => onArchiveCourse(headerCourse)}
@@ -1012,7 +1140,7 @@ const ProgramHeadCourses = () => {
         </div>
         {/* Where this course's numbers came from — only for courses a kept
             Program of Study lists (not hand- or spreadsheet-added ones). */}
-        {detail && detail.source && (
+        {!reference && detail && detail.source && (
           <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid ' + SLATE2, fontSize: 13, color: SLATE7, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <FileText size={14} color={SLATE5} />
             <span>Source: Program of Study{detail.source.revision ? ' Rev ' + detail.source.revision : ''}</span>
@@ -1029,7 +1157,7 @@ const ProgramHeadCourses = () => {
 
       {/* Description — the registrar's, from the built-in catalog (Program Documents updates it). */}
       <div style={{ marginTop: 24 }}>
-        <SectionTitle right={isCurrentTermActive && !descEditing ? (
+        <SectionTitle right={canEditCourse && !descEditing ? (
           <button type="button" onClick={() => { setDescDraft(termDescription(headerCourse) || headerCourse.catalog_description || ''); setDescEditing(true); }}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 8, border: '1px solid ' + SLATE3, background: '#FFFFFF', color: SLATE9, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
             <Edit2 size={13} /> Edit description
@@ -1068,7 +1196,7 @@ const ProgramHeadCourses = () => {
       </div>
 
       {/* Numbers — every value implied by LEC / LAB / Hrs per week. */}
-      {detail && detail.numbers && (
+      {!reference && detail && detail.numbers && (
         <div style={{ marginTop: 24 }}>
           <SectionTitle>Numbers</SectionTitle>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: 10 }}>
@@ -1083,36 +1211,37 @@ const ProgramHeadCourses = () => {
         </div>
       )}
 
-      {/* Prerequisites */}
+      {/* Prerequisites and co-requisites: each code resolved across this program's terms, its
+          curriculum and the catalog (GET /courses/:id/requisites). Text requirements ("3rd Year
+          Standing") are plain grey chips; a code that resolves nowhere is dashed. */}
       <div style={{ marginTop: 24 }}>
         <SectionTitle>Prerequisites</SectionTitle>
-        {prerequisites.length === 0 ? (
-          <div style={{ fontSize: 14, color: SLATE5, fontStyle: 'italic' }}>No prerequisites required.</div>
-        ) : (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {prerequisites.map((p) => {
-              // Clickable only when the code resolves to a catalog course.
-              const clickable = p.course_id != null;
-              return (
-                <button
-                  key={p.course_id ?? p.course_no}
-                  onClick={clickable ? () => { setSelectedId(Number(p.course_id)); window.scrollTo({ top: 0, behavior: 'smooth' }); } : undefined}
-                  title={clickable ? ('Open ' + p.course_no + (p.course_title ? ' — ' + p.course_title : '')) : (p.course_no + ' isn’t in the system yet. Upload the semester that offers it to link it.')}
-                  type="button"
-                  disabled={!clickable}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 9999, background: clickable ? SLATE1 : '#FFFFFF', border: '1px ' + (clickable ? 'solid ' : 'dashed ') + SLATE2, color: SLATE9, fontSize: 13, fontWeight: 600, cursor: clickable ? 'pointer' : 'not-allowed', opacity: clickable ? 1 : 0.75, transition: 'border-color 0.15s ease, background 0.15s ease' }}
-                  onMouseEnter={clickable ? (e) => { e.currentTarget.style.borderColor = ACCENT; e.currentTarget.style.background = '#FFFFFF'; } : undefined}
-                  onMouseLeave={clickable ? (e) => { e.currentTarget.style.borderColor = SLATE2; e.currentTarget.style.background = SLATE1; } : undefined}
-                >
-                  <Link2 size={14} color={SLATE5} />
-                  <span style={{ color: SLATE5, fontWeight: 600 }}>{p.course_no}</span>
-                  {p.course_title && <><span style={{ color: SLATE3 }}>·</span>{p.course_title}</>}
-                  {!clickable && <span style={{ color: SLATE5, fontWeight: 500, fontSize: 12 }}>· not in the system yet</span>}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {(() => {
+          // A reference page lists its curriculum's text, not resolved; a term course uses the resolver
+          // (falling back to the old list while it loads).
+          const items = reference
+            ? String(reference.prerequisites_text || '').split(/[,;|/\n]+/).map((t) => t.trim()).filter((t) => t && !/^(none|n\/?a|-+)$/i.test(t)).map((t) => ({ kind: 'text', code: t, label: t }))
+            : (requisites ? requisites.prerequisites : prerequisites.map((p) => ({ kind: 'course', code: p.course_no, title: p.course_title, course_id: p.course_id, source: p.course_id != null ? 'term' : 'none' })));
+          const coreqs = reference
+            ? String(reference.corequisites_text || '').split(/[,;|/\n]+/).map((t) => t.trim()).filter(Boolean).map((t) => ({ kind: 'text', code: t, label: t }))
+            : (requisites ? requisites.corequisites : []);
+          if (!items.length && !coreqs.length) {
+            return <div style={{ fontSize: 14, color: SLATE5, fontStyle: 'italic' }}>No prerequisites</div>;
+          }
+          return (
+            <>
+              {items.length > 0
+                ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{items.map((p, i) => <RequisiteChip key={p.code + i} item={p} onOpen={openRequisite} />)}</div>
+                : <div style={{ fontSize: 14, color: SLATE5, fontStyle: 'italic' }}>No prerequisites</div>}
+              {coreqs.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 12 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: SLATE7 }}>Co-requisite{coreqs.length === 1 ? '' : 's'}:</span>
+                  {coreqs.map((p, i) => <RequisiteChip key={'co' + p.code + i} item={p} onOpen={openRequisite} />)}
+                </div>
+              )}
+            </>
+          );
+        })()}
       </div>
 
     </div>
@@ -1123,7 +1252,7 @@ const ProgramHeadCourses = () => {
       {/* Full-width body so the card grids use all available horizontal space
           (the search input is independently capped, so it won't stretch). */}
       <div style={{ width: '100%', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {selectedId != null ? detailView : (selectedYear == null ? yearOverview : yearDetail)}
+        {(selectedId != null || reference) ? detailView : (selectedYear == null ? yearOverview : yearDetail)}
       </div>
 
       {/* Both panes of this dialog — pick a file, and the import summary that

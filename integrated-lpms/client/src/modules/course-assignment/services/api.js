@@ -331,6 +331,11 @@ export const CoursesAPI = {
     const courses = await request('/courses/prereq-options');
     return { period: null, courses: Array.isArray(courses) ? courses.map(normCourse) : [] };
   },
+  // The course page's prerequisite / co-requisite chips, resolved across terms, the curriculum and the
+  // catalog (server/services/prerequisiteResolver.js).
+  requisites: (id, periodId, programId) => request(`/courses/${id}/requisites`, { query: { period_id: periodId || undefined, program_id: programId || undefined } }),
+  // A course only in the curriculum or the catalog: its read-only page.
+  reference: (code, programId) => request('/courses/reference', { query: { code, program_id: programId || undefined } }),
   get: async (id, periodId, programId) => {
     const rows = await CoursesAPI.list(periodId, programId);
     return rows.find((c) => Number(c.id) === Number(id)) || null;

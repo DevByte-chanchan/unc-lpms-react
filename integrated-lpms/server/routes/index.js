@@ -179,6 +179,8 @@ router.delete('/programs/:id', requireAuth, requireRole('VPAA', 'Dean'), program
 
 // Courses & Program of Study
 router.get('/courses/prereq-options', requireAuth, courseCtrl.getPrereqOptions);
+router.get('/courses/reference', requireAuth, courseCtrl.getReferenceCourse);
+router.get('/courses/:id/requisites', requireAuth, courseCtrl.getRequisites);
 router.get('/courses', requireAuth, courseCtrl.listCourses);
 router.post('/courses', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseCtrl.createCourse);
 // Course offerings: one spreadsheet, or the Program of Study PDFs (up to 4).
