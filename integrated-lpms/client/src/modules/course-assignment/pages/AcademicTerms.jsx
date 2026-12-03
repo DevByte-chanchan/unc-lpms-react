@@ -164,11 +164,12 @@ const displayCard = {
 const termCardShell = { display: 'flex', flexDirection: 'column', position: 'relative', padding: '6px 0 10px' };
 
 // The chevron that swaps the Current Term front and the School Calendar view:
-// a plain arrow (no hover or animation), focusable, Enter/Space via <button>.
+// an arrow that bobs up and down (vd.chevronDown / chevronUp), focusable, Enter/Space via <button>.
 const TermChevron = ({ open, onToggle, buttonRef }) => (
   <button
     type="button"
     ref={buttonRef}
+    className={open ? vd.chevronUp : vd.chevronDown}
     onClick={onToggle}
     aria-expanded={open}
     aria-label={open ? 'Hide term dates' : 'Show term dates'}

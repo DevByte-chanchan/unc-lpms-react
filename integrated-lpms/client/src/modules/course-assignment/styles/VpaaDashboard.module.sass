@@ -193,3 +193,31 @@ $gap: 16px
 @media (prefers-reduced-motion: reduce)
   .pastGrow, .pastShrink, .currentBack
     animation: none
+
+
+// The Current Term arrow bobs gently in the direction it opens (down to show the
+// dates, up to hide them); it stops on hover / focus.
+@keyframes chevronBobDown
+  0%, 100%
+    transform: translateY(0)
+  50%
+    transform: translateY(4px)
+
+@keyframes chevronBobUp
+  0%, 100%
+    transform: translateY(0)
+  50%
+    transform: translateY(-4px)
+
+.chevronDown
+  animation: chevronBobDown 1.4s ease-in-out infinite
+
+.chevronUp
+  animation: chevronBobUp 1.4s ease-in-out infinite
+
+.chevronDown:hover, .chevronDown:focus-visible, .chevronUp:hover, .chevronUp:focus-visible
+  animation-play-state: paused
+
+@media (prefers-reduced-motion: reduce)
+  .chevronDown, .chevronUp
+    animation: none
