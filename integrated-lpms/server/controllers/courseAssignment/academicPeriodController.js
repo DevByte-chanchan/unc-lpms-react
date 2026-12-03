@@ -6,6 +6,28 @@ const { carryOverAllPrograms } = require('../../services/carryOverService');
 const { fillTermFromPending } = require('../../services/courseTermService');
 const { currentTerm, upcomingTerm, rollTerms, hasEnded } = require('../../services/termGuard');
 const { termDeadlines, saveTermDeadlines } = require('../../services/termDueDates');
+const curricula = require('../../services/curriculumService');
+
+/**
+ * A new term's curriculum per year level (moved up one year level in a new school year)
+ * and, from it, each year level's courses. → [{ program, written, archived, kept }]
+ */
+async function applyCurricula(period, actor) {
+  const out = [];
+  const programIds = (await db.ProgramCurriculum.findAll({ attributes: ['program_id'], raw: true })).map((r) => r.program_id);
+  for (const programId of [...new Set(programIds)]) {
+    const program = await db.Program.findByPk(programId);
+    if (!program || program.status !== 'Active') continue;
+    try {
+      await curricula.ensureMapping(programId, period, actor);
+      const r = await curricula.applyMappingToTerm({ program, period, actor });
+      out.push({ program: program.code, ...r });
+    } catch (err) {
+      console.error(`[period] curriculum for ${program.code} not applied:`, err.message);
+    }
+  }
+  return out;
+}
 
 /** Auto-close before answering: a term past its end date is closed, the upcoming one starts. */
 async function rollQuietly() {
@@ -108,11 +130,16 @@ exports.createPeriod = async (req, res, next) => {
       console.error('[period] could not fill the new term from the uploaded courses:', err.message);
     }
 
+    // Each year level's courses from the revision it follows (the newest revision moves up a
+    // year level each school year), before the carry-over looks for the offered courses.
+    let curriculaApplied = [];
+    if (created.is_active || created.status === 'Upcoming') curriculaApplied = await applyCurricula(created, req.user);
+
     // A new current or upcoming term starts with last school year's same-semester assignments,
     // per program, so Program Heads can prepare it.
     if (created.is_active || created.status === 'Upcoming') await carryOverAllPrograms(created, req.user);
 
-    return res.status(201).json({ ...created.toJSON(), courses_filled: coursesFilled });
+    return res.status(201).json({ ...created.toJSON(), courses_filled: coursesFilled, curricula: curriculaApplied });
   } catch (err) {
     return next(err);
   }

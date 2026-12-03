@@ -21,6 +21,7 @@ const assignmentUpload = require('../controllers/courseAssignment/uploads/assign
 const officialCompare = require('../controllers/courseAssignment/uploads/officialCompare');
 const catalogUpload = require('../controllers/courseAssignment/uploads/catalogUpload');
 const complianceCtrl = require('../controllers/courseAssignment/complianceController');
+const curriculumCtrl = require('../controllers/courseAssignment/curriculumController');
 const curriculumDocsCtrl = require('../controllers/courseAssignment/curriculumDocumentController');
 const documentReading = require('../controllers/courseAssignment/documentReadingController');
 
@@ -179,6 +180,9 @@ router.post('/courses', requireAuth, requireRole('VPAA', 'Dean', 'Program Head')
 // Course offerings: one spreadsheet, or the Program of Study PDFs (up to 4).
 router.post('/courses/upload', requireAuth, requireRole('Program Head'), uploadCourseFiles, courseUpload.uploadCourses);
 // Built-in course classifications and descriptions: the Program Head's new Program of Study (Program Documents).
+// Curriculum revisions and which one each year level follows in a term.
+router.get('/programs/:id/curricula', requireAuth, curriculumCtrl.getCurricula);
+router.put('/programs/:id/curricula/mapping', requireAuth, requireRole('Program Head'), curriculumCtrl.setMapping);
 router.get('/course-catalog/mine', requireAuth, requireRole('Program Head'), catalogUpload.myCatalog);
 router.post('/course-catalog/upload', requireAuth, requireRole('Program Head'), uploadProgramOfStudyFile, catalogUpload.uploadCatalog);
 router.put('/courses/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseCtrl.updateCourse);

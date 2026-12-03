@@ -75,6 +75,12 @@ export const ProgramOfStudyFiles = ({ data, files }) => {
             </div>
           ))}
         </div>
+        {/* Which revision this is, and what happens to the older one (server: services/curriculumService.js). */}
+        {pos.revision && (
+          <div role="note" style={{ marginTop: 8, padding: '8px 10px', borderRadius: 8, background: '#EFF6FF', color: '#1E3A8A', fontSize: 13, lineHeight: 1.45 }}>
+            {pos.revision.message}
+          </div>
+        )}
         {(pos.notes || []).map((n) => (
           <div key={n} style={{ marginTop: 8, display: 'flex', gap: 6, color: AMBER_TEXT }}>
             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 3 }} /> {n}

@@ -49,6 +49,7 @@ const { codeKey, findMatch, linkCounts, programCourses, mergeCourseLinks } = req
 const { uploadTerm, headProgramFor } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch } = require('../importController');
 const { catalogResolver } = require('../../../services/courseCatalog');
+const curricula = require('../../../services/curriculumService');
 const { registrarSectionPrograms } = require('../../../services/registrarCodes');
 
 const YEAR_LONG = ['', 'FIRST YEAR', 'SECOND YEAR', 'THIRD YEAR', 'FOURTH YEAR'];
@@ -490,7 +491,32 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
     prerequisites_text: c.prereqRaw || null,
     prerequisites: c.prerequisites || [],
   });
-  const rows = own.map(rowOf);
+  const allRows = own.map(rowOf);
+
+  // Curriculum revisions: a NEW revision starts at 1st Year; the other year levels stay
+  // on the revision they follow in this term. Only the year levels on this revision are written.
+  const revision = String(header.revision || '1').trim();
+  const sameRev = await db.ProgramCurriculum.findOne({ where: { program_id: program.program_id, revision } });
+  const previousRev = sameRev ? null : await curricula.latestCurriculum(program.program_id);
+  const termMap = (await curricula.mappingOf(program.program_id, period.academic_period_id)) || {};
+  const NEW = 'new';
+  const targetMap = sameRev
+    ? (Object.keys(termMap).length ? termMap : { 1: sameRev.curriculum_id, 2: sameRev.curriculum_id, 3: sameRev.curriculum_id, 4: sameRev.curriculum_id })
+    : (previousRev ? curricula.mappingForNewRevision(termMap, NEW, previousRev.curriculum_id) : { 1: NEW, 2: NEW, 3: NEW, 4: NEW });
+  const thisRev = sameRev ? sameRev.curriculum_id : NEW;
+  const onThisRev = (r) => { const y = curricula.yearNum(r.year_lvl); return !y || String(targetMap[y]) === String(thisRev); };
+  const rows = allRows.filter(onThisRev);
+  const yearsOnThisRev = curricula.YEARS.filter((y) => String(targetMap[y]) === String(thisRev));
+  const ord = ['', '1st', '2nd', '3rd', '4th'];
+  const yearText = (ys) => (ys.length === 4 ? 'all year levels' : ys.map((y) => ord[y] + ' Year').join(', '));
+  const revisionInfo = {
+    revision, is_new: !sameRev, previous: previousRev ? curricula.revLabel(previousRev) : null, years: yearsOnThisRev,
+    message: sameRev
+      ? `Rev ${revision.replace(/^0+(?=d)/, '')} is already this program's revision: its courses are refreshed from this file (${yearText(yearsOnThisRev)} in this term).`
+      : (previousRev
+        ? `New revision Rev ${revision.replace(/^0+(?=d)/, '')}${header.cmo ? ' (' + header.cmo + ')' : ''}. ${curricula.revLabel(previousRev)} is kept. In this term ${yearText(yearsOnThisRev)} follow${yearsOnThisRev.length === 1 ? 's' : ''} the new revision; the other year levels stay on theirs, and it moves up one year level each school year. You can change this on Course Offerings → Curriculum per year level.`
+        : `First revision of this program: Rev ${revision.replace(/^0+(?=d)/, '')}${header.cmo ? ' (' + header.cmo + ')' : ''}, for all year levels.`),
+  };
   const plan = await termPlanFor(rows, period);
 
   if (isPreviewRequest(req)) {
@@ -518,7 +544,7 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
         termPlan: plan.map((t) => ({ semester: t.semester, label: t.label, status: t.status, count: t.rows.length })),
         termSummary: planSummary(plan),
         programOfStudy: {
-          header, documents, notes, semester, semesterLabel: semesterLabel(semester),
+          header, documents, notes, semester, semesterLabel: semesterLabel(semester), revision: revisionInfo,
           summary: semesterSummary(selected, semester),
           checks: { semesters: checks.semesters.filter((s) => !s.ok).map((s) => ({ label: s.label, issues: s.issues })), years: checks.years, program: checks.program },
           reconcile,
@@ -535,6 +561,14 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
   const { batch, byTerm, totals } = await writePlan({
     plan, program, period, req, filename: parsed.map((x) => x.file.originalname).join(' + '), revisionNumber, prerequisiteMode: 'replace', knownCodes,
   });
+  // After the batch's snapshot (writePlan), so Undo takes the revision and the mapping back too.
+  const { curriculum } = await curricula.recordRevision({
+    programId: program.program_id, header, rows: allRows, filename: parsed.map((x) => x.file.originalname).join(' + '), actor: req.user,
+  });
+  const resolved = Object.fromEntries(Object.entries(targetMap).map(([y, id]) => [y, id === NEW ? curriculum.curriculum_id : id]));
+  for (const t of plan.filter((x) => (x.status === 'current' || x.status === 'open') && x.period)) {
+    await curricula.setMapping(program.program_id, t.period.academic_period_id, resolved, req.user);
+  }
   const byNo = await courseIndex();
 
   // The leftovers the Program Head ticked Archive: archived in THIS term only (their
@@ -580,7 +614,7 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
     termPlan: byTerm, termSummary: planSummary(plan), pending: totals.pending, notWritten: totals.notWritten,
     batch_id: batch ? batch.import_batch_id : null,
     programOfStudy: {
-      semesterLabel: semesterLabel(semester), archived, merged, notes,
+      semesterLabel: semesterLabel(semester), archived, merged, notes, revision: revisionInfo,
       documents: stored ? { stored: stored.rows.length, copied: stored.copied, reused: stored.reused, superseded: stored.superseded } : null,
     },
   });

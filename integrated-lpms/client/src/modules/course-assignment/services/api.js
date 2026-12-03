@@ -621,6 +621,12 @@ export const ComplianceAPI = {
   issueNte: (body) => request('/compliance/nte', { method: 'POST', body }),
 };
 
+// Curriculum revisions and which one each year level follows in a term (server/services/curriculumService.js).
+export const CurriculaAPI = {
+  get: (programId, periodId) => request(`/programs/${programId}/curricula`, { query: { period_id: periodId } }),
+  setMapping: (programId, periodId, mapping) => request(`/programs/${programId}/curricula/mapping`, { method: 'PUT', body: { period_id: periodId, mapping } }),
+};
+
 export const ImportsAPI = {
   latest: (entity, periodId) => request('/imports/latest', { query: { entity, period_id: periodId } }),
   undo: (batchId) => request(`/imports/${batchId}/undo`, { method: 'POST' }),

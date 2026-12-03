@@ -24,6 +24,7 @@ import UndoUploadButton from "../components/UndoUploadButton.jsx";
 import UploadPreviewFlow from "../components/UploadPreviewFlow.jsx";
 import DialogShell from "../components/DialogShell.jsx";
 import { ProgramOfStudyChip, ProgramOfStudyViewer } from "../components/ProgramOfStudy.jsx";
+import CurriculumYearLevels from "../components/CurriculumYearLevels.jsx";
 import { useProgramOfStudy } from "../services/programOfStudy.js";
 import { ProgramOfStudyFiles, ProgramOfStudyReconcile } from "../components/ProgramOfStudyPreview.jsx";
 import { Search, ArrowUp, ArrowDown, ArrowRight, ArrowLeft, Link2, Clipboard, Eye, Edit2, FileText, Upload, X, ChevronDown, Check, Layers, AlertTriangle, Archive, RotateCcw, Clock } from "react-feather";
@@ -760,6 +761,8 @@ const ProgramHeadCourses = () => {
                   onView={() => setPosViewer({ part: null })}
                   onUpload={isCurrentTermActive && periodId ? () => setShowUpload(true) : null}
                 />
+                {/* Which curriculum revision each year level follows in this term (and the Program Head's change). */}
+                <CurriculumYearLevels programId={selectedProgramId} periodId={periodId} refreshKey={refreshTick} onChanged={refresh} />
               </div>
             )}
           </div>

@@ -26,7 +26,14 @@ async function getCourseDetailsByPcOffering(req, res) {
 
         if (!pco) return res.status(404).json({ message: 'Program Course Offering version not found' });
 
-        const course = pco.Course;
+        // The course as THIS term has it (its year level's curriculum revision: units, hours,
+        // CMO, year level), else the shared course row.
+        let snapshot = null;
+        try { snapshot = typeof pco.course_snapshot === 'string' ? JSON.parse(pco.course_snapshot) : pco.course_snapshot; } catch { snapshot = null; }
+        const plain = pco.Course ? pco.Course.get({ plain: true }) : null;
+        const fromTerm = Object.fromEntries(Object.entries(snapshot || {})
+            .filter(([k, v]) => v !== undefined && v !== null && plain && k in plain));
+        const course = plain ? { ...plain, ...fromTerm } : null;
 
         // 2. Fetch the prerequisite course details using the retrieved course_id
         let prerequisites = '';

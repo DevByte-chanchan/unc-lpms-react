@@ -400,7 +400,43 @@ module.exports = (sequelize, DataTypes) => {
     underscored: true,
   });
 
+  // Curriculum revisions (migration 023, services/curriculumService.js).
+  const ProgramCurriculum = sequelize.define('ProgramCurriculum', {
+    curriculum_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    program_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    revision: { type: DataTypes.STRING(16), allowNull: false },
+    cmo: { type: DataTypes.STRING(100), allowNull: true },
+    effective_term: { type: DataTypes.STRING(100), allowNull: true },
+    source_file: { type: DataTypes.STRING(255), allowNull: true },
+    uploaded_at: { type: DataTypes.DATE, allowNull: true },
+    uploaded_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+  }, { tableName: 'program_curricula', timestamps: true, underscored: true });
+
+  const CurriculumCourse = sequelize.define('CurriculumCourse', {
+    curriculum_course_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    curriculum_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    course_no: { type: DataTypes.STRING(32), allowNull: false },
+    course_title: { type: DataTypes.STRING(150), allowNull: false },
+    credit: { type: DataTypes.STRING(50), allowNull: true },
+    contact_hrs: { type: DataTypes.STRING(64), allowNull: true },
+    year_level: { type: DataTypes.INTEGER, allowNull: true },
+    semester: { type: DataTypes.INTEGER, allowNull: true },
+    prerequisites_text: { type: DataTypes.TEXT, allowNull: true },
+  }, { tableName: 'curriculum_courses', timestamps: true, underscored: true });
+
+  const CurriculumYearLevel = sequelize.define('CurriculumYearLevel', {
+    curriculum_year_level_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    program_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    academic_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    year_level: { type: DataTypes.INTEGER, allowNull: false },
+    curriculum_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    set_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+  }, { tableName: 'curriculum_year_levels', timestamps: true, underscored: true });
+
   return {
+    ProgramCurriculum,
+    CurriculumCourse,
+    CurriculumYearLevel,
     NteRecord,
     TermDueDate,
     ProgramRegistrarCode,
