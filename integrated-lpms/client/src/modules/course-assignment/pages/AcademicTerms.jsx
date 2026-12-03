@@ -629,8 +629,8 @@ const VALUE_W = 36;   // room after the longest bar for its value
 const ROW_MAX = 40;   // a bar row never grows past this; the chart centres in a tall card
 
 // Counts per department as horizontal bars: sorted by value, the department on the
-// left, the value at the end of each bar, the department's colour
-// (shared/deptColors.js). Hover (or focus) a row for the exact number.
+// left, the value at the end of each bar, the department's colour as a light-to-full
+// gradient (shared/deptColors.js). Hover (or focus) a row for the exact number.
 // `data` is [{ dept, name, count }], exactly as the API returned it.
 const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
   const [hover, setHover] = React.useState(null);
@@ -684,14 +684,14 @@ const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
                     </span>
                     <div style={track}>
                       {d.count > 0 && (
-                        <span aria-hidden="true" style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', height: '64%', maxHeight: 18, minHeight: 4, width: pct(d.count) + '%', minWidth: 3, background: color, borderRadius: '0 4px 4px 0', opacity: hover === null || on ? 1 : 0.55, transition: 'opacity 0.15s ease' }} />
+                        <span aria-hidden="true" style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', height: '64%', maxHeight: 18, minHeight: 4, width: pct(d.count) + '%', minWidth: 3, background: `linear-gradient(90deg, ${tint(color, 0.55)} 0%, ${color} 100%)`, boxShadow: `0 1px 3px ${tint(color, 0.6)}`, borderRadius: '0 4px 4px 0', opacity: hover === null || on ? 1 : 0.55, transition: 'opacity 0.15s ease' }} />
                       )}
                       <span style={{ position: 'absolute', top: '50%', transform: 'translateY(-50%)', left: `calc(${pct(d.count)}% + 6px)`, fontSize: 12, fontWeight: 600, color: d.count ? SLATE_900 : SLATE_400, whiteSpace: 'nowrap' }}>
                         {d.count}
                       </span>
                       {on && (
                         <span role="tooltip" style={{ position: 'absolute', zIndex: 3, bottom: 'calc(50% + 12px)', left: `min(${pct(d.count)}%, calc(100% - 40px))`, transform: 'translateX(-20%)', padding: '5px 9px', borderRadius: 6, background: SLATE_900, color: '#FFFFFF', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', pointerEvents: 'none', boxShadow: '0 4px 12px rgba(15,23,42,0.18)' }}>
-                          <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: color, marginRight: 6 }} />
+                          <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: `linear-gradient(90deg, ${tint(color, 0.55)}, ${color})`, marginRight: 6 }} />
                           {tip}
                         </span>
                       )}
@@ -1066,7 +1066,7 @@ const AcademicTerms = () => {
       )}
 
       {/* An open form (Edit / Update / a past term's Edit) widens the side column; the charts are dimmed meanwhile. */}
-      <div className={vd.layout} style={!isNarrow && (formOpen || pastEditOpen) ? { gridTemplateColumns: 'minmax(300px, 1fr) minmax(0, 1.5fr)' } : undefined}>
+      <div className={vd.layout} style={!isNarrow && (formOpen || pastEditOpen) ? { gridTemplateColumns: 'minmax(360px, 1.5fr) minmax(0, 1fr)' } : undefined}>
         <div className={vd.side}>
 
         {/* ───── Current term ─────
