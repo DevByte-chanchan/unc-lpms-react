@@ -61,14 +61,11 @@ function checkProgramOfStudy(files, { prefixes = [], programCode = 'program' } =
     if (c.total !== null && c.lec + c.lab !== c.total) {
       add(c, 'Units', 'warning', c.code + ': ' + c.lec + ' + ' + c.lab + ' ≠ ' + c.total + ' in the PDF.');
     }
-    if (n && n.lab > 0 && n.hrs_per_lab_unit !== LAB_HOURS_PER_UNIT) {
-      add(c, 'Hours', 'warning', c.code + ': ' + n.lab + ' lab unit' + (n.lab === 1 ? '' : 's') + ' but '
-        + n.lab_hrs_week + ' lab hour' + (n.lab_hrs_week === 1 ? '' : 's') + '/week (expected '
-        + (n.lab * LAB_HOURS_PER_UNIT) + '). Check the PDF.');
-    }
-    if (n && n.lab === 0 && c.hrs !== null && c.hrs !== c.lec) {
-      add(c, 'Hours', 'info', c.code + ': ' + c.lec + ' unit' + (c.lec === 1 ? '' : 's') + ' but ' + c.hrs
-        + ' hrs/week. Kept as printed.');
+    // The hours rule: lecture units + lab units × 3 hrs/week. The PDF's Hrs/Week is used; a difference is flagged.
+    if (n && n.hrs_mismatch) {
+      add(c, 'Hours', 'warning', c.code + ': ' + c.lec + ' lec + ' + c.lab + ' lab unit' + (c.lec + c.lab === 1 ? '' : 's')
+        + ' give ' + n.hrs_per_week_rule + ' hrs/week (lec + lab × ' + LAB_HOURS_PER_UNIT + '), but the Program of Study says '
+        + c.hrs + '. The Program of Study’s ' + c.hrs + ' is used.');
     }
     for (const p of c.prerequisites || []) {
       if (isStandingRequirement(p)) continue;

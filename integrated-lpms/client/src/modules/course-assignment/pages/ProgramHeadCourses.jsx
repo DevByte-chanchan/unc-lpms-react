@@ -132,15 +132,16 @@ const CreditPill = ({ children, icon }) => (
 
 // The course's worked-out numbers (server: utils/courseNumbers.js), each with
 // the one line that says where it comes from. Nothing here is stored.
-// Per-semester lecture/lab hours and instructional hours are left out on
-// purpose: the first only repeats hrs/week × 18, and instructional hours is
-// the COAP/syllabus module's hour budget (still returned by the API).
+// The hours rule: lecture hrs/week = lecture units, lab hrs/week = lab units × 3;
+// 1 unit = 18 hours a semester; exams take 10 hours with a lab, 6 without.
 const numberRows = (n) => [
   { label: 'Credit units', value: n.credit_units, how: n.non_credit ? 'Non-credit course: its units don\'t count, its hours do' : n.lec + ' lecture + ' + n.lab + ' lab units' },
-  { label: 'Lecture hrs / week', value: n.lec_hrs_week, how: n.lab > 0 ? '1 lecture unit = 1 hour a week' : 'No lab, so every weekly hour is lecture' },
-  { label: 'Lab hrs / week', value: n.lab_hrs_week, how: n.lab > 0 ? n.hrs_per_week + ' hrs/week − ' + n.lec_hrs_week + ' lecture hours' : 'No lab units' },
-  { label: 'Hrs per lab unit', value: n.hrs_per_lab_unit ?? '—', how: n.lab > 0 ? n.lab_hrs_week + ' lab hrs ÷ ' + n.lab + ' lab unit' + (n.lab === 1 ? '' : 's') + ' (expected 3)' : 'No lab units' },
-  { label: 'Contact hrs / semester', value: n.contact_hrs_semester, how: n.hrs_per_week + ' hrs/week × ' + n.weeks_per_semester + ' weeks' },
+  { label: 'Hrs / week', value: n.hrs_per_week, how: n.hrs_source === 'program_of_study'
+    ? ('From the Program of Study' + (n.hrs_mismatch ? ' (the units give ' + n.hrs_per_week_rule + ': ' + n.lec + ' + ' + n.lab + ' × 3)' : ': ' + n.lec + ' lecture + ' + n.lab + ' lab × 3'))
+    : n.lec + ' lecture + ' + n.lab + ' lab × 3' },
+  { label: 'Total hours', value: n.total_hours, how: n.hrs_per_week + ' hrs/week × ' + n.weeks_per_semester + ' weeks' },
+  { label: 'Exam hours', value: n.exam_hours, how: n.lab > 0 ? 'With a lab: 5 midterm + 5 final' : 'Lecture only: 3 midterm + 3 final' },
+  { label: 'Hours for topics', value: n.topic_hours, how: n.total_hours + ' total − ' + n.exam_hours + ' exam hours' },
 ];
 
 const MetaLabel = ({ label, value }) => (

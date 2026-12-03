@@ -413,7 +413,8 @@ function numberCells(c) {
   return {
     Units: c.nonCredit ? `(${c.lec}) non-credit` : `${c.lec} LEC + ${c.lab} LAB = ${c.lec + c.lab}`,
     Hours: n ? `${n.hrs_per_week}/wk · ${n.contact_hrs_semester}/sem` : '',
-    Instructional: n ? `${n.instructional_hrs} h` : '',
+    'Exam hrs': n ? `${n.exam_hours} h` : '',
+    'Topic hrs': n ? `${n.topic_hours} h` : '',
   };
 }
 

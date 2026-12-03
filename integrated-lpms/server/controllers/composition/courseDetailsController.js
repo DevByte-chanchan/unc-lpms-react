@@ -3,6 +3,7 @@ const { Course, ProgramCourseOffering, Prerequisite } = require('../../models');
 const { findOfferingByPcIdAndRev, markOfferingModified } = require('../../utils/versionHelper');
 const { catalogResolver, programCodesById, isPlaceholderDescription } = require('../../services/courseCatalog');
 const { FIXED_MESSAGE, fixedFieldChanges, describeEdit } = require('../../utils/courseFixedFields');
+const { fromCourse } = require('../../utils/m1/courseNumbers');
 
 async function getCourseDetailsByPcOffering(req, res) {
     try {
@@ -76,7 +77,12 @@ async function getCourseDetailsByPcOffering(req, res) {
             cmo: course ? course.cmo : '',
             revision: pco.revision_number,
             year: course ? course.year_lvl : '',
-            sem: course ? course.term : ''
+            sem: course ? course.term : '',
+            // The hours rule (utils/m1/courseNumbers.js): 1 unit = 18 h; exams 10 h with a lab, 6 without.
+            ...(() => {
+                const n = course ? fromCourse(course) : null;
+                return n ? { hrs_per_week: n.hrs_per_week, total_hours: n.total_hours, exam_hours: n.exam_hours, topic_hours: n.topic_hours } : {};
+            })(),
         };
 
         return res.json(response);

@@ -6,6 +6,7 @@ const db = require('../../models');
 const { listTermCourses, setArchivedInTerm, freezeOtherTerms, refreshTermSnapshot } = require('../../services/courseTermService');
 const { catalogResolver, programCodesById } = require('../../services/courseCatalog');
 const { FIXED_MESSAGE, fixedFieldChanges, describeEdit } = require('../../utils/courseFixedFields');
+const { fromCourse } = require('../../utils/m1/courseNumbers');
 
 /**
  * Classification and description come from the built-in catalog (course_catalog_info,
@@ -21,6 +22,8 @@ async function withCatalog(rows, programId = null) {
       classification: info ? info.classification : null,
       classification_group: info ? info.classification_group : null,
       catalog_description: info ? info.description : null,
+      // Hrs/week, total, exam and topic hours (the hours rule, utils/m1/courseNumbers.js).
+      numbers: fromCourse(r),
     };
   });
 }
