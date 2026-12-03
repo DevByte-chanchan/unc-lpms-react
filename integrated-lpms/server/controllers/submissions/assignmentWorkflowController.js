@@ -336,9 +336,13 @@ exports.getOfferingWorkflow = async (req, res, next) => {
     const wf = computeWorkflowState(assignment?.logs || [], offering);
     const signoffs = await db.ConsultantSignoff.findAll({ where: { offering_id: pcId } });
 
+    // own_plan: the signed-in reviewer is this plan's instructor ("You are reviewing your own plan").
+    const ownPlan = Boolean(assignment) && (Number(assignment.stakeholder_id) === Number(req.user.user_id)
+      || Boolean(req.user.facultyId && Number(assignment.faculty_id) === Number(req.user.facultyId)));
     return res.json({
       offering,
       assignment,
+      own_plan: ownPlan,
       workflow: wf,
       logs: (assignment?.logs || []).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)),
       comments: assignment?.comments || [],
@@ -639,12 +643,12 @@ exports.performWorkflowAction = async (req, res, next) => {
         || (req.user.facultyId && Number(assignment.faculty_id) === Number(req.user.facultyId));
       if (!own) return res.status(403).json({ error: 'This learning plan is not assigned to you.' });
     }
-    // A Program Head does not review their own plan: their step was passed when they submitted it (below).
+    // One person can be Dean + Program Head + Instructor. A Program Head reviewing their own plan is not
+    // blocked (Dean's consultation): the action goes ahead and the history says it was their own plan.
+    // (On submit, their own Program Head step is still passed automatically, as before: utils/reviewScope.js.)
     const ownPlan = Number(assignment.stakeholder_id) === Number(req.user.user_id)
       || Boolean(req.user.facultyId && Number(assignment.faculty_id) === Number(req.user.facultyId));
-    if (actorWorkflowRole === 'PROGRAM_HEAD' && ownPlan && ['ACCEPTED', 'RETURNED'].includes(actionType)) {
-      return res.status(403).json({ error: 'This is your own learning plan: it goes to the Director of Libraries and the Dean.' });
-    }
+    const selfReview = ['PROGRAM_HEAD', 'DEAN'].includes(actorWorkflowRole) && ownPlan && actionType !== 'SUBMITTED';
     const sorted = sortLogsChronologically(assignment.logs || []);
     // One approval per reviewer per review round: the round starts at the latest submission, by log order (timestamps
     // are whole seconds, so an old approval can carry the same time as the resubmission).
@@ -693,7 +697,7 @@ exports.performWorkflowAction = async (req, res, next) => {
         actor_name: req.user.name,
         actor_role: actorWorkflowRole,
         action_type: actionType,
-        note: submittedNote,
+        note: selfReview ? ['Reviewed their own plan.', submittedNote].filter(Boolean).join(' ') : submittedNote,
         is_viewed: false,
       }, { transaction: t });
 
