@@ -377,7 +377,31 @@ module.exports = (sequelize, DataTypes) => {
     underscored: true,
   });
 
+  // Notices to Explain (migration 022, services/complianceService.js): one per overdue item.
+  const NteRecord = sequelize.define('NteRecord', {
+    nte_record_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    academic_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    pc_offering_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    program_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    faculty_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    faculty_user_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    faculty_name: { type: DataTypes.STRING(150), allowNull: false },
+    course_code: { type: DataTypes.STRING(32), allowNull: false },
+    course_title: { type: DataTypes.STRING(150), allowNull: true },
+    item: { type: DataTypes.STRING(30), allowNull: false },
+    due_date: { type: DataTypes.DATEONLY, allowNull: true },
+    nte_issued_at: { type: DataTypes.DATE, allowNull: false },
+    issued_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    issued_by_name: { type: DataTypes.STRING(150), allowNull: true },
+    email_status: { type: DataTypes.STRING(20), allowNull: true },
+  }, {
+    tableName: 'nte_records',
+    timestamps: true,
+    underscored: true,
+  });
+
   return {
+    NteRecord,
     TermDueDate,
     ProgramRegistrarCode,
     CourseCatalogInfo,

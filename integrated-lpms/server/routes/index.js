@@ -20,6 +20,7 @@ const consultantUpload = require('../controllers/courseAssignment/uploads/consul
 const assignmentUpload = require('../controllers/courseAssignment/uploads/assignmentUpload');
 const officialCompare = require('../controllers/courseAssignment/uploads/officialCompare');
 const catalogUpload = require('../controllers/courseAssignment/uploads/catalogUpload');
+const complianceCtrl = require('../controllers/courseAssignment/complianceController');
 const curriculumDocsCtrl = require('../controllers/courseAssignment/curriculumDocumentController');
 const documentReading = require('../controllers/courseAssignment/documentReadingController');
 
@@ -190,6 +191,9 @@ router.get('/course-assignments/carry-over', requireAuth, requireRole('Program H
 router.post('/course-assignments/carry-over', requireAuth, requireRole('Program Head'), courseAssignCtrl.copyFromTerm);
 router.post('/course-assignments/carry-over/confirm', requireAuth, requireRole('Program Head'), courseAssignCtrl.confirmCarryOver);
 router.post('/course-assignments/:id/confirm', requireAuth, requireRole('Program Head'), courseAssignCtrl.confirmOne);
+// Faculty Compliance: learning plan / TOS states against the VPAA's due dates; NTE for an overdue item.
+router.get('/compliance', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), complianceCtrl.getCompliance);
+router.post('/compliance/nte', requireAuth, requireRole('Program Head'), complianceCtrl.issueNte);
 router.post('/course-assignments/upload', requireAuth, requireRole('Program Head'), uploadSheetOrPdf, assignmentUpload.uploadAssignments);
 router.post('/course-assignments/compare-official', requireAuth, requireRole('Program Head'), uploadSheetOrPdf, officialCompare.compareOfficial);
 router.post('/course-assignments/revalidate', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), assignmentUpload.revalidate);

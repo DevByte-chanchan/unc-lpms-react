@@ -67,6 +67,7 @@ export const SIDEBAR_ITEMS = {
     { label: 'University VMGO', path: '/vpaa/university-vmgo', icon: 'award' },
     { label: 'Approved Learning Plans', path: '/vpaa/approved-plans', icon: 'fileText', matchPaths: ['/vpaa/approved-plans', '/role/vpaa', '/submissions/review'] },
     { label: 'Approved TOS', path: '/vpaa/approved-tos', icon: 'table', matchPaths: ['/vpaa/approved-tos'] },
+    { label: 'Faculty Compliance', path: '/vpaa/faculty-compliance', icon: 'listChecks' },
   ],
   Dean: [
     { label: 'Faculty', path: '/dean/faculty', icon: 'users' },
@@ -74,6 +75,7 @@ export const SIDEBAR_ITEMS = {
     { label: 'Vision & Mission', path: '/dean/vision-mission', icon: 'award' },
     { label: 'Learning Plan Approval', path: '/dean/learning-plans', icon: 'fileText', matchPaths: ['/dean/learning-plans', '/submissions/review'] },
     { label: 'TOS Approval', path: '/dean/tos', icon: 'table', matchPaths: ['/dean/tos'] },
+    { label: 'Faculty Compliance', path: '/dean/faculty-compliance', icon: 'listChecks' },
     { label: 'User Accounts', path: '/dean/user-accounts', icon: 'userCheck' },
   ],
   'Program Head': [
@@ -81,6 +83,7 @@ export const SIDEBAR_ITEMS = {
     { label: 'Course Assignment', path: '/program-head/course-assignments', icon: 'clipboard', matchPaths: ['/program-head/course-assignments', '/program-head/course-assignment'] },
     { label: 'Industry Consultants', path: '/program-head/industry-consultants', icon: 'briefcase' },
     { label: 'Program Documents', path: '/program-head/program-documents', icon: 'folder' },
+    { label: 'Faculty Compliance', path: '/program-head/faculty-compliance', icon: 'listChecks' },
     { label: 'Learning Plan Approval', path: '/program-head/learning-plans', icon: 'fileText', matchPaths: ['/program-head/learning-plans', '/submissions/review'] },
     { label: 'TOS Approval', path: '/program-head/tos', icon: 'table', matchPaths: ['/program-head/tos'] },
   ],

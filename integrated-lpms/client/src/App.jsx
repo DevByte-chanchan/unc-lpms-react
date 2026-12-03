@@ -22,6 +22,7 @@ import DepartmentVisionMissionPage from './modules/course-assignment/DepartmentV
 import CourseOfferingsPage from './modules/course-assignment/CourseOfferingsPage.jsx';
 import CourseAssignmentsPage from './modules/course-assignment/CourseAssignmentsPage.jsx';
 import IndustryConsultantsPage from './modules/course-assignment/IndustryConsultantsPage.jsx';
+import FacultyCompliancePage from './modules/course-assignment/FacultyCompliancePage.jsx';
 
 // Module 2: Learning Plan Composition Pages (100% PRESERVED PRIORITY MODULE)
 import CompDashboard from './modules/composition/pages/Dashboard.jsx';
@@ -234,6 +235,18 @@ export default function App() {
               </RequireRole>
             }
           />
+          {/* Faculty Compliance: the Program Head issues NTEs; the Dean and the VPAA view it. */}
+          {['/program-head/faculty-compliance', '/dean/faculty-compliance', '/vpaa/faculty-compliance'].map((p) => (
+            <Route
+              key={p}
+              path={p}
+              element={
+                <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
+                  <FacultyCompliancePage />
+                </RequireRole>
+              }
+            />
+          ))}
           <Route
             path="/program-head/industry-consultants"
             element={

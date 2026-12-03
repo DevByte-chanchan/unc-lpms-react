@@ -615,6 +615,12 @@ export const TermDeadlinesAPI = {
   save: (periodId, settings) => request(`/terms/${periodId}/deadlines`, { method: 'PUT', body: settings }),
 };
 
+// Faculty Compliance (server/services/complianceService.js) and Notices to Explain.
+export const ComplianceAPI = {
+  get: (query) => request('/compliance', { query }),
+  issueNte: (body) => request('/compliance/nte', { method: 'POST', body }),
+};
+
 export const ImportsAPI = {
   latest: (entity, periodId) => request('/imports/latest', { query: { entity, period_id: periodId } }),
   undo: (batchId) => request(`/imports/${batchId}/undo`, { method: 'POST' }),
