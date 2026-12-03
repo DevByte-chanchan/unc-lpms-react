@@ -76,32 +76,16 @@ const FacultyDetailModal = ({ facultyId, onClose, fallback = null, onEdit, canEd
         {!error && data && (
           <div className={styles.divider}>
             <RecordMeta record={data} style={{ marginTop: -6, marginBottom: 20 }} />
-            <div className={styles.sectionLabel}>Personal Information</div>
+            {/* Only the faculty ID and email (Sex, Birthdate and Contact Number are no longer shown). */}
+            <div className={styles.sectionLabel}>Faculty Information</div>
             <div className={styles.grid} style={{ marginBottom: 14 }}>
               <div className={styles.field}>
                 <div className={styles.fieldLabel}>Faculty ID</div>
                 <div className={styles.fieldValue}>{data.faculty_no || 'Not set'}</div>
               </div>
-              <div className={styles.field} />
-              <div className={styles.field}>
-                <div className={styles.fieldLabel}>Sex</div>
-                <div className={styles.fieldValue}>{data.sex || '—'}</div>
-              </div>
-              <div className={styles.field}>
-                <div className={styles.fieldLabel}>Birthdate</div>
-                <div className={styles.fieldValue}>{fmtDate(data.birthdate)}</div>
-              </div>
-            </div>
-
-            <div className={styles.sectionLabel}>Contact Information</div>
-            <div className={styles.grid} style={{ marginBottom: 14 }}>
               <div className={styles.field}>
                 <div className={styles.fieldLabel}>Email Address</div>
                 <div className={styles.fieldValue}>{data.email || '—'}</div>
-              </div>
-              <div className={styles.field}>
-                <div className={styles.fieldLabel}>Contact Number</div>
-                <div className={styles.fieldValue}>{data.contact_number || '—'}</div>
               </div>
             </div>
 
