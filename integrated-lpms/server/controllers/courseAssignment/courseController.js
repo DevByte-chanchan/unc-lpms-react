@@ -5,6 +5,7 @@ const db = require('../../models');
 
 const { listTermCourses, setArchivedInTerm, freezeOtherTerms, refreshTermSnapshot } = require('../../services/courseTermService');
 const { catalogResolver, programCodesById } = require('../../services/courseCatalog');
+const { FIXED_MESSAGE, fixedFieldChanges, describeEdit } = require('../../utils/courseFixedFields');
 
 /**
  * Classification and description come from the built-in catalog (course_catalog_info,
@@ -136,13 +137,28 @@ exports.updateCourse = async (req, res, next) => {
     // With a term (the Course Offerings page sends it): archiving and edits apply to
     // THAT term; every other term keeps the course as it was.
     const periodId = termOf(req);
-    const fields = ['course_no', 'course_title', 'credit', 'contact_hrs', 'classification', 'cmo', 'year_lvl', 'prerequisites_text', 'term', 'semester'];
-    if (!periodId) fields.push('archived');
+    // The course's details come from its Program of Study revision: fixed. Only the
+    // description (per term) and archiving change here.
+    const fixed = ['course_no', 'course_title', 'credit', 'contact_hrs', 'classification', 'cmo', 'year_lvl', 'prerequisites_text', 'term', 'semester'];
+    const changed = fixedFieldChanges(course, req.body || {}, Object.fromEntries(fixed.map((f) => [f, f])));
+    if (changed.length || Array.isArray(req.body?.prerequisite_course_ids)) {
+      return res.status(400).json({ error: FIXED_MESSAGE, code: 'FIXED_COURSE_FIELDS', fields: changed });
+    }
+    if (req.body?.course_description !== undefined) {
+      if (!periodId || !programOf(req)) return res.status(400).json({ error: 'period_id and program_id are required to edit a description.' });
+      const offering = await db.ProgramCourseOffering.findOne({ where: { course_id: course.course_id, academic_period_id: periodId, program_id: programOf(req) } });
+      if (!offering) return res.status(404).json({ error: 'This course is not offered by that program in that term.' });
+      const text = String(req.body.course_description || '').trim();
+      if (text.length > 4000) return res.status(400).json({ error: 'The description can be at most 4000 characters.' });
+      await offering.update({ course_description: text || null, ...describeEdit(req.user) });
+      return res.json({ ok: true, course_description: offering.course_description, description_edited_by_name: offering.description_edited_by_name, description_edited_at: offering.description_edited_at });
+    }
+    const fields = periodId ? [] : ['archived'];
     const updates = {};
     for (const f of fields) {
       if (req.body?.[f] !== undefined) updates[f] = req.body[f];
     }
-    const prereqChange = Array.isArray(req.body?.prerequisite_course_ids);
+    const prereqChange = false;
     if (periodId && (Object.keys(updates).length || prereqChange)) await freezeOtherTerms(course, periodId);
     if (Object.keys(updates).length) await course.update(updates);
     if (periodId && req.body?.archived !== undefined) {

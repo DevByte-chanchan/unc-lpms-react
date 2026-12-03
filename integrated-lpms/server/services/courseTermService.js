@@ -384,6 +384,10 @@ async function listTermCourses({ periodId, programId = null, archived = false })
     json.archived = Boolean((o && o.archived) || (!o && c.archived) || (o && !snap && c.archived));
     json.pc_offering_id = o ? o.pc_offering_id : null;
     json.program_id = o ? o.program_id : null;
+    // The term's description and who last edited it (the original is in the catalog).
+    json.course_description = o ? o.course_description : null;
+    json.description_edited_by_name = o ? o.description_edited_by_name : null;
+    json.description_edited_at = o ? o.description_edited_at : null;
     if (!archived && json.archived) continue;
     out.push(json);
   }

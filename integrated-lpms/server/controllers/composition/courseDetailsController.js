@@ -2,6 +2,7 @@
 const { Course, ProgramCourseOffering, Prerequisite } = require('../../models');
 const { findOfferingByPcIdAndRev, markOfferingModified } = require('../../utils/versionHelper');
 const { catalogResolver, programCodesById, isPlaceholderDescription } = require('../../services/courseCatalog');
+const { FIXED_MESSAGE, fixedFieldChanges, describeEdit } = require('../../utils/courseFixedFields');
 
 async function getCourseDetailsByPcOffering(req, res) {
     try {
@@ -98,10 +99,18 @@ async function updateCourseDetailsByPcOffering(req, res) {
 
         if (!pco) return res.status(404).json({ message: 'Program Course Offering version not found' });
 
+        // Only the description is editable: the rest comes from the Program of Study revision.
+        const fixedChanged = fixedFieldChanges(pco.Course, req.body || {}, {
+            code: 'course_no', name: 'course_title', credits: 'credit', contact: 'contact_hrs',
+            class: 'classification', cmo: 'cmo', year: 'year_lvl', sem: 'term',
+        });
+        if (fixedChanged.length) return res.status(403).json({ message: FIXED_MESSAGE, fields: fixedChanged });
+
         let hasAnyChanges = false;
-        // Update ProgramCourseOffering (course_description)
+        // Update ProgramCourseOffering (course_description), with who/when
         if (description !== undefined && description !== pco.course_description) {
             pco.course_description = description;
+            Object.assign(pco, describeEdit(req.user));
             await pco.save();
             hasAnyChanges = true;
         }

@@ -19,6 +19,10 @@ module.exports = (sequelize, DataTypes) => {
     is_revision_incremented: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     approved_at: { type: DataTypes.DATE, allowNull: true },
     course_description: { type: DataTypes.TEXT, allowNull: true },
+    // Who last edited the description in this term (migration 024; utils/courseFixedFields.js).
+    description_edited_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    description_edited_by_name: { type: DataTypes.STRING(150), allowNull: true },
+    description_edited_at: { type: DataTypes.DATE, allowNull: true },
     // Archived in THIS term only (migration 016); the course stays in every other term.
     archived: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     // The course as this term has it (services/courseTermService.js): a later

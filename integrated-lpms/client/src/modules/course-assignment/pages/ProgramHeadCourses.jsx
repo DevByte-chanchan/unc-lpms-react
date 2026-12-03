@@ -46,6 +46,13 @@ const SLATE2 = '#E2E8F0';
 const SLATE1 = '#F1F5F9';
 const SLATE05 = '#F8FAFC';
 
+// The term's own description (edited or written by a learning plan), not the
+// generated placeholder "Course learning plan for X — …".
+const termDescription = (c) => {
+  const t = c && c.course_description ? String(c.course_description).trim() : '';
+  return t && !/^Course learning plan for \S+ — .*\.$/.test(t) ? t : '';
+};
+
 // Classification → a subtle colour chip. It comes from the built-in catalog (the
 // registrar's Program of Study, server/services/courseCatalog.js), never an upload.
 // Matched case-insensitively; anything unrecognised falls back to neutral gray.
@@ -402,32 +409,23 @@ const ProgramHeadCourses = () => {
   // Instant header from the list while the detail loads.
   const headerCourse = selectedId != null ? (courses.find((c) => c.course_id === selectedId) || detail) : null;
 
-  // Save the only editable fields — Lecture/Lab Credit + Lecture/Lab Hours. The
-  // lec/lab inputs recombine into the credit ("2 LEC, 1 LAB") and contact-hours
-  // ("2 Hrs Lec, 3 Hrs Lab") strings. course_no/title/etc. stay read-only.
-  const onSaveEdit = async (patch) => {
-    if (!editing) return;
-    const out = {};
-    if ('lec_credit' in patch || 'lab_credit' in patch) {
-      const init = splitLecLab(editing.credit);
-      out.credit = joinCredit(
-        'lec_credit' in patch ? patch.lec_credit : init.lec,
-        'lab_credit' in patch ? patch.lab_credit : init.lab,
-      );
-    }
-    if ('lec_hours' in patch || 'lab_hours' in patch) {
-      const init = splitLecLab(editing.contact_hrs);
-      out.contact_hrs = joinHours(
-        'lec_hours' in patch ? patch.lec_hours : init.lec,
-        'lab_hours' in patch ? patch.lab_hours : init.lab,
-      );
-    }
-    // Edits apply to this term only; other terms keep the course as they had it.
-    await CoursesAPI.update(editing.course_id, { ...out, period_id: periodId, program_id: selectedProgramId });
-    refresh();
-    if (selectedId === editing.course_id) {
-      const fresh = await CoursesAPI.get(editing.course_id, periodId, selectedProgramId).catch(() => null);
-      if (fresh) setDetail(fresh);
+  // The course description is the one editable detail (per term; the rest comes from
+  // the Program of Study revision). The original stays visible under it.
+  const [descEditing, setDescEditing] = React.useState(false);
+  const [descDraft, setDescDraft] = React.useState('');
+  const [descSaving, setDescSaving] = React.useState(false);
+  const [descError, setDescError] = React.useState(null);
+  React.useEffect(() => { setDescEditing(false); setDescError(null); }, [selectedId, periodId]);
+  const saveDescription = async (course) => {
+    setDescSaving(true); setDescError(null);
+    try {
+      await CoursesAPI.update(course.course_id, { course_description: descDraft, period_id: periodId, program_id: selectedProgramId });
+      setDescEditing(false);
+      refresh();
+    } catch (err) {
+      setDescError(err.message || 'The description was not saved.');
+    } finally {
+      setDescSaving(false);
     }
   };
 
@@ -990,10 +988,10 @@ const ProgramHeadCourses = () => {
             <button
               type="button"
               onClick={() => setEditing(headerCourse)}
-              title="Edit credit / contact hours, or archive this course"
+              title="Course details are fixed by the Program of Study; archive this course here"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 38, padding: '0 18px', flexShrink: 0, background: '#18191A', border: 'none', borderRadius: 8, color: '#FFFFFF', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
             >
-              <Edit2 size={15} /> Edit
+              <Archive size={15} /> Manage
             </button>
           )}
         </div>
@@ -1024,9 +1022,41 @@ const ProgramHeadCourses = () => {
 
       {/* Description — the registrar's, from the built-in catalog (Program Documents updates it). */}
       <div style={{ marginTop: 24 }}>
-        <SectionTitle>Description</SectionTitle>
+        <SectionTitle right={isCurrentTermActive && !descEditing ? (
+          <button type="button" onClick={() => { setDescDraft(termDescription(headerCourse) || headerCourse.catalog_description || ''); setDescEditing(true); }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 8, border: '1px solid ' + SLATE3, background: '#FFFFFF', color: SLATE9, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <Edit2 size={13} /> Edit description
+          </button>
+        ) : null}>Description</SectionTitle>
         <div style={{ border: '1px solid ' + SLATE2, borderRadius: 12, padding: 16, background: '#FFFFFF', fontSize: 14, lineHeight: 1.6, color: SLATE7 }}>
-          {headerCourse.catalog_description || <span style={{ color: SLATE5, fontStyle: 'italic' }}>The Program of Study has no description for this course yet.</span>}
+          {descEditing ? (
+            <>
+              <textarea value={descDraft} onChange={(e) => setDescDraft(e.target.value)} rows={6} maxLength={4000} aria-label="Course description"
+                style={{ width: '100%', boxSizing: 'border-box', border: '1px solid #D1D5DB', borderRadius: 8, padding: 10, font: 'inherit', fontSize: 14, lineHeight: 1.6, resize: 'vertical' }} />
+              <div style={{ fontSize: 12, color: SLATE5, marginTop: 6 }}>Keep it within the CHED-approved context. Saved for {currentPeriod ? currentPeriod.label : 'this term'} only.</div>
+              {descError && <div role="alert" style={{ color: '#B91C1C', fontSize: 13, marginTop: 6 }}>{descError}</div>}
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <button type="button" onClick={() => saveDescription(headerCourse)} disabled={descSaving}
+                  style={{ height: 32, padding: '0 14px', borderRadius: 8, border: 'none', background: '#18191A', color: '#FFFFFF', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>{descSaving ? 'Saving…' : 'Save'}</button>
+                <button type="button" onClick={() => setDescEditing(false)} disabled={descSaving}
+                  style={{ height: 32, padding: '0 14px', borderRadius: 8, border: '1px solid ' + SLATE3, background: '#FFFFFF', color: SLATE9, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>Cancel</button>
+              </div>
+            </>
+          ) : (
+            termDescription(headerCourse) || headerCourse.catalog_description || <span style={{ color: SLATE5, fontStyle: 'italic' }}>The Program of Study has no description for this course yet.</span>
+          )}
+          {!descEditing && headerCourse.description_edited_at && (
+            <div style={{ marginTop: 10, fontSize: 12, color: SLATE5 }}>
+              <span style={{ display: 'inline-block', fontWeight: 600, color: '#1D4ED8', background: '#EFF6FF', borderRadius: 9999, padding: '1px 8px', marginRight: 6 }}>Edited</span>
+              by {headerCourse.description_edited_by_name || 'someone'} · {new Date(headerCourse.description_edited_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+            </div>
+          )}
+          {!descEditing && headerCourse.catalog_description && termDescription(headerCourse) && termDescription(headerCourse) !== headerCourse.catalog_description && (
+            <details style={{ marginTop: 10 }}>
+              <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600, color: SLATE7 }}>Original description (Program of Study)</summary>
+              <div style={{ marginTop: 6, color: SLATE5 }}>{headerCourse.catalog_description}</div>
+            </details>
+          )}
         </div>
       </div>
 
@@ -1410,46 +1440,25 @@ const ProgramHeadCourses = () => {
           number, title, etc. are owned by the school's system. The "Archive
           course" action lives here too (course no longer offered → restorable
           from "View Archived"). */}
-      {editing && (() => {
-        const cr  = splitLecLab(editing.credit);
-        const hrs = splitLecLab(editing.contact_hrs);
-        // The course's total credit units (from its current credit) is the cap:
-        // Lecture + Lab credit must sum to it. Unknown (no credit on record) →
-        // rule disabled so the field isn't permanently blocked.
-        const totalUnits = sumLecLab(cr);
-        const hasTotal = !!(cr.lec || cr.lab);
-        return (
-          <EditEntityModal
-            key={'course-edit-' + editing.course_id}
-            title={'Edit ' + (editing.course_no || 'course')}
-            termLabel={currentPeriod ? currentPeriod.label : undefined}
-            columns={2}
-            width="min(520px, 94vw)"
-            fields={[
-              { key: 'total_units', label: 'Total Units', locked: true, colSpan: 2,
-                lockedHelper: hasTotal ? ('Lecture + Lab credit must total ' + totalUnits + ' unit' + (totalUnits === 1 ? '' : 's') + '.') : 'No credit on record — Lecture/Lab are unconstrained.' },
-              { key: 'lec_credit', label: 'Lecture Credit', type: 'number', placeholder: 'e.g. 2', colSpan: 1 },
-              { key: 'lab_credit', label: 'Lab Credit', type: 'number', placeholder: 'e.g. 1', colSpan: 1 },
-              { key: 'lec_hours', label: 'Lecture Hours', type: 'number', placeholder: 'e.g. 2', colSpan: 1 },
-              { key: 'lab_hours', label: 'Lab Hours', type: 'number', placeholder: 'e.g. 3', colSpan: 1 },
-            ]}
-            record={{ total_units: hasTotal ? String(totalUnits) : '—', lec_credit: cr.lec, lab_credit: cr.lab, lec_hours: hrs.lec, lab_hours: hrs.lab,
-              createdAt: editing.createdAt ?? editing.created_at, updatedAt: editing.updatedAt ?? editing.updated_at }}
-            validate={hasTotal ? (v) => {
-              const sum = (Number(v.lec_credit) || 0) + (Number(v.lab_credit) || 0);
-              if (sum === totalUnits) return null;
-              const diff = Math.abs(sum - totalUnits);
-              return 'Lecture (' + (Number(v.lec_credit) || 0) + ') + Lab (' + (Number(v.lab_credit) || 0) + ') = ' + sum
-                + ' unit' + (sum === 1 ? '' : 's') + ', but this course is ' + totalUnits + '. '
-                + (sum < totalUnits ? (diff + ' unit' + (diff === 1 ? '' : 's') + ' short.') : ('Exceeds by ' + diff + ' unit' + (diff === 1 ? '' : 's') + '.'));
-            } : undefined}
-            onSave={onSaveEdit}
-            onRemove={onArchiveCourse}
-            removeLabel="Archive course"
-            onClose={() => setEditing(null)}
-          />
-        );
-      })()}
+      {editing && (
+        <EditEntityModal
+          key={'course-edit-' + editing.course_id}
+          title={'Manage ' + (editing.course_no || 'course')}
+          termLabel={currentPeriod ? currentPeriod.label : undefined}
+          columns={1}
+          width="min(480px, 94vw)"
+          fields={[
+            { key: 'details', label: 'Course details', locked: true,
+              lockedHelper: 'Code, title, units, hours, CMO, year level, term, prerequisites and classification come from the Program of Study revision and can\'t be edited. Upload a new revision to change them. Edit the description on the course page.' },
+          ]}
+          record={{ details: [editing.credit, editing.contact_hrs].filter(Boolean).join(' · ') || '—',
+            createdAt: editing.createdAt ?? editing.created_at, updatedAt: editing.updatedAt ?? editing.updated_at }}
+          onSave={async () => {}}
+          onRemove={onArchiveCourse}
+          removeLabel="Archive course"
+          onClose={() => setEditing(null)}
+        />
+      )}
 
       {/* Archived courses panel — restore brings a course back into the catalog
           (and, in turn, the Industry Consultant picker + Course Assignment). */}
