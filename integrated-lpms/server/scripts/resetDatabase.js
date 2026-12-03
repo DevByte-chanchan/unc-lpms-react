@@ -5,6 +5,7 @@ const { getConfig } = require('../config/database');
 const { runMigrations } = require('../migrate');
 const { seedIntegratedMaster } = require('../seeders/seedIntegratedMaster');
 const { seedCourseCatalog } = require('../seeders/seedCourseCatalog');
+const { seedDeanRevisions } = require('../seeders/seedDeanRevisions');
 const db = require('../models');
 
 async function resetDatabase() {
@@ -28,6 +29,7 @@ async function resetDatabase() {
   await runMigrations();
   await seedIntegratedMaster();
   await seedCourseCatalog();
+  await seedDeanRevisions();
   await db.sequelize.close();
   console.log('[db:reset] Fresh migration + master seed complete.');
 }

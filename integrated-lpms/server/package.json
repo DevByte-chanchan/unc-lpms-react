@@ -12,6 +12,8 @@
     "db:seed": "node seeders/seedIntegratedMaster.js",
     "db:reset": "node scripts/resetDatabase.js",
     "catalog:load": "node seeders/seedCourseCatalog.js",
+    "seed:dean": "node seeders/seedDeanRevisions.js",
+    "db:docs": "node scripts/dbDocs.js",
     "ph:check": "node scripts/programHeadCheck.js",
     "demo:prep": "node scripts/demoPrep.js",
     "smoke-test": "node scripts/smokeTest.js",
