@@ -33,8 +33,14 @@ const CoursePicker = ({ options = [], value, onChange, status = null, loading = 
     if (!open) return undefined
     searchRef.current?.focus()
     const away = (e) => { if (!rootRef.current?.contains(e.target)) setOpen(false) }
+    // the page scrolling under the panel (it would slide over the sticky header) or the side menu opening over the
+    // page closes it; scrolling the course list itself does not
+    const onScroll = (e) => { if (!(e.target instanceof Node && rootRef.current?.contains(e.target))) setOpen(false) }
+    const onOver = (e) => { if (e.target.closest?.('nav[aria-label="Main navigation"]')) setOpen(false) }
     document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
+    document.addEventListener('scroll', onScroll, true)
+    document.addEventListener('pointerover', onOver)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('scroll', onScroll, true); document.removeEventListener('pointerover', onOver) }
   }, [open])
 
   const pick = (o) => { if (!o) return; onChange(o.id); setOpen(false); setQuery('') }

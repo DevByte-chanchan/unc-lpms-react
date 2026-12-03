@@ -67,10 +67,13 @@ const Select = ({ value, onChange, children, disabled = false, id, name, block =
     }
     // the page moving under the list closes it; the list scrolling itself does not
     const onMove = (event) => { if (event?.type === 'scroll' && list.current?.contains(event.target)) return; setOpen(false) }
+    // the side menu (shared/shell NavRail) opening over the page closes it too, so the list never covers the menu
+    const onOver = (event) => { if (event.target.closest?.('nav[aria-label="Main navigation"]')) setOpen(false) }
     document.addEventListener('mousedown', onPointer)
+    document.addEventListener('pointerover', onOver)
     window.addEventListener('resize', onMove)
     window.addEventListener('scroll', onMove, true)
-    return () => { document.removeEventListener('mousedown', onPointer); window.removeEventListener('resize', onMove); window.removeEventListener('scroll', onMove, true) }
+    return () => { document.removeEventListener('mousedown', onPointer); document.removeEventListener('pointerover', onOver); window.removeEventListener('resize', onMove); window.removeEventListener('scroll', onMove, true) }
   }, [open])
 
   // the list is as wide as its longest option; slide it left rather than let the screen edge clip it
