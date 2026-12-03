@@ -20,6 +20,7 @@ const { computeWorkflowState } = require('../utils/workflowRules');
 const { createNotification } = require('./notifyService');
 const { sendMail, currentMode } = require('./mailer');
 const { yearsRule, healthCounts, healthText } = require('../utils/referenceHealth');
+const { learningPlanDueDates } = require('./termDueDates');
 
 const BEFORE_DUE = [7, 3, 1, 0];
 const OVERDUE_EVERY_DAYS = 3;
@@ -95,8 +96,11 @@ const email = (to, courseCode, text) => sendMail({
 
 // Every plan with its people, stage and term deadline (the newest assignment of each offering).
 const loadPlans = async () => {
-  const [deadlines, assigns] = await Promise.all([
+  const [deadlines, termDue, assigns] = await Promise.all([
     db.TermDeadline.findAll({ raw: true }),
+    // The VPAA's learning-plan due date per term (services/termDueDates.js): used when the
+    // program has no due date of its own in TermDeadlines.
+    learningPlanDueDates(),
     db.CourseOfferingAssignment.findAll({
       where: { pc_offering_id: { [Op.ne]: null } },
       include: [
@@ -117,8 +121,10 @@ const loadPlans = async () => {
     const off = a.offering;
     const logs = [...(a.logs || [])].sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt) || x.log_id - y.log_id);
     const wf = computeWorkflowState(logs, off);
-    const deadline = deadlines.find((d) => Number(d.program_id) === Number(off.program_id)
+    const own = deadlines.find((d) => Number(d.program_id) === Number(off.program_id)
       && String(d.school_year || '').trim() === String(off.school_year || '').trim() && semesterKey(d.semester) === semesterKey(off.semester)) || null;
+    const vpaaDue = termDue.get(Number(off.academic_period_id));
+    const deadline = own || (vpaaDue ? { syllabus_due: vpaaDue, start_date: null, remind_before: '7,3,1,0', overdue_every: 3 } : null);
     const lastOf = (test) => [...logs].reverse().find(test) || null;
     const user = a.instructorUser;
     plans.push({

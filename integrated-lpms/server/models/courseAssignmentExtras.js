@@ -362,7 +362,23 @@ module.exports = (sequelize, DataTypes) => {
     underscored: true,
   });
 
+  // The VPAA's deadlines per term (migration 021, services/termDueDates.js).
+  const TermDueDate = sequelize.define('TermDueDate', {
+    term_due_date_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    academic_period_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+    item: { type: DataTypes.STRING(40), allowNull: false },
+    days_before: { type: DataTypes.INTEGER, allowNull: false },
+    anchor: { type: DataTypes.STRING(30), allowNull: true },
+    due_date: { type: DataTypes.DATEONLY, allowNull: true },
+    set_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+  }, {
+    tableName: 'term_due_dates',
+    timestamps: true,
+    underscored: true,
+  });
+
   return {
+    TermDueDate,
     ProgramRegistrarCode,
     CourseCatalogInfo,
     TermCarryover,

@@ -5,6 +5,7 @@ const db = require('../../models');
 const { carryOverAllPrograms } = require('../../services/carryOverService');
 const { fillTermFromPending } = require('../../services/courseTermService');
 const { currentTerm, upcomingTerm, rollTerms, hasEnded } = require('../../services/termGuard');
+const { termDeadlines, saveTermDeadlines } = require('../../services/termDueDates');
 
 /** Auto-close before answering: a term past its end date is closed, the upcoming one starts. */
 async function rollQuietly() {
@@ -168,6 +169,29 @@ exports.reopenPeriod = async (req, res, next) => {
     await period.update({ status: 'Active', is_active: true, closed_at: null });
     return res.json(period);
   } catch (err) {
+    return next(err);
+  }
+};
+
+/** GET /terms/:id/deadlines — the term's deadlines (days and computed dates); any signed-in user, for every module. */
+exports.getDeadlines = async (req, res, next) => {
+  try {
+    const out = await termDeadlines(Number(req.params.id));
+    if (!out) return res.status(404).json({ error: 'Academic period not found.' });
+    return res.json(out);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/** PUT /terms/:id/deadlines { learning_plan, tos, questionnaire, program_head_review } (days) — VPAA. */
+exports.saveDeadlines = async (req, res, next) => {
+  try {
+    const out = await saveTermDeadlines(Number(req.params.id), req.body || {}, req.user);
+    if (!out) return res.status(404).json({ error: 'Academic period not found.' });
+    return res.json(out);
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
     return next(err);
   }
 };

@@ -138,6 +138,9 @@ router.put('/academic-periods/:id', requireAuth, requireRole('VPAA'), academicPe
 router.post('/academic-periods/:id/close', requireAuth, requireRole('VPAA'), academicPeriodCtrl.closePeriod);
 router.post('/academic-periods/:id/reopen', requireAuth, requireRole('VPAA'), academicPeriodCtrl.reopenPeriod);
 router.delete('/academic-periods/:id', requireAuth, requireRole('VPAA'), academicPeriodCtrl.deletePeriod);
+// The VPAA's deadlines per term (days before Start of classes / Midterm / Final) and their dates; read by every module.
+router.get('/terms/:id/deadlines', requireAuth, academicPeriodCtrl.getDeadlines);
+router.put('/terms/:id/deadlines', requireAuth, requireRole('VPAA'), academicPeriodCtrl.saveDeadlines);
 
 // Departments & Dean Accounts
 router.get('/departments', requireAuth, departmentCtrl.listDepartments);

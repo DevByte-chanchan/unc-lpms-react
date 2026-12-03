@@ -609,6 +609,12 @@ export const CatalogAPI = {
   upload: (file, periodId, programId) => uploadFile('/course-catalog/upload', file, periodId, { program_id: programId }),
 };
 
+// The VPAA's deadlines per term, in days, and the dates they give (server/services/termDueDates.js).
+export const TermDeadlinesAPI = {
+  get: (periodId) => request(`/terms/${periodId}/deadlines`),
+  save: (periodId, settings) => request(`/terms/${periodId}/deadlines`, { method: 'PUT', body: settings }),
+};
+
 export const ImportsAPI = {
   latest: (entity, periodId) => request('/imports/latest', { query: { entity, period_id: periodId } }),
   undo: (batchId) => request(`/imports/${batchId}/undo`, { method: 'POST' }),

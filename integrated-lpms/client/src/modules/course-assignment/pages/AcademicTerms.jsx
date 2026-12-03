@@ -38,6 +38,7 @@ import {
   calendarChecks, calendarRows, manilaToday, nextCalendarDate, progressText, termProgress, termWeeks,
 } from '../services/termCalendar.js';
 import SchoolCalendarFill, { SchoolCalendarLink } from '../components/SchoolCalendarFill.jsx';
+import TermDeadlinesPanel from '../components/TermDeadlinesPanel.jsx';
 import { deptColor, tint } from '../../../shared/deptColors.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 // The Current Term card wears the Instructor Dashboard card's styles (the reference look, one source).
@@ -1826,6 +1827,10 @@ const AcademicTerms = () => {
         </div>
       </div>
 
+      {/* The VPAA's deadlines (days before the calendar's dates) for the current and upcoming term. */}
+      {!focus && (currentTerm || upcomingTerm) && (
+        <TermDeadlinesPanel key={(currentTerm ? currentTerm.id : 0) + '-' + (upcomingTerm ? upcomingTerm.id : 0)} terms={[currentTerm, upcomingTerm]} />
+      )}
     </div>
   );
 };
