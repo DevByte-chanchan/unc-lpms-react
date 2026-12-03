@@ -13,10 +13,9 @@ import { DepartmentsAPI } from '../../course-assignment/services/api.js'
 import { prettifyLabel } from '../../course-assignment/services/periodLabel.js'
 import { partitionByArchive } from '../../course-assignment/services/statusPolicy.js'
 import { resolveDeptLogo } from '../../course-assignment/services/deptLogos.js'
-import TermBar from '../../../shared/TermBar.jsx'
+import Page02Header from '../../composition/components/Page02Header.jsx'
 import DepartmentRepositoryGrid from '../../course-assignment/components/DepartmentRepositoryGrid.jsx'
 import LogoUploadModal from '../../course-assignment/components/LogoUploadModal.jsx'
-import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 
 const ACCENT = '#B91C1C'
 const SLATE_900 = '#0F172A'
@@ -183,9 +182,9 @@ const VPAAApprovedPlansRepository = () => {
       flexDirection: 'column',
       gap: 16,
     }}>
-      {/* Page header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-        <div style={{ minWidth: 0 }}>
+      {/* The same header as the instructor's and approvers' Learning Plans pages (composition Page02Header): title and
+          subtitle, the approved-plan count and the term picker on the right. */}
+      <div>
           {selectedDept && (
             <button
               type="button"
@@ -202,7 +201,9 @@ const VPAAApprovedPlansRepository = () => {
               <ChevronLeft size={14} /> All Departments
             </button>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <Page02Header
+        title={(
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
             {selectedDept && selectedDeptLogo && (
               <div style={{
                 width: 34, height: 34, borderRadius: '50%',
@@ -217,20 +218,13 @@ const VPAAApprovedPlansRepository = () => {
                 />
               </div>
             )}
-            <h1 className={titleClass}>
-              {selectedDept
-                ? `Approved Learning Plans · ${selectedDept.code || selectedDept.name}`
-                : 'Approved Learning Plans'}
-            </h1>
-          </div>
-          <div className={subtitleClass}>
-            {selectedDept
-              ? `${selectedDept.name || ''} · Showing learning plans approved for ${periodLabel || `SY ${selectedYear}-${Number(selectedYear) + 1}`}.`
-              : 'Approved learning plan submissions, organized by department. Click a card to view its learning plans.'}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
+            {selectedDept ? `Approved Learning Plans · ${selectedDept.code || selectedDept.name}` : 'Approved Learning Plans'}
+          </span>
+        )}
+        subtitle={selectedDept
+          ? `${selectedDept.name || ''} · Showing learning plans approved for ${periodLabel || `SY ${selectedYear}-${Number(selectedYear) + 1}`}.`
+          : 'Approved learning plan submissions, organized by department. Click a card to view its learning plans.'}
+        extra={(
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             fontSize: 12, color: SLATE_500, fontWeight: 500,
@@ -241,11 +235,11 @@ const VPAAApprovedPlansRepository = () => {
             <strong style={{ color: SLATE_900 }}>{selectedDeptCount}</strong>{' '}
             approved {selectedDeptCount === 1 ? 'plan' : 'plans'} this term
           </div>
-        </div>
+        )}
+        showRail={false}
+      />
       </div>
 
-      {/* Current Term row under the title (shared/TermBar.jsx), as on every page. */}
-      <TermBar style={{ marginBottom: 0 }} />
 
       {/* Body — cross-fades between Department Grid and Department's Approved Learning Plans */}
       <div

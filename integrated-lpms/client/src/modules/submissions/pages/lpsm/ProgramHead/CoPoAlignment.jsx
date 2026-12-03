@@ -1,12 +1,13 @@
 import CoursePicker from '../../../components/CoursePicker.jsx';
 import TermSelect from '../../../components/TermSelect.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Download } from 'lucide-react';
+import { ChevronDown, Download, FileText } from 'lucide-react';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import { Loading, TableSkeleton, BarSkeleton, Bone } from '../../../components/LoadingSkeleton.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
 import PDFViewerModal from '../../../components/PDFViewerModal.jsx';
 import CourseDocumentBar from '../../../components/CourseDocumentBar.jsx';
+import EmptyState from '../../../components/EmptyState.jsx';
 import { openCourseDocument } from '../../../utils/courseDocuments.js';
 import { buildCoPoHtml } from '../../../utils/syllabusPdfHtml.js';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
@@ -37,7 +38,7 @@ const CoPoAlignment = ({ tabs = null }) => {
   const termFilter = useTermFilter();
   useEffect(() => {
     let live = true;
-    fetchJson('/api/assignments?limit=500')
+    fetchJson('/api/assignments?limit=500&includeOfferings=true')
       .then(response => {
         if (!live) return;
         const rows = Array.isArray(response) ? response : (response.data || []);
@@ -61,9 +62,9 @@ const CoPoAlignment = ({ tabs = null }) => {
   }, [offeringId]);
 
   const current = useMemo(() => (offerings || []).find(item => item.id === offeringId), [offerings, offeringId]);
-  // An uploaded Excel file, read by the server, stands in for the outcomes from the plan.
+  // Only the uploaded CO-PO alignment is shown: it comes before the learning plan, so nothing is built from the plan.
   const sheet = uploaded?.parsed?.cos || null;
-  const outcomes = sheet ? sheet.map((co, i) => ({ id: `sheet-${i}`, description: co.description, poMappings: co.poMappings })) : (data?.courseOutcomes || []);
+  const outcomes = sheet ? sheet.map((co, i) => ({ id: `sheet-${i}`, description: co.description, poMappings: co.poMappings })) : [];
   const planPos = data?.programOutcomes || [];
   const sheetWidth = sheet ? Math.max(0, ...sheet.map(co => co.poMappings.length)) : 0;
   const programOutcomes = sheetWidth > planPos.length
@@ -98,7 +99,7 @@ const CoPoAlignment = ({ tabs = null }) => {
 
       {error && <div role="alert" className={styles.alert}>{error}</div>}
 
-      {current && (
+      {current && sheet && (
         <div className={`${cc.legend} ${pageStyles.legendRow}`}>
           <span className={cc.legendTitle}>Legend:</span>
           <div className={cc.legendItems}>
@@ -117,7 +118,13 @@ const CoPoAlignment = ({ tabs = null }) => {
         <div className={pageStyles.contextBar}><span>No course is assigned in your program yet.</span></div>
       )}
 
-      {current && (
+      {current && uploaded !== undefined && !sheet && (
+        <EmptyState icon={<FileText size={22} strokeWidth={1.6} />}
+          title={uploaded ? 'The CO and PO alignment is uploaded as a PDF' : 'No CO and PO alignment uploaded yet'}
+          hint={uploaded ? 'Open it with Export or View.' : 'It comes before the learning plan: upload it above (Template gives the layout).'} />
+      )}
+
+      {current && sheet && (
         <div style={{ minWidth: 0 }}><TableScrollRegion
           label="COURSE OUTCOMES & PO ALIGNMENT"
           minWidth={Math.max(640, 320 + programOutcomes.length * 52)}

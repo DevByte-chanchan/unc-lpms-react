@@ -88,6 +88,9 @@ router.get('/auth/me', authCtrl.getMe);
 router.get('/auth/session', authCtrl.getSession);
 // Superuser only, development server only (the controller checks both).
 router.post('/auth/reset-database', requireAuth, requireRole('Superuser'), authCtrl.resetDatabase);
+if (process.env.NODE_ENV !== 'production') {
+  router.post('/dev/reset-database', authCtrl.devResetDatabase);
+}
 router.post('/auth/switch-role', requireAuth, authCtrl.switchRole);
 router.post('/auth/change-password', requireAuth, authCtrl.changePassword);
 router.post('/auth/forgot-password', authCtrl.forgotPassword);
@@ -135,6 +138,7 @@ router.post('/notifications/:logId/view', requireAuth, notificationCtrl.markLogV
 // Academic Periods (Terms)
 router.get('/academic-periods', academicPeriodCtrl.listPeriods);
 router.get('/academic-periods/current', academicPeriodCtrl.getCurrentPeriod);
+router.post('/academic-periods/open-next', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), academicPeriodCtrl.openNextPeriod);
 router.post('/academic-periods', requireAuth, requireRole('VPAA'), academicPeriodCtrl.createPeriod);
 router.put('/academic-periods/:id', requireAuth, requireRole('VPAA'), academicPeriodCtrl.updatePeriod);
 router.post('/academic-periods/:id/close', requireAuth, requireRole('VPAA'), academicPeriodCtrl.closePeriod);

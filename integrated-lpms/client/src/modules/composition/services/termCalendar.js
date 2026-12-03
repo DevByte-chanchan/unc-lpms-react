@@ -1,20 +1,23 @@
 /**
- * Term calendar calculations and helpers for the Current Term card.
+ * Term calendar calculations and helpers for the Instructor Current Term / School Calendar card.
  * Uses Asia/Manila date for timezone consistency.
+ *
+ * Includes computed instructor submission deadlines derived from VPAA school calendar dates:
+ *   - Learning Plan Deadline: 1 week (7 days) before Start of classes (`classes_start`)
+ *   - Midterm TOS Deadline:   1 week (7 days) before Midterm exam (`midterm_exam`)
+ *   - Final TOS Deadline:     1 week (7 days) before Final exam (`final_exam`)
  */
 import { CALENDAR_ORDER } from './schoolCalendar.js';
+import {
+    manilaToday as sharedManilaToday,
+    deriveLearningPlanDeadline,
+    deriveTosDeadline,
+} from '../../../shared/deadlines.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const MANILA_DAY = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Manila',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-});
-
 /** Today in Manila as 'YYYY-MM-DD'. */
-export const manilaToday = (now = Date.now()) => MANILA_DAY.format(new Date(now));
+export const manilaToday = sharedManilaToday;
 
 const dayOf = (v) => (v ? String(v).slice(0, 10) : '');
 const toUtc = (day) => {
@@ -36,10 +39,76 @@ export const relativeHint = (day, today) => {
     return 'done';
 };
 
-/** The five milestone rows on the timeline. */
+/** Countdown/status hint specifically for pinned deadlines. */
+export const deadlineHint = (day, today) => {
+    if (!day) return 'Not set';
+    const n = daysBetween(today, day);
+    if (n === 0) return 'Due today';
+    if (n === 1) return 'Tomorrow';
+    if (n > 1) return `In ${n} days`;
+    if (n === -1) return '1 day past';
+    return `${-n} days past`;
+};
+
+/** The five VPAA milestone rows on the timeline. */
 export const CALENDAR_ROWS = Object.freeze(
     CALENDAR_ORDER.filter((c) => c.key !== 'start_date' && c.key !== 'end_date')
 );
+
+/**
+ * Computed instructor deadlines pinned in the School Calendar block.
+ * Each item: { key, shortLabel, label, anchorKey, anchorNote, day, state, hint, isDeadline }
+ * where state is 'unset' | 'past' | 'today' | 'soon' | 'upcoming'.
+ */
+export const termDeadlines = (term, today) => {
+    const lpDay = deriveLearningPlanDeadline(term).deadlineDate || '';
+    const midDay = deriveTosDeadline(term, 'Midterm').deadlineDate || '';
+    const finDay = deriveTosDeadline(term, 'Finals').deadlineDate || '';
+
+    const defs = [
+        {
+            key: 'lp_deadline',
+            shortLabel: 'Learning Plan',
+            label: 'Learning Plan Submission Deadline',
+            anchorKey: 'classes_start',
+            anchorNote: 'Submit 1 wk before classes',
+            day: lpDay,
+        },
+        {
+            key: 'midterm_tos_deadline',
+            shortLabel: 'Midterm TOS',
+            label: 'Midterm TOS Deadline',
+            anchorKey: 'midterm_exam',
+            anchorNote: '1 wk before Midterm',
+            day: midDay,
+        },
+        {
+            key: 'final_tos_deadline',
+            shortLabel: 'Final TOS',
+            label: 'Final TOS Deadline',
+            anchorKey: 'final_exam',
+            anchorNote: '1 wk before Finals',
+            day: finDay,
+        },
+    ];
+
+    return defs.map((def) => {
+        if (!def.day) {
+            return { ...def, state: 'unset', hint: 'Not set', isDeadline: true };
+        }
+        const diff = daysBetween(today, def.day);
+        let state = 'upcoming';
+        if (diff < 0) state = 'past';
+        else if (diff === 0) state = 'today';
+        else if (diff <= 7) state = 'soon';
+        return {
+            ...def,
+            state,
+            hint: deadlineHint(def.day, today),
+            isDeadline: true,
+        };
+    });
+};
 
 /** Teaching weeks: from Start of classes (or start of semester) to End of semester. */
 export const termWeeks = (term) => {
@@ -89,21 +158,52 @@ export const progressText = (p) => {
 };
 
 /**
- * The timeline rows. Each has: { key, label, day, state, hint }
+ * The instructor timeline rows, interleaving computed deadlines right before their anchor dates.
+ * Each has: { key, label, day, state, hint, isDeadline?, anchorNote? }
  * where state is 'unset' | 'done' | 'next' | 'upcoming'.
  */
 export const calendarRows = (term, today) => {
+    const deadlinesByAnchor = new Map();
+    for (const dl of termDeadlines(term, today)) {
+        if (dl.day) deadlinesByAnchor.set(dl.anchorKey, dl);
+    }
+
+    const rawEntries = [];
+    for (const { key, label } of CALENDAR_ROWS) {
+        const dl = deadlinesByAnchor.get(key);
+        if (dl) {
+            rawEntries.push({
+                key: dl.key,
+                label: dl.label,
+                day: dl.day,
+                isDeadline: true,
+                anchorNote: dl.anchorNote,
+            });
+        }
+        rawEntries.push({
+            key,
+            label,
+            day: dayOf(term && term[key]),
+            isDeadline: false,
+        });
+    }
+
     let nextTaken = false;
-    return CALENDAR_ROWS.map(({ key, label }) => {
-        const day = dayOf(term && term[key]);
-        if (!day) return { key, label, day: '', state: 'unset', hint: '' };
+    return rawEntries.map((entry) => {
+        if (!entry.day) {
+            return { ...entry, state: 'unset', hint: '' };
+        }
         let state = 'upcoming';
-        if (day < today) state = 'done';
+        if (entry.day < today) state = 'done';
         else if (!nextTaken) {
             state = 'next';
             nextTaken = true;
         }
-        return { key, label, day, state, hint: relativeHint(day, today) };
+        return {
+            ...entry,
+            state,
+            hint: relativeHint(entry.day, today),
+        };
     });
 };
 

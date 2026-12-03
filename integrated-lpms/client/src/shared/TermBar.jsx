@@ -9,13 +9,13 @@
 import React from 'react';
 import PeriodSelector from './PeriodSelector.jsx';
 
-export default function TermBar({ children, right, style }) {
+export default function TermBar({ children, right, style, enableNextTerm = false }) {
   return (
     <>
       <div aria-hidden="true" data-termbar-line style={{ height: 1, background: '#E5E7EB', margin: '0 0 14px' }} />
       <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', ...style }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
-          <PeriodSelector prominent />
+          <PeriodSelector prominent enableNextTerm={enableNextTerm} />
           {children}
         </div>
         {right ? <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>{right}</div> : null}

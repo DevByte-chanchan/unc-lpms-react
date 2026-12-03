@@ -1,10 +1,14 @@
 ﻿const db = require('../../models');
-const { Week, CourseOutcome, IntendedLearningOutcome, sequelize } = db;
+const { Week, CourseOutcome, IntendedLearningOutcome, ProgramCourseOffering, Course, sequelize } = db;
 const { Op } = require('sequelize');
 const {
     resolveWeekLineageContext,
     markOfferingModified
 } = require('../../utils/versionHelper');
+const {
+    computeCourseScheduleMeta,
+    normalizeClassPhase
+} = require('../../utils/courseScheduleHelper');
 
 const TLA = db.TeachingAndLearningActivity;
 const TLAAssessment = db.TLAAssessment;
@@ -44,22 +48,18 @@ async function resolveWeekRecord(rawId) {
 
 function normalizePhaseForDb(val) {
     if (!val) return 'inclass';
-    const v = String(val).toLowerCase().replace(/[\s-]/g, '');
-    if (v.includes('pre')) return 'preclass';
-    if (v.includes('in')) return 'inclass';
-    if (v.includes('post')) return 'postclass';
-    if (v.includes('async')) return 'asynchronous';
-    if (v.includes('sync')) return 'synchronous';
+    const norm = normalizeClassPhase(val);
+    if (norm === 'Pre-class') return 'preclass';
+    if (norm === 'In-class') return 'inclass';
+    if (norm === 'Post-class') return 'postclass';
+    if (norm === 'Asynchronous') return 'asynchronous';
+    if (norm === 'Synchronous') return 'synchronous';
     return String(val).slice(0, 30);
 }
 
 function formatPhaseForUi(val) {
-    const norm = normalizePhaseForDb(val);
-    if (norm === 'preclass') return 'Pre-class';
-    if (norm === 'inclass') return 'In-class';
-    if (norm === 'postclass') return 'Post-class';
-    if (norm === 'asynchronous') return 'Asynchronous';
-    if (norm === 'synchronous') return 'Synchronous';
+    const norm = normalizeClassPhase(val);
+    if (norm) return norm;
     return 'In-class';
 }
 
@@ -496,16 +496,28 @@ async function syncTlasToIlo(req, res) {
         const weekId = week.week_id;
 
         // Determine the default grading period ('p', 'm', 's', 'f') from the Course Outcome position
+        // and check whether this offering's course has a laboratory component
         let defaultPeriod = 'p';
         let pcOfferingId = null;
+        let courseHasLab = true;
         const currentCo = await CourseOutcome.findByPk(week.co_id, { transaction: t });
         if (currentCo) {
             pcOfferingId = currentCo.pc_offering_id;
-            const allCos = await CourseOutcome.findAll({
-                where: { pc_offering_id: currentCo.pc_offering_id },
-                order: [['co_id', 'ASC']],
-                transaction: t
-            });
+            const [allCos, offering] = await Promise.all([
+                CourseOutcome.findAll({
+                    where: { pc_offering_id: currentCo.pc_offering_id },
+                    order: [['co_id', 'ASC']],
+                    transaction: t
+                }),
+                ProgramCourseOffering.findByPk(currentCo.pc_offering_id, {
+                    include: [{ model: Course, as: 'Course', attributes: ['course_id', 'credit', 'contact_hrs'] }],
+                    transaction: t
+                })
+            ]);
+            if (offering) {
+                const course = offering.Course || offering.course || {};
+                courseHasLab = computeCourseScheduleMeta(course, offering).courseHasLab;
+            }
             const coIdx = allCos.findIndex(c => c.co_id === currentCo.co_id);
             const periodChars = ['p', 'm', 's', 'f'];
             if (coIdx >= 0 && coIdx < periodChars.length) {
@@ -553,7 +565,7 @@ async function syncTlasToIlo(req, res) {
                 class_phase: normalizePhaseForDb(tlaData.classPhase),
                 performed_by: String(performedByCode).slice(0, 1),
                 description: (tlaData.tlaDescription || '').trim(),
-                is_lab: Boolean(tlaData.isLab),
+                is_lab: courseHasLab ? Boolean(tlaData.isLab) : false,
                 is_orientation: isOrientation
             };
 

@@ -22,7 +22,7 @@ const meta = {
   cmo: 'CMO No. 25 S. 2015',
   prerequisites_text: 'BIT313L, BIT314L',
   sections: ['BSIT 3A', 'BSIT 3B'],
-  previousInstructorEmail: 'alan.turing@unc.edu.ph',
+  previousInstructorEmail: 'kristine.sanlorenzo@unc.edu.ph',
 };
 
 const description = `This course covers the development of modern web and mobile applications and the integration of emerging technologies that are shaping the computing industry. It builds on prior programming and design courses to prepare students to create complete, deployable application solutions.

@@ -8,77 +8,20 @@ const {
   markOfferingModified,
 } = require('../../utils/versionHelper');
 const { computeWorkflowState } = require('../../utils/workflowRules');
-
-const LAB_PHASES = ['Pre-class', 'In-class', 'Post-class'];
-const NON_LAB_PHASES = ['Asynchronous', 'Synchronous'];
-
-function computeCourseScheduleMeta(course = {}) {
-  let lecCredits = 0;
-  let labCredits = 0;
-  if (course && course.credit) {
-    const lecMatch = String(course.credit).match(/(\d+(?:\.\d+)?)\s*LEC/i);
-    const labMatch = String(course.credit).match(/(\d+(?:\.\d+)?)\s*LAB/i);
-    if (lecMatch) lecCredits = parseFloat(lecMatch[1]);
-    if (labMatch) labCredits = parseFloat(labMatch[1]);
-  }
-  if (lecCredits === 0 && labCredits === 0) {
-    lecCredits = 2;
-    labCredits = 1;
-  }
-
-  let lecContactHours = lecCredits * 1;
-  let labContactHours = labCredits * 3;
-  if (course && course.contact_hrs) {
-    const lecHrsMatch = String(course.contact_hrs).match(/(\d+(?:\.\d+)?)\s*Hrs?\s*Lec/i);
-    const labHrsMatch = String(course.contact_hrs).match(/(\d+(?:\.\d+)?)\s*Hrs?\s*Lab/i);
-    if (lecHrsMatch) lecContactHours = parseFloat(lecHrsMatch[1]);
-    if (labHrsMatch) labContactHours = parseFloat(labHrsMatch[1]);
-  }
-
-  const totalWeeklyHours = (lecContactHours + labContactHours) || 5;
-  const orientationHours = (lecContactHours > 0 && lecContactHours < totalWeeklyHours)
-    ? lecContactHours
-    : Math.min(2, Math.max(1, totalWeeklyHours - 1));
-
-  // Match TopicForm.jsx courseHasLab detection exactly
-  const combined = `${course?.credit || ''} ${course?.contact_hrs || ''}`.trim();
-  let courseHasLab = true;
-  if (combined) {
-    if (!/\blab\b/i.test(combined)) {
-      courseHasLab = false;
-    } else {
-      const numericLabMatches = [...combined.matchAll(/(\d+(?:\.\d+)?)\s*(?:hrs?\s*)?lab\b/gi)];
-      if (numericLabMatches.length > 0) {
-        courseHasLab = numericLabMatches.some((m) => parseFloat(m[1]) > 0);
-      }
-    }
-  }
-
-  return {
-    totalWeeklyHours,
-    orientationHours,
-    courseHasLab,
-    allowedPhases: courseHasLab ? LAB_PHASES : NON_LAB_PHASES,
-  };
-}
-
-function normalizeClassPhase(val) {
-  if (!val) return '';
-  const v = String(val).toLowerCase();
-  if (v.includes('pre')) return 'Pre-class';
-  if (v.includes('in')) return 'In-class';
-  if (v.includes('post')) return 'Post-class';
-  if (v.includes('async')) return 'Asynchronous';
-  if (v.includes('sync')) return 'Synchronous';
-  return String(val).trim();
-}
+const {
+  ALL_CLASS_PHASES,
+  computeCourseScheduleMeta,
+  resolveEffectiveWeekHours,
+  normalizeClassPhase,
+  resolveActivePhaseGroup,
+} = require('../../utils/courseScheduleHelper');
 
 function isTextbookReference(ref) {
   const raw = String(ref?.type || ref?.Type || ref?.typeKey || '').toLowerCase();
   return raw.includes('textbook');
 }
 
-function validateSlice({ subtopics, tlas, assessmentsByTlaId, weeklyRefs, budgetHours, allowedPhases, courseHasLab }) {
+function validateSlice({ subtopics, tlas, assessmentsByTlaId, weeklyRefs, budgetHours }) {
   const topicIssues = [];
   const tlaIssues = [];
   const refIssues = [];
@@ -128,7 +71,7 @@ function validateSlice({ subtopics, tlas, assessmentsByTlaId, weeklyRefs, budget
     });
   }
 
-  const budgetMinutes = Math.max(1, Math.round((Number(budgetHours) || 5) * 60));
+  const budgetMinutes = Math.max(1, Math.round((Number(budgetHours) || 3) * 60));
   if (usedMinutes !== budgetMinutes) {
     const diff = usedMinutes - budgetMinutes;
     if (usedMinutes <= 0) {
@@ -141,14 +84,17 @@ function validateSlice({ subtopics, tlas, assessmentsByTlaId, weeklyRefs, budget
   }
 
   // 2. TLAs & Assessments validation (matches TLAForm.jsx)
+  // Both lab and non-lab plans may choose EITHER phase set:
+  //   - Pre-class / In-class / Post-class (3 TLAs minimum, 1 per phase)
+  //   - Asynchronous / Synchronous (2 TLAs minimum, 1 per phase)
+  // Once the first TLA chooses a phase, all TLAs in the week must stay within that phase set.
   const coveredPhases = new Set();
+  const activePhaseGroup = resolveActivePhaseGroup(tlas);
   let assignedAssessmentCount = 0;
 
   if (!tlas || tlas.length === 0) {
     tlaIssues.push(
-      courseHasLab
-        ? 'Add at least 1 valid TLA for each phase: Pre-class, In-class, and Post-class.'
-        : 'Add at least 1 valid TLA for each phase: Asynchronous and Synchronous.'
+      'Add at least 1 valid TLA for each phase in a set: Pre-class, In-class, and Post-class (3 total) OR Asynchronous and Synchronous (2 total).'
     );
   } else {
     tlas.forEach((tla, idx) => {
@@ -167,8 +113,10 @@ function validateSlice({ subtopics, tlas, assessmentsByTlaId, weeklyRefs, budget
       if (!performedBy) missing.push('Performed By');
       if (!phase) {
         missing.push('Class Phase');
-      } else if (!allowedPhases.includes(phase)) {
-        missing.push(`Valid Class Phase (${allowedPhases.join(' / ')})`);
+      } else if (!ALL_CLASS_PHASES.includes(phase)) {
+        missing.push('Valid Class Phase');
+      } else if (activePhaseGroup && !activePhaseGroup.includes(phase)) {
+        missing.push(`Valid Class Phase (${activePhaseGroup.join(' / ')})`);
       }
       if (!tlaName) missing.push('TLA Name');
       if (!tlaDesc) missing.push('Description');
@@ -186,9 +134,15 @@ function validateSlice({ subtopics, tlas, assessmentsByTlaId, weeklyRefs, budget
       }
     });
 
-    const missingPhases = allowedPhases.filter((p) => !coveredPhases.has(p));
-    if (missingPhases.length > 0) {
-      tlaIssues.push(`Missing valid TLA for phase(s): ${missingPhases.join(', ')}.`);
+    if (activePhaseGroup) {
+      const missingPhases = activePhaseGroup.filter((p) => !coveredPhases.has(p));
+      if (missingPhases.length > 0) {
+        tlaIssues.push(`Missing valid TLA for phase(s): ${missingPhases.join(', ')}.`);
+      }
+    } else {
+      tlaIssues.push(
+        'Select a Class Phase set: cover Pre-class, In-class, and Post-class (3 total) OR Asynchronous and Synchronous (2 total).'
+      );
     }
   }
 
@@ -237,12 +191,11 @@ exports.getWeeklyContentValidation = async (req, res, next) => {
     }
 
     const course = offering.course || offering.Course || {};
+    const scheduleMeta = computeCourseScheduleMeta(course, offering);
     const {
-      totalWeeklyHours,
       orientationHours,
       courseHasLab,
-      allowedPhases,
-    } = computeCourseScheduleMeta(course);
+    } = scheduleMeta;
 
     const courseOutcomes = await db.CourseOutcome.findAll({
       where: { pc_offering_id: offering.pc_offering_id },
@@ -361,10 +314,12 @@ exports.getWeeklyContentValidation = async (req, res, next) => {
         if (!firstWeekObj) firstWeekObj = w;
 
         const seqWeekNumber = currentWeekCounter++;
-        const rawWeekHours = Number(w.hours) || totalWeeklyHours;
-        const effectiveHours = (coNum === 1 && wIdx === 0)
-          ? Math.max(1, rawWeekHours - orientationHours)
-          : rawWeekHours;
+        const effectiveHours = resolveEffectiveWeekHours({
+          weekHours: w.hours,
+          scheduleMeta,
+          isOrientation: false,
+          isFirstWeekOfCourse: coNum === 1 && wIdx === 0,
+        });
 
         const sliceKey = `${Number(w.week_id)}_false`;
         const resSlice = validateSlice({
@@ -373,8 +328,6 @@ exports.getWeeklyContentValidation = async (req, res, next) => {
           assessmentsByTlaId,
           weeklyRefs: refsBySlice.get(sliceKey) || [],
           budgetHours: effectiveHours,
-          allowedPhases,
-          courseHasLab,
         });
 
         evaluatedWeeks.push({
@@ -407,8 +360,6 @@ exports.getWeeklyContentValidation = async (req, res, next) => {
         assessmentsByTlaId,
         weeklyRefs: refsBySlice.get(orientKey) || [],
         budgetHours: orientationHours,
-        allowedPhases,
-        courseHasLab,
       });
 
       groups.push({
@@ -530,7 +481,7 @@ exports.importPreviousTermAllWeeks = async (req, res, next) => {
     }
 
     const course = offering.course || offering.Course || {};
-    const { courseHasLab } = computeCourseScheduleMeta(course);
+    const { courseHasLab } = computeCourseScheduleMeta(course, offering);
 
     const firstCo = await db.CourseOutcome.findOne({
       where: { pc_offering_id: offering.pc_offering_id },
@@ -797,3 +748,5 @@ exports.importPreviousTermAllWeeks = async (req, res, next) => {
     return next(err);
   }
 };
+
+exports.validateSlice = validateSlice;

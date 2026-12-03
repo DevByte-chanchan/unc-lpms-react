@@ -149,7 +149,7 @@ const AiTopicSuggestModal = ({
     const lastSelectedIlosByWeekRef = useRef({});
 
     // 1. Live Remaining-Time Budget Math (Derived directly from ALL existing topics in this week)
-    const effectiveWeeklyHours = Number(weeklyHours) > 0 ? Number(weeklyHours) : (isOrientation ? 2 : 3);
+    const effectiveWeeklyHours = Number(weeklyHours) > 0 ? Number(weeklyHours) : (isOrientation ? 1 : 3);
     const weeklyBudgetMins = Math.round(effectiveWeeklyHours * 60);
 
     const existingWeekTopics = useMemo(() => {

@@ -22,13 +22,13 @@ export const OverdueBadge = ({ deadline }) => {
     return (
         <Badge tone="danger" title={dueLabel ? `Due ${dueLabel}` : 'Past due date'}>
             <AlertTriangle size={11} aria-hidden="true" />
-            {dueLabel ? `Overdue · Due ${dueLabel}` : 'Overdue'}
+            Overdue
         </Badge>
     );
 };
 
 /** Resubmitted / Return N / open comments / Overdue for one row. `long` uses the card wording. */
-export const TosRowBadges = ({ row, selectedStatus, long = false }) => {
+export const TosRowBadges = ({ row, selectedStatus, long = false, includeOverdue = true }) => {
     const items = [];
     if (selectedStatus === 'pending' && row.returnCount >= 1) {
         items.push(
@@ -47,7 +47,7 @@ export const TosRowBadges = ({ row, selectedStatus, long = false }) => {
         );
         if (row.returnCount >= 2) items.push(<Badge key="return" tone="neutral">Return {row.returnCount}</Badge>);
     }
-    if (row.isOverdue) items.push(<OverdueBadge key="overdue" deadline={row.deadline} />);
+    if (includeOverdue && row.isOverdue) items.push(<OverdueBadge key="overdue" deadline={row.deadline} />);
     if (items.length === 0) return null;
     return <span className={styles.badges}>{items}</span>;
 };

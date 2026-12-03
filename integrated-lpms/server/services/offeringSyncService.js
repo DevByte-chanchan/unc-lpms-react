@@ -14,6 +14,10 @@ async function catalogDescription(programCode, courseNo, transaction = null) {
     return null;
   }
 }
+const {
+  computeCourseScheduleMeta,
+  computeDefaultCoHours,
+} = require('../utils/courseScheduleHelper');
 
 /**
  * Cross-Module Sync Service (M1 Course Assignment -> M2 Composition & M3 Submissions)
@@ -22,7 +26,7 @@ async function catalogDescription(programCode, courseNo, transaction = null) {
  *  1. A matching ProgramCourseOffering exists for (course_id, program_id, academic_period_id)
  *  2. If no CourseOutcomes/Weeks exist on the offering yet:
  *     - Clones COAEP COs/PO Alignments/ILOs/Weeks from the most recent approved offering of the same course+program (if any), OR
- *     - Scaffolds clean default CO1..CO4 + 16 Weeks (4 weeks/CO, 5.00 hrs each) so Composition renders immediately without 404s.
+ *     - Scaffolds clean default CO1..CO4 + 16 Weeks (4 weeks/CO, using the course's weekly contact hours — e.g., 5.0 hrs for lab, 3.0 hrs for non-lab) so Composition renders immediately without 404s.
  *  3. Resolves Lead Faculty -> Users.user_id (`stakeholder_id`) so the Instructor immediately sees it on their Composition Dashboard.
  *  4. Appends an `ASSIGNED` workflow log if none exists for that assignment yet.
  */
@@ -60,6 +64,11 @@ async function resolveInstructorUserId({ facultyId, facultyName, email }, transa
 
 async function ensureOfferingScaffold(offering, transaction = null) {
   const txOpt = transaction ? { transaction } : {};
+  const course = offering.course || offering.Course
+    || (offering.course_id ? await db.Course.findByPk(Number(offering.course_id), txOpt) : null);
+  const scheduleMeta = computeCourseScheduleMeta(course, offering);
+  const weeklyHours = scheduleMeta.totalWeeklyHours;
+
   const existingCos = await db.CourseOutcome.findAll({
     where: { pc_offering_id: offering.pc_offering_id },
     order: [['co_id', 'ASC']],
@@ -67,13 +76,26 @@ async function ensureOfferingScaffold(offering, transaction = null) {
   });
 
   if (existingCos.length > 0) {
-    // Ensure every CO has at least 4 Weeks
-    for (const co of existingCos) {
+    // Ensure every CO has at least 4 Weeks matching the course's weekly contact hours
+    for (let coIdx = 0; coIdx < existingCos.length; coIdx++) {
+      const co = existingCos[coIdx];
       const wCount = await db.Week.count({ where: { co_id: co.co_id }, ...txOpt });
       if (wCount === 0) {
         await db.Week.bulkCreate(
-          [1, 2, 3, 4].map(() => ({ co_id: co.co_id, hours: 5.0 })),
+          [1, 2, 3, 4].map(() => ({ co_id: co.co_id, hours: weeklyHours })),
           txOpt
+        );
+      } else if (scheduleMeta.hasCourseScheduleData && !offering.approved_at) {
+        // Keep unapproved draft Week.hours synced with course contact_hrs (e.g. heals legacy 5.0 rows on 3-hr non-lab courses)
+        await db.Week.update(
+          { hours: weeklyHours },
+          { where: { co_id: co.co_id }, ...txOpt }
+        );
+      }
+      if (coIdx === 0 && scheduleMeta.hasCourseScheduleData && !offering.approved_at) {
+        await db.IntendedLearningOutcome.update(
+          { hours: scheduleMeta.orientationHours, weeks: scheduleMeta.orientationWeeks },
+          { where: { co_id: co.co_id, is_orientation: true }, ...txOpt }
         );
       }
     }
@@ -86,12 +108,57 @@ async function ensureOfferingScaffold(offering, transaction = null) {
       course_id: offering.course_id,
       program_id: offering.program_id,
       pc_offering_id: { [Op.ne]: offering.pc_offering_id },
+      approved_at: { [Op.ne]: null },
+    },
+    order: [['revision_number', 'DESC'], ['approved_at', 'DESC'], ['pc_offering_id', 'DESC']],
+    ...txOpt,
+  }) || await db.ProgramCourseOffering.findOne({
+    where: {
+      course_id: offering.course_id,
+      program_id: offering.program_id,
+      pc_offering_id: { [Op.ne]: offering.pc_offering_id },
     },
     order: [['approved_at', 'DESC'], ['pc_offering_id', 'DESC']],
     ...txOpt,
   });
 
   if (prior) {
+    // Keep lineage, revision number, and course description inherited from prior approved offering
+    if (!offering.approved_at) {
+      const offeringPatch = {};
+      if (!offering.base_pc_offering_id) offeringPatch.base_pc_offering_id = prior.pc_offering_id;
+      if (Number(offering.revision_number || 1) < Number(prior.revision_number || 1)) {
+        offeringPatch.revision_number = prior.revision_number;
+      }
+      if (
+        prior.course_description
+        && (!offering.course_description || /^Course learning plan for /i.test(String(offering.course_description)))
+      ) {
+        offeringPatch.course_description = prior.course_description;
+      }
+      if (Object.keys(offeringPatch).length > 0) {
+        await offering.update(offeringPatch, txOpt);
+      }
+    }
+
+    // A new term starts empty except for the COAEP: the uploaded COAEP & CO-PO files carry over with the COs,
+    // ILOs and assessments below (the weekly content, topics, TLAs and references are not copied).
+    for (const kind of ['coaep', 'co-po']) {
+      const existingDoc = await db.CourseDocument.findOne({
+        where: { pc_offering_id: offering.pc_offering_id, kind },
+        ...txOpt,
+      });
+      if (existingDoc) continue;
+      const priorDoc = await db.CourseDocument.findOne({
+        where: { pc_offering_id: prior.pc_offering_id, kind },
+        ...txOpt,
+      });
+      if (priorDoc) {
+        const { course_document_id: _id, pc_offering_id: _pc, ...doc } = priorDoc.get({ plain: true });
+        await db.CourseDocument.create({ ...doc, pc_offering_id: offering.pc_offering_id, updatedAt: new Date() }, txOpt);
+      }
+    }
+
     const priorCos = await db.CourseOutcome.findAll({
       where: { pc_offering_id: prior.pc_offering_id },
       order: [['co_id', 'ASC']],
@@ -127,8 +194,12 @@ async function ensureOfferingScaffold(offering, transaction = null) {
             pIlos.map((ilo) => ({
               co_id: newCo.co_id,
               description: ilo.description,
-              hours: ilo.hours,
-              weeks: ilo.weeks,
+              hours: ilo.is_orientation && scheduleMeta.hasCourseScheduleData
+                ? scheduleMeta.orientationHours
+                : ilo.hours,
+              weeks: ilo.is_orientation && scheduleMeta.hasCourseScheduleData
+                ? scheduleMeta.orientationWeeks
+                : ilo.weeks,
               assessment_tool: ilo.assessment_tool,
               is_orientation: ilo.is_orientation,
               prelim_weight: ilo.prelim_weight,
@@ -145,7 +216,7 @@ async function ensureOfferingScaffold(offering, transaction = null) {
         }
 
         await db.Week.bulkCreate(
-          [1, 2, 3, 4].map(() => ({ co_id: newCo.co_id, hours: 5.0 })),
+          [1, 2, 3, 4].map(() => ({ co_id: newCo.co_id, hours: weeklyHours })),
           txOpt
         );
       }
@@ -197,10 +268,15 @@ async function ensureOfferingScaffold(offering, transaction = null) {
         final_weight: 0,
         target: '60',
         ied_level: 'I',
-        hours: 2,
-        weeks: 0.4,
+        hours: scheduleMeta.orientationHours,
+        weeks: scheduleMeta.orientationWeeks,
       }, txOpt);
     }
+    const { effectiveCoHours, effectiveCoWeeks } = computeDefaultCoHours({
+      coIndex: i,
+      weekCount: 4,
+      scheduleMeta,
+    });
     await db.IntendedLearningOutcome.create({
       co_id: newCo.co_id,
       description: defaultCOs[i].ilo,
@@ -209,11 +285,11 @@ async function ensureOfferingScaffold(offering, transaction = null) {
       ...defaultCOs[i].weights,
       target: '60',
       ied_level: defaultCOs[i].ied,
-      hours: 20,
-      weeks: 4,
+      hours: effectiveCoHours,
+      weeks: effectiveCoWeeks,
     }, txOpt);
     await db.Week.bulkCreate(
-      [1, 2, 3, 4].map(() => ({ co_id: newCo.co_id, hours: 5.0 })),
+      [1, 2, 3, 4].map(() => ({ co_id: newCo.co_id, hours: weeklyHours })),
       txOpt
     );
   }
@@ -344,9 +420,40 @@ async function ensureAssignmentInitialLogAndNotify(assignment, offering, course,
   }
 }
 
+async function syncUnapprovedOfferingsScheduleForCourse(course, periodId = null, transaction = null) {
+  if (!course || !course.course_id) return;
+  const txOpt = transaction ? { transaction } : {};
+  const where = { course_id: Number(course.course_id), approved_at: null };
+  if (periodId) where.academic_period_id = Number(periodId);
+
+  const offerings = await db.ProgramCourseOffering.findAll({ where, ...txOpt });
+  for (const offering of offerings) {
+    const scheduleMeta = computeCourseScheduleMeta(course, offering);
+    if (!scheduleMeta.hasCourseScheduleData) continue;
+
+    const cos = await db.CourseOutcome.findAll({
+      where: { pc_offering_id: offering.pc_offering_id },
+      order: [['co_id', 'ASC']],
+      ...txOpt,
+    });
+    if (cos.length === 0) continue;
+
+    const coIds = cos.map((c) => c.co_id);
+    await db.Week.update(
+      { hours: scheduleMeta.totalWeeklyHours },
+      { where: { co_id: { [Op.in]: coIds } }, ...txOpt }
+    );
+    await db.IntendedLearningOutcome.update(
+      { hours: scheduleMeta.orientationHours, weeks: scheduleMeta.orientationWeeks },
+      { where: { co_id: cos[0].co_id, is_orientation: true }, ...txOpt }
+    );
+  }
+}
+
 module.exports = {
   resolveInstructorUserId,
   ensureOfferingScaffold,
   syncOfferingForAssignment,
   ensureAssignmentInitialLogAndNotify,
+  syncUnapprovedOfferingsScheduleForCourse,
 };

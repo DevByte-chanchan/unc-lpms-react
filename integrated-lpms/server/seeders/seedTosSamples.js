@@ -517,79 +517,7 @@ async function seedTosSamples(transaction = null) {
       seedAlignment: true,
     });
 
-    // 4. Seed approved BIT202 offering in active term (SY 2026-2027) for Program Head Kristine -> escalates to Dean Edrian Lait!
-    const bit202Offering = await ensureApprovedOfferingWithCurriculum(t, {
-      courseId: 4,
-      courseNo: 'BIT202',
-      courseTitle: 'Software Engineering',
-      instructorUserId: 2, // Kristine San Lorenzo (Program Head + Instructor)
-      instructorFacultyId: 2,
-      instructorName: 'Kristine San Lorenzo',
-      courseDescription: 'Covers software process models, agile methodologies, requirements engineering, UML architecture modeling, verification, and deployment.',
-      coSpecs: [
-        {
-          description: 'CO1: Apply software engineering process models and agile project practices to plan software systems.',
-          ilos: [
-            { description: 'Identify core SDLC models, Agile Manifesto values, and Scrum artifacts.', hours: 6, assessmentTool: 'Objective Type Quiz' },
-            { description: 'Apply requirements elicitation techniques to draft structured user stories and SRS.', hours: 6, assessmentTool: 'SRS Specification Document' },
-            { description: 'Design a sprint release plan with risk mitigation and effort estimation.', hours: 6, assessmentTool: 'Agile Project Plan Defense' },
-          ],
-          topics: [
-            { title: 'Software Process Models & Agile Scrum', subtopics: ['Waterfall vs Iterative vs Scrum', 'Sprint Ceremonies & Backlogs'] },
-            { title: 'Requirements Engineering', subtopics: ['Functional & Non-Functional Requirements', 'SRS Documentation'] },
-          ],
-        },
-        {
-          description: 'CO2: Construct UML architectural models and modular component designs adhering to quality standards.',
-          ilos: [
-            { description: 'Explain UML structural and behavioral diagrams and architectural styles.', hours: 6, assessmentTool: 'Objective Type Quiz' },
-            { description: 'Create class, sequence, and deployment diagrams for a multi-tier application.', hours: 7, assessmentTool: 'UML Design Diagram Package' },
-            { description: 'Evaluate architectural trade-offs for maintainability, scalability, and security.', hours: 7, assessmentTool: 'Architecture Design Review' },
-          ],
-          topics: [
-            { title: 'System Modeling with UML', subtopics: ['Use Case & Sequence Diagrams', 'Class & Component Diagrams'] },
-            { title: 'Software Architecture Patterns', subtopics: ['Layered, MVC, and Microservices', 'Quality Attributes'] },
-          ],
-        },
-        {
-          description: 'CO3: Execute software verification, automated testing, and quality assurance workflows.',
-          ilos: [
-            { description: 'Distinguish unit, integration, regression, and acceptance testing methods.', hours: 6, assessmentTool: 'Objective Type Quiz' },
-            { description: 'Develop test cases and automated test suites achieving high branch coverage.', hours: 7, assessmentTool: 'QA Test Suite Lab' },
-            { description: 'Audit software defects and justify quality metrics for release readiness.', hours: 7, assessmentTool: 'QA Audit Report' },
-          ],
-          topics: [
-            { title: 'Verification & Validation', subtopics: ['Black-Box vs White-Box Testing', 'Test-Driven Development'] },
-          ],
-        },
-        {
-          description: 'CO4: Manage software configuration, CI/CD deployment, and post-release maintenance.',
-          ilos: [
-            { description: 'Describe Git branching strategies, CI/CD pipelines, and maintenance categories.', hours: 6, assessmentTool: 'Objective Type Quiz' },
-            { description: 'Configure automated build and deployment workflows for a web application.', hours: 7, assessmentTool: 'CI/CD Pipeline Exercise' },
-            { description: 'Defend a production-ready software release package with documentation.', hours: 7, assessmentTool: 'Final Software Release Defense' },
-          ],
-          topics: [
-            { title: 'DevOps, Configuration & Maintenance', subtopics: ['Release Management', 'CI/CD Automation'] },
-          ],
-        },
-      ],
-    });
-
-    // Seed BIT202 Midterm TOS as PENDING (Kristine is PH -> escalates to Dean Edrian Lait!)
-    await seedTosAssessmentBundle(t, {
-      pcOfferingId: bit202Offering.pc_offering_id,
-      courseCode: 'BIT202',
-      courseName: 'Software Engineering',
-      examPeriod: 'Midterm',
-      totalItemsPerCo: 30,
-      status: 'pending',
-      assessmentName: 'Midterm Examination — Software Process & UML Design',
-      submittedAt: new Date('2026-08-13T10:15:00Z'),
-      submittedByUserId: 2,
-      seedContent: true,
-      seedAlignment: true,
-    });
+    // 4. (Removed legacy 1st-Sem BIT202 Software Engineering offering — Software Engineering is BIT324L in 2nd Semester.)
 
     // 5. Seed existing BIT313L Offering #1 (SY 2025-2026 Closed, Approved LP) as APPROVED Midterm TOS with real History Log
     const bit313Past = await db.ProgramCourseOffering.findByPk(1, { transaction: t });
@@ -690,7 +618,7 @@ async function seedTosSamples(transaction = null) {
       });
     }
 
-    console.log('[db:seed:tos] Seeded TOS samples (BIT205 Pending for PH Kristine, BIT202 Pending escalated to Dean Edrian, BIT213L Rev2 Draft for Kristine, BIT313L & BIT213L Rev1 Approved w/ History Log).');
+    console.log('[db:seed:tos] Seeded TOS samples (BIT205 Pending for PH Kristine, BIT213L Rev2 Draft for Kristine, BIT313L & BIT213L Rev1 Approved w/ History Log).');
     return { skipped: false };
   };
 

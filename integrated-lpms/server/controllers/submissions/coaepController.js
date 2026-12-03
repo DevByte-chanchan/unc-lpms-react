@@ -139,9 +139,9 @@ exports.exportCoaep = async (req, res, next) => {
   }
 };
 
-// Whether each offering's COAEP is complete, for the course picker: every CO has an ILO and every ILO an assessment
-// tool. From the uploaded COAEP when there is one, else from the plan (its TLA assessments).
-//   GET /api/coaep-status?ids=1,2,3  ->  { [pcId]: { complete, source: 'upload' | 'plan' | 'none', cos, ilos, missing } }
+// Whether each offering's COAEP is uploaded and complete, for the course picker: every CO has an ILO and every ILO an
+// assessment tool. Only the uploaded COAEP counts (it comes before the learning plan).
+//   GET /api/coaep-status?ids=1,2,3  ->  { [pcId]: { complete, source: 'upload' | 'none', cos, ilos, missing } }
 // Counts only: no content, so it needs no per-offering access check beyond the approver roles on the route.
 exports.coaepStatus = async (req, res, next) => {
   try {
@@ -149,13 +149,6 @@ exports.coaepStatus = async (req, res, next) => {
     if (!ids.length) return res.json({});
     const { parsedOfRow } = require('./courseDocumentsController');
     const uploads = await db.CourseDocument.findAll({ where: { pc_offering_id: ids, kind: 'coaep' }, raw: true });
-    const ilos = await select(
-      `SELECT co.pc_offering_id, co.co_id, ilo.ilo_id, COUNT(ta.method_id) AS tools
-         FROM CourseOutcomes co
-         LEFT JOIN IntendedLearningOutcomes ilo ON ilo.co_id = co.co_id AND COALESCE(ilo.is_orientation, 0) = 0
-         LEFT JOIN TLAAssessments ta ON ta.ilo_id = ilo.ilo_id
-        WHERE co.pc_offering_id IN (?)
-        GROUP BY co.pc_offering_id, co.co_id, ilo.ilo_id`, [ids]);
     const out = {};
     for (const id of ids) {
       const upload = uploads.find((u) => Number(u.pc_offering_id) === id);
@@ -167,11 +160,8 @@ exports.coaepStatus = async (req, res, next) => {
         out[id] = { complete: parsed.cos.length > 0 && missing === 0, source: 'upload', cos: parsed.cos.length, ilos: all.length, missing };
         continue;
       }
-      const rows = ilos.filter((r) => Number(r.pc_offering_id) === id);
-      const cos = new Set(rows.map((r) => r.co_id)).size;
-      const withIlo = rows.filter((r) => r.ilo_id);
-      const missing = withIlo.filter((r) => !Number(r.tools)).length + rows.filter((r) => !r.ilo_id).length;
-      out[id] = { complete: cos > 0 && missing === 0, source: cos ? 'plan' : 'none', cos, ilos: withIlo.length, missing };
+      // The COAEP comes before the learning plan: with no upload there is no COAEP, whatever the plan holds.
+      out[id] = { complete: false, source: 'none', cos: 0, ilos: 0, missing: 0 };
     }
     return res.json(out);
   } catch (err) {

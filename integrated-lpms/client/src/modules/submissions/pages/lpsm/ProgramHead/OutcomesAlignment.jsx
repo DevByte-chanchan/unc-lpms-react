@@ -10,20 +10,19 @@ import styles from '../../../styles/OutcomesAlignment.module.sass'
 import pill from '../../../styles/CoursesTable.module.sass'
 
 const TABS = [
-  { key: 'front', label: 'Front pages' },
   { key: 'program', label: 'PO and PEO' },
   { key: 'course', label: 'CO and PO' },
   { key: 'coaep', label: 'COAEP' },
   { key: 'study', label: 'Program of Study' },
 ]
 
-// Program Documents: every paper the Program Head keeps in one place. Per program: the uploaded first three syllabus
-// pages and the PO / PEO alignment. Per course: the CO / PO alignment and the COAEP, each generated from the plan or
-// replaced by the Program Head's own upload. The tab is kept in the address (?tab=coaep), so links and the back
-// button land on the right one.
+// Program Documents: every paper the Program Head keeps in one place. Per program: the PO / PEO alignment
+// (University VMGO is managed by the VPAA, and Departmental Vision & Mission by the Dean). Per course: the
+// CO / PO alignment and the COAEP, each generated from the plan or replaced by the Program Head's own upload.
+// The tab is kept in the address (?tab=coaep), so links and the back button land on the right one.
 const ProgramDocuments = () => {
   const [params, setParams] = useSearchParams()
-  const tab = TABS.some(t => t.key === params.get('tab')) ? params.get('tab') : 'front'
+  const tab = TABS.some(t => t.key === params.get('tab')) ? params.get('tab') : 'program'
   const header = (
     <div className={styles.head}>
       <h2 className={titleClass}>Program Documents</h2>
@@ -37,7 +36,7 @@ const ProgramDocuments = () => {
             role="tab"
             aria-selected={tab === t.key}
             className={`${pill['control-item']} ${tab === t.key ? pill.active : ''}`}
-            onClick={() => setParams(t.key === 'front' ? {} : { tab: t.key })}
+            onClick={() => setParams(t.key === 'program' ? {} : { tab: t.key })}
           >
             {t.label}
           </button>
@@ -49,7 +48,7 @@ const ProgramDocuments = () => {
   if (tab === 'course') return <CoPoAlignment tabs={header} />
   if (tab === 'coaep') return <COAEPView tabs={header} />
   if (tab === 'study') return <ProgramOfStudyCatalog tabs={header} />
-  return <PoPeoAlignment tabs={header} view={tab === 'front' ? 'front' : 'outcomes'} />
+  return <PoPeoAlignment tabs={header} />
 }
 
 export default ProgramDocuments

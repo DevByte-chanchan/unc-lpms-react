@@ -15,14 +15,177 @@ const {
 } = require('./hciFoundationData');
 const { seedOopRevisions } = require('./seedOopRevisions');
 const { seedTosSamples } = require('./seedTosSamples');
+const { seedSecondSemHistory } = require('./seedSecondSemCourses');
+const { deriveLearningPlanDeadline, normalizeDateOnly } = require('../utils/deadlineHelper');
+const { computeWorkflowState } = require('../utils/workflowRules');
+const { buildTwoWeeksAheadNotice, buildSubmissionDueUnsubmittedNotice } = require('../services/reminderService');
+
+const normalizeSemKey = (sem) => {
+  const v = String(sem || '').trim().toLowerCase();
+  if (v.startsWith('1') || v.includes('first')) return '1st';
+  if (v.startsWith('2') || v.includes('second')) return '2nd';
+  if (v.includes('sum') || v.includes('mid') || v === '3') return 'summer';
+  return v;
+};
+
+/**
+ * Seed realistic Learning Plan reminder Notification + ReminderLog records for all
+ * assigned learning plans across all seeded terms:
+ *  1) 2 weeks ahead of `classes_start`: tells the instructor they must submit by (classes_start - 7d).
+ *  2) 1 week ahead of `classes_start`: notifies the instructor if they had not yet submitted on or before that date.
+ */
+async function seedLearningPlanReminderNotifications(transaction = null) {
+  const txOpt = transaction ? { transaction } : {};
+  const [periods, existingLogs, assigns] = await Promise.all([
+    db.AcademicPeriod.findAll({ ...txOpt, raw: true }),
+    db.ReminderLog.findAll({
+      where: { kind: ['lp-two-weeks-ahead', 'lp-submission-due-unsubmitted'] },
+      attributes: ['subject', 'kind', 'day'],
+      raw: true,
+      ...txOpt,
+    }),
+    db.CourseOfferingAssignment.findAll({
+      where: { pc_offering_id: { [db.Sequelize.Op.ne]: null } },
+      include: [
+        {
+          model: db.ProgramCourseOffering,
+          as: 'offering',
+          required: true,
+          include: [{ model: db.Course, as: 'course' }],
+        },
+        { model: db.AssignmentWorkflowLog, as: 'logs' },
+      ],
+      order: [['co_assign_id', 'ASC']],
+      ...txOpt,
+    }),
+  ]);
+
+  const claimed = new Set(existingLogs.map((r) => `${r.subject}|${r.kind}|${r.day}`));
+  const seenOfferings = new Set();
+  const notificationsToCreate = [];
+  const logsToCreate = [];
+
+  for (const a of assigns) {
+    if (a.carried_over && !a.carry_confirmed_at) continue;
+    const offeringId = Number(a.pc_offering_id);
+    if (!offeringId || seenOfferings.has(offeringId)) continue;
+    seenOfferings.add(offeringId);
+
+    const instructorId = Number(a.stakeholder_id);
+    if (!instructorId) continue;
+
+    const off = a.offering;
+    const period = periods.find(
+      (p) =>
+        (off?.academic_period_id && Number(p.academic_period_id) === Number(off.academic_period_id)) ||
+        (a.academic_period_id && Number(p.academic_period_id) === Number(a.academic_period_id)) ||
+        (String(p.school_year || '').trim() === String(off?.school_year || '').trim() &&
+          normalizeSemKey(p.semester) === normalizeSemKey(off?.semester))
+    ) || null;
+    if (!period?.classes_start) continue;
+
+    const lp = deriveLearningPlanDeadline(period);
+    if (!lp.advanceReminderDate || !lp.submissionDueDate || !lp.classesStartDate) continue;
+
+    const courseCode = off?.course?.course_no || a.course_code || `Course ${offeringId}`;
+    const revNum = Number(off?.revision_number || 1);
+    const logs = [...(a.logs || [])].sort(
+      (x, y) => new Date(x.createdAt) - new Date(y.createdAt) || x.log_id - y.log_id
+    );
+    const wf = computeWorkflowState(logs, off);
+    const statusSlug = wf.stage === 'approved'
+      ? 'approved'
+      : wf.stage === 'returned'
+        ? 'returned'
+        : wf.stage === 'draft'
+          ? 'draft'
+          : 'pending';
+    const link = `/courses/${offeringId}/${revNum}/${statusSlug}`;
+
+    const firstSubmitLog = logs.find((l) => String(l.action_type || '').toUpperCase() === 'SUBMITTED');
+    const firstSubmittedDay = firstSubmitLog ? normalizeDateOnly(firstSubmitLog.createdAt) : null;
+    const isHistoricalOrApproved = period.status === 'Closed' || wf.stage === 'approved';
+    const subject = `offering:${offeringId}`;
+
+    // 1. 2-weeks-ahead submission reminder (sent unless already submitted on or before that date)
+    const twoWkKey = `${subject}|lp-two-weeks-ahead|${lp.advanceReminderDate}`;
+    if (!claimed.has(twoWkKey) && (!firstSubmittedDay || firstSubmittedDay > lp.advanceReminderDate)) {
+      const notice = buildTwoWeeksAheadNotice({
+        courseCode,
+        classesStartDate: lp.classesStartDate,
+        submissionDueDate: lp.submissionDueDate,
+        termLabel: period.label || '',
+      });
+      notificationsToCreate.push({
+        recipient_user_id: instructorId,
+        recipient_role: 'Instructor',
+        academic_period_id: Number(period.academic_period_id),
+        type: 'reminder',
+        title: notice.title,
+        message: notice.message,
+        link,
+        offering_id: offeringId,
+        actor_role: 'SYSTEM',
+        is_read: isHistoricalOrApproved,
+        created_at: new Date(`${lp.advanceReminderDate}T08:00:00+08:00`),
+      });
+      logsToCreate.push({
+        subject,
+        kind: 'lp-two-weeks-ahead',
+        day: lp.advanceReminderDate,
+      });
+      claimed.add(twoWkKey);
+    }
+
+    // 2. 1-week-ahead unsubmitted reminder (sent if instructor had not yet submitted by the submission due date)
+    const oneWkKey = `${subject}|lp-submission-due-unsubmitted|${lp.submissionDueDate}`;
+    if (!claimed.has(oneWkKey) && (!firstSubmittedDay || firstSubmittedDay > lp.submissionDueDate)) {
+      const notice = buildSubmissionDueUnsubmittedNotice({
+        courseCode,
+        classesStartDate: lp.classesStartDate,
+        submissionDueDate: lp.submissionDueDate,
+        termLabel: period.label || '',
+      });
+      notificationsToCreate.push({
+        recipient_user_id: instructorId,
+        recipient_role: 'Instructor',
+        academic_period_id: Number(period.academic_period_id),
+        type: 'reminder',
+        title: notice.title,
+        message: notice.message,
+        link,
+        offering_id: offeringId,
+        actor_role: 'SYSTEM',
+        is_read: isHistoricalOrApproved,
+        created_at: new Date(`${lp.submissionDueDate}T08:00:00+08:00`),
+      });
+      logsToCreate.push({
+        subject,
+        kind: 'lp-submission-due-unsubmitted',
+        day: lp.submissionDueDate,
+      });
+      claimed.add(oneWkKey);
+    }
+  }
+
+  if (notificationsToCreate.length > 0) {
+    await db.Notification.bulkCreate(notificationsToCreate, txOpt);
+  }
+  if (logsToCreate.length > 0) {
+    await db.ReminderLog.bulkCreate(logsToCreate, { ...txOpt, ignoreDuplicates: true });
+  }
+  return { notifications: notificationsToCreate.length, reminderLogs: logsToCreate.length };
+}
 
 async function seedIntegratedMaster() {
   const existingUsers = await db.User.count();
   const existingOfferings = await db.ProgramCourseOffering.count();
 
   if (existingUsers >= 6 && existingOfferings >= 4) {
-    // Ensure additive TOS samples are seeded even on an already-seeded M1-M3 database
+    // Ensure additive TOS samples, 2nd-Sem historical baselines, and LP reminder notifications exist
     await seedTosSamples();
+    await seedSecondSemHistory();
+    await seedLearningPlanReminderNotifications();
     console.log('[db:seed] Database already seeded (idempotent check passed). Skipping duplicate inserts.');
     return { skipped: true };
   }
@@ -208,7 +371,7 @@ async function seedIntegratedMaster() {
     await db.Course.bulkCreate([
       { course_id: 1, course_no: 'BIT313L', course_title: 'Human and Computer Interaction', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Professional Courses', cmo: 'CMO No. 25 S. 2015', year_lvl: 'THIRD YEAR', prerequisites_text: 'BIT302', term: '1st Semester SY 2026-2027', semester: 1, academic_period_id: 2 },
       { course_id: 2, course_no: 'BIT302', course_title: 'Web Development II', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Professional Courses', cmo: 'CMO No. 12 S. 2018', year_lvl: 'SECOND YEAR', prerequisites_text: 'None', term: '2nd Semester SY 2024-2025', semester: 2, academic_period_id: 2 },
-      { course_id: 4, course_no: 'BIT202', course_title: 'Software Engineering', credit: '3 LEC, 0 LAB', contact_hrs: '3 Hrs Lec, 0 Hrs Lab', classification: 'Core Courses', cmo: 'CMO No. 9 S. 2017', year_lvl: 'THIRD YEAR', prerequisites_text: 'BIT205', term: '2nd Semester SY 2024-2025', semester: 2, academic_period_id: 2 },
+      { course_id: 4, course_no: 'BIT202', course_title: 'Software Engineering', credit: '3 LEC, 0 LAB', contact_hrs: '3 Hrs Lec, 0 Hrs Lab', classification: 'Core Courses', cmo: 'CMO No. 9 S. 2017', year_lvl: 'THIRD YEAR', prerequisites_text: 'BIT205', term: '2nd Semester SY 2024-2025', semester: 2, archived: true, academic_period_id: null },
       { course_id: 5, course_no: 'BIT203', course_title: 'Mobile Application Development', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Elective', cmo: 'CMO No. 14 S. 2019', year_lvl: 'THIRD YEAR', prerequisites_text: 'BIT302', term: '1st Semester SY 2025-2026', semester: 1, academic_period_id: 2 },
       { course_id: 6, course_no: 'BIT204', course_title: 'Network Security', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Professional Courses', cmo: 'CMO No. 20 S. 2020', year_lvl: 'THIRD YEAR', prerequisites_text: 'None', term: '1st Semester SY 2025-2026', semester: 1, academic_period_id: 2 },
       { course_id: 7, course_no: 'BIT205', course_title: 'Data Structures and Algorithms', credit: '2 LEC, 1 LAB', contact_hrs: '2 Hrs Lec, 3 Hrs Lab', classification: 'Core Courses', cmo: 'CMO No. 7 S. 2016', year_lvl: 'SECOND YEAR', prerequisites_text: 'None', term: '2nd Semester SY 2024-2025', semester: 2, academic_period_id: 2 },
@@ -252,22 +415,48 @@ async function seedIntegratedMaster() {
     await db.UniversityStatement.bulkCreate([
       {
         university_statement_id: 1,
-        vision: 'The University of Nueva Caceres, a private non-sectarian institution, is Bicol’s first university. Guided by its motto, "Non Scholae, Sed Vitae" (Not of school, but of life), and attuned to the demands of a highly dynamic global environment, the University commits itself to quality and excellent education for all to transform the youth into future-ready, globally competitive, and socially responsible leaders.',
-        mission: 'To champion guided self-directed learning, industry-aligned curricula, and transformative community engagement that produce ethical, innovative, and employable graduates.',
-        educational_policy: 'The University of Nueva Caceres is committed to delivering outcomes-based education aligned with CHED standards and continuous quality improvement.',
+        vision: 'Our vision is to be the top university of choice for Bicolanos everywhere. We will nurture our students through empowering, outcome-based education, to help them become purposeful, productive, and future-ready human beings who will contribute to the sustainable development of Bicol and better tomorrows for all.',
+        mission: 'Our mission is to expand opportunities for every Bicolano everywhere and prepare them for a purposeful life, by providing empowering outcome-based education and a nurturing learning environment.',
+        educational_policy: 'Guided by its Mission and Vision, UNC is committed to achieving its institutional objectives. UNC shall champion continuous improvement in its Educational Organization Management System (EOMS) to meet regulatory and statutory requirements, as well as international standards. UNC pledges to promote scientific and technical developments in the region through research and management of intellectual property as its social responsibility to its stakeholders and the community.',
         core_values: [
-          'Academic Excellence',
-          'Integrity and Transparency',
-          'Innovation and Future-Readiness',
-          'Social Responsibility and Service',
-          'Respect and Inclusivity',
+          {
+            title: 'We Champion Excellence.',
+            description: 'We consistently strive for excellence in everything we do.',
+          },
+          {
+            title: 'We Nurture Dreams.',
+            description: 'We passionately guide and inspire our students to leverage their potentials and aspire for better lives.',
+          },
+          {
+            title: 'We Do The Right Things Right.',
+            description: 'We uphold integrity in everything we do. We hold ourselves to high standards for accountability and character. We do things right.',
+          },
+          {
+            title: 'We Are Dynamic and Creative.',
+            description: 'We anticipate the forces of change. We explore possibilities with intent and purpose.',
+          },
+          {
+            title: 'We Respect Each Other and Work As A Team.',
+            description: 'We collaboratively maximize our talents and capabilities. We hold each other in high regard and passionately realize our shared purpose, priorities and promises.',
+          },
         ],
         graduate_attributes: [
-          'GA1: Professionally Competent and Industry-Ready',
-          'GA2: Critical and Creative Problem Solver',
-          'GA3: Effective Communicator and Collaborator',
-          'GA4: Ethical Leader and Socially Responsible Citizen',
-          'GA5: Lifelong Self-Directed Learner',
+          {
+            title: 'Excellent Communicator',
+            description: 'Ability to effectively use oral and written skills in sharing and receiving updated and verified information in various communication channels.',
+          },
+          {
+            title: 'Creative Leader',
+            description: 'Ability to critically think of solutions and strategies that contribute to making great decisions and innovation that promote societal development.',
+          },
+          {
+            title: 'Ethically Responsible Citizen',
+            description: 'Ability to harmoniously live and work with others with trust, dignity and integrity, promoting respect for human rights, multicultural understanding, and preservation of cultural heritage.',
+          },
+          {
+            title: 'Lifelong Learner',
+            description: 'Ability to up-skill, cross-skill and re-skill, learn independently, reflect, and adapt with societal changes.',
+          },
         ],
         status: 'Active',
         uploaded_by: 'Carlos Garcia',
@@ -310,7 +499,8 @@ async function seedIntegratedMaster() {
         program_id: 1,
         school_year: '2026-2027',
         semester: '1st Semester',
-        syllabus_due: '2026-06-12',
+        start_date: '2026-06-01',
+        syllabus_due: '2026-06-08',
         remind_before: '7,3,1,0',
         overdue_every: 3,
         set_by: 2,
@@ -339,7 +529,7 @@ async function seedIntegratedMaster() {
         program_id: 1,
         description,
         peo_numbers: JSON.stringify([(idx % 3) + 1]),
-        ga_numbers: JSON.stringify([(idx % 5) + 1]),
+        ga_numbers: JSON.stringify([(idx % 4) + 1]),
       })),
       { transaction: t, ignoreDuplicates: true }
     );
@@ -743,9 +933,23 @@ async function seedIntegratedMaster() {
     // 17. Additive TOS Composition Samples (BIT205, BIT202, BIT313L, BIT213L)
     // ------------------------------------------------------------------
     await seedTosSamples(t);
+
+    // ------------------------------------------------------------------
+    // 18. Historical 2nd-Semester Approved Revisions (Rev 1 -> 4) for
+    //     BIT324L (Software Engineering) & BIT322L (App Dev & Emerging Tech)
+    //     so COAEP, CO-PO, ILOs, references & previous-term learning plan
+    //     content are ready immediately when 2nd Semester opens or is assigned.
+    // ------------------------------------------------------------------
+    await seedSecondSemHistory(t);
+
+    // ------------------------------------------------------------------
+    // 19. Realistic Learning Plan Reminder Notifications across ALL terms
+    //     (2 weeks ahead of classes_start + 1 week ahead if not yet submitted)
+    // ------------------------------------------------------------------
+    await seedLearningPlanReminderNotifications(t);
   });
 
-  console.log('[db:seed] Successfully seeded unified UNC-LPMS database (6 roles, 2 periods, 5 depts, 6 programs, 9 courses, HCI BIT313L Approved baseline + Draft, OOP BIT213L Approved Rev 1 & Rev 2, and BIT223L returned twice for Edrian Lait).');
+  console.log('[db:seed] Successfully seeded unified UNC-LPMS database (6 roles, 6 periods, 7 depts, 6 programs, HCI BIT313L, OOP BIT213L, BIT223L, and historical Rev 1-4 for BIT324L & BIT322L).');
   return { skipped: false };
 }
 

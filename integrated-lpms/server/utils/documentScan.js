@@ -225,9 +225,9 @@ const linesOf = (words) => {
             const gap = cell ? w.x0 - cell.x1 : Infinity;
             // Some PDFs (Google Docs exports) give one piece per letter: pieces that touch are one word, a small gap
             // is a space, a wide one starts the next cell.
-            if (cell && gap <= h * 0.12) { cell.text += w.text; cell.x1 = Math.max(cell.x1, w.x1); }
-            else if (cell && gap <= h * 1.1) { cell.text += ' ' + w.text; cell.x1 = Math.max(cell.x1, w.x1); }
-            else cells.push({ text: w.text, x0: w.x0, x1: w.x1 });
+            if (cell && gap <= h * 0.12) { cell.text += w.text; cell.x1 = Math.max(cell.x1, w.x1); cell.words.push(w); }
+            else if (cell && gap <= h * 1.1) { cell.text += ' ' + w.text; cell.x1 = Math.max(cell.x1, w.x1); cell.words.push(w); }
+            else cells.push({ text: w.text, x0: w.x0, x1: w.x1, words: [w] });
         }
         cells.forEach(c => { c.text = c.text.replace(/\s+/g, ' ').trim(); c.xc = (c.x0 + c.x1) / 2; });
         return { y: line.y, h, cells, text: cells.map(c => c.text).join(' ') };
@@ -402,7 +402,7 @@ const readCoaep = (lines) => {
         const found = COAEP_HEADS.map(h => ({ key: h.key, cell: line.cells.find(c => h.test.test(c.text)) })).filter(f => f.cell);
         if (found.length >= 3) {
             // the column header (it repeats on every page): sets the columns, never content
-            if (!cols) cols = found.map(f => ({ key: f.key, x0: f.cell.x0 })).sort((a, b) => a.x0 - b.x0);
+            if (!cols) cols = found.map(f => ({ key: f.key, x0: f.cell.x0, x1: f.cell.x1 })).sort((a, b) => a.x0 - b.x0);
             headerY = line.y;
             body.push({ header: true });
             continue;
@@ -420,15 +420,42 @@ const readCoaep = (lines) => {
     const sortedGaps = gaps.filter(g => g > 0).sort((a, b) => a - b);
     const pitch = sortedGaps[Math.floor(sortedGaps.length * 0.2)] || 12;
 
-    const at = (cell) => cols.reduce((best, c) => (cell.x0 >= c.x0 - 6 ? c : best), cols[0]).key;
+    // A column starts after the header text of the column before it ends: right for headers written at the column's
+    // left (our export) and centred over it (the university's Excel printed to PDF), where a header's left edge is
+    // well inside its column and the text under it starts left of it.
+    const at = (cell) => {
+        let k = 0;
+        for (let i = 1; i < cols.length; i++) if (cell.x0 >= cols[i - 1].x1 - 2) k = i;
+        return cols[k].key;
+    };
+    // Text that runs up to a column line can be read as one piece with the next column's ("…core Object-
+    // [UNDERSTANDING] Explain …"): such a cell is split where its pieces change column.
+    for (const line of body) {
+        if (line.header) continue;
+        line.cells = line.cells.flatMap((cell) => {
+            const parts = [];
+            for (const w of cell.words || [cell]) {
+                const key = at(w);
+                const last = parts[parts.length - 1];
+                if (last && last.key === key) { last.text += (w.x0 - last.x1 <= line.h * 0.12 ? '' : ' ') + w.text; last.x1 = w.x1; }
+                else parts.push({ key, text: w.text, x0: w.x0, x1: w.x1 });
+            }
+            return parts.length > 1 ? parts.map(({ key, ...c }) => ({ ...c, text: c.text.replace(/\s+/g, ' ').trim() })) : [cell];
+        });
+    }
     // When the form bullets its assessments, only a bulleted line starts a new one (a wrapped name continues).
     const BULLET = /^[•·▪●◦]/;
     const bulleted = body.some(l => !l.header && l.cells.some(c => at(c) === 'assess' && BULLET.test(c.text)));
     // Without bullet text (a PDF draws them as shapes), a line continues the assessment above only when that line
     // ran to the column's right edge, which is why it wrapped; a short line above means a new item.
     const assessCol = cols.findIndex(c => c.key === 'assess');
-    const assessRight = assessCol >= 0 && cols[assessCol + 1] ? cols[assessCol + 1].x0 : null;
-    const assessWidth = assessRight !== null ? assessRight - cols[assessCol].x0 : null;
+    // the column's right edge: where the performance-target text starts (a centred header's left edge is not it)
+    const targetLefts = body.flatMap(l => (l.header ? [] : l.cells.filter(c => at(c) === 'target').map(c => c.x0)));
+    const assessRight = assessCol >= 0 && cols[assessCol + 1]
+        ? (targetLefts.length ? Math.min(...targetLefts) : cols[assessCol + 1].x0) : null;
+    const assessLeft = assessCol >= 0
+        ? Math.min(cols[assessCol].x0, ...body.flatMap(l => (l.header ? [] : l.cells.filter(c => at(c) === 'assess').map(c => c.x0)))) : null;
+    const assessWidth = assessRight !== null ? assessRight - assessLeft : null;
     let lastAssessX1 = null;
     const cos = [];
     let co = null;
@@ -440,7 +467,9 @@ const readCoaep = (lines) => {
         for (const c of line.cells) (byCol[at(c)] = byCol[at(c)] || []).push(c.text);
         const join = (k) => (byCol[k] || []).join(' ').replace(/^[•·]\s*/, '').trim();
         // a new row: a clearly wider gap, or a second performance target starting under one already read
-        const targetStarts = /^(at least|\d+\s*%)/i.test(join('target'));
+        // ("60% of the total score" is the wrapped end of "At least 90% … at least", not a new target)
+        const targetDone = !ilo || !ilo.performanceTarget || /(\.|score|students)$/i.test(ilo.performanceTarget.trim());
+        const targetStarts = /^at least/i.test(join('target')) || (/^\d+\s*%/.test(join('target')) && targetDone);
         const newRow = prevY === null || line.y - prevY > pitch * 1.35 || (targetStarts && !!(ilo && ilo.performanceTarget));
         prevY = line.y;
         const coText = join('co');
@@ -451,7 +480,12 @@ const readCoaep = (lines) => {
         else if (coText) { co = { statement: coText, ilos: [] }; cos.push(co); ilo = null; }
         if (!co) continue;
         const iloText = join('ilo');
-        if (iloText && (newRow || coStart || !ilo || /^ILO\s*\d+/i.test(iloText))) {
+        // A wider gap alone does not start an ILO when the one above has not finished its sentence: the line is that
+        // ILO wrapping ("… Java syntax and" / "File I/O stream operations."). A new ILO starts with a Bloom tag
+        // ("[UNDERSTANDING] …"), its number, or a new performance target.
+        const midSentence = ilo && !coStart && !targetStarts && !/^ILO\s*\d+/i.test(iloText) && !/^\[(REMEMBERING|UNDERSTANDING|APPLYING|ANALYZING|EVALUATING|CREATING)\]/i.test(iloText)
+            && !/[.!?)]\s*$/.test(ilo.outcome);
+        if (iloText && !midSentence && (newRow || coStart || !ilo || /^ILO\s*\d+/i.test(iloText))) {
             ilo = { outcome: iloText.replace(/^ILO\s*\d+\s*[:.)-]?\s*/i, ''), assessments: [], performanceTarget: '' };
             lastAssessX1 = null;
             co.ilos.push(ilo);
@@ -459,7 +493,7 @@ const readCoaep = (lines) => {
         if (!ilo) continue;
         let startNext = false;
         const assessCells = line.cells.filter(c => at(c) === 'assess');
-        const wrappedFromAbove = lastAssessX1 !== null && assessRight !== null && lastAssessX1 > assessRight - assessWidth * 0.2;
+        const wrappedFromAbove = lastAssessX1 !== null && assessRight !== null && lastAssessX1 > assessRight - assessWidth * 0.3;
         if (assessCells.length) lastAssessX1 = Math.max(...assessCells.map(c => c.x1));
         for (const raw of byCol.assess || []) {
             if (BULLET.test(raw) && !raw.replace(BULLET, '').trim()) { startNext = true; continue; }
@@ -558,6 +592,17 @@ const fromAi = (kind, raw) => {
 
 // ───────────────────────────── entry point ─────────────────────────────
 
+// A PDF's text layer read as `kind` (an exported COAEP / CO-PO, for example), or null when the PDF has no text layer
+// or nothing usable: no OCR, so an upload stays quick (a scanned PDF goes through Scan instead).
+const readPdfText = async (buffer, kind) => {
+    if (!KINDS.includes(kind) || sniffKind(buffer) !== 'pdf') return null;
+    let pages;
+    try { pages = await pdfWords(buffer); } catch { return null; }
+    if (!pages.some(p => p.length > 10)) return null;
+    const data = READERS[kind](withoutChrome(pages.flatMap(p => linesOf(p))));
+    return usable(kind, data) ? { data, text: pages.flatMap(p => p.map(w => w.text || w.str || '')).join(' ') } : null;
+};
+
 const scanDocument = async (buffer, kind, { ai } = {}) => {
     if (!KINDS.includes(kind)) throw new ScanError('Unknown document.');
     if (!Buffer.isBuffer(buffer) || !buffer.length) throw new ScanError('Choose a file.');
@@ -654,4 +699,4 @@ const courseDocumentProblem = async (buffer, kind) => {
     }
 };
 
-module.exports = { scanDocument, frontPageCheck, frontPagesProblem, courseDocumentProblem, sniffKind, linesOf, readPoPeo, readCoPo, readCoaep, fromAi, configuredAi, closeOcr, ScanError, KINDS };
+module.exports = { scanDocument, readPdfText, frontPageCheck, frontPagesProblem, courseDocumentProblem, sniffKind, linesOf, readPoPeo, readCoPo, readCoaep, fromAi, configuredAi, closeOcr, ScanError, KINDS };

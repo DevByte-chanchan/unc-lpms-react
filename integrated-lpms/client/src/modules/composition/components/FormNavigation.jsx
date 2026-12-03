@@ -236,8 +236,8 @@ const FormNavigation = ({
                                             onClick={() => onSelectWeek && onSelectWeek(week.week_id)}
                                             title={
                                                 isOrientation
-                                                    ? `Course Orientation • Week 1 (${week.hours || 2} hrs Lecture Session)`
-                                                    : `CO ${coNumber || ""} (${resolvedPeriodLabel}) • Week ${weekNum} (${week.hours || 5} hrs)${hasComments ? " — " + weekUnresolved + " unresolved comment(s)" : ""}`
+                                                    ? `Course Orientation • Week 1 (${week.hours ?? 1} ${Number(week.hours) === 1 ? 'hr' : 'hrs'} Lecture Session)`
+                                                    : `CO ${coNumber || ""} (${resolvedPeriodLabel}) • Week ${weekNum} (${week.hours ?? 3} ${Number(week.hours) === 1 ? 'hr' : 'hrs'})${hasComments ? " — " + weekUnresolved + " unresolved comment(s)" : ""}`
                                             }
                                         >
                                             <span className={styles.notepadBinding} />

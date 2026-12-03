@@ -9,12 +9,47 @@ const { reviewScope, inScope, headedProgramIds, passOwnReview } = require('../..
 const { pastTermProblem } = require('../../services/termGuard');
 const { checkSubmission, planSubmissionBlockers, lateSubmission } = require('../../utils/planSubmission');
 const { snapshotOnReturn, planChanges } = require('../../utils/planChanges');
+const { deriveLearningPlanDeadline, isLearningPlanOverdue } = require('../../utils/deadlineHelper');
+
+function normalizeSemKey(semester) {
+  const s = String(semester || '').trim().toLowerCase();
+  if (s.includes('sum') || s === '3') return '3';
+  if (s.startsWith('2') || s.includes('second')) return '2';
+  if (s.startsWith('1') || s.includes('first')) return '1';
+  return s;
+}
+
+function normalizeSyKey(schoolYear) {
+  return String(schoolYear || '').replace(/^sy\s*/i, '').replace(/\s+/g, '');
+}
+
+function resolvePeriodForAssignment(a, offering, periodLookup) {
+  const direct = offering?.period || a?.period || null;
+  if (direct) return direct;
+  if (!periodLookup || !periodLookup.length) return null;
+
+  const pid = offering?.academic_period_id || a?.academic_period_id;
+  if (pid) {
+    const byId = periodLookup.find((p) => Number(p.academic_period_id) === Number(pid));
+    if (byId) return byId;
+  }
+
+  const sy = normalizeSyKey(offering?.school_year);
+  const sem = normalizeSemKey(offering?.semester);
+  if (sy && sem) {
+    const exact = periodLookup.find(
+      (p) => normalizeSyKey(p.school_year) === sy && normalizeSemKey(p.semester) === sem
+    );
+    if (exact) return exact;
+  }
+  return null;
+}
 
 /**
  * Unified Assignments & Approval Workflow Controller (M2 Composition + M3 Submissions)
  */
 
-async function buildEnrichedAssignment(a) {
+async function buildEnrichedAssignment(a, periodLookup = null) {
   const data = a.toJSON();
   const offering = a.offering || a.ProgramCourseOffering || null;
   const logs = a.logs || a.workflowLogs || [];
@@ -28,6 +63,12 @@ async function buildEnrichedAssignment(a) {
   const course = offering?.course || offering?.Course || null;
   const program = offering?.program || offering?.Program || null;
   const department = offering?.department || offering?.Department || null;
+  const resolvedPeriod = resolvePeriodForAssignment(a, offering, periodLookup);
+  const periodJson = resolvedPeriod
+    ? (typeof resolvedPeriod.toJSON === 'function' ? resolvedPeriod.toJSON() : resolvedPeriod)
+    : null;
+  const lpDeadline = deriveLearningPlanDeadline(periodJson);
+  const isOverdue = isLearningPlanOverdue(lpDeadline, wf.compositionStatus);
 
   const offeringJson = offering
     ? {
@@ -35,6 +76,7 @@ async function buildEnrichedAssignment(a) {
         Course: course ? course.toJSON() : null,
         Program: program ? program.toJSON() : null,
         Department: department ? department.toJSON() : null,
+        period: periodJson,
       }
     : null;
 
@@ -44,6 +86,7 @@ async function buildEnrichedAssignment(a) {
     workflowLogs: logs,
     ProgramCourseOffering: offeringJson,
     offering: offeringJson,
+    period: periodJson,
     pc_offering_id: offering?.pc_offering_id || a.pc_offering_id,
     revision_number: offering?.revision_number || 1,
     course_no: course?.course_no || a.course_code || '',
@@ -52,8 +95,8 @@ async function buildEnrichedAssignment(a) {
     program_code: program?.code || '',
     department_name: department?.name || '',
     department_code: department?.code || '',
-    school_year: offering?.school_year || null,
-    semester: offering?.semester || null,
+    school_year: offering?.school_year || periodJson?.school_year || null,
+    semester: offering?.semester || periodJson?.semester || null,
     termLabel: formatTermFromDate(a.date_assigned || offering?.createdAt, offering),
     instructor_name: a.faculty_name || a.instructorUser?.name || 'Assigned Instructor',
     overallStatus: wf.compositionStatus,
@@ -68,6 +111,15 @@ async function buildEnrichedAssignment(a) {
     exportWatermarked: wf.exportWatermarked,
     date_approved: wf.approvedAt,
     approved_at: offering?.approved_at || wf.approvedAt,
+    deadline: lpDeadline.deadline,
+    deadlineDate: lpDeadline.deadlineDate,
+    learningPlanDeadline: lpDeadline.deadline,
+    learningPlanDeadlineDate: lpDeadline.deadlineDate,
+    advanceReminderDate: lpDeadline.advanceReminderDate,
+    classesStartDate: lpDeadline.classesStartDate,
+    overdueDate: lpDeadline.overdueDate,
+    overdueAt: lpDeadline.overdueAt,
+    isOverdue,
     unresolvedComments,
     totalComments: comments.length,
   };
@@ -121,42 +173,135 @@ exports.listAssignments = async (req, res, next) => {
 
     if (periodId) where.academic_period_id = periodId;
 
-    const rows = await db.CourseOfferingAssignment.findAll({
-      where,
-      include: [
-        {
-          model: db.ProgramCourseOffering,
-          as: 'offering',
-          required: true,
-          where: {
-            ...programWhere,
-            ...(courseId ? { course_id: courseId } : {}),
-            ...(deptId ? { dept_id: deptId } : {}),
+    const [rows, allPeriods] = await Promise.all([
+      db.CourseOfferingAssignment.findAll({
+        where,
+        include: [
+          {
+            model: db.ProgramCourseOffering,
+            as: 'offering',
+            required: true,
+            where: {
+              ...programWhere,
+              ...(courseId ? { course_id: courseId } : {}),
+              ...(deptId ? { dept_id: deptId } : {}),
+            },
+            include: [
+              { model: db.Course, as: 'course' },
+              { model: db.Program, as: 'program' },
+              { model: db.Department, as: 'department' },
+              { model: db.AcademicPeriod, as: 'period', required: false },
+            ],
           },
-          include: [
-            { model: db.Course, as: 'course' },
-            { model: db.Program, as: 'program' },
-            { model: db.Department, as: 'department' },
-          ],
-        },
-        { model: db.User, as: 'instructorUser', attributes: ['user_id', 'name', 'email'], required: false },
-        { model: db.AssignmentWorkflowLog, as: 'logs', required: false },
-        { model: db.Comment, as: 'comments', required: false },
-      ],
-      order: [['co_assign_id', 'DESC']],
-    });
+          { model: db.AcademicPeriod, as: 'period', required: false },
+          { model: db.User, as: 'instructorUser', attributes: ['user_id', 'name', 'email'], required: false },
+          { model: db.AssignmentWorkflowLog, as: 'logs', required: false },
+          { model: db.Comment, as: 'comments', required: false },
+        ],
+        order: [['co_assign_id', 'DESC']],
+      }),
+      db.AcademicPeriod.findAll({ raw: true }),
+    ]);
 
-    // Deduplicate by pc_offering_id (keep latest assignment record)
+    // Deduplicate by pc_offering_id (keep latest assignment record).
+    // Hide unconfirmed carried-over assignments from Instructors until the Program Head confirms them.
+    const isInstructorView = req.user?.activeRole === 'Instructor';
     const seen = new Set();
     let enriched = [];
     for (const a of rows) {
+      if (isInstructorView && a.carried_over && !a.carry_confirmed_at) continue;
       if (seen.has(a.pc_offering_id)) continue;
       seen.add(a.pc_offering_id);
-      enriched.push(await buildEnrichedAssignment(a));
+      enriched.push(await buildEnrichedAssignment(a, allPeriods));
     }
 
     // Role-based retrieval scoping
     const activeRole = req.user?.activeRole;
+
+    // Program Documents (COAEP / CO-PO) need to list every offered course of the program in the term,
+    // including courses uploaded via Program of Study that have not been assigned to an instructor yet.
+    const includeOfferings = String(req.query.includeOfferings || '').toLowerCase() === 'true';
+    if (includeOfferings && ['Program Head', 'Dean', 'VPAA'].includes(activeRole)) {
+      const offeringWhere = {
+        archived: false,
+        ...programWhere,
+        ...(courseId ? { course_id: courseId } : {}),
+        ...(deptId ? { dept_id: deptId } : {}),
+        ...(periodId ? { academic_period_id: periodId } : {}),
+      };
+      const allOfferings = await db.ProgramCourseOffering.findAll({
+        where: offeringWhere,
+        include: [
+          { model: db.Course, as: 'course' },
+          { model: db.Program, as: 'program' },
+          { model: db.Department, as: 'department' },
+          { model: db.AcademicPeriod, as: 'period', required: false },
+        ],
+        order: [['pc_offering_id', 'DESC']],
+      });
+      for (const off of allOfferings) {
+        if (seen.has(off.pc_offering_id)) continue;
+        seen.add(off.pc_offering_id);
+        const course = off.course || off.Course || null;
+        const program = off.program || off.Program || null;
+        const department = off.department || off.Department || null;
+        const resolvedPeriod = resolvePeriodForAssignment(null, off, allPeriods);
+        const periodJson = resolvedPeriod
+          ? (typeof resolvedPeriod.toJSON === 'function' ? resolvedPeriod.toJSON() : resolvedPeriod)
+          : null;
+        const wf = computeWorkflowState([], off);
+        const lpDeadline = deriveLearningPlanDeadline(periodJson);
+        const offeringJson = {
+          ...off.toJSON(),
+          Course: course ? course.toJSON() : null,
+          Program: program ? program.toJSON() : null,
+          Department: department ? department.toJSON() : null,
+          period: periodJson,
+        };
+        enriched.push({
+          co_assign_id: null,
+          pc_offering_id: off.pc_offering_id,
+          course_id: off.course_id,
+          program_id: off.program_id,
+          academic_period_id: off.academic_period_id,
+          logs: [],
+          workflowLogs: [],
+          ProgramCourseOffering: offeringJson,
+          offering: offeringJson,
+          period: periodJson,
+          revision_number: off.revision_number || 1,
+          course_no: course?.course_no || '',
+          course_title: course?.course_title || '',
+          program_name: program?.name || '',
+          program_code: program?.code || '',
+          department_name: department?.name || '',
+          department_code: department?.code || '',
+          school_year: off.school_year || periodJson?.school_year || null,
+          semester: off.semester || periodJson?.semester || null,
+          termLabel: formatTermFromDate(off.createdAt, off),
+          instructor_name: 'Unassigned',
+          overallStatus: wf.compositionStatus,
+          workflowStage: wf.stage,
+          stage: wf.stage,
+          libraryStatus: wf.libraryStatus,
+          programHeadStatus: wf.programHeadStatus,
+          deanStatus: wf.deanStatus,
+          returnedBy: wf.returnedBy,
+          counterNote: wf.counterNote,
+          canExport: wf.canExport,
+          exportWatermarked: wf.exportWatermarked,
+          date_approved: wf.approvedAt,
+          approved_at: off.approved_at || wf.approvedAt,
+          deadline: lpDeadline.deadline,
+          deadlineDate: lpDeadline.deadlineDate,
+          learningPlanDeadline: lpDeadline.deadline,
+          learningPlanDeadlineDate: lpDeadline.deadlineDate,
+          isOverdue: isDeadlineOverdue(lpDeadline.deadline, wf.compositionStatus),
+          unresolvedComments: 0,
+          totalComments: 0,
+        });
+      }
+    }
     if (activeRole === 'Industry Consultant') {
       // Industry Consultant only sees Approved plans for courses explicitly assigned to them
       const assignedLinks = await db.CourseConsultant.findAll({
@@ -166,13 +311,14 @@ exports.listAssignments = async (req, res, next) => {
       enriched = enriched.filter(
         (item) => item.workflowStage === 'approved' && allowedCourseIds.has(Number(item.offering?.course_id))
       );
-    } else if (activeRole === 'VPAA' && scope !== 'all') {
+    } else if (activeRole === 'VPAA' && scope !== 'all' && !includeOfferings) {
       // VPAA only monitors Dean-approved learning plans
       enriched = enriched.filter((item) => item.workflowStage === 'approved');
     } else if (
       ['Program Head', 'Dean', 'Director of Libraries'].includes(activeRole) &&
       (yearFilter || semFilter) &&
-      stageFilter !== 'draft'
+      stageFilter !== 'draft' &&
+      !includeOfferings
     ) {
       // Unsubmitted drafts belong exclusively in /api/missing-submissions ("Not submitted" tab),
       // never in the approver Pending/Returned/Approved review queue.
@@ -477,34 +623,80 @@ exports.getPlanChecks = async (req, res, next) => {
   }
 };
 
+// The accreditation review record of a plan (client: utils/reviewRecordHtml.js): the course, its status, the final
+// approvers with their signatures, every workflow action and every reviewer comment, in the shape the record reads:
+//   { course: { code, title, revisionNumber, term }, status: { state, approved, approvedAt }, generatedAt,
+//     approvers: [{ roleLabel, accepted, name, date, signature }], actions: [{ date, action, name, roleLabel, note, inChain }],
+//     comments: [{ date, reviewerName, roleLabel, section, message, resolved, resolvedDate, documentationOnly }] }
+// After the Dean's approval the workflow log is frozen (ReviewRecordSnapshot) and read from there; the course,
+// comments and signatures come from the database. `frozen` and `snapshot` are kept for older readers.
+const RR_ROLE = { INSTRUCTOR: 'Instructor', LIBRARY_DIRECTOR: 'Director of Libraries', PROGRAM_HEAD: 'Program Head', DEAN: 'Dean', INDUSTRY_CONSULTANT: 'Industry Consultant', VPAA: 'VPAA' };
+const RR_ACTION = { ASSIGNED: 'Assigned', SUBMITTED: 'Submitted', ACCEPTED: 'Approved', RETURNED: 'Returned to the instructor', FORWARDED: 'Forwarded to the instructor', COUNTERED: 'Sent back to the Dean', SUGGEST: 'Suggestion' };
+const RR_SECTION = { references: 'References', topics: 'Topics', tlas: 'Teaching & Learning Activities', tla: 'Teaching & Learning Activities' };
+const RR_CHAIN = ['LIBRARY_DIRECTOR', 'PROGRAM_HEAD', 'DEAN'];
+
 exports.getReviewRecord = async (req, res, next) => {
   try {
     const pcId = Number(req.params.pcId);
-    const snap = await db.ReviewRecordSnapshot.findByPk(pcId);
-    if (snap) {
-      return res.json({ frozen: true, snapshot: JSON.parse(snap.payload), savedAt: snap.createdAt });
-    }
-    const offering = await db.ProgramCourseOffering.findByPk(pcId, {
-      include: [
-        { model: db.Course, as: 'course' },
-        { model: db.Program, as: 'program' },
-        { model: db.Department, as: 'department' },
-      ],
-    });
+    const offering = await db.ProgramCourseOffering.findByPk(pcId, { include: [{ model: db.Course, as: 'course' }] });
     if (!offering) return res.status(404).json({ error: 'Offering not found.' });
+    const snap = await db.ReviewRecordSnapshot.findByPk(pcId);
+    const frozen = snap ? JSON.parse(snap.payload) : null;
     const assignment = await db.CourseOfferingAssignment.findOne({
       where: { pc_offering_id: pcId },
       include: [{ model: db.AssignmentWorkflowLog, as: 'logs' }, { model: db.Comment, as: 'comments' }],
       order: [['co_assign_id', 'DESC']],
     });
+    const plain = (x) => (x && x.toJSON ? x.toJSON() : x);
+    const logs = sortLogsChronologically((frozen?.logs?.length ? frozen.logs : (assignment?.logs || [])).map(plain));
+    const wf = computeWorkflowState(logs, offering);
+    const approved = wf.stage === 'approved';
+
+    // The approvers of the latest round (after the last submission): their acceptance and signature.
+    let lastSubmit = -1;
+    logs.forEach((l, i) => { if (normalizeAction(l.action_type) === 'SUBMITTED') lastSubmit = i; });
+    const { signatureDataUrl } = require('../auth/profileController');
+    const approvers = [];
+    for (const role of RR_CHAIN) {
+      const accepted = logs.filter((l, i) => i > lastSubmit && String(l.actor_role).toUpperCase() === role && normalizeAction(l.action_type) === 'ACCEPTED').pop();
+      const user = accepted?.actor_user_id ? await db.User.findByPk(accepted.actor_user_id) : null;
+      approvers.push({
+        roleLabel: RR_ROLE[role], accepted: Boolean(accepted), name: accepted?.actor_name || user?.name || null,
+        date: accepted?.createdAt || null, signature: user ? await signatureDataUrl(user) : null,
+      });
+    }
+
+    const term = [offering.semester, offering.school_year].filter(Boolean).join(' ');
     return res.json({
-      frozen: false,
-      snapshot: {
-        offering,
-        workflow: computeWorkflowState(assignment?.logs || [], offering),
-        logs: assignment?.logs || [],
-        comments: assignment?.comments || [],
+      frozen: Boolean(frozen),
+      snapshot: frozen || { offering, workflow: wf, logs, comments: assignment?.comments || [] },
+      savedAt: snap?.createdAt || null,
+      generatedAt: new Date().toISOString(),
+      course: {
+        code: offering.course?.course_no || null,
+        title: offering.course?.course_title || null,
+        revisionNumber: offering.revision_number > 0 ? offering.revision_number : null,
+        term: term || null,
       },
+      status: {
+        state: wf.overallStatus || (approved ? 'Approved' : 'In review'),
+        approved,
+        approvedAt: approved ? (offering.approved_at || frozen?.approved_at || null) : null,
+      },
+      approvers,
+      actions: logs.map((l) => {
+        const role = String(l.actor_role || '').toUpperCase();
+        const action = normalizeAction(l.action_type);
+        return { date: l.createdAt, action: RR_ACTION[action] || action, name: l.actor_name || null, roleLabel: RR_ROLE[role] || l.actor_role, note: l.note || null, inChain: role !== 'INDUSTRY_CONSULTANT' };
+      }),
+      comments: (assignment?.comments || []).map(plain).sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt)).map((c) => {
+        const role = String(c.commenter_role || '').toUpperCase();
+        return {
+          date: c.createdAt, reviewerName: c.commenter_name || null, roleLabel: RR_ROLE[role] || c.commenter_role,
+          section: RR_SECTION[String(c.comment_for || '').toLowerCase()] || null, message: c.message,
+          resolved: Boolean(c.resolved_status), resolvedDate: c.resolved_date || null, documentationOnly: role === 'INDUSTRY_CONSULTANT',
+        };
+      }),
     });
   } catch (err) {
     return next(err);
@@ -689,6 +881,7 @@ exports.performWorkflowAction = async (req, res, next) => {
       }
     }
 
+    let selfReviewed = null;
     const result = await db.sequelize.transaction(async (t) => {
       const log = await db.AssignmentWorkflowLog.create({
         co_assign_id: assignment.co_assign_id,
@@ -710,8 +903,8 @@ exports.performWorkflowAction = async (req, res, next) => {
 
       // The Program Head of this program wrote it: their step is passed (utils/reviewScope.js passOwnReview).
       if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
-        const passed = await passOwnReview(assignment, offering, req.user, t);
-        if (passed) updatedLogs.push(passed);
+        selfReviewed = await passOwnReview(assignment, offering, req.user, t);
+        if (selfReviewed) updatedLogs.push(selfReviewed);
       }
       const nextWf = computeWorkflowState(updatedLogs, offering);
 
@@ -765,7 +958,8 @@ exports.performWorkflowAction = async (req, res, next) => {
     // Fire cross-module notifications outside transaction
     const courseLabel = `${offering.course?.course_no || assignment.course_code || ''} — ${offering.course?.course_title || assignment.course_name || ''}`;
     if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
-      await notifyResponsible('Program Head', offering, {
+      // not the Program Head who wrote it: their step is already passed, nothing waits on them
+      if (!selfReviewed) await notifyResponsible('Program Head', offering, {
         type: 'submitted',
         title: `Learning Plan Submitted: ${offering.course?.course_no || ''}`,
         message: `${req.user.name} submitted ${courseLabel} for review.`,

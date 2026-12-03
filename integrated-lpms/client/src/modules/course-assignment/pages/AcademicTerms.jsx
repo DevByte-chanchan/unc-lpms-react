@@ -29,7 +29,7 @@ import React from 'react';
 import { Plus, Lock, AlertTriangle, ChevronRight, ChevronDown, ChevronUp, Edit2, RefreshCw, X, Save, Calendar, Check, CheckCircle } from 'react-feather';
 import { PeriodsAPI, TermDashboardAPI } from '../services/api.js';
 import { prettifyLabel } from '../services/periodLabel.js';
-import { usePeriod } from '../services/period.jsx';
+import { usePeriod, currentTermOf, isEarlyNextPeriod, sameTermIdentity } from '../services/period.jsx';
 import { formatSemester, formatPeriodLabel, termDatesPending } from '../services/periodLabel.js';
 import {
   BLANK_TERM_DATES, calendarOrderIssue, termDatesOf, termDatesPayload,
@@ -823,11 +823,11 @@ const AcademicTerms = () => {
   const updateValid   = datesValid(updateBuf);
   const pastEditValid = datesValid(pastEditBuf);
 
-  const currentTerm = React.useMemo(() => {
-    const actives = periods.filter((p) => p.status === 'Active');
-    if (actives.length === 0) return null;
-    return actives.reduce((best, p) => (rank(p) > rank(best) ? p : best), actives[0]);
-  }, [periods]);
+  const currentTerm = React.useMemo(() => currentTermOf(periods), [periods]);
+  const earlyNextTerm = React.useMemo(
+    () => (Array.isArray(periods) ? periods.find((p) => isEarlyNextPeriod(p, currentTerm)) || null : null),
+    [periods, currentTerm],
+  );
 
   // Real chart counts for the current term (re-read when the term changes).
   const [termCounts, setTermCounts] = React.useState(null);
@@ -858,7 +858,9 @@ const AcademicTerms = () => {
   // stranded term impossible to hide.
   const pastTerms = React.useMemo(() => (
     periods
-      .filter((p) => !currentTerm || p.id !== currentTerm.id)
+      // The next term opened early (status Upcoming) is listed here, first; an older-style
+      // early row (status Active, not current) is not.
+      .filter((p) => (!currentTerm || p.id !== currentTerm.id) && (p.status === 'Upcoming' || !isEarlyNextPeriod(p, currentTerm)))
       .sort((a, b) => rank(b) - rank(a))
   ), [periods, currentTerm]);
 
@@ -921,11 +923,14 @@ const AcademicTerms = () => {
   // terms that already exist; with no current term, after the latest term; with
   // no terms at all, the 1st Semester of the school year running today.
   const startUpdate = (mode = 'term') => {
-    const latest = periods.length ? periods.reduce((best, p) => (rank(p) > rank(best) ? p : best), periods[0]) : null;
+    const officialPeriods = periods.filter((p) => !isEarlyNextPeriod(p, currentTerm));
+    const latest = officialPeriods.length
+      ? officialPeriods.reduce((best, p) => (rank(p) > rank(best) ? p : best), officialPeriods[0])
+      : null;
     const base = currentTerm || latest;
     const first = (base && nextTermAfter(base))
       || { year_from: currentSchoolYearStart(), year_to: currentSchoolYearStart() + 1, semester: SEMESTER_CHOICES[0].value };
-    const exists = (t) => periods.some((p) => startYear(p.school_year) === t.year_from && semRank(p.semester) === semRank(t.semester));
+    const exists = (t) => officialPeriods.some((p) => startYear(p.school_year) === t.year_from && semRank(p.semester) === semRank(t.semester));
     let pick = first;
     let taken = exists(first);
     // "Start a New Term" moves on to the next free term; "Update Sem" stays in the current school year.
@@ -1428,6 +1433,21 @@ const AcademicTerms = () => {
                     <div role="note" style={{ fontSize: 13, lineHeight: 1.5, color: '#1E3A8A', background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 10, padding: '8px 12px' }}>
                       Opens as <strong>Upcoming</strong>: {formatPeriodLabel(currentTerm)} stays the current term until it ends on {fmtDate(currentTerm.end_date)}.
                       Program Heads can prepare the new term now (Course Offerings, Course Assignment), and instructors can start their learning plans.
+                    </div>
+                  )}
+
+                  {earlyNextTerm && sameTermIdentity(earlyNextTerm, {
+                    school_year: updateBuf.year_from + '-' + updateBuf.year_to,
+                    semester: updateBuf.semester,
+                  }) && (
+                    <div role="status" style={{
+                      padding: '10px 12px', borderRadius: 10,
+                      background: '#EFF6FF', border: '1px solid #BFDBFE',
+                      color: '#1E3A8A', fontSize: 12.5, lineHeight: 1.45,
+                    }}>
+                      <strong>Already opened early:</strong>{' '}
+                      <strong>{prettifyLabel(earlyNextTerm.label)}</strong> is open for course assignment.
+                      Saving here updates that term and keeps all existing assignments.
                     </div>
                   )}
 

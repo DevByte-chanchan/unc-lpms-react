@@ -39,8 +39,9 @@ const formatPerformedByLabel = (val) => {
     return 'Student';
 };
 
-const LAB_PHASES = ['Pre-class', 'In-class', 'Post-class'];
-const NON_LAB_PHASES = ['Asynchronous', 'Synchronous'];
+const FLIPPED_PHASES = ['Pre-class', 'In-class', 'Post-class'];
+const MODALITY_PHASES = ['Asynchronous', 'Synchronous'];
+const ALL_CLASS_PHASES = [...FLIPPED_PHASES, ...MODALITY_PHASES];
 
 const TLAForm = forwardRef(({
     iloId,
@@ -58,11 +59,6 @@ const TLAForm = forwardRef(({
     courseHasLab = true,
     hasLoadedCourseMeta = false
 }, ref) => {
-    const allowedPhases = useMemo(
-        () => (courseHasLab ? LAB_PHASES : NON_LAB_PHASES),
-        [courseHasLab]
-    );
-
     const [isLoading, setIsLoading] = useState(true);
     const [errors, setErrors] = useState({});
     const [tlas, setTlas] = useState([]);
@@ -74,6 +70,14 @@ const TLAForm = forwardRef(({
     const [savedVersion, setSavedVersion] = useState(0);
     const initialTlasRef = useRef(null);
     const initialCommentsRef = useRef(null);
+
+    // Phase-set consistency: first phased TLA locks the week's phase family
+    // to either [Pre-class, In-class, Post-class] or [Asynchronous, Synchronous].
+    const activePhaseGroup = useMemo(() => {
+        const firstPhasedTla = (tlas || []).find(t => ALL_CLASS_PHASES.includes(t.classPhase));
+        if (!firstPhasedTla) return null;
+        return MODALITY_PHASES.includes(firstPhasedTla.classPhase) ? MODALITY_PHASES : FLIPPED_PHASES;
+    }, [tlas]);
 
     useEffect(() => {
         return subscribeWhitelist(() => {
@@ -94,13 +98,15 @@ const TLAForm = forwardRef(({
 
     const normalizeClassPhase = (val) => {
         if (!val) return '';
-        const v = val.toString().toLowerCase();
-        if (v.includes('pre')) return 'Pre-class';
-        if (v.includes('in')) return 'In-class';
-        if (v.includes('post')) return 'Post-class';
-        if (v.includes('async')) return 'Asynchronous';
-        if (v.includes('sync')) return 'Synchronous';
-        return val;
+        const raw = String(val).trim();
+        const compact = raw.toLowerCase().replace(/[\s_-]+/g, '');
+        if (!compact) return '';
+        if (compact.includes('async')) return 'Asynchronous';
+        if (compact.includes('sync')) return 'Synchronous';
+        if (compact.startsWith('pre')) return 'Pre-class';
+        if (compact.startsWith('post')) return 'Post-class';
+        if (compact === 'in' || compact === 'inclass' || compact.startsWith('inclass')) return 'In-class';
+        return raw;
     };
 
     const mapDbToUi = useCallback((tla) => {
@@ -194,9 +200,7 @@ const TLAForm = forwardRef(({
 
         if (!tlas || tlas.length === 0) {
             contentIssues.push(
-                courseHasLab
-                    ? 'Add at least 1 valid TLA for each phase: Pre-class, In-class, and Post-class (3 total).'
-                    : 'Add at least 1 valid TLA for each phase: Asynchronous and Synchronous (2 total).'
+                'Add at least 1 valid TLA for each phase in a set: Pre-class, In-class, and Post-class (3 total) OR Asynchronous and Synchronous (2 total).'
             );
         } else {
             tlas.forEach((tla, idx) => {
@@ -207,8 +211,10 @@ const TLAForm = forwardRef(({
                 if (!tla.performedBy) missing.push('Performed By');
                 if (!tla.classPhase) {
                     missing.push('Class Phase');
-                } else if (!allowedPhases.includes(tla.classPhase)) {
-                    missing.push(`Valid Class Phase (${allowedPhases.join(' / ')})`);
+                } else if (!ALL_CLASS_PHASES.includes(tla.classPhase)) {
+                    missing.push('Valid Class Phase');
+                } else if (activePhaseGroup && !activePhaseGroup.includes(tla.classPhase)) {
+                    missing.push(`Valid Class Phase (${activePhaseGroup.join(' / ')})`);
                 }
                 if (!tla.tlaName || !tla.tlaName.trim()) missing.push('TLA Name');
                 if (!tla.tlaDescription || !tla.tlaDescription.trim()) missing.push('Description');
@@ -266,10 +272,16 @@ const TLAForm = forwardRef(({
                 }
             });
 
-            const missingPhases = allowedPhases.filter(phase => !coveredPhases.has(phase));
-            if (missingPhases.length > 0) {
+            if (activePhaseGroup) {
+                const missingPhases = activePhaseGroup.filter(phase => !coveredPhases.has(phase));
+                if (missingPhases.length > 0) {
+                    contentIssues.push(
+                        `Missing valid TLA for ${missingPhases.length === 1 ? 'phase' : 'phases'}: ${missingPhases.join(', ')}.`
+                    );
+                }
+            } else {
                 contentIssues.push(
-                    `Missing valid TLA for ${missingPhases.length === 1 ? 'phase' : 'phases'}: ${missingPhases.join(', ')}.`
+                    'Select a Class Phase set: cover Pre-class, In-class, and Post-class (3 total) OR Asynchronous and Synchronous (2 total).'
                 );
             }
         }
@@ -292,13 +304,15 @@ const TLAForm = forwardRef(({
         return {
             contentIssues,
             validItemCount,
-            validSummaryText: `${validItemCount} valid ${validItemCount === 1 ? 'TLA' : 'TLAs'} covering all ${allowedPhases.length} phases (${allowedPhases.join(', ')}).`,
+            validSummaryText: activePhaseGroup
+                ? `${validItemCount} valid ${validItemCount === 1 ? 'TLA' : 'TLAs'} covering all ${activePhaseGroup.length} phases (${activePhaseGroup.join(', ')}).`
+                : `${validItemCount} valid ${validItemCount === 1 ? 'TLA' : 'TLAs'}.`,
             assessmentInfo,
             spellItems,
             isValid: contentIssues.length === 0 && assessmentInfo.isValid && spellItems.length === 0,
             isDirty
         };
-    }, [tlas, reviewComments, whitelistVersion, savedVersion, allowedPhases, courseHasLab]);
+    }, [tlas, reviewComments, whitelistVersion, savedVersion, activePhaseGroup]);
 
     useEffect(() => {
         if (!isLoading && onValidationStateChange) {
@@ -381,7 +395,8 @@ const TLAForm = forwardRef(({
 
         const newErrors = {};
         (tlas || []).forEach((tla) => {
-            if (!tla.classPhase || !allowedPhases.includes(tla.classPhase)) {
+            const phaseAllowed = activePhaseGroup || ALL_CLASS_PHASES;
+            if (!tla.classPhase || !phaseAllowed.includes(tla.classPhase)) {
                 newErrors[`tla_${tla.id}_classPhase`] = "Required";
             }
             if (!tla.performedBy) {
@@ -564,7 +579,15 @@ const TLAForm = forwardRef(({
                             const descFieldId = `tla-${item.id}-tlaDescription`;
                             const typeFieldId = `tla-${item.id}-assessmentType`;
                             const detailFieldId = `tla-${item.id}-assessmentDetail`;
-                            const phaseValue = allowedPhases.includes(item.classPhase) ? item.classPhase : '';
+                            // First added TLA (when no other TLA has chosen a phase yet) shows all 5 choices;
+                            // once a phase family is chosen, subsequent TLA sets are constrained to that family.
+                            const hasOtherPhasedTla = tlas.some(
+                                t => t.id !== item.id && ALL_CLASS_PHASES.includes(t.classPhase)
+                            );
+                            const cardPhaseOptions = hasOtherPhasedTla && activePhaseGroup
+                                ? activePhaseGroup
+                                : ALL_CLASS_PHASES;
+                            const phaseValue = cardPhaseOptions.includes(item.classPhase) ? item.classPhase : '';
 
                             return (
                                 <div
@@ -612,7 +635,7 @@ const TLAForm = forwardRef(({
                                             </div>
                                             <div className={styles.tlaFieldSubtopicStyle}>
                                                 <Dropdown
-                                                    options={allowedPhases}
+                                                    options={cardPhaseOptions}
                                                     label={'Class Phase'}
                                                     value={phaseValue}
                                                     onChange={(val) => handleTlaChange(item.id, 'classPhase', val)}

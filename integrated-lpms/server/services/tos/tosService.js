@@ -3,6 +3,7 @@
 const { Op } = require('sequelize');
 const db = require('../../models');
 const { headsOfProgram, deanOfDepartment, reviewScope, inScope } = require('../../utils/reviewScope');
+const { deriveTosDeadline } = require('../../utils/deadlineHelper');
 
 const FIXED_ILO_PERCENTAGES = [20, 30, 50];
 
@@ -32,20 +33,7 @@ function computeLockState(examPeriod, { learningPlanApproved, midtermApproved, i
 }
 
 function deriveDeadline(periodRecord, examPeriod, statusRow) {
-  if (statusRow?.deadline_override) {
-    return new Date(statusRow.deadline_override).toISOString();
-  }
-  const period = normalizeExamPeriod(examPeriod);
-  const rawDate = period === 'Finals' ? periodRecord?.final_exam : periodRecord?.midterm_exam;
-  if (rawDate) {
-    const dt = new Date(`${String(rawDate).slice(0, 10)}T23:59:59+08:00`);
-    if (!Number.isNaN(dt.getTime())) {
-      // TOS due 7 days before the exam period date
-      const due = new Date(dt.getTime() - 7 * 24 * 60 * 60 * 1000);
-      return due.toISOString();
-    }
-  }
-  return null;
+  return deriveTosDeadline(periodRecord, examPeriod, statusRow).deadline;
 }
 
 function serializeTosStatus(row, deadline) {
@@ -205,6 +193,7 @@ async function loadOfferingTosRecord(pcOfferingId, openCommentCountMap = null) {
     instructorUserId: inst.instructorUserId,
     instructorFacultyId: inst.instructorFacultyId,
     instructorIsProgramHead: inst.instructorIsProgramHead,
+    isUnconfirmedCarryOver: Boolean(activeAssignment && activeAssignment.carried_over && !activeAssignment.carry_confirmed_at),
     reviewerRole: inst.reviewerRole,
     reviewerName,
     programHeadName,
@@ -460,6 +449,7 @@ async function listCoursesForUser(req) {
       const hasApprovedFinals = rec.finalsTos?.status === 'approved';
       if (!hasApprovedMidterm && !hasApprovedFinals) continue;
     } else if (effectiveScope === 'instructor') {
+      if (rec.isUnconfirmedCarryOver) continue;
       const matchesUser = rec.instructorUserId && Number(rec.instructorUserId) === Number(user.user_id);
       const matchesFac = rec.instructorFacultyId && user.facultyId && Number(rec.instructorFacultyId) === Number(user.facultyId);
       if (!matchesUser && !matchesFac) continue;

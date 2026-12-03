@@ -3,9 +3,10 @@
   height: 100%
   display: flex
   flex-direction: column
-  gap: 6px
+  gap: 0
   overflow: hidden
   min-height: 200px
+  background: #ffffff
 
 .navi
   position: relative
@@ -57,7 +58,8 @@
 
 .reviewIdentity
   min-width: 0
-  max-width: 230px
+  // takes the free width (the section dropdown did before), so the actions stay on the right
+  flex: 1
   display: flex
   flex-direction: column
   line-height: 1.25
@@ -102,7 +104,7 @@
   width: 100%
   flex-grow: 1
   background: white
-  padding: 20px 30px
+  padding: 20px 28px 28px
   flex-direction: column
   min-height: 200px
   position: relative
@@ -1212,15 +1214,12 @@ button.disabled-btn.disabled-btn.disabled-btn.disabled-btn
    Approval screen — shared bits + a mobile-first pass
    ========================================================================= */
 
-// The consolidated approval chain, under the navi bar. Scrolls sideways on a
-// narrow screen rather than wrapping into a wall of chips.
+// The consolidated approval chain, flush under the NAV-04 header with a hairline divider (no grey gap).
 .chain-strip
-  // A flush, full-width band like .navi and .dynamic-sections, not an inset
-  // card. The 6px page gap from .container is what separates it from the bar
-  // above, the same as every other band on this screen.
   width: 100%
-  // The page is a flex column: without this the band is squeezed shorter than its chips and clips them.
   flex: 0 0 auto
+  background: #ffffff
+  border-bottom: 1px solid #e5e7eb
   overflow-x: auto
   scrollbar-width: none
 
@@ -1233,9 +1232,8 @@ button.disabled-btn.disabled-btn.disabled-btn.disabled-btn
   align-items: center
   gap: 6px
   margin: 0
-  // The same side inset as the approval strip above, so the notice starts on the legend's edge.
-  padding: 0 var(--sp-5) var(--sp-4)
-  background: white
+  padding: 0 16px 12px
+  background: #ffffff
   color: var(--ink-soft)
   font-size: 12px
   line-height: 1.4
@@ -1244,7 +1242,7 @@ button.disabled-btn.disabled-btn.disabled-btn.disabled-btn
 
 @media (min-width: 768px)
   .waitingNotice
-    padding: 0 var(--sp-7) var(--sp-4)
+    padding: 0 28px 12px
 
 // Below this the navi wraps instead of squeezing its controls to nothing.
 @media (max-width: 600px)
@@ -1517,3 +1515,285 @@ button.disabled-btn.disabled-btn.disabled-btn.disabled-btn
   from
     opacity: 0
     transform: scale(.95)
+
+// ============================================================
+// NAV-04 — Two-Tier Studio Header (matches instructor SyllabusSections)
+// ============================================================
+.nav04
+  position: relative
+  z-index: 30
+  flex-shrink: 0
+  background: #ffffff
+  border-bottom: 1px solid #e5e7eb
+  overflow: visible
+  font-family: 'Poppins', var(--font-ui, sans-serif)
+
+  button
+    font-family: inherit
+
+.nav04Top
+  display: flex
+  align-items: center
+  justify-content: space-between
+  padding: 14px 28px 10px
+  gap: 16px
+
+.nav04Crumb
+  display: flex
+  align-items: center
+  gap: 10px
+  min-width: 0
+
+.crumbText
+  display: flex
+  align-items: center
+  gap: 8px
+  font-size: 13.5px
+  min-width: 0
+  flex-wrap: wrap
+
+.crumbCode
+  font-weight: 600
+  color: #111827
+  white-space: nowrap
+
+.crumbSep
+  color: #9ca3af
+
+.crumbTitle
+  color: #6b7280
+  font-weight: 400
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+
+.statusPill
+  font-size: 11px
+  font-weight: 500
+  color: #475569
+  background: #f1f5f9
+  border: 1px solid #e2e8f0
+  padding: 2px 9px
+  border-radius: 9999px
+  white-space: nowrap
+
+.statusPill_returned
+  color: #b45309
+  background: #fffbeb
+  border-color: #fde68a
+
+.statusPill_pending
+  color: #1d4ed8
+  background: #eff6ff
+  border-color: #bfdbfe
+
+.statusPill_approved
+  color: #047857
+  background: #ecfdf5
+  border-color: #a7f3d0
+
+.nav04Bottom
+  display: flex
+  align-items: center
+  gap: 26px
+  padding: 0 28px
+  overflow-x: auto
+  scrollbar-width: none
+
+  &::-webkit-scrollbar
+    display: none
+
+.railTab
+  position: relative
+  padding: 9px 2px 11px
+  font-size: 12.5px
+  font-weight: 500
+  color: #6b7280
+  background: transparent
+  border: none
+  white-space: nowrap
+  cursor: pointer
+  flex-shrink: 0
+  transition: color 0.16s ease
+
+  &:hover
+    color: #111827
+
+  &:focus-visible
+    outline: 2px solid #111827
+    outline-offset: 2px
+
+.railTabActive
+  color: #111827
+  font-weight: 600
+
+  &::after
+    content: ""
+    position: absolute
+    left: 0
+    right: 0
+    bottom: 0
+    height: 2px
+    background: #111827
+
+.nav04Actions
+  display: flex
+  align-items: center
+  gap: 8px
+  flex-shrink: 0
+  flex-wrap: wrap
+  justify-content: flex-end
+
+.btnBackSquare, .btnMore
+  width: 34px
+  height: 34px
+  border-radius: 9px
+  border: 1px solid #e5e7eb
+  background: #ffffff
+  color: #374151
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  flex-shrink: 0
+  padding: 0
+  cursor: pointer
+  text-decoration: none
+  transition: all 0.16s ease
+
+  &:hover
+    background: #f8f9fb
+    border-color: #d1d5db
+    color: #111827
+
+  &:focus-visible
+    outline: 2px solid #111827
+    outline-offset: 2px
+
+.moreWrap.open .btnMore
+  background: #f1f3f6
+  border-color: #d1d5db
+  color: #111827
+
+.btnGhost, .btnSubmit
+  height: 34px
+  border-radius: 9px
+  font-size: 12.5px
+  font-weight: 500
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  white-space: nowrap
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05)
+  cursor: pointer
+  transition: all 0.16s ease
+
+  &:focus-visible
+    outline: 2px solid #111827
+    outline-offset: 2px
+
+.btnGhost
+  padding: 0 13px
+  border: 1px solid #e5e7eb
+  background: #ffffff
+  color: #374151
+
+  &:hover:not(.btnDisabled)
+    background: #f8f9fb
+    border-color: #d1d5db
+    color: #111827
+
+.btnSubmit
+  padding: 0 15px
+  border: 1px solid #111827
+  background: #111827
+  color: #ffffff
+
+  &:hover:not(.btnDisabled)
+    background: #1f2937
+
+.btnDisabled
+  background: #f1f5f9
+  color: #94a3b8
+  border-color: #e2e8f0
+  box-shadow: none
+  cursor: not-allowed
+
+  &:hover
+    background: #f1f5f9
+    color: #94a3b8
+    border-color: #e2e8f0
+
+.moreWrap
+  position: relative
+  display: inline-flex
+
+.morePopover
+  position: absolute
+  top: calc(100% + 8px)
+  right: 0
+  min-width: 224px
+  background: #ffffff
+  border: 1px solid #e5e7eb
+  border-radius: 12px
+  box-shadow: 0 12px 32px -4px rgba(17, 24, 39, 0.12), 0 4px 10px -2px rgba(17, 24, 39, 0.06)
+  padding: 6px
+  z-index: 200
+  display: flex
+  flex-direction: column
+  gap: 2px
+  transform-origin: top right
+  animation: popIn .16s ease-out
+
+.popoverHeader
+  padding: 6px 10px 5px
+  font-size: 10px
+  font-weight: 600
+  text-transform: uppercase
+  letter-spacing: 0.06em
+  color: #9ca3af
+
+.popoverItem
+  width: 100%
+  display: flex
+  align-items: center
+  gap: 9px
+  padding: 9px 10px
+  border-radius: 8px
+  border: none
+  background: transparent
+  text-align: left
+  font-size: 12.5px
+  font-weight: 500
+  color: #111827
+  white-space: nowrap
+  cursor: pointer
+  transition: background 0.16s ease
+
+  svg
+    color: #4b5563
+    flex-shrink: 0
+
+  &:hover:not(:disabled)
+    background: #f8f9fb
+
+    svg
+      color: #111827
+
+  &:disabled
+    opacity: 0.5
+    cursor: not-allowed
+
+@media (max-width: 768px)
+  .nav04Top
+    padding: 12px 16px 8px
+    flex-wrap: wrap
+    gap: 10px
+
+  .nav04Bottom
+    padding: 0 16px
+    gap: 20px
+
+  .dynamic-sections
+    padding: 16px
+
+

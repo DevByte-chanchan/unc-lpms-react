@@ -21,6 +21,7 @@ const { createNotification } = require('./notifyService');
 const { sendMail, currentMode } = require('./mailer');
 const { yearsRule, healthCounts, healthText } = require('../utils/referenceHealth');
 const { learningPlanDueDates } = require('./termDueDates');
+const { deriveLearningPlanDeadline } = require('../utils/deadlineHelper');
 
 const BEFORE_DUE = [7, 3, 1, 0];
 const OVERDUE_EVERY_DAYS = 3;
@@ -63,6 +64,63 @@ const reminderText = (days, returned) => {
   const when = days > 1 ? `due in ${days} days` : days === 1 ? 'due tomorrow' : days === 0 ? 'due today' : `${-days} day${days === -1 ? '' : 's'} overdue`;
   return `reminder: ${returned ? 'resubmit' : 'submit'} your learning plan (${when})`;
 };
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const formatCalendarDay = (dateOnly) => {
+  const d = dayOf(dateOnly);
+  if (!d) return '';
+  const [y, m, day] = d.split('-').map(Number);
+  if (!y || !m || !day) return d;
+  return `${SHORT_MONTHS[m - 1]} ${day}, ${y}`;
+};
+/**
+ * Calendar-driven Learning Plan reminder triggers anchored on `classes_start`:
+ * - 2 weeks ahead (14 days before classes_start): remind instructor to submit by (classes_start - 7 days)
+ * - 1 week ahead (7 days before classes_start): notify instructor if still not submitted
+ */
+const learningPlanReminderWindow = (classesStart, today) => {
+  const lp = deriveLearningPlanDeadline({ classes_start: classesStart });
+  if (!lp.classesStartDate || !today) {
+    return {
+      classesStartDate: null,
+      submissionDueDate: null,
+      advanceReminderDate: null,
+      daysToClasses: null,
+      sendTwoWeeksAhead: false,
+      sendSubmissionDueUnsubmitted: false,
+    };
+  }
+  const daysToClasses = daysUntil(lp.classesStartDate, today);
+  return {
+    classesStartDate: lp.classesStartDate,
+    submissionDueDate: lp.submissionDueDate,
+    advanceReminderDate: lp.advanceReminderDate,
+    daysToClasses,
+    sendTwoWeeksAhead: daysToClasses <= 14 && daysToClasses > 7,
+    sendSubmissionDueUnsubmitted: daysToClasses <= 7,
+  };
+};
+const buildTwoWeeksAheadNotice = ({ courseCode, classesStartDate, submissionDueDate, termLabel = '' }) => {
+  const duePretty = formatCalendarDay(submissionDueDate);
+  const startPretty = formatCalendarDay(classesStartDate);
+  const termPhrase = termLabel ? ` for ${termLabel}` : '';
+  const emailText = `classes${termPhrase} start on ${startPretty}; please submit your learning plan by ${duePretty} (1 week before start of classes) to allow 1 week for approval`;
+  return {
+    title: `${courseCode}: Learning Plan Submission Reminder`,
+    message: `${courseCode} — Classes${termPhrase} start on ${startPretty}. Please submit your learning plan by ${duePretty} (1 week before start of classes) so approvers have 1 week for review.`,
+    emailText,
+  };
+};
+const buildSubmissionDueUnsubmittedNotice = ({ courseCode, classesStartDate, submissionDueDate, termLabel = '' }) => {
+  const duePretty = formatCalendarDay(submissionDueDate);
+  const startPretty = formatCalendarDay(classesStartDate);
+  const termPhrase = termLabel ? ` for ${termLabel}` : '';
+  const emailText = `your learning plan${termPhrase} has not yet been submitted as of the ${duePretty} submission deadline (1 week before classes start on ${startPretty}); submit now to allow approval before classes start`;
+  return {
+    title: `${courseCode}: Learning Plan Not Yet Submitted`,
+    message: `${courseCode} — Your learning plan${termPhrase} has not been submitted yet as of the ${duePretty} submission deadline (1 week before classes start on ${startPretty}). Submit immediately so reviewers can complete approval before classes begin.`,
+    emailText,
+  };
+};
 const someCodes = (codes, shown = 3) => codes.slice(0, shown).join(', ') + (codes.length > shown ? ` +${codes.length - shown} more` : '');
 const everyMultiple = (n, limit) => Number.isInteger(n) && n >= limit && n % limit === 0;
 const plural = (n, word = 'learning plan') => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -87,20 +145,21 @@ const claim = async (subject, kind, day) => {
   }
 };
 
-const notify = (recipientUserId, recipientRole, type, title, message, link, offeringId = null) =>
-  createNotification({ recipientUserId, recipientRole, type, title, message, link, offeringId, actorRole: 'SYSTEM' });
+const notify = (recipientUserId, recipientRole, type, title, message, link, offeringId = null, academicPeriodId = null) =>
+  createNotification({ recipientUserId, recipientRole, type, title, message, link, offeringId, academicPeriodId, actorRole: 'SYSTEM' });
 const mailOn = () => currentMode() !== 'off';
 const email = (to, courseCode, text) => sendMail({
   to, subject: `LPMS reminder: ${courseCode}`, text: `${courseCode} - ${text}.\n\nOpen LPMS and submit it from your assigned learning plans.`,
 });
 
-// Every plan with its people, stage and term deadline (the newest assignment of each offering).
+// Every plan with its people, stage, academic period calendar, and term deadline (the newest assignment of each offering).
 const loadPlans = async () => {
-  const [deadlines, termDue, assigns] = await Promise.all([
+  const [deadlines, termDue, periods, assigns] = await Promise.all([
     db.TermDeadline.findAll({ raw: true }),
     // The VPAA's learning-plan due date per term (services/termDueDates.js): used when the
     // program has no due date of its own in TermDeadlines.
     learningPlanDueDates(),
+    db.AcademicPeriod.findAll({ raw: true }),
     db.CourseOfferingAssignment.findAll({
       where: { pc_offering_id: { [Op.ne]: null } },
       include: [
@@ -123,14 +182,27 @@ const loadPlans = async () => {
     const wf = computeWorkflowState(logs, off);
     const own = deadlines.find((d) => Number(d.program_id) === Number(off.program_id)
       && String(d.school_year || '').trim() === String(off.school_year || '').trim() && semesterKey(d.semester) === semesterKey(off.semester)) || null;
+    // The program's own due date (TermDeadlines), else the VPAA's for the term (term_due_dates).
     const vpaaDue = termDue.get(Number(off.academic_period_id));
     const deadline = own || (vpaaDue ? { syllabus_due: vpaaDue, start_date: null, remind_before: '7,3,1,0', overdue_every: 3 } : null);
+    const period = periods.find((per) => (off.academic_period_id && Number(per.academic_period_id) === Number(off.academic_period_id))
+      || (a.academic_period_id && Number(per.academic_period_id) === Number(a.academic_period_id))
+      || (String(per.school_year || '').trim() === String(off.school_year || '').trim() && semesterKey(per.semester) === semesterKey(off.semester))) || null;
+    // The calendar milestones (deadlineHelper): the VPAA's days for the term when set.
+    const lp = deriveLearningPlanDeadline(period);
     const lastOf = (test) => [...logs].reverse().find(test) || null;
     const user = a.instructorUser;
     plans.push({
       offeringId: Number(a.pc_offering_id),
+      revisionNumber: Number(off.revision_number || 1),
       courseCode: off.course?.course_no || a.course_code || `Offering ${a.pc_offering_id}`,
       programId: Number(off.program_id),
+      academicPeriodId: Number(period?.academic_period_id || off.academic_period_id || a.academic_period_id) || null,
+      termLabel: period?.label || (off.semester && off.school_year ? `${off.semester} SY ${off.school_year}` : ''),
+      periodStatus: period?.status || null,
+      classesStartDate: lp.classesStartDate,
+      submissionDueDate: lp.submissionDueDate || dayOf(deadline?.syllabus_due),
+      advanceReminderDate: lp.advanceReminderDate,
       headId: Number(off.program?.program_head_id || off.program?.stakeholder_id) || null,
       deanId: Number(off.department?.stakeholder_id || off.program?.department?.stakeholder_id) || null,
       instructorId: Number(a.stakeholder_id) || null,
@@ -139,7 +211,7 @@ const loadPlans = async () => {
       stage: wf.stage,
       libraryPending: wf.libraryStatus === 'Pending',
       headPending: wf.programHeadStatus === 'Pending',
-      carried: off.carried_from_offering_id != null,
+      carried: off.carried_from_offering_id != null || Boolean(a.carried_over && !a.carry_confirmed_at),
       deadline,
       lastSubmittedAt: wf.lastSubmittedAt || null,
       lastLogAt: logs.length ? logs[logs.length - 1].createdAt : null,
@@ -156,11 +228,25 @@ const activeUser = async (id) => { const u = id ? await db.User.findByPk(id) : n
 const runReminders = async ({ now = new Date(), env = process.env, log = () => {} } = {}) => {
   const timeZone = timezoneOf(env);
   const clock = schoolClock(now, timeZone);
-  const result = { day: clock.day, startNotices: 0, sent: 0, quiet: 0, paused: 0, returned: 0, digests: 0, referenceDigests: 0, deanEscalations: 0, approverReminders: 0, skipped: null };
+  const result = {
+    day: clock.day,
+    twoWeeksAheadNotices: 0,
+    submissionDueNotices: 0,
+    startNotices: 0,
+    sent: 0,
+    quiet: 0,
+    paused: 0,
+    returned: 0,
+    digests: 0,
+    referenceDigests: 0,
+    deanEscalations: 0,
+    approverReminders: 0,
+    skipped: null,
+  };
   if (clock.hour < SEND_FROM_HOUR) { result.skipped = 'before the school day starts'; return result; }
 
   const plans = await loadPlans();
-  const waiting = plans.filter((p) => (p.stage === 'draft' || p.stage === 'returned') && !p.carried);
+  const waiting = plans.filter((p) => (p.stage === 'draft' || p.stage === 'returned') && !p.carried && p.periodStatus !== 'Closed');
   const ids = waiting.map((p) => p.offeringId);
   const paused = new Set((await db.ReminderPause.findAll({ raw: true })).map((p) => Number(p.offering_id)));
   const recent = new Set((await db.Notification.findAll({
@@ -168,14 +254,52 @@ const runReminders = async ({ now = new Date(), env = process.env, log = () => {
     attributes: ['offering_id'], raw: true,
   })).map((n) => Number(n.offering_id)));
   const instructorLink = '/instructor/assigned-courses';
+  const planLinkOf = (p) => `/courses/${p.offeringId}/${p.revisionNumber}/${p.stage === 'returned' ? 'returned' : 'draft'}`;
+
+  // 0a. 2 weeks ahead of start of classes: tell the instructor to submit by (classes_start - 7 days)
+  // 0b. 1 week ahead of start of classes: notify the instructor if they have not yet submitted
+  for (const p of waiting) {
+    if (!p.classesStartDate || !p.instructorId || !p.instructorActive) continue;
+    const win = learningPlanReminderWindow(p.classesStartDate, clock.day);
+    if (win.sendTwoWeeksAhead) {
+      if (paused.has(p.offeringId)) { result.paused += 1; continue; }
+      if (await claim(`offering:${p.offeringId}`, 'lp-two-weeks-ahead', win.advanceReminderDate)) {
+        const notice = buildTwoWeeksAheadNotice({
+          courseCode: p.courseCode,
+          classesStartDate: win.classesStartDate,
+          submissionDueDate: win.submissionDueDate,
+          termLabel: p.termLabel,
+        });
+        await notify(p.instructorId, 'Instructor', 'reminder', notice.title, notice.message, planLinkOf(p), p.offeringId, p.academicPeriodId);
+        if (mailOn() && p.instructorEmail) await email(p.instructorEmail, p.courseCode, notice.emailText);
+        recent.add(p.offeringId);
+        result.twoWeeksAheadNotices += 1;
+      }
+    } else if (win.sendSubmissionDueUnsubmitted) {
+      if (paused.has(p.offeringId)) { result.paused += 1; continue; }
+      if (await claim(`offering:${p.offeringId}`, 'lp-submission-due-unsubmitted', win.submissionDueDate)) {
+        const notice = buildSubmissionDueUnsubmittedNotice({
+          courseCode: p.courseCode,
+          classesStartDate: win.classesStartDate,
+          submissionDueDate: win.submissionDueDate,
+          termLabel: p.termLabel,
+        });
+        await notify(p.instructorId, 'Instructor', 'reminder', notice.title, notice.message, planLinkOf(p), p.offeringId, p.academicPeriodId);
+        if (mailOn() && p.instructorEmail) await email(p.instructorEmail, p.courseCode, notice.emailText);
+        recent.add(p.offeringId);
+        result.submissionDueNotices += 1;
+      }
+    }
+  }
 
   // 1. the term's start date (runs first, so a start day that is also a reminder day sends one notice)
   for (const p of waiting) {
     if (p.stage !== 'draft' || dayOf(p.deadline?.start_date) !== clock.day) continue;
-    if (!p.instructorId || !p.instructorActive || paused.has(p.offeringId)) continue;
+    if (!p.instructorId || !p.instructorActive || paused.has(p.offeringId) || recent.has(p.offeringId)) continue;
     if (!(await claim(`offering:${p.offeringId}`, 'start', clock.day))) continue;
-    const text = `start your learning plan${p.deadline?.syllabus_due ? ` (due ${dayOf(p.deadline.syllabus_due)})` : ''}`;
-    await notify(p.instructorId, 'Instructor', 'reminder', `${p.courseCode}: start your learning plan`, `${p.courseCode} — ${text}`, instructorLink, p.offeringId);
+    const dueDay = p.submissionDueDate || dayOf(p.deadline?.syllabus_due);
+    const text = `start your learning plan${dueDay ? ` (due ${dueDay})` : ''}`;
+    await notify(p.instructorId, 'Instructor', 'reminder', `${p.courseCode}: start your learning plan`, `${p.courseCode} — ${text}`, planLinkOf(p), p.offeringId, p.academicPeriodId);
     if (mailOn() && p.instructorEmail) await email(p.instructorEmail, p.courseCode, text);
     recent.add(p.offeringId);
     result.startNotices += 1;
@@ -183,7 +307,7 @@ const runReminders = async ({ now = new Date(), env = process.env, log = () => {
 
   // 2. due-date reminders
   for (const p of waiting) {
-    const due = dayOf(p.deadline?.syllabus_due);
+    const due = p.submissionDueDate || dayOf(p.deadline?.syllabus_due);
     if (!due || !p.instructorId || !p.instructorActive) continue;
     const days = daysUntil(due, clock.day);
     const kind = reminderKindFor(days, scheduleOf(p.deadline));
@@ -192,7 +316,7 @@ const runReminders = async ({ now = new Date(), env = process.env, log = () => {
     if (recent.has(p.offeringId)) { result.quiet += 1; continue; }
     if (!(await claim(`offering:${p.offeringId}`, kind, clock.day))) continue;
     const text = reminderText(days, p.stage === 'returned');
-    await notify(p.instructorId, 'Instructor', 'reminder', `${p.courseCode}: learning plan reminder`, `${p.courseCode} — ${text}`, instructorLink, p.offeringId);
+    await notify(p.instructorId, 'Instructor', 'reminder', `${p.courseCode}: learning plan reminder`, `${p.courseCode} — ${text}`, planLinkOf(p), p.offeringId, p.academicPeriodId);
     if (mailOn() && p.instructorEmail) {
       const sent = await email(p.instructorEmail, p.courseCode, text);
       if (sent.status === 'failed') log(`Reminder e-mail for offering ${p.offeringId} was not sent: ${sent.reason}`);
@@ -226,8 +350,9 @@ const runReminders = async ({ now = new Date(), env = process.env, log = () => {
       if (!p.headId) continue;
       const e = perHead.get(p.headId) || { total: 0, overdue: [], noDue: 0, noInstructor: 0 };
       e.total += 1;
-      const due = dayOf(p.deadline?.syllabus_due);
-      if (!due) e.noDue += 1; else if (daysUntil(due, clock.day) < 0) e.overdue.push(p.courseCode);
+      const due = p.submissionDueDate || dayOf(p.deadline?.syllabus_due);
+      const overdueStart = p.classesStartDate || due;
+      if (!due) e.noDue += 1; else if (overdueStart && daysUntil(overdueStart, clock.day) <= 0) e.overdue.push(p.courseCode);
       if (!p.instructorId || !p.instructorActive) e.noInstructor += 1;
       perHead.set(p.headId, e);
     }
@@ -251,12 +376,12 @@ const runReminders = async ({ now = new Date(), env = process.env, log = () => {
     }
   }
 
-  // 5. plans DEAN_OVERDUE_DAYS or more overdue: one summary per Dean on a day one of them reaches 7, 14, 21...
+  // 5. plans DEAN_OVERDUE_DAYS or more past start of classes: one summary per Dean on a day one of them reaches 7, 14, 21...
   const perDean = new Map();
   for (const p of waiting) {
-    const due = dayOf(p.deadline?.syllabus_due);
-    if (!p.deanId || !due || paused.has(p.offeringId)) continue;
-    const overdue = -daysUntil(due, clock.day);
+    const overdueStart = p.classesStartDate || dayOf(p.deadline?.syllabus_due);
+    if (!p.deanId || !overdueStart || paused.has(p.offeringId)) continue;
+    const overdue = -daysUntil(overdueStart, clock.day);
     if (overdue < DEAN_OVERDUE_DAYS) continue;
     const e = perDean.get(p.deanId) || { codes: [], trigger: false };
     e.codes.push(p.courseCode);
@@ -315,8 +440,8 @@ const startReminders = ({ env = process.env, log = console.log } = {}) => {
     running = true;
     try {
       const r = await runReminders({ env, log });
-      const total = r.startNotices + r.sent + r.returned + r.digests + r.referenceDigests + r.deanEscalations + r.approverReminders;
-      if (total) log(`[reminders] ${r.day}: start ${r.startNotices}, due ${r.sent}, returned ${r.returned}, digests ${r.digests}, references ${r.referenceDigests}, Dean escalations ${r.deanEscalations}, approvers ${r.approverReminders}.`);
+      const total = r.twoWeeksAheadNotices + r.submissionDueNotices + r.startNotices + r.sent + r.returned + r.digests + r.referenceDigests + r.deanEscalations + r.approverReminders;
+      if (total) log(`[reminders] ${r.day}: 2wk ${r.twoWeeksAheadNotices}, due-unsubmitted ${r.submissionDueNotices}, start ${r.startNotices}, due ${r.sent}, returned ${r.returned}, digests ${r.digests}, references ${r.referenceDigests}, Dean escalations ${r.deanEscalations}, approvers ${r.approverReminders}.`);
     } catch (err) {
       console.error(`[reminders] did not run: ${err.message}`);
     } finally {
@@ -329,4 +454,17 @@ const startReminders = ({ env = process.env, log = console.log } = {}) => {
   return timer;
 };
 
-module.exports = { runReminders, startReminders, claim, schoolClock, daysUntil, reminderKindFor, scheduleOf, reminderText };
+module.exports = {
+  runReminders,
+  startReminders,
+  claim,
+  schoolClock,
+  daysUntil,
+  reminderKindFor,
+  scheduleOf,
+  reminderText,
+  formatCalendarDay,
+  learningPlanReminderWindow,
+  buildTwoWeeksAheadNotice,
+  buildSubmissionDueUnsubmittedNotice,
+};

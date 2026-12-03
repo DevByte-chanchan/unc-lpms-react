@@ -23,14 +23,15 @@ const db = require('../models');
 const { planRowLinks } = require('./facultyMatch');
 const { syncOfferingForAssignment } = require('./offeringSyncService');
 const { unassignLeadInCurrentTerm } = require('./facultyStatusService');
-const { currentTerm } = require('./termGuard');
+const { currentTerm, isPeriodWritable } = require('./termGuard');
 
-/** The term that may be changed: the current term (services/termGuard.js), or null for any other. */
+/** The term that may be changed: the current term or an early-opened next term (services/termGuard.js), or null for any other. */
 async function editablePeriod(periodId) {
   const current = await currentTerm();
   if (!current) return null;
-  if (periodId && Number(periodId) !== Number(current.academic_period_id)) return null;
-  return current;
+  if (!periodId || Number(periodId) === Number(current.academic_period_id)) return current;
+  const period = await db.AcademicPeriod.findByPk(Number(periodId));
+  return period && isPeriodWritable(period, current) ? period : null;
 }
 
 /**

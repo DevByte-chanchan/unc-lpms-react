@@ -1,15 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import PeriodSelector from '../../../shared/PeriodSelector.jsx';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTermFilter } from '../../../shared/period.jsx';
 import { Link } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
-import TermBar from '../../../shared/TermBar.jsx';
-import { ChevronRight, Edit, XCircle, HelpCircle, List, Grid, ChevronDown, ChevronUp, Search, Download, Eye } from 'react-feather';
-import dt, { TwoLine, SearchBox, ShowingCount, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
+import { ChevronRight, Edit, XCircle, HelpCircle, ChevronDown, ChevronUp, Download, Eye, AlertTriangle } from 'react-feather';
+import dt, { TwoLine, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { fetchJson } from "../utils/api.js";
 import { useCurrentUser } from "../services/currentUser.jsx";
-import Select from "./Select.jsx";
-import { titleClass } from '../../../shared/PageTitle.jsx';
+import Page02Header from "./Page02Header.jsx";
+import { resolveLearningPlanDeadline, isLearningPlanOverdue } from '../../../shared/deadlines.js';
+import { buildSyllabusExportFile } from '../../submissions/utils/exportSyllabus.js';
+import { apiErrorMessage } from '../../submissions/utils/api.js';
+import PDFViewerModal from '../../submissions/components/PDFViewerModal.jsx';
+import unclogo from '../../submissions/assets/unclogo.png';
+import { alertDialog } from '../../../shared/shell/AppDialog.jsx';
 
 // --- Custom Date Formatters to Ensure Global Consistency ---
 // Short dates, e.g. "Jun 17, 2026" (shared table design).
@@ -64,8 +67,46 @@ const CoursesTable = () => {
     const [assignments, setAssignments] = useState([]);
     const [loading, setLoading] = useState(false);
     const [popup, setPopup] = useState({ open: false, data: null });
+    const [exportFile, setExportFile] = useState(null);
+    const [exportingId, setExportingId] = useState(null);
+    const exportFileRef = useRef(null);
+    exportFileRef.current = exportFile;
 
-    // Handle Status Constraints based on Year Selection
+    useEffect(() => () => {
+        if (exportFileRef.current?.file_url) {
+            URL.revokeObjectURL(exportFileRef.current.file_url);
+        }
+    }, []);
+
+    const closeExportModal = () => {
+        if (exportFile?.file_url) URL.revokeObjectURL(exportFile.file_url);
+        setExportFile(null);
+    };
+
+    const handleExport = async (row) => {
+        if (exportingId !== null) return;
+        const pcId = getOfferingID(row);
+        const revNum = getRevNum(row) || 1;
+        const code = getCode(row);
+        setExportingId(pcId);
+        try {
+            const logoUrl = new URL(unclogo, window.location.origin).href;
+            const file = await buildSyllabusExportFile({ pcId, revNum, code, workflow: null, logoUrl });
+            setExportFile({
+                ...file,
+                instructor_name: file.instructor_name !== '—' ? file.instructor_name : (row.instructor_name || user?.name || '—'),
+                course_name: file.course_name || getName(row),
+                submission_date: file.submission_date || row.date_submitted || null,
+            });
+        } catch (err) {
+            console.warn('Export failed:', err);
+            alertDialog(`The learning plan could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' });
+        } finally {
+            setExportingId(null);
+        }
+    };
+
+    // Handle Status Constraints based on Term Selection
     useEffect(() => {
         if (termFilter.isPastTerm) {
             setStatuses(["APPROVED"]);
@@ -74,7 +115,7 @@ const CoursesTable = () => {
             setStatuses(statusesOptions);
             setSelectedStatus("DRAFT");
         }
-    }, [selectedYear, currentYear]);
+    }, [selectedYear, selectedSem, termFilter.isPastTerm]);
 
     // Fetch data whenever Year, Semester, or logged-in user changes
     useEffect(() => {
@@ -338,6 +379,35 @@ const CoursesTable = () => {
         );
     };
 
+    const getDeadlineMeta = (row, overallStatus) => {
+        const isApproved = selectedStatus === 'APPROVED' || overallStatus === 'Approved';
+        const lpMeta = resolveLearningPlanDeadline(row, termFilter.period);
+        const overdue = isLearningPlanOverdue(lpMeta, isApproved);
+        return { ...lpMeta, isApproved, overdue };
+    };
+
+    const renderCourseCodeWithOverdue = (code, meta) => {
+        const dueLabel = meta.deadlineDate ? shortDate(meta.deadlineDate) : '';
+        const classesStartLabel = meta.classesStartDate ? shortDate(meta.classesStartDate) : '';
+        const overdueTitle = classesStartLabel
+            ? `Overdue — classes started ${classesStartLabel}${dueLabel ? ` (submission due ${dueLabel})` : ''}`
+            : (dueLabel ? `Submission due ${dueLabel}` : 'Overdue');
+        return (
+            <span className={styles.codeBadgeGroup}>
+                <span className={styles.cardCode}>{code}</span>
+                {meta.overdue && (
+                    <span
+                        className={styles.inlineOverduePill}
+                        title={overdueTitle}
+                    >
+                        <AlertTriangle size={11} aria-hidden="true" />
+                        Overdue
+                    </span>
+                )}
+            </span>
+        );
+    };
+
     const CourseCard = ({ row, overallStatus, selectedStatus }) => {
         const [expanded, setExpanded] = useState(false);
         const logs = row.logs || row.workflowLogs || [];
@@ -351,6 +421,8 @@ const CoursesTable = () => {
         const isApproved = selectedStatus === 'APPROVED' || overallStatus === 'Approved';
         const approverStatuses = buildApproverStatus(row, isApproved);
         const hasDetails = !isDraft; // Expandable if not draft
+        const deadlineMeta = getDeadlineMeta(row, overallStatus);
+        const dueLabel = deadlineMeta.deadlineDate ? shortDate(deadlineMeta.deadlineDate) : '';
 
         let actionElement = null;
         if (selectedStatus === 'DRAFT' || selectedStatus === 'APPROVED') {
@@ -387,10 +459,10 @@ const CoursesTable = () => {
             <div className={styles.gridCard}>
                 <div className={styles.cardMain}>
                     <div className={styles.cardHeader}>
-                        <span className={styles.cardCode}>{getCode(row)}</span>
+                        {renderCourseCodeWithOverdue(getCode(row), deadlineMeta)}
                         <span className={styles.cardDate}>{formatDate(row.date_assigned)}</span>
                     </div>
-                    <div className={styles.cardTitle}>{getName(row)}</div>
+                    <div className={styles.cardTitle} title={getName(row)}>{getName(row)}</div>
                     <div className={styles.cardFooter}>
                         <div className={styles.cardActionsGroup}>
                             {actionElement}
@@ -399,9 +471,13 @@ const CoursesTable = () => {
                                     type="button"
                                     className={styles.gridExportBtn}
                                     title="Export Learning Plan"
-                                    onClick={(e) => { e.preventDefault(); }}
+                                    disabled={exportingId !== null}
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        handleExport(row);
+                                    }}
                                 >
-                                    Export
+                                    {exportingId === getOfferingID(row) ? 'Exporting…' : 'Export'}
                                     <Download size={14} />
                                 </button>
                             )}
@@ -491,61 +567,37 @@ const CoursesTable = () => {
         );
     };
 
+    const visibleStatuses = termFilter.isPastTerm
+        ? statusesOptions.filter((status) => status === 'APPROVED' || (statusCounts[status] || 0) > 0)
+        : statuses;
+
+    const headerStatusTabs = visibleStatuses.map((status) => ({
+        key: status,
+        label: status.charAt(0) + status.slice(1).toLowerCase(),
+        count: statusCounts[status] || 0,
+    }));
+
     return (
         <div className={styles['courses-table']}>
-            <div className={`${styles.header} ${styles.listHeader}`}>
-                <div className={styles.headerLeft}>
-                    <h1 className={titleClass}>Assigned Learning Plans</h1>
-                </div>
-            </div>
-
-            {/* Current Term row under the title (shared/TermBar.jsx), with the status filter on its right. */}
-            <TermBar
-                right={
-                    <div className={styles['filter-container']}>
-                        <div className={styles['segmented-control']}>
-                            {statuses.map((status) => {
-                                const count = statusCounts[status] || 0;
-                                return (
-                                    <button
-                                        key={status}
-                                        type="button"
-                                        className={`${styles['control-item']} ${selectedStatus === status ? styles['active'] : ''}`}
-                                        onClick={() => handleStatusChange({ target: { value: status } })}
-                                    >
-                                        <span>{status.charAt(0) + status.slice(1).toLowerCase()}</span>
-                                        <span className={styles.itemBadge}>{count}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
-                }
+            {/* PAGE-02: Two-Tier Studio Header (Term picker only — no Exam Period selector) */}
+            <Page02Header
+                title="Assigned Learning Plans"
+                subtitle="Compose, submit, and monitor your assigned course learning plans."
+                statusTabs={headerStatusTabs}
+                selectedStatus={selectedStatus}
+                onSelectStatus={(status) => handleStatusChange({ target: { value: status } })}
+                searchValue={searchTerm}
+                onSearchChange={setSearchTerm}
+                searchPlaceholder="Search course code or name..."
+                searchLabel="Search course code or name"
+                showCount={!loading}
+                visibleCount={filteredRows.length}
+                unitNoun="learning plans"
+                viewMode={layoutMode}
+                onViewModeChange={setLayoutMode}
             />
 
-            {/* EXTRACTED SEARCH AND VIEW CHANGERS BLOCK */}
-            <div className={styles.tableControlsOuter}>
-                <SearchBox value={searchTerm} onChange={setSearchTerm} placeholder="Search course code or name…" label="Search course code or name" />
-                {!loading && <ShowingCount count={filteredRows.length} noun="learning plans" />}
-                
-                <div className={styles.layoutToggles}>
-                    <button
-                        className={`${styles.toggleBtn} ${layoutMode === 'list' ? styles.active : ''}`}
-                        onClick={() => setLayoutMode('list')}
-                        title="List View"
-                    >
-                        <List size={18} />
-                    </button>
-                    <button
-                        className={`${styles.toggleBtn} ${layoutMode === 'grid' ? styles.active : ''}`}
-                        onClick={() => setLayoutMode('grid')}
-                        title="Grid View"
-                    >
-                        <Grid size={18} />
-                    </button>
-                </div>
-            </div>
-
+            <div className={styles.workspaceBody}>
             {loading && <div style={{ padding: '0 10px', color: '#666' }}>Loading...</div>}
 
             {!loading && layoutMode === 'list' && (
@@ -562,10 +614,18 @@ const CoursesTable = () => {
                             </tr>
                             </thead>
                             <tbody>
-                            {filteredRows.map((row, index) => (
+                            {filteredRows.map((row, index) => {
+                                const overallStatus = computeOverallStatus(row);
+                                const deadlineMeta = getDeadlineMeta(row, overallStatus);
+                                return (
                                 <tr key={index}>
                                     <td className={dt.cDate}>{formatDate(row.date_assigned)}</td>
-                                    <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
+                                    <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}>
+                                        <TwoLine
+                                            primary={renderCourseCodeWithOverdue(getCode(row), deadlineMeta)}
+                                            secondary={getName(row)}
+                                        />
+                                    </td>
                                     {selectedStatus === 'APPROVED' && <td className={dt.cDate}>{formatDate(row.date_approved)}</td>}
                                     <td className={dt.cActions}>
                                         {selectedStatus === 'APPROVED' ? (
@@ -579,9 +639,13 @@ const CoursesTable = () => {
                                                     type="button"
                                                     className={`${dt.btn} ${dt.btnSolid}`}
                                                     title="Export Learning Plan"
-                                                    onClick={(e) => { e.preventDefault(); }}
+                                                    disabled={exportingId !== null}
+                                                    onClick={(e) => {
+                                                        e.preventDefault();
+                                                        handleExport(row);
+                                                    }}
                                                 >
-                                                    <Download size={14} aria-hidden="true" /> Export
+                                                    <Download size={14} aria-hidden="true" /> {exportingId === getOfferingID(row) ? 'Exporting…' : 'Export'}
                                                 </button>
                                                 <button onClick={() => openPopup(row)} className={styles.info} title="View workflow status">
                                                     <HelpCircle size={18} />
@@ -598,7 +662,8 @@ const CoursesTable = () => {
                                         )}
                                     </td>
                                 </tr>
-                            ))}
+                                );
+                            })}
                             {filteredRows.length === 0 && (
                                 <tr>
                                     <td colSpan={4} className={dt.empty}>
@@ -623,10 +688,16 @@ const CoursesTable = () => {
                             <tbody>
                             {filteredRows.map((row, index) => {
                                 const overallStatus = computeOverallStatus(row);
+                                const deadlineMeta = getDeadlineMeta(row, overallStatus);
                                 return (
                                     <tr key={index}>
                                         <td className={dt.cDate}>{formatDate(row.date_assigned)}</td>
-                                        <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={getCode(row)} secondary={getName(row)} /></td>
+                                        <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}>
+                                            <TwoLine
+                                                primary={renderCourseCodeWithOverdue(getCode(row), deadlineMeta)}
+                                                secondary={getName(row)}
+                                            />
+                                        </td>
 
                                         <td className={dt.cActions}>
                                             <div className={dt.rowActions}>
@@ -677,6 +748,15 @@ const CoursesTable = () => {
             )}
 
             {popup.open && <DetailsPopup data={popup.data} onClose={closePopup} />}
+
+            {exportFile && (
+                <PDFViewerModal
+                    file={exportFile}
+                    kind="Syllabus"
+                    onClose={closeExportModal}
+                />
+            )}
+            </div>
         </div>
     );
 };

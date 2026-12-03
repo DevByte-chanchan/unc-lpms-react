@@ -1,11 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import PeriodSelector from '../../../shared/PeriodSelector.jsx';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTermFilter } from '../../../shared/period.jsx';
 import { Link, useNavigate } from 'react-router-dom';
-import { ExternalLink, ChevronRight, Edit, ChevronDown, ChevronUp } from 'react-feather';
-import Select from './Select.jsx';
+import { ChevronRight, Edit, ChevronDown, ChevronUp, AlertTriangle, Download } from 'react-feather';
 import { fetchJson } from '../utils/api.js';
 import { useCurrentUser } from '../services/currentUser.jsx';
+import { shortDate } from '../../../shared/table/DataTable.jsx';
+import { resolveLearningPlanDeadline, isLearningPlanOverdue } from '../../../shared/deadlines.js';
+import { buildSyllabusExportFile } from '../../submissions/utils/exportSyllabus.js';
+import { apiErrorMessage } from '../../submissions/utils/api.js';
+import PDFViewerModal from '../../submissions/components/PDFViewerModal.jsx';
+import unclogo from '../../submissions/assets/unclogo.png';
+import { alertDialog } from '../../../shared/shell/AppDialog.jsx';
+import DashPanelHeader from './DashPanelHeader.jsx';
 import styles from '../styles/Dashboard.module.sass';
 
 const formatDate = (dateString) => {
@@ -77,7 +83,7 @@ const buildApproverStatus = (row, isApproved) => {
     return result;
 };
 
-const MiniCourseCard = ({ row, selectedStatus }) => {
+const MiniCourseCard = ({ row, selectedStatus, fallbackTerm, onExport, exportingId }) => {
     const [expanded, setExpanded] = useState(false);
 
     const getCode = (row) => {
@@ -108,6 +114,14 @@ const MiniCourseCard = ({ row, selectedStatus }) => {
     const isDraft = selectedStatus === 'DRAFT';
     const isApproved = selectedStatus === 'APPROVED' || overall === 'approved';
     const hasDetails = !isDraft; // Expandable if pending, returned, approved
+
+    const lpMeta = resolveLearningPlanDeadline(row, fallbackTerm);
+    const isOverdue = isLearningPlanOverdue(lpMeta, isApproved);
+    const dueLabel = lpMeta.deadlineDate ? shortDate(lpMeta.deadlineDate) : '';
+    const classesStartLabel = lpMeta.classesStartDate ? shortDate(lpMeta.classesStartDate) : '';
+    const overdueTitle = classesStartLabel
+        ? `Overdue — classes started ${classesStartLabel}${dueLabel ? ` (submission due ${dueLabel})` : ''}`
+        : (dueLabel ? `Submission due ${dueLabel}` : 'Overdue');
 
     const logs = row.logs || row.workflowLogs || [];
     const submissionLogs = logs
@@ -144,14 +158,42 @@ const MiniCourseCard = ({ row, selectedStatus }) => {
         <div className={styles.miniCard}>
             <div className={styles.miniCardMain}>
                 <div className={styles.miniCardHeader}>
-                    <span className={styles.miniCardCode}>{getCode(row)}</span>
+                    <div className={styles.miniCodeBadgeGroup}>
+                        <span className={styles.miniCardCode}>{getCode(row)}</span>
+                        {isOverdue && (
+                            <span
+                                className={styles.miniOverduePill}
+                                title={overdueTitle}
+                            >
+                                <AlertTriangle size={10} aria-hidden="true" />
+                                Overdue
+                            </span>
+                        )}
+                    </div>
                     <span className={styles.miniCardDate}>{formatDate(row.date_assigned)}</span>
                 </div>
                 <div className={styles.miniCardTitle} title={getName(row)}>
                     {getName(row)}
                 </div>
                 <div className={styles.miniCardFooter}>
-                    {actionBtn}
+                    <div className={styles.miniCardActionsGroup}>
+                        {actionBtn}
+                        {isApproved && typeof onExport === 'function' && (
+                            <button
+                                type="button"
+                                className={styles.miniActionBtn}
+                                title="Export Learning Plan"
+                                disabled={exportingId !== null}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    onExport(row);
+                                }}
+                            >
+                                {exportingId === offeringId ? 'Exporting…' : 'Export'}
+                                <Download size={12} />
+                            </button>
+                        )}
+                    </div>
                     {hasDetails && (
                         <button
                             type="button"
@@ -299,6 +341,47 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
     const [selectedStatus, setSelectedStatus] = useState('DRAFT');
     const [fetchedAssignments, setFetchedAssignments] = useState(null);
     const [fetching, setFetching] = useState(false);
+    const [exportFile, setExportFile] = useState(null);
+    const [exportingId, setExportingId] = useState(null);
+    const exportFileRef = useRef(null);
+    exportFileRef.current = exportFile;
+
+    useEffect(() => () => {
+        if (exportFileRef.current?.file_url) {
+            URL.revokeObjectURL(exportFileRef.current.file_url);
+        }
+    }, []);
+
+    const closeExportModal = () => {
+        if (exportFile?.file_url) URL.revokeObjectURL(exportFile.file_url);
+        setExportFile(null);
+    };
+
+    const handleExport = async (row) => {
+        if (exportingId !== null) return;
+        const pco = row.ProgramCourseOffering || {};
+        const course = pco.Course || {};
+        const pcId = pco.pc_offering_id || row.pc_offering_id;
+        const revNum = pco.revision_number ?? 1;
+        const code = course.course_no || course.code || course.course_id || pco.course_id || row.pc_offering_id || '-';
+        const name = course.course_title || course.title || course.name || pco.course_description || '-';
+        setExportingId(pcId);
+        try {
+            const logoUrl = new URL(unclogo, window.location.origin).href;
+            const file = await buildSyllabusExportFile({ pcId, revNum, code, workflow: null, logoUrl });
+            setExportFile({
+                ...file,
+                instructor_name: file.instructor_name !== '—' ? file.instructor_name : (row.instructor_name || user?.name || '—'),
+                course_name: file.course_name || name,
+                submission_date: file.submission_date || row.date_submitted || null,
+            });
+        } catch (err) {
+            console.warn('Export failed:', err);
+            alertDialog(`The learning plan could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' });
+        } finally {
+            setExportingId(null);
+        }
+    };
 
     const isDefaultCurrentTerm = !termFilter.isPastTerm;
     const isPastYear = termFilter.isPastTerm;
@@ -306,10 +389,10 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
     useEffect(() => {
         if (isPastYear) {
             setSelectedStatus('APPROVED');
-        } else if (selectedStatus === 'APPROVED' && isDefaultCurrentTerm) {
+        } else if (isDefaultCurrentTerm) {
             setSelectedStatus('DRAFT');
         }
-    }, [selectedYear]);
+    }, [selectedYear, selectedSem, isPastYear, isDefaultCurrentTerm]);
 
     useEffect(() => {
         if (isDefaultCurrentTerm) {
@@ -358,62 +441,33 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
         { key: 'RETURNED', label: 'Returned', countKey: 'returned' },
         { key: 'APPROVED', label: 'Approved', countKey: 'approved' },
     ];
-    const statusTabs = isPastYear ? allStatusTabs.filter(t => t.key === 'APPROVED') : allStatusTabs;
+    const statusTabs = isPastYear
+        ? allStatusTabs.filter((t) => t.key === 'APPROVED' || (displayCounts[t.countKey] ?? 0) > 0)
+        : allStatusTabs;
 
     const filteredRows = activeAssignments.filter((row) => {
         const status = String(computeOverallStatus(row) || 'Draft').toUpperCase();
         return status === selectedStatus;
     });
 
+    const headerTabs = statusTabs.map((tab) => ({
+        key: tab.key,
+        label: tab.label,
+        count: displayCounts[tab.countKey] ?? 0,
+    }));
+
     return (
-        <div className={styles.blockCard}>
-            {/* Header */}
-            <div className={styles.blockHeader}>
-                <div className={styles.blockTitleGroup}>
-                    <h3>Assigned Learning Plans</h3>
-                    <span className={styles.totalBadge}>
-                        Total: {displayCounts.total ?? activeAssignments.length}
-                    </span>
-                </div>
-
-                <div className={styles.headerActions}>
-                    {/* Year & Semester dropdowns — left of status filter */}
-                    <div className={styles.miniTermFilters}>
-                        {/* The app-wide Current Term selector (same terms on every page). */}
-                        <PeriodSelector prominent={false} />
-                    </div>
-
-                    {/* Status filter tabs / segmented control */}
-                    <div className={styles.segmentedControl}>
-                        {statusTabs.map((tab) => {
-                            const active = selectedStatus === tab.key;
-                            const count = displayCounts[tab.countKey] ?? 0;
-                            return (
-                                <button
-                                    key={tab.key}
-                                    type="button"
-                                    className={`${styles.controlItem} ${active ? styles.active : ''}`}
-                                    onClick={() => setSelectedStatus(tab.key)}
-                                >
-                                    <span>{tab.label}</span>
-                                    <span className={styles.itemBadge}>{count}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    {/* ExternalLink icon button directing to actual assigned course offerings page */}
-                    <button
-                        type="button"
-                        className={styles.goToIconBtn}
-                        onClick={() => navigate('/assigned-courses')}
-                        title="Go to Assigned Learning Plans"
-                        aria-label="Go to Assigned Learning Plans"
-                    >
-                        <ExternalLink size={20} color="#334155" />
-                    </button>
-                </div>
-            </div>
+        <section className={styles.blockCard}>
+            {/* DASH-10: Document Sheet Folder Tabs Header */}
+            <DashPanelHeader
+                title="Assigned Learning Plans"
+                totalCount={displayCounts.total ?? activeAssignments.length}
+                statusTabs={headerTabs}
+                selectedStatus={selectedStatus}
+                onSelectStatus={setSelectedStatus}
+                onExpand={() => navigate('/assigned-courses')}
+                expandTitle="Go to Assigned Learning Plans"
+            />
 
             {/* Content Body */}
             <div className={styles.blockBody}>
@@ -426,12 +480,26 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
                 ) : (
                     <div className={styles.miniGridContainer}>
                         {filteredRows.map((row, idx) => (
-                            <MiniCourseCard key={row.co_assign_id || idx} row={row} selectedStatus={selectedStatus} />
+                            <MiniCourseCard
+                                key={row.co_assign_id || idx}
+                                row={row}
+                                selectedStatus={selectedStatus}
+                                fallbackTerm={termFilter.period}
+                                onExport={handleExport}
+                                exportingId={exportingId}
+                            />
                         ))}
                     </div>
                 )}
             </div>
-        </div>
+            {exportFile && (
+                <PDFViewerModal
+                    file={exportFile}
+                    kind="Syllabus"
+                    onClose={closeExportModal}
+                />
+            )}
+        </section>
     );
 };
 

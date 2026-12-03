@@ -56,9 +56,34 @@ export const weekRowsOf = (coverage) => {
   return rows
 }
 
+// Extract exam divider rows (PRELIM, MIDTERM, SEMIFINAL, FINAL) computed by the server
+// for each Course Outcome, including distributed week and contact hours for MIDTERM & FINAL.
+export const examDividersOf = (coverage) => {
+  if (!Array.isArray(coverage?.courseOutcomes)) {
+    return Array.isArray(coverage?.examDividers) ? coverage.examDividers : []
+  }
+  return coverage.courseOutcomes
+    .map((co, idx) => {
+      if (!co?.examDivider) return null
+      return {
+        coNumber: co.coNumber ?? (idx + 1),
+        id: co.examDivider.id || '',
+        label: co.examDivider.label || co.examDivider.id || '',
+        deliveryWeek: co.examDivider.deliveryWeek || '',
+        allocatedTime: co.examDivider.allocatedTime || '',
+      }
+    })
+    .filter(Boolean)
+}
+
 // The coverage with `ilos` filled from its weeks, for readers that still expect one row per entry.
 export const withWeekRows = (coverage) => (Array.isArray(coverage?.courseOutcomes)
-  ? { ...coverage, ilos: weekRowsOf(coverage) }
+  ? {
+      ...coverage,
+      ilos: weekRowsOf(coverage),
+      examDividers: examDividersOf(coverage),
+      weeklyContactHours: coverage.weeklyContactHours ?? null,
+    }
   : coverage)
 
 // 'CO2-W3' -> { coIndex: 2, weekIndex: 3 }; 'CO1-O' -> week 1 of CO1; an old 'CO2-ILO1' -> { coIndex, iloIndex }.

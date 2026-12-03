@@ -1,6 +1,7 @@
 'use strict';
 
 const db = require('../models');
+const { computeCourseScheduleMeta } = require('../utils/courseScheduleHelper');
 
 /**
  * MySQL-8-safe Offering Revision & Carry-Over Service (M3 Submissions + M2 Copy-on-Write)
@@ -22,6 +23,11 @@ async function cloneOfferingContent(sourceOfferingId, {
       err.status = 404;
       throw err;
     }
+
+    const course = source.course_id
+      ? await db.Course.findByPk(Number(source.course_id), { transaction: t })
+      : null;
+    const scheduleMeta = computeCourseScheduleMeta(course, source);
 
     const newOffering = await db.ProgramCourseOffering.create({
       course_id: source.course_id,
@@ -72,8 +78,12 @@ async function cloneOfferingContent(sourceOfferingId, {
         const nIlo = await db.IntendedLearningOutcome.create({
           co_id: newCo.co_id,
           description: sIlo.description,
-          hours: sIlo.hours,
-          weeks: sIlo.weeks,
+          hours: sIlo.is_orientation && scheduleMeta.hasCourseScheduleData
+            ? scheduleMeta.orientationHours
+            : sIlo.hours,
+          weeks: sIlo.is_orientation && scheduleMeta.hasCourseScheduleData
+            ? scheduleMeta.orientationWeeks
+            : sIlo.weeks,
           assessment_tool: sIlo.assessment_tool,
           is_orientation: sIlo.is_orientation,
           prelim_weight: sIlo.prelim_weight,
@@ -94,7 +104,8 @@ async function cloneOfferingContent(sourceOfferingId, {
         transaction: t,
       });
       for (const sW of sWeeks) {
-        const nW = await db.Week.create({ co_id: newCo.co_id, hours: sW.hours }, { transaction: t });
+        const resolvedHours = scheduleMeta.hasCourseScheduleData ? scheduleMeta.totalWeeklyHours : sW.hours;
+        const nW = await db.Week.create({ co_id: newCo.co_id, hours: resolvedHours }, { transaction: t });
         weekIdMap.set(sW.week_id, nW.week_id);
       }
     }

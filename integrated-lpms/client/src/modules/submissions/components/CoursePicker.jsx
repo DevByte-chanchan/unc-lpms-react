@@ -7,7 +7,7 @@ import styles from '../styles/CoursePicker.module.sass'
 // picks, Escape closes. Replaces a long native dropdown that had to be scrolled through.
 //   options  [{ id, code, name, label }] (utils/offeringLabels.js courseOptions)
 //   status   optional { [id]: { complete, missing } }: adds the All / Complete / Incomplete filter and a badge
-const FILTERS = [['all', 'All'], ['complete', 'Complete'], ['incomplete', 'Incomplete']]
+const FILTERS = [['all', 'All'], ['complete', 'Uploaded'], ['incomplete', 'Not uploaded']]
 
 const termOf = (o) => o.label.split(' · ').slice(1).join(' · ')
 
@@ -33,8 +33,14 @@ const CoursePicker = ({ options = [], value, onChange, status = null, loading = 
     if (!open) return undefined
     searchRef.current?.focus()
     const away = (e) => { if (!rootRef.current?.contains(e.target)) setOpen(false) }
+    // the page scrolling under the panel (it would slide over the sticky header) or the side menu opening over the
+    // page closes it; scrolling the course list itself does not
+    const onScroll = (e) => { if (!(e.target instanceof Node && rootRef.current?.contains(e.target))) setOpen(false) }
+    const onOver = (e) => { if (e.target.closest?.('nav[aria-label="Main navigation"]')) setOpen(false) }
     document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
+    document.addEventListener('scroll', onScroll, true)
+    document.addEventListener('pointerover', onOver)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('scroll', onScroll, true); document.removeEventListener('pointerover', onOver) }
   }, [open])
 
   const pick = (o) => { if (!o) return; onChange(o.id); setOpen(false); setQuery('') }
@@ -81,7 +87,7 @@ const CoursePicker = ({ options = [], value, onChange, status = null, loading = 
                     <span><strong>{o.code}</strong> {o.name}</span>
                     <span className={styles.term}>{termOf(o)}</span>
                   </span>
-                  {state && <span className={`${styles.badge} ${state === 'complete' ? styles.badgeOk : styles.badgeWarn}`}>{state === 'complete' ? 'Complete' : `${status[o.id].missing} missing`}</span>}
+                  {state && <span className={`${styles.badge} ${state === 'complete' ? styles.badgeOk : styles.badgeWarn}`}>{state === 'complete' ? 'Uploaded' : status[o.id].source === 'none' ? 'Not uploaded' : `${status[o.id].missing} missing`}</span>}
                   {o.id === value && <Check size={15} aria-hidden="true" className={styles.check} />}
                 </li>
               )

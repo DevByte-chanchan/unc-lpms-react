@@ -14,6 +14,10 @@ const {
     markOfferingModified
 } = require('../../utils/versionHelper');
 const {
+    computeCourseScheduleMeta,
+    resolveEffectiveWeekHours
+} = require('../../utils/courseScheduleHelper');
+const {
     loadCourseReferencesWithCache,
     formatReferenceWithToc,
     resolveCourseReferencesTocs,
@@ -94,43 +98,9 @@ async function resolveWeekRecord(rawId) {
     return week;
 }
 
-// Helper: Calculate weekly contact hours from Course credit & contact_hrs
-function computeWeeklyContactHoursFromCourse(course) {
-    let lecCredits = 0;
-    let labCredits = 0;
-    if (course && course.credit) {
-        const lecMatch = String(course.credit).match(/(\d+)\s*LEC/i);
-        const labMatch = String(course.credit).match(/(\d+)\s*LAB/i);
-        if (lecMatch) lecCredits = parseInt(lecMatch[1], 10);
-        if (labMatch) labCredits = parseInt(labMatch[1], 10);
-    }
-    if (lecCredits === 0 && labCredits === 0) {
-        lecCredits = 2;
-        labCredits = 1;
-    }
-
-    let lecContactHours = lecCredits * 1;
-    let labContactHours = labCredits * 3;
-    if (course && course.contact_hrs) {
-        const lecHrsMatch = String(course.contact_hrs).match(/(\d+)\s*Hrs?\s*Lec/i);
-        const labHrsMatch = String(course.contact_hrs).match(/(\d+)\s*Hrs?\s*Lab/i);
-        if (lecHrsMatch) lecContactHours = parseInt(lecHrsMatch[1], 10);
-        if (labHrsMatch) labContactHours = parseInt(labHrsMatch[1], 10);
-    }
-
-    const totalWeeklyHours = (lecContactHours + labContactHours) || 5;
-    const orientationHours = (lecContactHours > 0 && lecContactHours < totalWeeklyHours)
-        ? lecContactHours
-        : Math.min(2, Math.max(1, totalWeeklyHours - 1));
-
-    return {
-        lecCredits,
-        labCredits,
-        lecContactHours,
-        labContactHours,
-        totalWeeklyHours,
-        orientationHours
-    };
+// Helper: Calculate weekly contact hours & schedule metadata from Course credit & contact_hrs
+function computeWeeklyContactHoursFromCourse(course, offering = null) {
+    return computeCourseScheduleMeta(course, offering);
 }
 
 // GET /api/topics/week-context/:weekId
@@ -169,12 +139,18 @@ async function getWeekContext(req, res) {
         const courseCredit = course?.credit || '';
         const courseContactHrs = course?.contact_hrs || '';
 
+        const scheduleMeta = computeWeeklyContactHoursFromCourse(course, pco);
         const {
             lecContactHours,
             labContactHours,
             totalWeeklyHours,
-            orientationHours
-        } = computeWeeklyContactHoursFromCourse(course);
+            orientationHours,
+            courseHasLab,
+            examWeekHours,
+            totalExamHours,
+            totalSemesterHours,
+            netTeachingHours
+        } = scheduleMeta;
 
         // Fetch all Course Outcomes for this offering to determine CO number, ILOs, and global week numbers
         const allCos = await CourseOutcome.findAll({
@@ -256,12 +232,14 @@ async function getWeekContext(req, res) {
             for (let wIdx = 0; wIdx < coWeeksList.length; wIdx++) {
                 const w = coWeeksList[wIdx];
                 const seqWeekNumber = currentWeekCounter++;
-                const rawWeekHours = Number(w.hours) || totalWeeklyHours;
                 const cNum = cIdx + 1;
 
-                const effectiveHours = (cNum === 1 && wIdx === 0)
-                    ? Math.max(1, rawWeekHours - orientationHours)
-                    : rawWeekHours;
+                const effectiveHours = resolveEffectiveWeekHours({
+                    weekHours: w.hours,
+                    scheduleMeta,
+                    isOrientation: false,
+                    isFirstWeekOfCourse: cNum === 1 && wIdx === 0
+                });
 
                 const weekComments = commentCountsByWeek[Number(w.week_id)] || { topics: 0, tlas: 0, references: 0, total: 0 };
 
@@ -368,9 +346,15 @@ async function getWeekContext(req, res) {
             courseDescription,
             courseCredit,
             courseContactHrs,
+            courseHasLab,
             lecContactHours,
             labContactHours,
             totalWeeklyHours,
+            orientationHours,
+            examWeekHours,
+            totalExamHours,
+            totalSemesterHours,
+            netTeachingHours,
             coNumber,
             periodShort: activePeriodInfo.periodShort,
             periodLabel: activePeriodInfo.periodLabel,
@@ -1806,7 +1790,7 @@ async function suggestTopicsWithAI(req, res) {
                                 dbCourseTitle = c.course_title || '';
                                 dbCredit = c.credit || '';
                                 dbContactHrs = c.contact_hrs || '';
-                                const hrsInfo = computeWeeklyContactHoursFromCourse(c);
+                                const hrsInfo = computeWeeklyContactHoursFromCourse(c, pco);
 
                                 // Respect effective weekly hours (Week 1 CO 1 splits with Course Orientation)
                                 const [allCos, coWeeks] = await Promise.all([
@@ -1825,15 +1809,13 @@ async function suggestTopicsWithAI(req, res) {
                                 ]);
                                 const isFirstCo = allCos.length > 0 && Number(allCos[0].co_id) === Number(co.co_id);
                                 const isFirstWeekOfCo = coWeeks.length > 0 && Number(coWeeks[0].week_id) === Number(week.week_id);
-                                const rawWeekHours = Number(week.hours) || hrsInfo.totalWeeklyHours;
 
-                                if (isOrientation) {
-                                    dbEffectiveWeeklyHours = hrsInfo.orientationHours;
-                                } else if (isFirstCo && isFirstWeekOfCo) {
-                                    dbEffectiveWeeklyHours = Math.max(1, rawWeekHours - hrsInfo.orientationHours);
-                                } else {
-                                    dbEffectiveWeeklyHours = rawWeekHours;
-                                }
+                                dbEffectiveWeeklyHours = resolveEffectiveWeekHours({
+                                    weekHours: week.hours,
+                                    scheduleMeta: hrsInfo,
+                                    isOrientation,
+                                    isFirstWeekOfCourse: isFirstCo && isFirstWeekOfCo
+                                });
                             }
                         }
                         const coIlos = await IntendedLearningOutcome.findAll({

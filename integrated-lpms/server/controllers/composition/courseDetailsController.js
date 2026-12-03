@@ -1,9 +1,10 @@
 // controllers/courseDetailsController.js
-const { Course, ProgramCourseOffering, Prerequisite } = require('../../models');
+const { Course, ProgramCourseOffering, Prerequisite, AcademicPeriod } = require('../../models');
 const { findOfferingByPcIdAndRev, markOfferingModified } = require('../../utils/versionHelper');
 const { catalogResolver, programCodesById, isPlaceholderDescription } = require('../../services/courseCatalog');
 const { FIXED_MESSAGE, fixedFieldChanges, describeEdit } = require('../../utils/courseFixedFields');
 const { fromCourse } = require('../../utils/m1/courseNumbers');
+const { deriveLearningPlanDeadline, isLearningPlanOverdue } = require('../../utils/deadlineHelper');
 
 async function getCourseDetailsByPcOffering(req, res) {
     try {
@@ -16,17 +17,43 @@ async function getCourseDetailsByPcOffering(req, res) {
 
         // 1. Fetch the specific version of the Program Course Offering
         const pco = await findOfferingByPcIdAndRev(pcId, revNum, {
-            include: [{
-                model: Course,
-                as: 'Course',
-                attributes: [
-                    'course_id', 'course_no', 'course_title', 'credit',
-                    'contact_hrs', 'classification', 'cmo', 'year_lvl', 'term'
-                ]
-            }]
+            include: [
+                {
+                    model: Course,
+                    as: 'Course',
+                    attributes: [
+                        'course_id', 'course_no', 'course_title', 'credit',
+                        'contact_hrs', 'classification', 'cmo', 'year_lvl', 'term'
+                    ]
+                },
+                {
+                    model: AcademicPeriod,
+                    as: 'period',
+                    required: false
+                }
+            ]
         });
 
         if (!pco) return res.status(404).json({ message: 'Program Course Offering version not found' });
+
+        let resolvedPeriod = pco.period || null;
+        if (!resolvedPeriod && pco.school_year && pco.semester) {
+            const periods = await AcademicPeriod.findAll({ raw: true });
+            const normSy = (s) => String(s || '').replace(/^sy\s*/i, '').replace(/\s+/g, '');
+            const normSem = (s) => {
+                const v = String(s || '').trim().toLowerCase();
+                if (v.includes('sum') || v === '3') return '3';
+                if (v.startsWith('2') || v.includes('second')) return '2';
+                if (v.startsWith('1') || v.includes('first')) return '1';
+                return v;
+            };
+            resolvedPeriod = periods.find(
+                (p) => normSy(p.school_year) === normSy(pco.school_year) && normSem(p.semester) === normSem(pco.semester)
+            ) || null;
+        }
+        const lpDeadline = deriveLearningPlanDeadline(resolvedPeriod);
+        const isApproved = Boolean(pco.approved_at);
+        const isOverdue = isLearningPlanOverdue(lpDeadline, isApproved);
 
         // The course as THIS term has it (its year level's curriculum revision: units, hours,
         // CMO, year level), else the shared course row.
@@ -65,6 +92,21 @@ async function getCourseDetailsByPcOffering(req, res) {
             catalog = (await catalogResolver())(codes.get(Number(pco.program_id)) || null, course.course_no);
         }
 
+        const formatOfferingTerm = (offering, fallback) => {
+            if (offering?.semester && offering?.school_year) {
+                const raw = String(offering.semester).trim();
+                const semLabel = /^1(st)?(\s+sem(ester)?)?$/i.test(raw)
+                    ? '1st Semester'
+                    : /^2(nd)?(\s+sem(ester)?)?$/i.test(raw)
+                        ? '2nd Semester'
+                        : /^(3|summer|mid-?year)$/i.test(raw)
+                            ? 'Summer'
+                            : raw;
+                return `${semLabel} SY ${offering.school_year}`;
+            }
+            return fallback || '';
+        };
+
         // 4. Construct the response payload
         const response = {
             code: course ? course.course_no : '',
@@ -77,12 +119,20 @@ async function getCourseDetailsByPcOffering(req, res) {
             cmo: course ? course.cmo : '',
             revision: pco.revision_number,
             year: course ? course.year_lvl : '',
-            sem: course ? course.term : '',
+            sem: formatOfferingTerm(pco, course ? course.term : ''),
             // The hours rule (utils/m1/courseNumbers.js): 1 unit = 18 h; exams 10 h with a lab, 6 without.
             ...(() => {
                 const n = course ? fromCourse(course) : null;
                 return n ? { hrs_per_week: n.hrs_per_week, total_hours: n.total_hours, exam_hours: n.exam_hours, topic_hours: n.topic_hours } : {};
             })(),
+            deadline: lpDeadline.deadline,
+            deadlineDate: lpDeadline.deadlineDate,
+            advanceReminderDate: lpDeadline.advanceReminderDate,
+            classesStartDate: lpDeadline.classesStartDate,
+            overdueDate: lpDeadline.overdueDate,
+            overdueAt: lpDeadline.overdueAt,
+            approvedAt: pco.approved_at || null,
+            isOverdue
         };
 
         return res.json(response);

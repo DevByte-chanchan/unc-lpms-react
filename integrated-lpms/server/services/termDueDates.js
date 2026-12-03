@@ -110,6 +110,26 @@ async function settingsFor(period, { transaction } = {}) {
   return { settings: { ...DEFAULTS }, source: 'default' };
 }
 
+/**
+ * Fill the deadline registry (utils/deadlineHelper.js setTermDays) from term_due_dates, so
+ * the learning-plan and TOS deadlines used everywhere (Course Details, reminders, dashboards)
+ * follow the VPAA's days. Runs at startup, after every save and on the hourly term roll.
+ */
+async function refreshDeadlineDays() {
+  try {
+    const rows = await db.TermDueDate.findAll({ attributes: ['academic_period_id', 'item', 'days_before'], raw: true });
+    const map = new Map();
+    for (const r of rows) {
+      const id = Number(r.academic_period_id);
+      if (!map.has(id)) map.set(id, {});
+      map.get(id)[r.item] = Number(r.days_before);
+    }
+    require('../utils/deadlineHelper').setTermDays(map);
+  } catch (err) {
+    // Before migration 021 there is no table: the defaults apply.
+  }
+}
+
 /** Store the settings and the dates they give (one row per item). */
 async function writeRows(period, computed, actor, { transaction } = {}) {
   const rows = [
@@ -126,6 +146,7 @@ async function writeRows(period, computed, actor, { transaction } = {}) {
       await db.TermDueDate.create({ academic_period_id: period.academic_period_id, ...r, set_by: actor ? actor.user_id : null }, { transaction });
     }
   }
+  if (!transaction) await refreshDeadlineDays();
 }
 
 /**
@@ -178,6 +199,7 @@ async function learningPlanDueDates() {
 }
 
 module.exports = {
+  refreshDeadlineDays,
   ITEMS, ANCHORS, DEFAULTS,
   dueDateFrom, computeDeadlines, reviewGuidance,
   termDeadlines, saveTermDeadlines, learningPlanDueDates,

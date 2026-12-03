@@ -27,6 +27,7 @@ async function withCatalog(rows, programId = null) {
     };
   });
 }
+const { syncUnapprovedOfferingsScheduleForCourse } = require('../../services/offeringSyncService');
 
 const termOf = (req) => Number(req.query?.period_id || req.query?.academic_period_id || req.body?.period_id || req.body?.academic_period_id) || null;
 const programOf = (req) => Number(req.query?.program_id || req.body?.program_id) || null;
@@ -181,6 +182,9 @@ exports.updateCourse = async (req, res, next) => {
       }
     }
     if (periodId && (Object.keys(updates).length || prereqChange)) await refreshTermSnapshot(course, periodId);
+    if (updates.credit !== undefined || updates.contact_hrs !== undefined) {
+      await syncUnapprovedOfferingsScheduleForCourse(course, periodId);
+    }
 
     return res.json(course);
   } catch (err) {

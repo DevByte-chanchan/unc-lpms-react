@@ -7,6 +7,7 @@ const { fillTermFromPending } = require('../../services/courseTermService');
 const { currentTerm, upcomingTerm, rollTerms, hasEnded } = require('../../services/termGuard');
 const { termDeadlines, saveTermDeadlines } = require('../../services/termDueDates');
 const curricula = require('../../services/curriculumService');
+const { daysFor } = require('../../utils/deadlineHelper');
 
 /**
  * A new term's curriculum per year level (moved up one year level in a new school year)
@@ -38,11 +39,33 @@ async function rollQuietly() {
     console.error('[period] auto-close failed:', err.message);
   }
 }
+const {
+  nextTermSpec,
+  sameTermIdentity,
+  isFinalExamEnded,
+  isEarlyNextPeriod,
+  semesterRank,
+} = require('../../utils/nextTermHelper');
+
+function normalizeSemesterLabel(semester) {
+  const r = semesterRank(semester);
+  if (r === 1) return '1st Semester';
+  if (r === 2) return '2nd Semester';
+  if (r === 3) return 'Summer';
+  return String(semester || '1st Semester').trim();
+}
 
 function makeLabel(semester, schoolYear) {
-  const sem = String(semester || '1st Semester').trim();
+  const sem = normalizeSemesterLabel(semester);
   const sy = String(schoolYear || '').trim();
   return `${sem} SY ${sy}`.trim();
+}
+
+// Each term carries the VPAA's deadline days, so the client's deadline helper (shared/deadlines.js)
+// gives the same dates as the server's.
+function withDeadlineDays(p) {
+  const j = typeof p.toJSON === 'function' ? p.toJSON() : p;
+  return { ...j, lp_days_before: daysFor(j, 'learning_plan'), tos_days_before: daysFor(j, 'tos_midterm') };
 }
 
 exports.listPeriods = async (_req, res, next) => {
@@ -51,7 +74,7 @@ exports.listPeriods = async (_req, res, next) => {
     const periods = await db.AcademicPeriod.findAll({
       order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
     });
-    return res.json(periods);
+    return res.json(periods.map(withDeadlineDays));
   } catch (err) {
     return next(err);
   }
@@ -60,13 +83,97 @@ exports.listPeriods = async (_req, res, next) => {
 exports.getCurrentPeriod = async (_req, res, next) => {
   try {
     await rollQuietly();
-    const active = await db.AcademicPeriod.findOne({
-      where: { [Op.or]: [{ is_active: true }, { status: 'Active' }] },
-      order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
-    });
-    if (active) return res.json(active);
+    const active = await currentTerm();
+    if (active) return res.json(withDeadlineDays(active));
     const latest = await db.AcademicPeriod.findOne({ order: [['academic_period_id', 'DESC']] });
     return res.json(latest || null);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/**
+ * POST /api/academic-periods/open-next
+ *
+ * Program Heads (and Deans / VPAA) open the immediate next academic term for early
+ * Course Assignment once the current term's final exam date has passed, even if the
+ * VPAA hasn't created it yet.
+ *
+ * It is the same row the VPAA opens from Academic Terms: status 'Upcoming', is_active
+ * false (services/termGuard.js). The current term stays current until its end date
+ * (then rollTerms makes this one current), or until the VPAA's Update Term promotes it;
+ * either way, the early assignments stay on this row.
+ */
+exports.openNextPeriod = async (req, res, next) => {
+  try {
+    const current = await currentTerm();
+    if (!current) {
+      return res.status(404).json({ error: 'There is no current academic term yet.', code: 'NO_CURRENT_TERM' });
+    }
+
+    const nextSpec = nextTermSpec(current);
+    if (!nextSpec) {
+      return res.status(400).json({ error: 'Could not determine the next academic term from the current term.' });
+    }
+
+    const allPeriods = await db.AcademicPeriod.findAll();
+    const existing = allPeriods.find(
+      (p) => sameTermIdentity(p, nextSpec) || String(p.label || '').trim().toLowerCase() === nextSpec.label.toLowerCase()
+    );
+    if (existing) {
+      return res.json({ ...existing.toJSON(), already_existed: true });
+    }
+    // The VPAA may already have opened a different term early: there is only one next term.
+    const opened = await upcomingTerm();
+    if (opened) {
+      return res.json({ ...opened.toJSON(), already_existed: true });
+    }
+
+    if (!isFinalExamEnded(current)) {
+      const msg = current.final_exam
+        ? `The next term unlocks after the current term's final exam (${current.final_exam}).`
+        : 'The next term cannot unlock until the current term has a final exam date that has passed.';
+      return res.status(403).json({ error: msg, code: 'NEXT_TERM_LOCKED', final_exam: current.final_exam || null });
+    }
+
+    const maxSort = (await db.AcademicPeriod.max('sort_order')) || 0;
+    const created = await db.AcademicPeriod.create({
+      label: nextSpec.label,
+      school_year: nextSpec.school_year,
+      semester: nextSpec.semester,
+      is_active: false,
+      status: 'Upcoming',
+      sort_order: maxSort + 1,
+      start_date: null,
+      end_date: null,
+      classes_start: null,
+      prelim_exam: null,
+      midterm_exam: null,
+      semifinal_exam: null,
+      final_exam: null,
+    });
+
+    let coursesFilled = null;
+    try {
+      coursesFilled = await fillTermFromPending(created, req.user);
+    } catch (err) {
+      console.error('[period] could not fill early-open term from pending courses:', err.message);
+    }
+
+    let curriculaApplied = [];
+    try {
+      curriculaApplied = await applyCurricula(created, req.user);
+    } catch (err) {
+      console.error('[period] could not apply curricula to early-open term:', err.message);
+    }
+
+    try {
+      await carryOverAllPrograms(created, req.user);
+    } catch (err) {
+      console.error('[period] could not carry over assignments to early-open term:', err.message);
+    }
+
+    return res.status(201).json({ ...created.toJSON(), courses_filled: coursesFilled, curricula: curriculaApplied });
   } catch (err) {
     return next(err);
   }
@@ -75,7 +182,7 @@ exports.getCurrentPeriod = async (_req, res, next) => {
 exports.createPeriod = async (req, res, next) => {
   try {
     const school_year = String(req.body?.school_year || req.body?.schoolYear || '').trim();
-    const semester = String(req.body?.semester || '1st Semester').trim();
+    const semester = normalizeSemesterLabel(req.body?.semester || '1st Semester');
     const label = String(req.body?.label || makeLabel(semester, school_year)).trim();
 
     if (!school_year || !semester) {
@@ -83,12 +190,27 @@ exports.createPeriod = async (req, res, next) => {
     }
 
     const maxSort = (await db.AcademicPeriod.max('sort_order')) || 0;
-    // While the current term hasn't ended, the next one opens as Upcoming: it becomes
+    const current = await currentTerm();
+    const allPeriods = await db.AcademicPeriod.findAll();
+    const existing = allPeriods.find(
+      (p) => sameTermIdentity(p, { school_year, semester }) || String(p.label || '').trim().toLowerCase() === label.toLowerCase()
+    );
+
+    // The next term opened early (by a Program Head or the VPAA) is completed in place, so
+    // the assignments made in it stay.
+    const canPromoteEarly = Boolean(
+      existing && !existing.is_active && (existing.status === 'Upcoming' || existing.status === 'Active')
+      && (!current || isEarlyNextPeriod(existing, current))
+    );
+    if (existing && !canPromoteEarly) {
+      return res.status(409).json({ error: `${existing.label} already exists.` });
+    }
+
+    // While the current term hasn't ended, the new term opens as Upcoming: it becomes
     // current at the current term's end date (rollTerms). Once it has ended, the new
     // term is current right away, even before its classes start, and the old one closes.
-    const current = await currentTerm();
-    const early = Boolean(current) && !hasEnded(current) && req.body?.status !== 'Closed';
-    if (early) {
+    const early = Boolean(current) && current.is_active && !hasEnded(current) && req.body?.status !== 'Closed';
+    if (early && !existing) {
       const already = await upcomingTerm();
       if (already) {
         return res.status(409).json({ error: `${already.label} is already the upcoming term. Edit it, or wait until ${current.label} ends.`, code: 'UPCOMING_EXISTS' });
@@ -96,7 +218,17 @@ exports.createPeriod = async (req, res, next) => {
     }
     const setActive = !early && req.body?.is_active !== false && req.body?.status !== 'Closed';
     const status = early ? 'Upcoming' : (setActive ? 'Active' : 'Closed');
+    const dates = {
+      start_date: req.body?.start_date || null,
+      end_date: req.body?.end_date || null,
+      classes_start: req.body?.classes_start || null,
+      prelim_exam: req.body?.prelim_exam || null,
+      midterm_exam: req.body?.midterm_exam || null,
+      semifinal_exam: req.body?.semifinal_exam || null,
+      final_exam: req.body?.final_exam || null,
+    };
 
+    let promotedFromEarly = false;
     const created = await db.sequelize.transaction(async (t) => {
       if (setActive) {
         await db.AcademicPeriod.update(
@@ -104,6 +236,22 @@ exports.createPeriod = async (req, res, next) => {
           { where: { is_active: true }, transaction: t }
         );
       }
+
+      if (existing) {
+        promotedFromEarly = true;
+        await existing.update({
+          label,
+          school_year,
+          semester,
+          is_active: setActive,
+          status,
+          closed_at: setActive || early ? null : existing.closed_at,
+          sort_order: Number(existing.sort_order || maxSort + 1),
+          ...dates,
+        }, { transaction: t });
+        return existing;
+      }
+
       return db.AcademicPeriod.create({
         label,
         school_year,
@@ -111,13 +259,7 @@ exports.createPeriod = async (req, res, next) => {
         is_active: setActive,
         status,
         sort_order: Number(req.body?.sort_order ?? maxSort + 1),
-        start_date: req.body?.start_date || null,
-        end_date: req.body?.end_date || null,
-        classes_start: req.body?.classes_start || null,
-        prelim_exam: req.body?.prelim_exam || null,
-        midterm_exam: req.body?.midterm_exam || null,
-        semifinal_exam: req.body?.semifinal_exam || null,
-        final_exam: req.body?.final_exam || null,
+        ...dates,
       }, { transaction: t });
     });
 
@@ -136,10 +278,15 @@ exports.createPeriod = async (req, res, next) => {
     if (created.is_active || created.status === 'Upcoming') curriculaApplied = await applyCurricula(created, req.user);
 
     // A new current or upcoming term starts with last school year's same-semester assignments,
-    // per program, so Program Heads can prepare it.
+    // per program, so Program Heads can prepare it (once per term and program: term_carryovers).
     if (created.is_active || created.status === 'Upcoming') await carryOverAllPrograms(created, req.user);
 
-    return res.status(201).json({ ...created.toJSON(), courses_filled: coursesFilled, curricula: curriculaApplied });
+    return res.status(201).json({
+      ...created.toJSON(),
+      courses_filled: coursesFilled,
+      curricula: curriculaApplied,
+      ...(promotedFromEarly ? { promoted_from_early_open: true } : {}),
+    });
   } catch (err) {
     return next(err);
   }

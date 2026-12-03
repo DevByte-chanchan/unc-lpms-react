@@ -44,7 +44,7 @@ const COAEPView = ({ tabs = null }) => {
   const termFilter = useTermFilter();
   useEffect(() => {
     let active = true;
-    fetchJson('/api/assignments?limit=500')
+    fetchJson('/api/assignments?limit=500&includeOfferings=true')
       .then(response => {
         if (!active) return;
         const rows = Array.isArray(response) ? response : (response.data || []);
@@ -76,13 +76,14 @@ const COAEPView = ({ tabs = null }) => {
     return () => { active = false; };
   }, [courseCode, offeringId]);
 
-  // An uploaded Excel file, read by the server, stands in for the outcomes from the plan (the plan's status stays).
+  // Only the uploaded COAEP is shown: it comes before the learning plan, so nothing is generated from the plan (the
+  // plan's status and approval date still come from serverCoaep).
   const sheet = uploaded?.parsed?.cos || null;
-  const generatedRecord = buildGeneratedCoaepRecord({
+  const generatedRecord = sheet ? buildGeneratedCoaepRecord({
     courseCode,
     courseName: course?.name,
-    payload: sheet ? { ...(serverCoaep || {}), cos: sheet } : (serverCoaep || null),
-  });
+    payload: { ...(serverCoaep || {}), cos: sheet },
+  }) : null;
 
   // How many ILOs (or COs without one) lack an assessment tool: such a COAEP is not shown or exported as finished.
   const incomplete = generatedRecord
@@ -98,7 +99,7 @@ const COAEPView = ({ tabs = null }) => {
       const formInfo = await fetchFormInfo();
       const fileName = `${courseCode}_COAEP${generatedRecord.approved ? '' : '_DRAFT'}`;
       await downloadFromApi('/api/course-documents/export/coaep', `${fileName}.xlsx`,
-        { record: { ...generatedRecord, docControlNo: formInfo?.coaep?.docControlNo }, fileName });
+        { record: { ...generatedRecord, docControlNo: formInfo?.coaep?.docControlNo, effectivity: formInfo?.coaep?.effectivity, revisionNo: formInfo?.coaep?.revisionNo }, fileName });
     } catch {
       setError('The Excel file could not be made.');
     }
@@ -199,13 +200,19 @@ const COAEPView = ({ tabs = null }) => {
             <EmptyState
               icon={<FileText size={22} strokeWidth={1.6} />}
               title="No course is assigned in your program yet"
-              hint="Appears once a learning plan has course outcomes."
+              hint="Courses appear here once they are added in Course Assignment."
+            />
+          ) : uploaded ? (
+            <EmptyState
+              icon={<FileText size={22} strokeWidth={1.6} />}
+              title="The COAEP is uploaded as a PDF"
+              hint="Open it with Export or View."
             />
           ) : (
             <EmptyState
               icon={<FileText size={22} strokeWidth={1.6} />}
-              title="No generated COAEP for this course yet"
-              hint="Appears once the learning plan has course outcomes, ILOs and assessments."
+              title="No COAEP uploaded yet"
+              hint="The COAEP comes before the learning plan: upload it above (Template gives the layout)."
             />
           )}
 

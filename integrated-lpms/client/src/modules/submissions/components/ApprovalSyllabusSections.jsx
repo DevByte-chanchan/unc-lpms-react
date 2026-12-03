@@ -1,4 +1,3 @@
-import Select from './Select.jsx'
 import { alertDialog, confirmDialog } from '../utils/appDialog.jsx'
 import { toast } from '../utils/toast.jsx'
 import React, { useEffect, useState, useRef } from 'react'
@@ -19,7 +18,6 @@ import ApprovalCommentBox from './ApprovalCommentBox.jsx'
 import { useServerWorkflow } from '../utils/useServerWorkflow.js'
 import { fetchFormInfo } from '../utils/formSettings.js'
 import { fetchProgramAlignment } from '../utils/programAlignment.js'
-import { fetchFrontPages, countPdfPages } from '../utils/frontPages.js'
 import { buildReviewRecordFile } from '../utils/exportSyllabus.js'
 import { getSuggestions, addSuggestion, acceptSuggestion, rejectSuggestion } from '../utils/suggestions.js'
 import { loadLibrary, serverId } from '../utils/referenceStore.js'
@@ -91,7 +89,11 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
   // Exportable once the Director of Libraries and the Program Head have accepted, even before the Dean.
   const exportInfo = exportEligibility(workflowState)
   const fallbackStage = workflowState.currentStage === 'draft' ? '' : (workflowState.currentStage || '')
-  const effectiveStatus = effectiveFromUrl || fallbackStage || 'submitted'
+  // The server's stage wins when it is settled (approved or returned): a link without ?status= (a notification's
+  // /submissions/review/:pcId) or with an old one otherwise showed an approved plan as pending, hiding Revisions and
+  // the consultant's assignment.
+  const settledStage = ['approved', 'returned'].includes(workflowState.currentStage) ? workflowState.currentStage : ''
+  const effectiveStatus = settledStage || effectiveFromUrl || fallbackStage || 'submitted'
   const params = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -185,12 +187,11 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
       const logoUrl = new URL(unclogo, window.location.origin).href
       const formInfo = await fetchFormInfo()
       const programAlignment = await fetchProgramAlignment(validPcId)
-      // The program's uploaded front pages replace the three generated ones (utils/frontPages.js).
-      const frontPdf = await fetchFrontPages(programAlignment?.program?.id)
-      const frontPdfPages = frontPdf ? await countPdfPages(frontPdf) : 0
+      // Pages 1–3 are always built live from VPAA (University VMGO), Dean (Department Vision & Mission),
+      // and Program Head (PEOs & POs) management pages.
       // E-signature images, only for the steps each person performed (server-checked); none is never an error.
       const signatureImages = (await fetchJson(`/api/assignments/offering/${validPcId}/signatures`).catch(() => null))?.signatures || {}
-      const html = buildSyllabusHtml(syllabus, codeToUse, { ...workflowState, signatureImages }, logoUrl, { formInfo, programAlignment, pendingApproval: exportInfo.pendingDean, frontPdfPages })
+      const html = buildSyllabusHtml(syllabus, codeToUse, { ...workflowState, signatureImages }, logoUrl, { formInfo, programAlignment, pendingApproval: exportInfo.pendingDean, frontPdfPages: 0 })
       const blob = new Blob([html], { type: 'text/html' })
       const url = URL.createObjectURL(blob)
       setPreviewFile({
@@ -201,8 +202,8 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
         course_name: syllabus?.name || '',
         submission_date: syllabus?.update || '',
         period_label: (syllabus?.year || '') + ' — ' + (syllabus?.sem || ''),
-        front_pdf: frontPdf,
-        front_pages: frontPdfPages,
+        front_pdf: null,
+        front_pages: 0,
       })
     } catch (err) {
       console.warn('Export generation failed:', err)
@@ -452,6 +453,8 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
       instructor: resolvedCourse?.instructor || '',
       courseOutcomes: cpaData?.courseOutcomes || [],
       ilos: coverage?.ilos || [],
+      examDividers: coverage?.examDividers || [],
+      weeklyContactHours: coverage?.weeklyContactHours ?? null,
       topics: coverage?.topics || [],
       assessments: coverage?.assessments || [],
       gradingSystem: criteria?.gradingSystem || [],
@@ -892,46 +895,60 @@ ${suggestionLine}` : text,
   // Export / review-record menu. Revisions only for an approved plan; Export once the Director of
   // Libraries and the Program Head have accepted (marked pending until the Dean does); the review
   // record (every comment, action and approver) is always available and is a separate document.
-  const exportMenu = (approved) => (<>
-    <div onClick={toggleMenu} ref={dropdownRef} className={`${styles.more} ${isOpen ? styles.active : ''}`}
-      onKeyDown={(e) => { if (e.key === 'Escape' && isOpen) { e.stopPropagation(); setIsOpen(false); dropdownRef.current?.querySelector('button')?.focus() } }}>
-      <button type="button" className={styles.moreIcon} aria-label="More actions" aria-haspopup="menu" aria-expanded={isOpen}>
-        <MoreVertical strokeWidth={2} size={16} />
+  const exportMenu = (approved) => (
+    <div
+      ref={dropdownRef}
+      className={`${styles.moreWrap} ${isOpen ? styles.open : ''}`}
+      onKeyDown={(e) => { if (e.key === 'Escape' && isOpen) { e.stopPropagation(); setIsOpen(false); dropdownRef.current?.querySelector('button')?.focus() } }}
+    >
+      <button
+        type="button"
+        onClick={toggleMenu}
+        className={styles.btnMore}
+        aria-label="More actions"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        title="More actions"
+      >
+        <MoreVertical strokeWidth={1.85} size={15} />
       </button>
-      <div className={styles.dropdownMenu} role="menu">
-        {approved && wholePlanAccess && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); setIsRevisionsOpen(true); setIsOpen(false); }}>
-            <Clock strokeWidth={2} size={14} /> Revisions
+      {isOpen && (
+        <div className={styles.morePopover} role="menu">
+          <div className={styles.popoverHeader}>Actions</div>
+          {approved && wholePlanAccess && (
+            <button type="button" className={styles.popoverItem} onClick={(e) => { e.stopPropagation(); setIsRevisionsOpen(true); setIsOpen(false); }}>
+              <Clock strokeWidth={1.85} size={14} />
+              <span>Revisions</span>
+            </button>
+          )}
+          {/* The consultant's own suggestions open from "Suggest & Sign" / "View my review" beside this menu: no second entry here. */}
+          {roleKey === 'program-head' && approved && (
+            <button type="button" className={styles.popoverItem} onClick={(e) => { e.stopPropagation(); setIsOpen(false); setSuggestionsOpen(true); }}>
+              <MessageSquare strokeWidth={1.85} size={14} />
+              <span>Consultant suggestions</span>
+            </button>
+          )}
+          {/* on any plan, so a consultant can be removed anytime; assigning one waits for the Dean's approval (ConsultantDialog) */}
+          {roleKey === 'program-head' && (
+            <button type="button" className={styles.popoverItem} onClick={(e) => { e.stopPropagation(); setIsOpen(false); setIsConsultantOpen(true); }}>
+              <UserPlus strokeWidth={1.85} size={14} />
+              <span>Industry consultant</span>
+            </button>
+          )}
+          <button type="button" className={styles.popoverItem} disabled={exportingPdf} onClick={(e) => { e.stopPropagation(); setIsOpen(false); runReviewRecord(); }}>
+            <Download strokeWidth={1.85} size={14} />
+            <span>Review record</span>
           </button>
-        )}
-        {/* A consultant reviews Dean-approved plans only, so they are assigned from an approved plan. */}
-        {roleKey === 'industry-consultant' && approved && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); setIsOpen(false); setReviewOpen(true); }}>
-            <MessageSquare strokeWidth={2} size={14} /> Suggestions
-          </button>
-        )}
-        {roleKey === 'program-head' && approved && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); setIsOpen(false); setSuggestionsOpen(true); }}>
-            <MessageSquare strokeWidth={2} size={14} /> Consultant suggestions
-          </button>
-        )}
-        {/* every course needs a consultant before its plan can be submitted, so this is on any plan */}
-        {roleKey === 'program-head' && (
-          <button type="button" onClick={(e) => { e.stopPropagation(); setIsOpen(false); setIsConsultantOpen(true); }}>
-            <UserPlus strokeWidth={2} size={14} /> Industry consultant
-          </button>
-        )}
-        <button type="button" disabled={exportingPdf} onClick={(e) => { e.stopPropagation(); setIsOpen(false); runReviewRecord(); }}>
-          <Download strokeWidth={2} size={14} /> Review record
-        </button>
-        {(approved || exportInfo.allowed) && wholePlanAccess && (
-          <button type="button" disabled={exportingPdf} onClick={(e) => { e.stopPropagation(); setIsOpen(false); runExport(); }}>
-            <Download strokeWidth={2} size={14} /> {exportingPdf ? 'Exporting...' : (exportInfo.pendingDean ? 'Export (pending Dean approval)' : 'Export')}
-          </button>
-        )}
-      </div>
+          {(approved || exportInfo.allowed) && wholePlanAccess && (
+            <button type="button" className={styles.popoverItem} disabled={exportingPdf} onClick={(e) => { e.stopPropagation(); setIsOpen(false); runExport(); }}>
+              <Download strokeWidth={1.85} size={14} />
+              <span>{exportingPdf ? 'Exporting...' : (exportInfo.pendingDean ? 'Export (pending Dean approval)' : 'Export')}</span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
-  </>)
+  )
 
   // The section a comment is about, for its "Show in plan" link.
 
@@ -971,132 +988,157 @@ ${suggestionLine}` : text,
     )
   }
 
+  const reviewStatusMeta = (() => {
+    const stage = String(workflowState?.currentStage || effectiveStatus || '').toLowerCase()
+    if (effectiveStatus === 'approved' || stage === 'approved') return { key: 'approved', label: 'Approved' }
+    if (stage === 'returned' || effectiveStatus === 'returned') return { key: 'returned', label: 'Returned' }
+    if (stage === 'draft' || effectiveStatus === 'draft') return { key: 'draft', label: 'Draft' }
+    if (stage) return { key: 'pending', label: 'Pending Review' }
+    return null
+  })()
+
   return (
     <div className={styles.container}>
       {!embedded && (
-        <div className={styles.navi}>
-          <Link to={backPath} className={'actionLink'} aria-label="Back to assigned course offerings">
-            <div className={styles.return}>
-              <ChevronLeft size={18} />
+        <nav className={styles.nav04} aria-label="Learning plan review navigation">
+          {/* Tier 1: Document identity + approver actions */}
+          <div className={styles.nav04Top}>
+            <div className={styles.nav04Crumb}>
+              <Link to={backPath} className={styles.btnBackSquare} title="Back to assigned course offerings" aria-label="Back to assigned course offerings">
+                <ChevronLeft size={15} strokeWidth={1.85} />
+              </Link>
+              <div className={styles.crumbText}>
+                <span className={styles.crumbCode}>{codeToUse || 'Course'}</span>
+                {resolvedCourse?.name && <span className={styles.crumbSep}>/</span>}
+                {resolvedCourse?.name && <span className={styles.crumbTitle} title={resolvedCourse.name}>{resolvedCourse.name}</span>}
+                {reviewStatusMeta && (
+                  <span className={`${styles.statusPill} ${styles[`statusPill_${reviewStatusMeta.key}`] || ''}`}>
+                    {reviewStatusMeta.label}
+                  </span>
+                )}
+              </div>
             </div>
-          </Link>
 
-          <div className={styles.reviewIdentity} title={resolvedCourse?.name || codeToUse || ''}>
-            <strong>{codeToUse || 'Course'}</strong>
-            {resolvedCourse?.name && <span>{resolvedCourse.name}</span>}
+            <div className={styles.nav04Actions}>
+              {(() => {
+                if (effectiveStatus !== 'approved' && roleKey === 'instructor') {
+                  const stage = workflowState.currentStage || 'submitted'
+                  const isReturned = stage === 'returned'
+                  // Industry Consultant comments are documentation: they never block a resubmission.
+                  const hasUnresolved = globalComments.some(c => c.recipientRole === 'instructor' && !c.resolved && c.role !== 'Industry Consultant')
+                  return (
+                    <button type="button" className={styles.btnSubmit} onClick={() => {
+                      if (!isRoleActive()) {
+                        showToastMsg('Previous approvers have not completed their review yet.', 'warning')
+                        return
+                      }
+                      if (isReturned && hasUnresolved) {
+                        showToastMsg('Please address all reviewer comments first before submitting your revision.', 'warning')
+                        return
+                      }
+                      handleSubmitForReview()
+                    }}>
+                      {isReturned ? 'Submit Revision' : 'Submit for Review'}
+                    </button>
+                  )
+                }
+                if (deanReturnWithMe) {
+                  return (<>
+                    <button type="button" className={styles.btnGhost} onClick={() => { setReadOnlyCommentModal(false); openComment() }}>
+                      <MessageSquare size={14} strokeWidth={1.85} /> Add comment
+                    </button>
+                    <button type="button" className={styles.btnGhost} onClick={() => setSendBackOpen(true)}>Send back to the Dean</button>
+                    <button type="button" className={styles.btnSubmit} onClick={forwardToInstructor}>Forward to instructor</button>
+                  </>)
+                }
+                if (roleKey === 'industry-consultant') {
+                  // The consultant has one action, Suggest & Sign: they never return or approve. Their suggestions stay out
+                  // of the comment panel; this button reopens them for editing.
+                  const blocked = !reviewRecordAvailable || !canComment
+                  return (<>
+                    {/* Once signed it reopens their own review: a plain button with a plain name ("Signed · Suggestions" read as a
+                        status, not an action). The signed state itself is on the approval strip. */}
+                    <button type="button" className={`${mySignoff ? styles.btnGhost : styles.btnSubmit} ${blocked ? styles.btnDisabled : ''}`} aria-disabled={blocked} onClick={() => {
+                      if (!reviewRecordAvailable) { showToastMsg('This course revision could not be loaded, so it cannot be reviewed.', 'warning'); return }
+                      if (blocked) { showToastMsg('Suggest & Sign opens once the Dean approves this learning plan.', 'warning'); return }
+                      setReviewOpen(true)
+                    }}><PenTool size={14} strokeWidth={1.85} /> {mySignoff ? 'View my review' : 'Suggest & Sign'}</button>
+                    {effectiveStatus === 'approved' && exportMenu(true)}
+                  </>)
+                }
+                if (effectiveStatus !== 'approved' && roleKey !== 'instructor') {
+                  const commentBlocked = !reviewRecordAvailable || !canComment
+                  const approveBlocked = !reviewRecordAvailable || !canAcceptOnStage(roleKey, workflowState) || hasRoleApproved()
+                  return (<>
+                    {/* The plan is with its instructor (not submitted, or returned): the Program Head can remind them. */}
+                    <button type="button" className={`${styles.btnGhost} ${commentBlocked ? styles.btnDisabled : ''}`} aria-disabled={commentBlocked} onClick={() => {
+                      if (!reviewRecordAvailable) { showToastMsg('This course revision could not be loaded, so it cannot be reviewed.', 'warning'); return }
+                      if (planClosed) { showToastMsg('This plan is already approved, so it no longer takes comments.', 'warning'); return }
+                      // Approvers can always ADD comments while the plan is in review —
+                      // including in the returned stage or after their own approval.
+                      if (canComment) { setReadOnlyCommentModal(false); openComment() }
+                      else if (roleKey === 'dean' && workflowState.currentStage !== 'returned' && workflowState.currentStage !== 'draft') showToastMsg('Waiting for previous approvers to complete their review.', 'warning')
+                      else showToastMsg(notYourTurnMessage('comment'), 'warning')
+                    }}><MessageSquare size={14} strokeWidth={1.85} /> {commentButtonLabel}</button>
+                    {roleKey !== 'industry-consultant' && (<button type="button" className={`${styles.btnSubmit} ${approveBlocked ? styles.btnDisabled : ''}`} aria-disabled={approveBlocked} onClick={() => {
+                      if (!reviewRecordAvailable) { showToastMsg('This course revision could not be loaded, so it cannot be approved.', 'warning'); return }
+                      if (hasRoleApproved()) showToastMsg('You have already approved this learning plan.', 'warning')
+                      else if (canAcceptOnStage(roleKey, workflowState)) startApprove()
+                      else if (workflowState.currentStage === 'returned') showToastMsg('This plan was returned to the instructor. You can approve it after the instructor resubmits it.', 'warning')
+                      else if (roleKey === 'dean' && workflowState.currentStage !== 'returned' && workflowState.currentStage !== 'draft') showToastMsg('Waiting for previous approvers to complete their review.', 'warning')
+                      else showToastMsg(notYourTurnMessage('approve'), 'warning')
+                    }}><Check size={14} strokeWidth={1.85} /> Approve</button>)}
+                  </>)
+                }
+                if (effectiveStatus === 'approved' && roleKey === 'vpaa') {
+                  return (
+                    <button type="button" className={styles.btnSubmit} onClick={async () => {
+                      setExportingPdf(true)
+                      try {
+                        const logoUrl = new URL(unclogo, window.location.origin).href
+                        const formInfo = await fetchFormInfo()
+                        const programAlignment = await fetchProgramAlignment(validPcId)
+                        const html = buildSyllabusHtml(syllabus, codeToUse, workflowState, logoUrl, { formInfo, programAlignment })
+                        const blob = new Blob([html], { type: 'text/html' })
+                        const url = URL.createObjectURL(blob)
+                        setPreviewFile({
+                          file_url: url,
+                          file_name: `Syllabus_${codeToUse}.html`,
+                          instructor_name: syllabus?.instructor || '—',
+                          course_id: codeToUse,
+                          course_name: syllabus?.name || '',
+                          submission_date: syllabus?.update || '',
+                          period_label: (syllabus?.year || '') + ' — ' + (syllabus?.sem || ''),
+                        })
+                      } catch (err) {
+                        console.warn('Export generation failed:', err)
+                        alertDialog(`The learning plan could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' })
+                      } finally {
+                        setExportingPdf(false)
+                      }
+                    }}>
+                      <Download size={14} strokeWidth={1.85} /> Export
+                    </button>
+                  )
+                }
+                if (effectiveStatus === 'approved') return exportMenu(true)
+                return null
+              })()}
+              {effectiveStatus !== 'approved' && roleKey !== 'vpaa' && exportMenu(false)}
+            </div>
           </div>
 
-          <div className={styles['section-select']}>
-            <Select value={selectedSection} onChange={handleSectionChange} aria-label="Learning plan section" block>
-              {visibleSections.map((s) => <option key={s} value={s}>{sectionLabels[s]}</option>)}
-            </Select>
+          {/* Tier 2: full-label section tab rail */}
+          <div className={styles.nav04Bottom} role="tablist" aria-label="Learning plan section">
+            {visibleSections.map((s) => (
+              <button key={s} type="button" role="tab" aria-selected={selectedSection === s}
+                className={`${styles.railTab} ${selectedSection === s ? styles.railTabActive : ''}`}
+                onClick={() => handleSectionChange({ target: { value: s } })}>
+                {sectionLabels[s]}
+              </button>
+            ))}
           </div>
-
-          {/* approval controls — direct children of .navi like instructor */}
-          {(() => {
-            if (effectiveStatus !== 'approved' && roleKey === 'instructor') {
-              const stage = workflowState.currentStage || 'submitted'
-              const isReturned = stage === 'returned'
-              // Industry Consultant comments are documentation: they never block a resubmission.
-              const hasUnresolved = globalComments.some(c => c.recipientRole === 'instructor' && !c.resolved && c.role !== 'Industry Consultant')
-              return (
-                <div className={styles.submit} onClick={() => {
-                  if (!isRoleActive()) {
-                    showToastMsg('Previous approvers have not completed their review yet.', 'warning')
-                    return
-                  }
-                  if (isReturned && hasUnresolved) {
-                    showToastMsg('Please address all reviewer comments first before submitting your revision.', 'warning')
-                    return
-                  }
-                  handleSubmitForReview()
-                }}>
-                  {isReturned ? 'Submit Revision' : 'Submit for Review'}
-                </div>
-              )
-            }
-            if (deanReturnWithMe) {
-              return (<>
-                <button type="button" className="btn btn-secondary" onClick={() => { setReadOnlyCommentModal(false); openComment() }}>
-                  <MessageSquare size={16} /> Add comment
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setSendBackOpen(true)}>Send back to the Dean</button>
-                <button type="button" className="btn btn-primary" onClick={forwardToInstructor}>Forward to instructor</button>
-              </>)
-            }
-            if (roleKey === 'industry-consultant') {
-              // The consultant has one action, Suggest & Sign: they never return or approve. Their suggestions stay out
-              // of the comment panel; the ⋮ menu reopens them (Suggestions) for editing.
-              const blocked = !reviewRecordAvailable || !canComment
-              return (<>
-                {/* Once signed it reopens their own review: a plain button with a plain name ("Signed · Suggestions" read as a
-                    status, not an action). The signed state itself is on the approval strip. */}
-                <button type="button" className={`btn ${mySignoff ? 'btn-secondary' : 'btn-primary'} ${blocked ? styles['disabled-btn'] : ''}`} aria-disabled={blocked} onClick={() => {
-                  if (!reviewRecordAvailable) { showToastMsg('This course revision could not be loaded, so it cannot be reviewed.', 'warning'); return }
-                  if (blocked) { showToastMsg('Suggest & Sign opens once the Dean approves this learning plan.', 'warning'); return }
-                  setReviewOpen(true)
-                }}><PenTool size={16} /> {mySignoff ? 'View my review' : 'Suggest & Sign'}</button>
-                {effectiveStatus === 'approved' && exportMenu(true)}
-              </>)
-            }
-            if (effectiveStatus !== 'approved' && roleKey !== 'instructor') {
-              return (<>
-                {/* The plan is with its instructor (not submitted, or returned): the Program Head can remind them. */}
-                <button type="button" className={`btn btn-secondary ${(!reviewRecordAvailable || !canComment) ? styles['disabled-btn'] : ''}`} aria-disabled={!reviewRecordAvailable || !canComment} onClick={() => {
-                  if (!reviewRecordAvailable) { showToastMsg('This course revision could not be loaded, so it cannot be reviewed.', 'warning'); return }
-                  if (planClosed) { showToastMsg('This plan is already approved, so it no longer takes comments.', 'warning'); return }
-                  // Approvers can always ADD comments while the plan is in review —
-                  // including in the returned stage or after their own approval.
-                  if (canComment) { setReadOnlyCommentModal(false); openComment() }
-                  else if (roleKey === 'dean' && workflowState.currentStage !== 'returned' && workflowState.currentStage !== 'draft') showToastMsg('Waiting for previous approvers to complete their review.', 'warning')
-                  else showToastMsg(notYourTurnMessage('comment'), 'warning')
-                }}><MessageSquare size={16} /> {commentButtonLabel}</button>
-                {roleKey !== 'industry-consultant' && (<button type="button" className={`btn btn-primary ${(!reviewRecordAvailable || !canAcceptOnStage(roleKey, workflowState) || hasRoleApproved()) ? styles['disabled-btn'] : ''}`} aria-disabled={!reviewRecordAvailable || !canAcceptOnStage(roleKey, workflowState) || hasRoleApproved()} onClick={() => {
-                  if (!reviewRecordAvailable) { showToastMsg('This course revision could not be loaded, so it cannot be approved.', 'warning'); return }
-                  if (hasRoleApproved()) showToastMsg('You have already approved this learning plan.', 'warning')
-                  else if (canAcceptOnStage(roleKey, workflowState)) startApprove()
-                  else if (workflowState.currentStage === 'returned') showToastMsg('This plan was returned to the instructor. You can approve it after the instructor resubmits it.', 'warning')
-                  else if (roleKey === 'dean' && workflowState.currentStage !== 'returned' && workflowState.currentStage !== 'draft') showToastMsg('Waiting for previous approvers to complete their review.', 'warning')
-                  else showToastMsg(notYourTurnMessage('approve'), 'warning')
-                }}><Check size={16} /> Approve</button>)}
-              </>)
-            }
-            if (effectiveStatus === 'approved' && roleKey === 'vpaa') {
-              return (<>
-                <div className={styles.submit} style={{ marginLeft: 'auto' }} onClick={async () => {
-                  setExportingPdf(true)
-                  try {
-                    const logoUrl = new URL(unclogo, window.location.origin).href
-                    const formInfo = await fetchFormInfo()
-                    const programAlignment = await fetchProgramAlignment(validPcId)
-                    const html = buildSyllabusHtml(syllabus, codeToUse, workflowState, logoUrl, { formInfo, programAlignment })
-                    const blob = new Blob([html], { type: 'text/html' })
-                    const url = URL.createObjectURL(blob)
-                    setPreviewFile({
-                      file_url: url,
-                      file_name: `Syllabus_${codeToUse}.html`,
-                      instructor_name: syllabus?.instructor || '—',
-                      course_id: codeToUse,
-                      course_name: syllabus?.name || '',
-                      submission_date: syllabus?.update || '',
-                      period_label: (syllabus?.year || '') + ' — ' + (syllabus?.sem || ''),
-                    })
-                  } catch (err) {
-                    console.warn('Export generation failed:', err)
-                    alertDialog(`The learning plan could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' })
-                  } finally {
-                    setExportingPdf(false)
-                  }
-                }}>
-                  <Download size={16} /> Export
-                </div>
-              </>)
-            }
-            if (effectiveStatus === 'approved') return exportMenu(true)
-            return null
-          })()}
-          {effectiveStatus !== 'approved' && roleKey !== 'vpaa' && exportMenu(false)}
-        </div>
+        </nav>
       )}
 
       {/* One consolidated view of the chain — who has approved, who has not,
@@ -1418,7 +1460,7 @@ ${suggestionLine}` : text,
 
       <PlanChangesDialog open={planChangesOpen} onClose={() => setPlanChangesOpen(false)} data={planChanges} courseCode={codeToUse} />
 
-      <ConsultantDialog open={isConsultantOpen} onClose={() => setIsConsultantOpen(false)} courseCode={codeToUse} />
+      <ConsultantDialog open={isConsultantOpen} onClose={() => setIsConsultantOpen(false)} courseCode={codeToUse} pcId={validPcId} approved={effectiveStatus === 'approved'} />
 
       {/* ── REVISIONS OVERLAY ──────────────────────────────────────────────── */}
       {isRevisionsOpen && (

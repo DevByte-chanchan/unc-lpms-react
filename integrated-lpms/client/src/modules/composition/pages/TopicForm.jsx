@@ -495,7 +495,7 @@ const TopicSubForm = forwardRef(({
             });
         }
 
-        const budgetMinutes = Math.max(1, Math.round((Number(weeklyHours) || 5) * 60));
+        const budgetMinutes = Math.max(1, Math.round((Number(weeklyHours) || (isOrientation ? 1 : 3)) * 60));
         const diff = usedMinutes - budgetMinutes;
         const isTimeValid = usedMinutes === budgetMinutes;
 
@@ -807,7 +807,9 @@ const TopicForm = () => {
         courseDescription: '',
         courseCredit: '',
         courseContactHrs: '',
+        courseHasLab: null,
         totalWeeklyHours: 5,
+        orientationHours: 2,
         coNumber: null,
         coDescription: '',
         periodLabel: '',
@@ -1103,8 +1105,11 @@ const TopicForm = () => {
                         }
                     }
 
+                    const fallbackOrientHrs = Number(ctx.orientationHours) > 0
+                        ? Number(ctx.orientationHours)
+                        : (ctx.courseHasLab === false ? 1 : 2);
                     const orientWeeks = firstWeekObj
-                        ? [{ ...firstWeekObj, hours: 2 }]
+                        ? [{ ...firstWeekObj, hours: fallbackOrientHrs }]
                         : (Array.isArray(ctx.weeks) ? ctx.weeks.slice(0, 1) : []);
 
                     resolvedCourseOutcomes = [
@@ -1124,6 +1129,7 @@ const TopicForm = () => {
                     ];
                 }
 
+                const resolvedHasLab = typeof ctx.courseHasLab === 'boolean' ? ctx.courseHasLab : null;
                 setWeekContext({
                     co_id: ctx.co_id || null,
                     pc_offering_id: ctx.pc_offering_id || null,
@@ -1133,7 +1139,9 @@ const TopicForm = () => {
                     courseDescription: ctx.courseDescription || '',
                     courseCredit: ctx.courseCredit || '',
                     courseContactHrs: ctx.courseContactHrs || '',
-                    totalWeeklyHours: ctx.totalWeeklyHours || 5,
+                    courseHasLab: resolvedHasLab,
+                    totalWeeklyHours: ctx.totalWeeklyHours || (resolvedHasLab === false ? 3 : 5),
+                    orientationHours: ctx.orientationHours || (resolvedHasLab === false ? 1 : 2),
                     coNumber: initialIsOrientation ? 0 : (ctx.coNumber ?? 1),
                     coDescription: ctx.coDescription || '',
                     periodLabel: initialIsOrientation ? 'Course Orientation' : (ctx.periodLabel || ''),
@@ -1258,7 +1266,9 @@ const TopicForm = () => {
         : 1;
     const activeWeekHours = activeWeekObj?.hours
         ? Number(activeWeekObj.hours)
-        : (isOrientation ? 2 : (weekContext.totalWeeklyHours || 5));
+        : (isOrientation
+            ? (Number(weekContext.orientationHours) || (weekContext.courseHasLab === false ? 1 : 2))
+            : (Number(weekContext.totalWeeklyHours) || (weekContext.courseHasLab === false ? 3 : 5)));
     // Only allow previous week lookup within the SAME Course Outcome (activeWeekIndex > 0).
     // Instructors cannot continue topics from other Course Outcomes.
     const previousWeekId = (!isOrientation && activeWeekIndex > 0)
@@ -1802,18 +1812,20 @@ const TopicForm = () => {
         return Number(hrs.toFixed(2)).toString();
     };
 
-    const hasLoadedCourseMeta = Boolean(weekContext.courseCredit || weekContext.courseContactHrs);
+    const hasLoadedCourseMeta = typeof weekContext.courseHasLab === 'boolean'
+        || Boolean(weekContext.courseCredit || weekContext.courseContactHrs);
 
     const courseHasLab = useMemo(() => {
+        if (typeof weekContext.courseHasLab === 'boolean') return weekContext.courseHasLab;
         const combined = `${weekContext.courseCredit || ''} ${weekContext.courseContactHrs || ''}`.trim();
-        if (!combined) return true;
+        if (!combined) return false;
         if (!/\blab\b/i.test(combined)) return false;
-        const numericLabMatches = [...combined.matchAll(/(\d+(?:\.\d+)?)\s*(?:hrs?\s*)?lab\b/gi)];
+        const numericLabMatches = [...combined.matchAll(/(\d+(?:\.\d+)?)\s*(?:hrs?\s*|hours?\s*)?lab\b/gi)];
         if (numericLabMatches.length > 0) {
             return numericLabMatches.some(m => parseFloat(m[1]) > 0);
         }
         return true;
-    }, [weekContext.courseCredit, weekContext.courseContactHrs]);
+    }, [weekContext.courseHasLab, weekContext.courseCredit, weekContext.courseContactHrs]);
 
     const plannerCardHeight = courseHasLab ? '392px' : '336px';
 
@@ -1823,7 +1835,7 @@ const TopicForm = () => {
             : `CO ${weekContext.coNumber || 1}${weekContext.periodLabel ? ` — ${weekContext.periodLabel}` : ''} • Week ${activeWeekNumber}`,
         topicCount: (currentWeekCachedTopics || topicRef.current?.getSelectedTopics?.() || []).length,
         usedHrs: formatCompactHrs(columnValidations.topics?.timeInfo?.usedMinutes || 0),
-        budgetHrs: formatCompactHrs(columnValidations.topics?.timeInfo?.budgetMinutes || Math.round((Number(activeWeekHours) || 5) * 60)),
+        budgetHrs: formatCompactHrs(columnValidations.topics?.timeInfo?.budgetMinutes || Math.round((Number(activeWeekHours) || (courseHasLab ? 5 : 3)) * 60)),
         tlaCount: (tlaRef.current?.getTlas?.() || []).length,
         refCount: (refRef.current?.getSelectedRefs?.() || []).length
     } : null;
@@ -2005,6 +2017,7 @@ const TopicForm = () => {
                         weekId={effectiveWeekId}
                         weekNumber={isOrientation ? 1 : activeWeekNumber}
                         isOrientation={isOrientation}
+                        courseHasLab={courseHasLab}
                         existingTopics={currentWeekCachedTopics || (topicRef.current?.getSelectedTopics ? topicRef.current.getSelectedTopics() : [])}
                         existingTlas={tlaRef.current?.getTlas ? tlaRef.current.getTlas() : []}
                         existingRefs={refRef.current?.getSelectedRefs ? refRef.current.getSelectedRefs() : []}

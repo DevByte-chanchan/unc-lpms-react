@@ -150,7 +150,9 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
                                 const orientPreTLAs = filterTLAsByPhase(orientation.tlas, 'Pre-class');
                                 const orientInTLAs = filterTLAsByPhase(orientation.tlas, 'In-class');
                                 const orientPostTLAs = filterTLAsByPhase(orientation.tlas, 'Post-class');
-                                const allOrientTLAs = [...orientPreTLAs, ...orientInTLAs, ...orientPostTLAs];
+                                const orientAsyncTLAs = filterTLAsByPhase(orientation.tlas, 'Asynchronous');
+                                const orientSyncTLAs = filterTLAsByPhase(orientation.tlas, 'Synchronous');
+                                const allOrientTLAs = [...orientPreTLAs, ...orientInTLAs, ...orientPostTLAs, ...orientAsyncTLAs, ...orientSyncTLAs];
                                 const orientAssessments = orientation.assessments || [];
                                 const orientTopics = orientation.topics || [];
                                 const orientRefs = orientation.references || [];
@@ -193,6 +195,8 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
                                             <TlaGroup title="PRE-CLASS" tlas={orientPreTLAs} stylesB={stylesB} />
                                             <TlaGroup title="IN-CLASS" tlas={orientInTLAs} stylesB={stylesB} />
                                             <TlaGroup title="POST-CLASS" tlas={orientPostTLAs} stylesB={stylesB} />
+                                            <TlaGroup title="ASYNCHRONOUS" tlas={orientAsyncTLAs} stylesB={stylesB} />
+                                            <TlaGroup title="SYNCHRONOUS" tlas={orientSyncTLAs} stylesB={stylesB} />
                                             {allOrientTLAs.length === 0 && <span className={stylesB.descText}>No activities listed.</span>}
                                         </td>
 
@@ -239,7 +243,9 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
                                             const preTLAs = filterTLAsByPhase(week.tlas, 'Pre-class');
                                             const inTLAs = filterTLAsByPhase(week.tlas, 'In-class');
                                             const postTLAs = filterTLAsByPhase(week.tlas, 'Post-class');
-                                            const allWeekTLAs = [...preTLAs, ...inTLAs, ...postTLAs];
+                                            const asyncTLAs = filterTLAsByPhase(week.tlas, 'Asynchronous');
+                                            const syncTLAs = filterTLAsByPhase(week.tlas, 'Synchronous');
+                                            const allWeekTLAs = [...preTLAs, ...inTLAs, ...postTLAs, ...asyncTLAs, ...syncTLAs];
                                             const weekAssessments = week.assessments || [];
                                             const weekTopics = week.topics || [];
                                             const weekRefs = week.references || [];
@@ -311,6 +317,8 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
                                                         <TlaGroup title="PRE-CLASS" tlas={preTLAs} stylesB={stylesB} />
                                                         <TlaGroup title="IN-CLASS" tlas={inTLAs} stylesB={stylesB} />
                                                         <TlaGroup title="POST-CLASS" tlas={postTLAs} stylesB={stylesB} />
+                                                        <TlaGroup title="ASYNCHRONOUS" tlas={asyncTLAs} stylesB={stylesB} />
+                                                        <TlaGroup title="SYNCHRONOUS" tlas={syncTLAs} stylesB={stylesB} />
                                                         {allWeekTLAs.length === 0 && <span className={stylesB.descText}>No activities listed.</span>}
                                                     </td>
 

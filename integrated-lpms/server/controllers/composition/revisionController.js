@@ -35,11 +35,32 @@ const formatRoleLabel = (rawRole) => {
         .join(' ');
 };
 
+const formatSemesterName = (raw) => {
+    const sem = String(raw || '').trim();
+    if (!sem) return '';
+    if (/^1(st)?(\s+sem(ester)?)?$/i.test(sem)) return '1st Semester';
+    if (/^2(nd)?(\s+sem(ester)?)?$/i.test(sem)) return '2nd Semester';
+    if (/^(3|summer|mid-?year)$/i.test(sem)) return 'Summer';
+    const semLabel = /semester/i.test(sem) ? sem : sem.replace(/\bsem\b/i, 'Semester');
+    return /semester/i.test(semLabel) ? semLabel : `${semLabel} Semester`;
+};
+
+const semesterSortRank = (raw) => {
+    const s = String(raw || '').trim().toLowerCase();
+    if (/^(3|summer|mid-?year)\b/.test(s)) return 3;
+    if (/^2\b|\b(2nd|second)\b/.test(s)) return 2;
+    if (/^1\b|\b(1st|first)\b/.test(s)) return 1;
+    return 0;
+};
+
+const schoolYearSortRank = (raw) => {
+    const m = String(raw || '').match(/(\d{4})/);
+    return m ? Number(m[1]) : 0;
+};
+
 const formatOfferingTermLabel = (offering, assignment) => {
     if (offering?.school_year && offering?.semester) {
-        const sem = String(offering.semester).trim();
-        const semLabel = /semester/i.test(sem) ? sem : `${sem.replace(/\bsem\b/i, 'Semester')}`;
-        const finalSem = /semester/i.test(semLabel) ? semLabel : `${semLabel} Semester`;
+        const finalSem = formatSemesterName(offering.semester);
         return `${finalSem}, SY ${offering.school_year}`;
     }
     return formatTermFromDate(assignment?.date_assigned || offering?.createdAt);
@@ -354,6 +375,18 @@ exports.getRevisionsByOffering = async (req, res) => {
                 timeline: timeline
             });
         }
+
+        formattedRevisions.sort((a, b) => {
+            const syDiff = schoolYearSortRank(b.schoolYear) - schoolYearSortRank(a.schoolYear);
+            if (syDiff !== 0) return syDiff;
+            const semDiff = semesterSortRank(b.semester) - semesterSortRank(a.semester);
+            if (semDiff !== 0) return semDiff;
+            const revDiff = Number(b.revNum || 0) - Number(a.revNum || 0);
+            if (revDiff !== 0) return revDiff;
+            const draftDiff = (a.workflowStage === 'approved' ? 1 : 0) - (b.workflowStage === 'approved' ? 1 : 0);
+            if (draftDiff !== 0) return draftDiff;
+            return Number(b.pcId || 0) - Number(a.pcId || 0);
+        });
 
         res.status(200).json({ revisions: formattedRevisions });
     } catch (error) {

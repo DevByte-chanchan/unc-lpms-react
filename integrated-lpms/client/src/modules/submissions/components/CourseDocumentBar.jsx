@@ -3,7 +3,7 @@ import { alertDialog, confirmDialog, confirmLockable } from '../utils/appDialog.
 import { toast } from '../utils/toast.jsx'
 import { Download, FileText, Lock, Upload, Zap } from 'lucide-react'
 import { fetchJson, apiErrorMessage } from '../utils/api.js'
-import { downloadFromApi, openCourseDocument } from '../utils/courseDocuments.js'
+import { downloadFromApi } from '../utils/courseDocuments.js'
 import { getSession } from '../utils/session.js'
 import ScanReviewModal from './ScanReviewModal.jsx'
 import { BarSkeleton } from './LoadingSkeleton.jsx'
@@ -49,7 +49,6 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   const canEdit = getSession()?.role === 'program-head'
   // an instructor is assigned to the offering: the document stays as it is (no Upload, Replace, Scan or Remove)
   const [locked, setLocked] = useState(false)
-  const [planCos, setPlanCos] = useState(null)
 
   const load = useCallback(async () => {
     if (!pcId) return
@@ -58,7 +57,6 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
       const info = await fetchJson(`/api/course-documents/${pcId}`)
       setDoc(info[kind] || null)
       setLocked(Boolean(info.locks?.[kind]))
-      setPlanCos(info.planCos || null)
     } catch {
       setDoc(null)
     }
@@ -125,12 +123,11 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
   if (doc === undefined) return <BarSkeleton />
   return (
     <DocumentBar label={label} error={error} status={
-      !doc ? 'none, built from the plan.'
+      !doc ? 'not uploaded yet.'
           : doc.parsed ? `${doc.fileName}, shown below.`
             : `${doc.fileName}, opened by Export.`
     }>
       {canEdit && <TemplateButton path={`/api/course-documents/template/${kind}`} name={`${kind === 'coaep' ? 'COAEP' : 'CO-PO'}-template.xlsx`} onError={setError} />}
-      {doc && <button type="button" className="btn btn-secondary btn-sm" onClick={() => openCourseDocument(pcId, kind, doc).catch(() => setError('The file could not be opened.'))}>View</button>}
       {canEdit && locked && (
         <span role="img" aria-label="Locked: an instructor is assigned" title="Locked: an instructor is already assigned to this course offering, so this document can no longer be changed"
           style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--ink-muted, #64748B)', padding: '0 4px', cursor: 'help' }}><Lock size={15} /></span>
@@ -148,7 +145,7 @@ const CourseDocumentBar = ({ pcId, kind, label, onChange }) => {
           {doc && <button type="button" className="btn btn-danger-outline btn-sm" disabled={busy} onClick={remove}>Remove</button>}
         </>
       )}
-      {scan && <ScanReviewModal kind={kind} file={scan.file} result={scan.result} planCos={planCos} busy={saving} error={scanError}
+      {scan && <ScanReviewModal kind={kind} file={scan.file} result={scan.result} busy={saving} error={scanError}
         onCancel={() => setScan(null)} onUse={saveScan} />}
     </DocumentBar>
   )

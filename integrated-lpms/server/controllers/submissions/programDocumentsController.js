@@ -22,12 +22,36 @@ const mayEditProgram = async (user, programId) => {
 exports.getProgramOutcomes = async (req, res, next) => {
   try {
     const programId = Number(req.query?.program_id || req.params?.programId || 1);
-    const [program, outcomes, peos, frontPage] = await Promise.all([
+    const [program, outcomes, peos, frontPage, activeUni] = await Promise.all([
       db.Program.findByPk(programId, { include: [{ model: db.Department, as: 'department' }] }),
       db.ProgramOutcome.findAll({ where: { program_id: programId }, order: [['po_id', 'ASC']] }),
       db.ProgramEducationalObjective.findAll({ where: { program_id: programId }, order: [['peo_id', 'ASC']] }),
       db.ProgramFrontPage.findByPk(programId, { attributes: ['program_id', 'file_name', 'uploaded_by', 'updatedAt'] }),
+      db.UniversityStatement.findOne({ where: { status: 'Active' }, order: [['university_statement_id', 'DESC']] }),
     ]);
+
+    const universityRow = activeUni
+      || (await db.UniversityStatement.findOne({ order: [['university_statement_id', 'DESC']] }));
+    const universityStatement = universityRow
+      ? {
+          ...universityRow.toJSON(),
+          core_values: safeParseArray(universityRow.core_values),
+          graduate_attributes: safeParseArray(universityRow.graduate_attributes),
+        }
+      : null;
+
+    const deptCode = String(program?.department?.code || '').trim().toUpperCase();
+    let departmentRow = null;
+    if (deptCode) {
+      departmentRow = await db.DepartmentStatement.findOne({
+        where: { department_code: deptCode, status: 'Active' },
+        order: [['department_statement_id', 'DESC']],
+      }) || await db.DepartmentStatement.findOne({
+        where: { department_code: deptCode },
+        order: [['department_statement_id', 'DESC']],
+      });
+    }
+    const departmentStatement = departmentRow ? departmentRow.toJSON() : null;
 
     const locked = await require('./programOutcomeFilesController').programLocked(programId);
     return res.json({
@@ -38,11 +62,13 @@ exports.getProgramOutcomes = async (req, res, next) => {
         ga_numbers: safeParseArray(o.ga_numbers),
       })),
       peos,
+      universityStatement,
+      departmentStatement,
       frontPage: frontPage || null,
-      // the page shows Edit and the front-page upload only to who may change them
+      // the page shows Edit only to who may change them
       canEdit: await mayEditProgram(req.user, programId),
       // { front, 'po-peo' }: true once an instructor is assigned to a course of the program this term
-      // (programOutcomeFilesController.programLocked); the page then hides the uploads and Edit
+      // (programOutcomeFilesController.programLocked); the page then hides Edit
       locks: { front: locked, 'po-peo': locked },
     });
   } catch (err) {

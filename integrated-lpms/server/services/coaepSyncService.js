@@ -1,6 +1,7 @@
 'use strict';
 
 const db = require('../models');
+const { computeCourseScheduleMeta } = require('../utils/courseScheduleHelper');
 
 /**
  * Cross-Module COAEP & CO-PO Sync Service (M3 Submissions -> M2 Composition)
@@ -17,6 +18,11 @@ async function syncCoaepToOffering(pcOfferingId, parsedCoaep, transaction = null
 
   const offering = await db.ProgramCourseOffering.findByPk(Number(pcOfferingId), txOpt);
   if (!offering) return { synced: false, error: 'Offering not found' };
+
+  const course = offering.course_id
+    ? await db.Course.findByPk(Number(offering.course_id), txOpt)
+    : null;
+  const scheduleMeta = computeCourseScheduleMeta(course, offering);
 
   const coItems = Array.isArray(parsedCoaep.course_outcomes)
     ? parsedCoaep.course_outcomes
@@ -51,10 +57,15 @@ async function syncCoaepToOffering(pcOfferingId, parsedCoaep, transaction = null
     }
     syncedCos.push(coRow);
 
-    // Ensure 4 weeks exist under each CO
+    // Ensure 4 weeks exist under each CO using the course's computed weekly contact hours
     const weekCount = await db.Week.count({ where: { co_id: coRow.co_id }, ...txOpt });
     if (weekCount === 0) {
-      await db.Week.bulkCreate([1, 2, 3, 4].map(() => ({ co_id: coRow.co_id, hours: 5.0 })), txOpt);
+      await db.Week.bulkCreate([1, 2, 3, 4].map(() => ({ co_id: coRow.co_id, hours: scheduleMeta.totalWeeklyHours })), txOpt);
+    } else if (scheduleMeta.hasCourseScheduleData && !offering.approved_at) {
+      await db.Week.update(
+        { hours: scheduleMeta.totalWeeklyHours },
+        { where: { co_id: coRow.co_id }, ...txOpt }
+      );
     }
 
     // Sync ILOs if provided
@@ -71,11 +82,12 @@ async function syncCoaepToOffering(pcOfferingId, parsedCoaep, transaction = null
         const desc = String(item.description || item.ilo_description || item.statement || '').trim();
         if (!desc) continue;
 
+        const isOrient = Boolean(item.is_orientation);
         const payload = {
           co_id: coRow.co_id,
           description: desc,
           assessment_tool: item.assessment_tool || item.assessmentTool || null,
-          is_orientation: Boolean(item.is_orientation),
+          is_orientation: isOrient,
           prelim_weight: item.prelim_weight != null ? Number(item.prelim_weight) : (idx === 0 ? Number(item.weight || 0) : 0),
           midterm_weight: item.midterm_weight != null ? Number(item.midterm_weight) : (idx === 1 ? Number(item.weight || 0) : 0),
           semi_weight: item.semi_weight != null ? Number(item.semi_weight) : (idx === 2 ? Number(item.weight || 0) : 0),
@@ -86,8 +98,12 @@ async function syncCoaepToOffering(pcOfferingId, parsedCoaep, transaction = null
             : null,
           target_students_percent: item.target_students_percent != null ? Number(item.target_students_percent) : 90,
           target_score_percent: item.target_score_percent != null ? Number(item.target_score_percent) : 60,
-          hours: item.hours != null ? Number(item.hours) : null,
-          weeks: item.weeks != null ? Number(item.weeks) : null,
+          hours: isOrient
+            ? (scheduleMeta.hasCourseScheduleData ? scheduleMeta.orientationHours : (item.hours != null ? Number(item.hours) : scheduleMeta.orientationHours))
+            : (item.hours != null ? Number(item.hours) : null),
+          weeks: isOrient
+            ? (scheduleMeta.hasCourseScheduleData ? scheduleMeta.orientationWeeks : (item.weeks != null ? Number(item.weeks) : scheduleMeta.orientationWeeks))
+            : (item.weeks != null ? Number(item.weeks) : null),
         };
 
         if (existingIlos[j]) {

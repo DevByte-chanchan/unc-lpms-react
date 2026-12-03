@@ -254,14 +254,25 @@
 
 // Program Documents: the title, tabs and Export stay at the top while the page scrolls.
 .flowPage > .pageHeader
-  // The shell pads the page 16px at the top (CoreSkeleton $page-pad-top); the header covers that strip when it
-  // sticks, so rows never show above it.
+  // The shell pads the page 24px at the top (shared/shell/CoreSkeleton $page-pad-top; 16px at 1024px and under); the
+  // header covers that strip when it sticks, so the page behind never shows above it.
   position: sticky
-  top: -16px
-  z-index: 5
+  top: -24px
+  // above everything in the page: the COAEP table's own sticky header row (z-index 20) slid over it while scrolling,
+  // which was the flash on the COAEP tab only. Under the side menu (shared/shell NavRail, 40) when it opens over
+  // the page, and the app's header, menus and dialogs (100 and up).
+  z-index: 30
   background: white
-  margin-top: -16px
-  padding: 16px 0 10px
+  // its own compositing layer, so it is not repainted under the table while scrolling
+  transform: translateZ(0)
+  will-change: transform
+  margin-top: -24px
+  padding: 24px 0 10px
+
+  @media (max-width: 1024px)
+    top: -16px
+    margin-top: -16px
+    padding-top: 16px
 
 // The Program Documents file bar: an icon tile, the document's name over what is used, the buttons at the right.
 .docBar

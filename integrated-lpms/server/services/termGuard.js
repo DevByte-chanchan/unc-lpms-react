@@ -3,22 +3,36 @@
 /**
  * Which terms can be written.
  *
- *   current    the one academic period with is_active = true
- *   upcoming   the next term, opened early by the VPAA (status 'Upcoming'): Program
- *              Heads prepare it (Course Offerings, Course Assignment) and instructors
- *              can start composing before it starts
+ *   current    the one academic period with is_active = true (else, for older data,
+ *              the newest with status 'Active')
+ *   next       the next term opened early, status 'Upcoming' and is_active = false.
+ *              ONE row, however it was opened: by the VPAA (Academic Terms, any time
+ *              during the current term) or by a Program Head from the Course
+ *              Assignment term picker once the current term's final exam has passed
+ *              (POST /academic-periods/open-next). Program Heads prepare it (Course
+ *              Offerings, Course Assignment) and instructors can start composing.
+ *              The VPAA's Update Term promotes that same row.
  *   past       everything else: read-only
  *
+ * An early-opened row from before this rule (status 'Active', is_active false, after the
+ * current term: utils/nextTermHelper.js isEarlyNextPeriod) is still writable.
+ *
  * rollTerms() is the auto-close: once the current term's end date has passed it is
- * closed, and the upcoming term (if any) becomes current. It runs when the server
- * starts, every hour, and whenever the terms are listed.
+ * closed, and the next term (if any) becomes current. It runs when the server starts,
+ * every hour, and whenever the terms are listed.
  */
 
 const db = require('../models');
+const { isEarlyNextPeriod } = require('../utils/nextTermHelper');
 
 async function currentTerm() {
-  return db.AcademicPeriod.findOne({
+  const active = await db.AcademicPeriod.findOne({
     where: { is_active: true },
+    order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
+  });
+  if (active) return active;
+  return db.AcademicPeriod.findOne({
+    where: { status: 'Active' },
     order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
   });
 }
@@ -30,24 +44,33 @@ async function upcomingTerm() {
   });
 }
 
-/** True for the current term and the upcoming one (the terms that can be written). */
+/** True for the current term and the next one opened early (the terms that can be written). */
 const isWritableTerm = (period) => Boolean(period) && (Boolean(period.is_active) || period.status === 'Upcoming');
 
+/** True when writes are permitted for `period` given the current term. */
+function isPeriodWritable(period, current) {
+  if (!period) return false;
+  if (isWritableTerm(period)) return true;
+  if (!current) return false;
+  if (Number(period.academic_period_id) === Number(current.academic_period_id)) return true;
+  return isEarlyNextPeriod(period, current);
+}
+
 /**
- * The 403 body when `periodId` is a past term, or null when the write may go ahead.
- * A missing periodId means "the current term".
+ * The 403 body when `periodId` is read-only (not the current term and not the next term
+ * opened early), or null when the write may go ahead. A missing periodId means "the current term".
  */
 async function pastTermProblem(periodId) {
   const current = await currentTerm();
   const asked = periodId === undefined || periodId === null || periodId === '' ? null : Number(periodId);
   if (asked) {
     const period = await db.AcademicPeriod.findByPk(asked);
-    if (period && isWritableTerm(period)) return null;
+    if (period && isPeriodWritable(period, current)) return null;
     if (!current) {
       return { error: 'There is no current term. The VPAA opens one on the Academic Terms page.', code: 'NO_CURRENT_TERM' };
     }
     return {
-      error: `${period ? period.label : 'That term'} is a past term and is read-only. Changes are allowed only in the current term (${current.label}) and the upcoming one.`,
+      error: `${period ? period.label : 'That term'} is a past term and is read-only. Changes are allowed only in the current term (${current.label}) and the next term once it is opened.`,
       code: 'PAST_TERM_READ_ONLY',
     };
   }
@@ -65,13 +88,13 @@ const dateOnly = (d) => (d ? String(d instanceof Date ? d.toISOString() : d).sli
 const hasEnded = (period, today = manilaToday()) => Boolean(period && dateOnly(period.end_date) && dateOnly(period.end_date) < today);
 
 /**
- * Auto-close: a current term whose end date has passed is closed; the upcoming term
+ * Auto-close: a current term whose end date has passed is closed; the next term
  * becomes current. → { closed: label | null, started: period | null }
  */
 async function rollTerms({ now = new Date() } = {}) {
   const today = manilaToday(now);
   const current = await currentTerm();
-  if (!current || !hasEnded(current, today)) return { closed: null, started: null };
+  if (!current || !current.is_active || !hasEnded(current, today)) return { closed: null, started: null };
   const next = await upcomingTerm();
   await db.sequelize.transaction(async (transaction) => {
     await current.update({ status: 'Closed', is_active: false, closed_at: new Date() }, { transaction });
@@ -80,4 +103,4 @@ async function rollTerms({ now = new Date() } = {}) {
   return { closed: current.label, started: next || null };
 }
 
-module.exports = { currentTerm, upcomingTerm, isWritableTerm, pastTermProblem, rollTerms, hasEnded, manilaToday };
+module.exports = { currentTerm, upcomingTerm, isWritableTerm, isPeriodWritable, pastTermProblem, rollTerms, hasEnded, manilaToday };
