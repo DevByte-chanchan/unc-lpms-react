@@ -12,7 +12,8 @@ const LEVELS = [
   ['CREATING', /^(create|design|propose|construct|formulate|plan|produce|compose|devise)\b/i],
 ];
 
-const TAGGED = /^\[[A-Z]+\]\s/;
+// The six levels, exactly as the COAEP writes them.
+const TAGGED = /^\[(REMEMBERING|UNDERSTANDING|APPLYING|ANALYZING|EVALUATING|CREATING)\]\s/;
 
 // "CO1: Apply …" -> "CO1: [APPLYING] Apply …"; text already tagged, or with no known verb, is left as it is.
 const tag = (text) => {

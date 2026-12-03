@@ -454,7 +454,7 @@ const readCoaep = (lines) => {
         // A wider gap alone does not start an ILO when the one above has not finished its sentence: the line is that
         // ILO wrapping ("… Java syntax and" / "File I/O stream operations."). A new ILO starts with a Bloom tag
         // ("[UNDERSTANDING] …"), its number, or a new performance target.
-        const midSentence = ilo && !coStart && !targetStarts && !/^ILO\s*\d+/i.test(iloText) && !/^\[[A-Z][A-Z ]*\]/.test(iloText)
+        const midSentence = ilo && !coStart && !targetStarts && !/^ILO\s*\d+/i.test(iloText) && !/^\[(REMEMBERING|UNDERSTANDING|APPLYING|ANALYZING|EVALUATING|CREATING)\]/i.test(iloText)
             && !/[.!?)]\s*$/.test(ilo.outcome);
         if (iloText && !midSentence && (newRow || coStart || !ilo || /^ILO\s*\d+/i.test(iloText))) {
             ilo = { outcome: iloText.replace(/^ILO\s*\d+\s*[:.)-]?\s*/i, ''), assessments: [], performanceTarget: '' };
