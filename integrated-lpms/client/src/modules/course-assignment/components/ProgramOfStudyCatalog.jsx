@@ -17,6 +17,7 @@ import UploadPreviewFlow from './UploadPreviewFlow.jsx';
 import UndoUploadButton from './UndoUploadButton.jsx';
 import { CatalogAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
+import CurriculumRevisionView from './CurriculumRevisionView.jsx';
 
 const SLATE9 = '#0F172A';
 const SLATE7 = '#334155';
@@ -157,6 +158,9 @@ const ProgramOfStudyCatalog = ({ tabs = null }) => {
           </div>
         </>
       )}
+
+      {/* The revision's Summary of Changes and course → PO mapping (from the Program of Study workbook). */}
+      {program && <CurriculumRevisionView programId={program.program_id} />}
 
       <UploadPreviewFlow
         file={pendingFile}

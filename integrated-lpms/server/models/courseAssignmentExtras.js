@@ -410,6 +410,9 @@ module.exports = (sequelize, DataTypes) => {
     source_file: { type: DataTypes.STRING(255), allowNull: true },
     uploaded_at: { type: DataTypes.DATE, allowNull: true },
     uploaded_by: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    // From the Program of Study workbook (migration 026).
+    doc_control_no: { type: DataTypes.STRING(40), allowNull: true },
+    summary_of_changes: { type: DataTypes.JSON, allowNull: true },
   }, { tableName: 'program_curricula', timestamps: true, underscored: true });
 
   const CurriculumCourse = sequelize.define('CurriculumCourse', {
@@ -422,6 +425,9 @@ module.exports = (sequelize, DataTypes) => {
     year_level: { type: DataTypes.INTEGER, allowNull: true },
     semester: { type: DataTypes.INTEGER, allowNull: true },
     prerequisites_text: { type: DataTypes.TEXT, allowNull: true },
+    // From the Program of Study workbook (migration 026): (7) Course Mapping and (2) co-requisites.
+    po_mapping: { type: DataTypes.JSON, allowNull: true },
+    corequisites_text: { type: DataTypes.TEXT, allowNull: true },
   }, { tableName: 'curriculum_courses', timestamps: true, underscored: true });
 
   const CurriculumYearLevel = sequelize.define('CurriculumYearLevel', {

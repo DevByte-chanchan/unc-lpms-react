@@ -98,7 +98,8 @@ test('BLIS: the combined workbook\'s grouping sheet and the .docx agree', async 
   // Word typos: "MATH 311L Statistics", "MMWMathematics in the Modern World".
   assert.match(m.get('MATH311L').description, /^This course studies the fundamental concepts/);
   assert.match(m.get('MMW').description, /^This course deals with nature of mathematics/);
-  assert.equal(m.get('LIS312L').prerequisites, '3rd Yr Standing');
+  assert.deepEqual(m.get('LIS312L').prerequisites, ['3rd Yr Standing']);
+  assert.deepEqual(m.get('LIS312L').corequisites, ['MATH311L']);
 });
 
 test('reading rules on small inputs', () => {

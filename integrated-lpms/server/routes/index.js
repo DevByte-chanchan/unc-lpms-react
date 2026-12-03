@@ -183,6 +183,7 @@ router.post('/courses/upload', requireAuth, requireRole('Program Head'), uploadC
 // Curriculum revisions and which one each year level follows in a term.
 router.get('/programs/:id/curricula', requireAuth, curriculumCtrl.getCurricula);
 router.put('/programs/:id/curricula/mapping', requireAuth, requireRole('Program Head'), curriculumCtrl.setMapping);
+router.get('/programs/:id/curricula/:cid', requireAuth, curriculumCtrl.getRevision);
 router.get('/course-catalog/mine', requireAuth, requireRole('Program Head'), catalogUpload.myCatalog);
 router.post('/course-catalog/upload', requireAuth, requireRole('Program Head'), uploadProgramOfStudyFile, catalogUpload.uploadCatalog);
 router.put('/courses/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseCtrl.updateCourse);

@@ -317,7 +317,7 @@ async function planProgramUpdate(program, parsed) {
  * Learning plans whose description is the placeholder or the old catalog text follow too.
  * → { inserted, updated, coursesUpdated, plansUpdated }
  */
-async function applyProgramUpdate(program, plan, { filename, revision } = {}) {
+async function applyProgramUpdate(program, plan, { filename, revision, fillPlans = true } = {}) {
   const todo = plan.items.filter((it) => it.status === 'new' || it.status === 'changed');
   return db.sequelize.transaction(async (transaction) => {
     const rows = todo.map((it) => ({
@@ -345,7 +345,8 @@ async function applyProgramUpdate(program, plan, { filename, revision } = {}) {
     // Learning plans still showing the placeholder or the old catalog text take the new description.
     const previous = new Map(todo.filter((it) => it.before && it.before.description)
       .map((it) => [codeKey(it.course_code), it.before.description]));
-    const plansUpdated = await fillOfferingDescriptions({ programCode: program.code, previous, transaction });
+    // (Off for the Course Offerings workbook upload: its Undo covers only its own terms.)
+    const plansUpdated = fillPlans ? await fillOfferingDescriptions({ programCode: program.code, previous, transaction }) : 0;
     return { inserted: written.inserted, updated: written.updated, coursesUpdated, plansUpdated };
   });
 }

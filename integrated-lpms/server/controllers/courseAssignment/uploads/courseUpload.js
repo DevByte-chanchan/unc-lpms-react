@@ -50,6 +50,10 @@ const { uploadTerm, headProgramFor } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch } = require('../importController');
 const { catalogResolver } = require('../../../services/courseCatalog');
 const curricula = require('../../../services/curriculumService');
+const { planProgramUpdate, applyProgramUpdate } = require('../../../services/courseCatalog');
+const {
+  parseProgramOfStudy, readWorkbookSheets, readDocxTables, sheetKind, looksLikeProgramOfStudyWorkbook, workbookKinds,
+} = require('../../../utils/m1/programOfStudyWorkbook');
 const { registrarSectionPrograms } = require('../../../services/registrarCodes');
 
 const YEAR_LONG = ['', 'FIRST YEAR', 'SECOND YEAR', 'THIRD YEAR', 'FOURTH YEAR'];
@@ -243,6 +247,18 @@ async function uploadSheet(req, res, { period, program, file }) {
     throw new CourseUploadError(`Could not read "${file.originalname}" as a spreadsheet. Save it as .xlsx, .xls or .csv and try again.`);
   }
   if (!headers.length || !rows.length) throw new CourseUploadError(`"${file.originalname}" is empty: no course rows under the header row.`);
+  // Neither a course table nor a Program of Study workbook: say what was expected, not one error per row.
+  if (sheetLayout === 'flat') {
+    const have = new Set(headers.map(canonicalize));
+    const codeCol = ['courseno', 'coursenumber', 'coursecode', 'code', 'courseid', 'subjectcode', 'catalogno', 'catalognumber', 'subject'].some((h) => have.has(h));
+    const titleCol = ['coursetitle', 'title', 'coursename', 'descriptivetitle', 'subjecttitle', 'descriptiontitle', 'description', 'name'].some((h) => have.has(h));
+    if (!codeCol || !titleCol) {
+      const sheets = workbookKinds(file.path).map((x) => x.name);
+      throw new CourseUploadError(`"${file.originalname}" isn't a course list or a Program of Study workbook. `
+        + 'No curriculum sheet was found (expected "(3)Curriculum" or "(1)Prospectus Front"), and the first sheet has no Course No. and Course Title columns. '
+        + `Sheets found: ${sheets.join(', ') || 'none'}.`);
+    }
+  }
 
   const read = parseCourseRows(rows);
   const { errors, skipped } = read;
@@ -411,8 +427,8 @@ function headerNotes(parsed, program) {
 function numberCells(c) {
   const n = numbersOfRow(c);
   return {
-    Units: c.nonCredit ? `(${c.lec}) non-credit` : `${c.lec} LEC + ${c.lab} LAB = ${c.lec + c.lab}`,
-    Hours: n ? `${n.hrs_per_week}/wk · ${n.contact_hrs_semester}/sem` : '',
+    Credit: c.nonCredit ? `(${c.lec}) non-credit` : `${c.lec} LEC + ${c.lab} LAB = ${c.lec + c.lab}`,
+    'Contact Hours': n ? `${n.hrs_per_week}/wk · ${n.contact_hrs_semester}/sem` : '',
     'Exam hrs': n ? `${n.exam_hours} h` : '',
     'Topic hrs': n ? `${n.topic_hours} h` : '',
   };
@@ -459,9 +475,88 @@ async function reconcileList({ periodId, programId, selected, allCourses, prefix
   return out.sort((a, b) => String(a.course_no).localeCompare(String(b.course_no), undefined, { numeric: true }));
 }
 
-async function uploadProgramOfStudy(req, res, { period, program, files }) {
+const file0Name = (parsed) => parsed.map((x) => x.file.originalname).join(' + ');
+
+/** The program's total units as the workbook states it: the (5) Summary of Changes "Total" row, new curriculum (last column). */
+function workbookProgramTotal(wb) {
+  const s = wb && wb.summary_of_changes;
+  const total = s && s.rows.find((r) => /^total$/i.test(r.group));
+  if (!total) return null;
+  const n = Number(String(total.values[s.columns[s.columns.length - 1]] || '').replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** "Rev 4 · CMO No. 25 S. 2015 · 26 BIT courses (1st Sem: 13 → 1st Semester 2026–2027; …) · 18 left out (not BSIT)". */
+function overviewLine({ header, program, own, plan, leftOut }) {
+  const prefix = programCoursePrefixes(program.code).find((x) => x !== program.code) || program.code;
+  const sems = plan.map((t) => semesterLabel(t.semester).replace(' Semester', ' Sem') + ': ' + t.rows.length + ' → ' + t.label
+    + (t.status === 'pending' ? ' (when it starts)' : t.status === 'past' ? ' (past: not written)' : ''));
+  return [
+    header.revision ? curricula.revLabel({ revision: header.revision }) : null,
+    header.cmo,
+    own.length + ' ' + prefix + ' courses' + (sems.length ? ' (' + sems.join('; ') + ')' : ''),
+    leftOut.length ? leftOut.length + ' left out (not ' + program.code + ')' : null,
+  ].filter(Boolean).join(' · ');
+}
+
+/**
+ * The registrar's Program of Study WORKBOOK (.xlsx/.xls, every sheet) or the BLIS
+ * curriculum (.docx) → the same shape the Program of Study PDF reader gives, so one
+ * pipeline takes both. Also keeps the workbook's own result (classification,
+ * description, PO mapping, summary of changes, warnings) as .workbook.
+ */
+async function readWorkbook(file) {
+  const crypto = require('node:crypto');
+  const bytes = await fs.promises.readFile(file.path);
+  const isDocx = /.docx$/i.test(file.originalname || '');
+  let sheets;
+  try {
+    sheets = isDocx ? await readDocxTables(bytes) : readWorkbookSheets(bytes).filter((x) => sheetKind(x.name));
+  } catch {
+    throw new CourseUploadError(`"${file.originalname}" could not be opened. Upload the Program of Study workbook (.xlsx) or curriculum (.docx).`);
+  }
+  const wb = parseProgramOfStudy(sheets, { filename: file.originalname });
+  const inCurriculum = wb.courses.filter((c) => c.in_curriculum && c.year_level && c.semester);
+  if (!inCurriculum.length) {
+    throw new CourseUploadError(`No curriculum was found in "${file.originalname}" (expected a "(3)Curriculum" or "(1)Prospectus Front" sheet with FIRST YEAR / FIRST SEMESTER tables).`);
+  }
+  const courses = inCurriculum.map((c) => ({
+    code: c.course_code, title: c.title, lec: c.lec_units ?? 0, lab: c.lab_units ?? 0, total: c.total_units,
+    hrs: c.hrs_per_week, nonCredit: c.non_credit, year: c.year_level, semester: c.semester,
+    prerequisites: c.prerequisites, prereqRaw: c.prerequisites_text || '',
+  }));
+  const years = [];
+  for (const y of [...new Set(courses.map((c) => c.year))].sort()) {
+    const semesters = [...new Set(courses.filter((c) => c.year === y).map((c) => c.semester))].sort().map((sem) => ({
+      semester: sem, courses: courses.filter((c) => c.year === y && c.semester === sem), totals: wb.semester_totals[`${y}|${sem}`] || null,
+    }));
+    years.push({ year: y, semesters });
+  }
+  const header = {
+    program_name: wb.program_name, cmo: wb.cmo, effectivity: wb.effectivity, revision: wb.revision,
+    doc_control: wb.doc_control_no, doc_control_no: wb.doc_control_no, summary_of_changes: wb.summary_of_changes,
+  };
+  return [{
+    file,
+    parsed: {
+      header, years, courses, programTotal: workbookProgramTotal(wb), years_covered: years.map((y) => y.year), part_label: isDocx ? 'Curriculum (Word)' : 'Workbook (all sheets)',
+      pages: null, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), kind: 'workbook', workbook: wb,
+    },
+  }];
+}
+
+/** Is this one file the Program of Study workbook / curriculum (not a flat course table)? */
+function isProgramOfStudyFile(file) {
+  if (/.docx$/i.test(file.originalname || '')) return true;
+  return /.xlsx?$/i.test(file.originalname || '') && looksLikeProgramOfStudyWorkbook(file.path);
+}
+
+async function uploadProgramOfStudy(req, res, { period, program, files, workbook = null }) {
   const semester = semesterOfPeriod(period);
-  const parsed = await readPdfs(files);
+  const parsed = workbook || await readPdfs(files);
+  // The workbook's own reading (classification, description, PO mapping, warnings), when it is one.
+  const wb = workbook ? workbook[0].parsed.workbook : null;
+  const wbByCode = new Map((wb ? wb.courses : []).map((c) => [codeKey(c.course_code), c]));
   const pdfs = parsed.map((x) => x.parsed);
   const allCourses = pdfs.flatMap((p) => p.courses);
   const prefixes = programCoursePrefixes(program.code);
@@ -475,11 +570,18 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
   // The unit checks read every row, so the printed totals still add up.
   const checks = checkProgramOfStudy(pdfs, { prefixes, programCode: program.code });
   const notes = headerNotes(parsed, program);
+  if (wb) {
+    // Sheet versions that disagree with the curriculum, and own courses with no description.
+    notes.push(...wb.warnings);
+    const noDesc = own.filter((c) => !(wbByCode.get(codeKey(c.code)) || {}).description).map((c) => c.code);
+    if (noDesc.length) notes.push('No description in the workbook for ' + noDesc.join(', ') + '.');
+  }
   const header = pdfs[0].header;
   const revisionNumber = parseInt(header.revision, 10) || 1;
   const documents = parsed.map(({ file, parsed: p }) => ({
     name: file.originalname, part_label: p.part_label, years: p.years_covered, pages: p.pages, sha256: p.sha256,
     program_name: p.header.program_name, cmo: p.header.cmo, effectivity: p.header.effectivity, revision: p.header.revision,
+    kind: p.kind || 'pdf',
   }));
   const rowOf = (c) => ({
     course_no: c.code,
@@ -490,6 +592,8 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
     year_lvl: YEAR_LONG[c.year] || null,
     semester: c.semester,
     prerequisites_text: c.prereqRaw || null,
+    po_mapping: (wbByCode.get(codeKey(c.code)) || {}).po_mapping || null,
+    corequisites_text: ((wbByCode.get(codeKey(c.code)) || {}).corequisites || []).join(', ') || null,
     prerequisites: c.prerequisites || [],
   });
   const allRows = own.map(rowOf);
@@ -524,9 +628,27 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
     const planOf = new Map();
     plan.forEach((t) => t.rows.forEach((r) => planOf.set(codeKey(r.course_no), t)));
     const preview = new PreviewRows();
-    own.forEach((c, i) => {
+    // Grouped by year level, then semester (the order the Program of Study lists them).
+    const byYearSem = [...own].sort((a, b) => (a.year - b.year) || (a.semester - b.semester));
+    byYearSem.forEach((c, i) => {
       const t = planOf.get(codeKey(c.code));
-      const cells = { 'Course No.': c.code, 'Course Title': c.title, 'Year Level': yearLabel(c.year), ...numberCells(c), Classification: catalogOf(program.code, c.code)?.classification || '', Prerequisites: c.prereqRaw || '', 'Goes to': t ? goesTo(t) : '' };
+      const w = wbByCode.get(codeKey(c.code));
+      const cells = {
+        'Course No.': c.code, 'Course Title': c.title, 'Year Level': yearLabel(c.year), Term: semesterLabel(c.semester),
+        ...numberCells(c), CMO: header.cmo || '',
+        Classification: (w && w.classification) || catalogOf(program.code, c.code)?.classification || '',
+        Prerequisites: c.prereqRaw || '',
+        ...(wb ? { Description: (w && w.description) || '' } : {}),
+        'Goes to': t ? goesTo(t) : '',
+      };
+      if (wb && !c.title) {
+        preview.error(i + 1, cells, [{ field: 'Course Title', message: c.code + ' has no title in the curriculum sheet.' }]);
+        return;
+      }
+      if (wb && !c.lec && !c.lab && !c.nonCredit) {
+        preview.error(i + 1, cells, [{ field: 'Units', message: c.code + ' has no units in the curriculum sheet.' }]);
+        return;
+      }
       const issues = (checks.rows.get(codeKey(c.code)) || []).map((x) => ({ field: x.field, message: x.message, level: x.level }));
       if (t && t.status === 'past') issues.push({ field: 'Goes to', message: `${t.label} is a past term: this row doesn't change it.` });
       if (issues.length) preview.warning(i + 1, cells, issues); else preview.ok(i + 1, cells);
@@ -546,6 +668,8 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
         termSummary: planSummary(plan),
         programOfStudy: {
           header, documents, notes, semester, semesterLabel: semesterLabel(semester), revision: revisionInfo,
+          source: wb ? 'workbook' : 'pdf',
+          overview: overviewLine({ header, program, own, plan, leftOut }),
           summary: semesterSummary(selected, semester),
           checks: { semesters: checks.semesters.filter((s) => !s.ok).map((s) => ({ label: s.label, issues: s.issues })), years: checks.years, program: checks.program },
           reconcile,
@@ -597,8 +721,20 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
 
   await completeImportBatch(batch, { inserted: totals.inserted, updated: totals.updated, archived: archived.length, pending: totals.pending });
 
+  // The workbook's classifications and descriptions update this program's catalog (services/courseCatalog.js).
+  let catalogUpdate = null;
+  if (wb) {
+    try {
+      const catalogPlan = await planProgramUpdate(program, wb);
+      catalogUpdate = await applyProgramUpdate(program, catalogPlan, { filename: file0Name(parsed), revision: wb.revision, fillPlans: false });
+    } catch (err) {
+      console.error('[program-of-study] the classifications/descriptions were not updated:', err.message);
+    }
+  }
+
   let stored = null;
-  try {
+  // Only PDFs are kept for "View Program of Study"; a workbook is read, not kept.
+  if (!wb) try {
     stored = await storeDocuments({
       files: parsed.map((x) => ({ path: x.file.path, originalname: x.file.originalname, size: x.file.size, parsed: x.parsed })),
       programId: program.program_id, periodId: period.academic_period_id, batchId: batch ? batch.import_batch_id : null, actorId: req.user.user_id,
@@ -617,7 +753,7 @@ async function uploadProgramOfStudy(req, res, { period, program, files }) {
     termPlan: byTerm, termSummary: planSummary(plan), pending: totals.pending, notWritten: totals.notWritten,
     batch_id: batch ? batch.import_batch_id : null,
     programOfStudy: {
-      semesterLabel: semesterLabel(semester), archived, merged, notes, revision: revisionInfo,
+      semesterLabel: semesterLabel(semester), archived, merged, notes, revision: revisionInfo, catalog: catalogUpdate,
       documents: stored ? { stored: stored.rows.length, copied: stored.copied, reused: stored.reused, superseded: stored.superseded } : null,
     },
   });
@@ -637,6 +773,10 @@ exports.uploadCourses = async (req, res, next) => {
       return await uploadProgramOfStudy(req, res, { period, program, files: pdfs });
     }
     if (files.length > 1) throw new CourseUploadError('Pick one spreadsheet at a time.');
+    // The registrar's Program of Study workbook (or the .docx curriculum) is read whole, before the flat-table reader.
+    if (isProgramOfStudyFile(files[0])) {
+      return await uploadProgramOfStudy(req, res, { period, program, files, workbook: await readWorkbook(files[0]) });
+    }
     return await uploadSheet(req, res, { period, program, file: files[0] });
   } catch (err) {
     if (err instanceof CourseUploadError) return res.status(err.status).json({ error: err.message });

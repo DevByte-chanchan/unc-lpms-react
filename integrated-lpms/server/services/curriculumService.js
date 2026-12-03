@@ -107,7 +107,8 @@ async function ensureMapping(programId, period, actor = null) {
 /**
  * Record a Program of Study upload as a revision. The same revision number again
  * refreshes that revision's courses; a new number adds a revision (older ones stay).
- *   rows  [{ course_no, course_title, credit, contact_hrs, year_lvl, semester, prerequisites_text }]
+ *   rows  [{ course_no, course_title, credit, contact_hrs, year_lvl, semester, prerequisites_text,
+ *           po_mapping?, corequisites_text? }]   header { revision, cmo, effectivity, doc_control_no?, summary_of_changes? }
  * → { curriculum, isNew }
  */
 async function recordRevision({ programId, header, rows, filename, actor }) {
@@ -120,6 +121,9 @@ async function recordRevision({ programId, header, rows, filename, actor }) {
     source_file: filename ? String(filename).slice(0, 255) : null,
     uploaded_at: new Date(),
     uploaded_by: actor ? actor.user_id : null,
+    // The workbook's extras (migration 026); a PDF has none, and doesn't clear them.
+    ...(header && header.doc_control_no ? { doc_control_no: String(header.doc_control_no).slice(0, 40) } : {}),
+    ...(header && header.summary_of_changes ? { summary_of_changes: header.summary_of_changes } : {}),
   };
   if (curriculum) await curriculum.update(fields);
   else curriculum = await db.ProgramCurriculum.create({ program_id: programId, revision, ...fields });
@@ -129,6 +133,8 @@ async function recordRevision({ programId, header, rows, filename, actor }) {
     const f = {
       course_title: String(r.course_title || r.course_no).slice(0, 150), credit: r.credit || null, contact_hrs: r.contact_hrs || null,
       year_level: yearNum(r.year_lvl), semester: Number(r.semester) || null, prerequisites_text: r.prerequisites_text || null,
+      ...(r.po_mapping ? { po_mapping: r.po_mapping } : {}),
+      ...(r.corequisites_text ? { corequisites_text: r.corequisites_text } : {}),
     };
     const had = byNo.get(key(r.course_no));
     if (had) await had.update(f);

@@ -625,6 +625,8 @@ export const ComplianceAPI = {
 export const CurriculaAPI = {
   get: (programId, periodId) => request(`/programs/${programId}/curricula`, { query: { period_id: periodId } }),
   setMapping: (programId, periodId, mapping) => request(`/programs/${programId}/curricula/mapping`, { method: 'PUT', body: { period_id: periodId, mapping } }),
+  // One revision: header, Summary of Changes, each course's PO mapping.
+  revision: (programId, curriculumId) => request(`/programs/${programId}/curricula/${curriculumId}`),
 };
 
 export const ImportsAPI = {

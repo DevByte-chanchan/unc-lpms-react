@@ -64,7 +64,10 @@ const decodeXml = (s) => s
   .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
   .replace(/&amp;/g, '&');
 
-/** A .docx buffer → [{ name: 'docx', rows }]: every table row, each cell's text. */
+/**
+ * A .docx buffer → [{ name: 'docx', rows }]: the page header's lines first (program name,
+ * CMO, effectivity, revision live there), then every table row, each cell's text.
+ */
 async function readDocxTables(buffer) {
   const JSZip = require('jszip');
   const zip = await JSZip.loadAsync(buffer);
@@ -72,6 +75,15 @@ async function readDocxTables(buffer) {
   if (!file) throw new Error('This Word file has no document body.');
   const xml = await file.async('string');
   const rows = [];
+  const runText = (part) => [...part.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(?:tab|br)\/>/g)]
+    .map((t) => (t[1] !== undefined ? t[1] : ' ')).join('');
+  for (const name of Object.keys(zip.files).filter((f) => /^word\/header\d*\.xml$/.test(f)).sort()) {
+    const head = await zip.file(name).async('string');
+    for (const para of head.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) {
+      const text = norm(decodeXml(runText(para[0])));
+      if (text) rows.push([text]);
+    }
+  }
   for (const tr of xml.matchAll(/<w:tr[ >][\s\S]*?<\/w:tr>/g)) {
     const cells = [];
     for (const tc of tr[0].matchAll(/<w:tc>[\s\S]*?<\/w:tc>/g)) {
@@ -194,7 +206,9 @@ function parseCourseDescriptions(rows) {
     if (cells.length === 1) {
       // A code on its own line belongs to the next "Title | description" line;
       // anything else alone on a line is a section header.
-      pendingCode = isCode(cells[0]) ? cells[0] : null;
+      // Case- and space-insensitive: "bit 111l" is BIT111L.
+      const compact = cells[0].replace(/\s+/g, '');
+      pendingCode = isCode(cells[0]) ? cells[0] : (/^[A-Za-z]{2,}\d+[A-Za-z]*$/.test(compact) ? compact.toUpperCase() : null);
       continue;
     }
     let head = cells[0];
@@ -222,35 +236,226 @@ function parseCourseDescriptions(rows) {
 
 /* ---------------------------------------------------------------- curriculum */
 
+const YEAR_WORDS = { FIRST: 1, SECOND: 2, THIRD: 3, FOURTH: 4, FIFTH: 5 };
+const yearOfText = (t) => { const m = norm(t).match(/^(FIRST|SECOND|THIRD|FOURTH|FIFTH)\s+YEAR$/i); return m ? YEAR_WORDS[m[1].toUpperCase()] : null; };
+const semesterOfText = (t) => {
+  const s = norm(t);
+  if (/^SUMMER$/i.test(s)) return 3;
+  const m = s.match(/^(FIRST|SECOND)\s+SEMESTER$/i);
+  return m ? (m[1].toUpperCase() === 'SECOND' ? 2 : 1) : null;
+};
+/** "(2)" → { value: 2, nonCredit: true }; "3" → { value: 3 }; "" → null. */
+const unitCell = (s) => {
+  const t = norm(s);
+  const m = t.match(/^\(?\s*(\d+(?:\.\d+)?)\s*\)?$/);
+  return m ? { value: Number(m[1]), nonCredit: t.startsWith('(') } : null;
+};
+/** "BIT111L, BIT112L" → ['BIT111L', 'BIT112L']; "None" / "" → []; "3rd Year Standing" kept as it is. */
+const splitList = (s) => norm(s).split(/\s*[,;/]\s*|\s+and\s+/i).map(norm).filter((x) => x && !/^(none|n\/?a|-+)$/i.test(x));
+const isTotalRow = (t) => /^total$/i.test(norm(t));
+
 /**
- * Curriculum rows → [{ course_code, title, units, prerequisites }]. Columns come
- * from each "SUBJ ID | SUBJECT DESCRIPTION | … | Pre-Requisite(s)" header row.
+ * Curriculum rows ((3)Curriculum, or the .docx's tables) → [{ course_code, title, year_level,
+ * semester, lec_units, lab_units, total_units, non_credit, hrs_per_week, prerequisites_text,
+ * units }] in order. Year ("FIRST YEAR") and semester ("FIRST SEMESTER" / "SECOND SEMESTER" /
+ * "SUMMER") lines say where the courses below go. Columns come from each
+ * "SUBJ ID | SUBJECT DESCRIPTION | UNITS | Pre-Requisite(s) | Hrs/Week" header and the
+ * "LEC | LAB | TOTAL" row under it. "Total" rows are skipped. A prerequisite list
+ * (PRE-REQUISITES / CO-REQUISITES, no units) is not a curriculum table.
+ * → also .totals: { 'year|semester': { lec, lab, total, hrs } } from the Total rows.
  */
 function parseCurriculum(rows) {
   const out = [];
+  const totals = {};
   let cols = null;
+  let pendingHead = null;
+  let year = null;
+  let semester = null;
   for (const row of rows) {
     const cells = row.map(norm);
-    const firstText = cells.find(Boolean) || '';
-    if (/^courses?\s+grouping$/i.test(firstText) || /^course\s+descriptions?$/i.test(firstText)) { cols = null; continue; }
+    const nonEmpty = cells.filter(Boolean);
+    const firstText = nonEmpty[0] || '';
+    if (/^courses?\s+grouping$/i.test(firstText) || /^course\s+descriptions?$/i.test(firstText) || /^list of pre-?requisites$/i.test(firstText)) { cols = null; pendingHead = null; continue; }
+    if (nonEmpty.length === 1 && yearOfText(firstText)) { year = yearOfText(firstText); semester = null; continue; }
+    if (nonEmpty.length === 1 && semesterOfText(firstText)) { semester = semesterOfText(firstText); continue; }
     const idIdx = cells.findIndex((c) => /^subj(ect)?\.?\s*id$/i.test(c) || /^course\s*(code|no\.?)$/i.test(c));
     if (idIdx >= 0) {
+      cols = null;
+      if (!cells.some((c) => /hrs?\s*\/?\s*week|^units$|^lec$/i.test(c))) { pendingHead = null; continue; }   // a prerequisite list
       const titleIdx = cells.findIndex((c, i) => i > idIdx && /description|title/i.test(c));
-      const preIdx = cells.findIndex((c) => /^pre-?\s*requisite/i.test(c));
-      cols = { id: idIdx, title: titleIdx >= 0 ? titleIdx : idIdx + 1, pre: preIdx };
+      pendingHead = { id: idIdx, title: titleIdx >= 0 ? titleIdx : idIdx + 1, pre: cells.findIndex((c) => /^pre-?\s*requisite/i.test(c)), hrs: cells.findIndex((c) => /hrs?\s*\/?\s*week/i.test(c)) };
+      if (cells.some((c) => /^lec$/i.test(c))) {
+        cols = { ...pendingHead, lec: cells.findIndex((c) => /^lec$/i.test(c)), lab: cells.findIndex((c) => /^lab$/i.test(c)), total: cells.findIndex((c) => /^(total|t\.?u\.?)$/i.test(c)) };
+        pendingHead = null;
+      }
+      continue;
+    }
+    if (pendingHead && cells.some((c) => /^lec$/i.test(c))) {
+      const lec = cells.findIndex((c) => /^lec$/i.test(c));
+      const lab = cells.findIndex((c) => /^lab$/i.test(c));
+      const total = cells.findIndex((c) => /^total$/i.test(c));
+      // A Word table merges "UNITS" into one cell: Pre-Requisite(s) and Hrs/Week then come after TOTAL.
+      const shifted = pendingHead.pre >= 0 && pendingHead.pre <= total;
+      cols = { ...pendingHead, lec, lab, total, pre: shifted ? total + 1 : pendingHead.pre, hrs: shifted ? total + 2 : pendingHead.hrs };
+      pendingHead = null;
       continue;
     }
     if (!cols) continue;
     const code = cells[cols.id];
     const title = cells[cols.title];
+    if (isTotalRow(code) || isTotalRow(title)) {
+      if (year && semester) {
+        const u = (i) => (i >= 0 && unitCell(cells[i]) ? unitCell(cells[i]).value : null);
+        totals[`${year}|${semester}`] = { lec: u(cols.lec), lab: u(cols.lab), total: u(cols.total), hrs: u(cols.hrs) };
+      }
+      continue;
+    }
     if (!isCode(code) || !title || isUnits(title)) continue;
-    const between = cells.slice(cols.title + 1, cols.pre >= 0 ? cols.pre : undefined).filter(isUnits);
+    const lec = cols.lec >= 0 ? unitCell(cells[cols.lec]) : null;
+    const lab = cols.lab >= 0 ? unitCell(cells[cols.lab]) : null;
+    const total = cols.total >= 0 ? unitCell(cells[cols.total]) : null;
+    const hrs = cols.hrs >= 0 ? unitCell(cells[cols.hrs]) : null;
+    const pre = cols.pre >= 0 ? cells[cols.pre] : '';
     out.push({
       course_code: code,
       title,
-      units: between.length ? between[between.length - 1] : null,
-      prerequisites: cols.pre >= 0 && cells[cols.pre] && !/^none$/i.test(cells[cols.pre]) ? cells[cols.pre] : null,
+      year_level: year,
+      semester,
+      lec_units: lec ? lec.value : null,
+      lab_units: lab ? lab.value : 0,
+      total_units: total ? total.value : (lec ? lec.value + (lab ? lab.value : 0) : null),
+      non_credit: Boolean((lec && lec.nonCredit) || (total && total.nonCredit)),
+      hrs_per_week: hrs ? hrs.value : null,
+      prerequisites_text: pre && !/^none$/i.test(pre) ? pre : null,
+      units: total ? cells[cols.total] : null,
     });
+  }
+  out.totals = totals;
+  return out;
+}
+
+/**
+ * (1)Prospectus Front: the 1st and 2nd semester SIDE BY SIDE per year
+ * (FG | SUBJ ID | SUBJECT DESCRIPTION | LEC | LAB | T.U., twice per row).
+ * → [{ course_code, title, year_level, semester, lec_units, lab_units, total_units, non_credit }]
+ */
+function parseProspectusFront(rows) {
+  const out = [];
+  let year = null;
+  let semCols = [];   // [{ col, semester }] from the "FIRST SEMESTER | SECOND SEMESTER" row
+  let groups = null;  // [{ semester, id, title, lec, lab, tu }]
+  for (const row of rows) {
+    const cells = row.map(norm);
+    const nonEmpty = cells.filter(Boolean);
+    if (!nonEmpty.length) continue;
+    if (nonEmpty.length === 1 && yearOfText(nonEmpty[0])) { year = yearOfText(nonEmpty[0]); groups = null; semCols = []; continue; }
+    const sems = cells.map((c, i) => ({ col: i, semester: semesterOfText(c) })).filter((x) => x.semester);
+    if (sems.length && sems.length === nonEmpty.length) { semCols = sems; continue; }
+    const ids = cells.map((c, i) => (/^subj(ect)?\.?\s*id$/i.test(c) ? i : -1)).filter((i) => i >= 0);
+    if (ids.length) {
+      groups = ids.map((id, n) => {
+        const end = ids[n + 1] ?? cells.length;
+        const find = (re) => { for (let i = id + 1; i < end; i += 1) if (re.test(cells[i])) return i; return -1; };
+        const sem = [...semCols].reverse().find((s) => s.col <= id);
+        return {
+          semester: sem ? sem.semester : n + 1,
+          id, title: find(/description|title/i), lec: find(/^lec$/i), lab: find(/^lab$/i), tu: find(/^(t\.?\s*u\.?|total)$/i),
+        };
+      });
+      continue;
+    }
+    if (!groups || !year) continue;
+    for (const g of groups) {
+      const code = cells[g.id];
+      const title = g.title >= 0 ? cells[g.title] : '';
+      if (!isCode(code) || isTotalRow(code) || !title) continue;
+      const lec = g.lec >= 0 ? unitCell(cells[g.lec]) : null;
+      const lab = g.lab >= 0 ? unitCell(cells[g.lab]) : null;
+      const tu = g.tu >= 0 ? unitCell(cells[g.tu]) : null;
+      out.push({
+        course_code: code, title, year_level: year, semester: g.semester,
+        lec_units: lec ? lec.value : null, lab_units: lab ? lab.value : 0,
+        total_units: tu ? tu.value : null, non_credit: Boolean((lec && lec.nonCredit) || (tu && tu.nonCredit)),
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * (2)Prospectus Back "LIST OF PRE-REQUISITES" (also in the BLIS .docx):
+ * SUBJ ID | description | PRE-REQUISITES | CO-REQUISITES.
+ * → Map(codeKey → { prerequisites: [], corequisites: [], text })
+ */
+function parsePrerequisiteList(rows) {
+  const out = new Map();
+  let cols = null;
+  for (const row of rows) {
+    const cells = row.map(norm);
+    const id = cells.findIndex((c) => /^subj(ect)?\.?\s*id$/i.test(c));
+    if (id >= 0) {
+      const pre = cells.findIndex((c) => /^pre-?\s*requisites?$/i.test(c));
+      const co = cells.findIndex((c) => /^co-?\s*requisites?$/i.test(c));
+      // Only the prerequisite list: it has CO-REQUISITES, a curriculum table doesn't.
+      cols = co >= 0 && pre >= 0 ? { id, pre, co } : null;
+      continue;
+    }
+    if (!cols) continue;
+    const code = cells[cols.id];
+    if (!isCode(code)) continue;
+    out.set(codeKey(code), { prerequisites: splitList(cells[cols.pre]), corequisites: splitList(cells[cols.co]), text: cells[cols.pre] || '' });
+  }
+  return out;
+}
+
+/**
+ * (5)Summary of Changes: units per group, "CMO Minimum Requirements", the old and the new
+ * curriculum. → { columns: [label], rows: [{ group, values: { label: text } }], notes: [line] }
+ */
+function parseSummaryOfChanges(rows) {
+  let columns = null;
+  const table = [];
+  const notes = [];
+  let afterTotal = false;
+  for (const row of rows) {
+    const cells = row.map(norm);
+    const nonEmpty = cells.map((c, i) => ({ c, i })).filter((x) => x.c);
+    if (!nonEmpty.length) continue;
+    if (!columns) {
+      if (/^courses?$/i.test(nonEmpty[0].c) && nonEmpty.some((x) => /cmo/i.test(x.c))) columns = nonEmpty.slice(1);
+      continue;
+    }
+    if (/^effectivity date/i.test(nonEmpty[0].c) || /^page \d/i.test(nonEmpty[0].c)) continue;
+    if (!afterTotal) {
+      const values = {};
+      for (const col of columns) values[col.c] = cells[col.i] || '';
+      table.push({ group: nonEmpty[0].c, values });
+      if (/^total$/i.test(nonEmpty[0].c)) afterTotal = true;
+    } else {
+      notes.push(nonEmpty.map((x) => x.c).join(' · '));
+    }
+  }
+  return columns ? { columns: columns.map((c) => c.c), rows: table, notes } : null;
+}
+
+/**
+ * (7A)/(7B) Course Mapping: each course's I / E / D… under PO1…PO13, in
+ * "1st SEM, 1st YEAR" blocks. → Map(codeKey → { course_code, mapping: { PO1: 'I', … } })
+ */
+function parseCourseMapping(rows) {
+  const out = new Map();
+  let poCols = null;   // [{ col, po }]
+  for (const row of rows) {
+    const cells = row.map(norm);
+    const pos = cells.map((c, i) => ({ col: i, po: /^PO\s*\d+$/i.test(c) ? c.toUpperCase().replace(/\s+/g, '') : null })).filter((x) => x.po);
+    if (pos.length >= 2) { poCols = pos; continue; }
+    if (!poCols) continue;
+    const code = cells[0];
+    if (!isCode(code) || !cells[1]) continue;
+    const mapping = {};
+    for (const { col, po } of poCols) if (cells[col]) mapping[po] = cells[col].toUpperCase();
+    const k = codeKey(code);
+    out.set(k, { course_code: code, mapping: { ...((out.get(k) || {}).mapping || {}), ...mapping } });
   }
   return out;
 }
@@ -272,14 +477,38 @@ function revisionOf(sheets, filename) {
 /** "Program of Study BS Information Technology" (or null). */
 function programTitleOf(sheets) {
   for (const s of sheets) {
-    for (const r of s.rows.slice(0, 10)) {
-      for (const c of r) {
-        const m = norm(c).match(/^program of study\s+(.+)$/i);
-        if (m) return norm(m[1]);
+    const top = s.rows.slice(0, 12);
+    for (let i = 0; i < top.length; i += 1) {
+      const cells = top[i].map(norm);
+      for (let j = 0; j < cells.length; j += 1) {
+        // Anywhere in the cell: a Word header can glue its text boxes ("…CACERESProgram of StudyBachelor of…").
+        const m = cells[j].match(/program of study\s*(.*)$/i);
+        if (!m) continue;
+        if (m[1]) return norm(m[1]);
+        // "Program of Study" on its own: the name is the next cell, or the next line.
+        const next = cells.slice(j + 1).find(Boolean) || (top[i + 1] || []).map(norm).find(Boolean);
+        if (next && !/reference guide/i.test(next)) return next;
       }
     }
   }
   return null;
+}
+
+/**
+ * The header and footer every sheet has: Doc. Control No., "Per CMO No. 25 Series of
+ * 2015", "Effectivity Date: 1st Semester SY 2022-2023", "Program Revision No. 04".
+ * CMO is written the way the Program of Study PDF reader writes it ("CMO No. 25 S. 2015").
+ */
+function headerInfo(sheets) {
+  const text = sheets.flatMap((s) => s.rows.slice(0, 15).map((r) => r.map(norm).filter(Boolean).join(' '))).join('\n');
+  const cmo = text.match(/CMO\s*No\.?\s*(\d+)\s*,?\s*(?:Series\s+of|S\.?)\s*(\d{4})/i);
+  const eff = text.match(/Effectivity\s+Date:\s*(.+?)(?=\s+Program\s+Revision|\n|$)/i);
+  const doc = text.match(/Doc\.?\s*Control\s*No\.?\s*([A-Z0-9-]+)/i);
+  return {
+    cmo: cmo ? `CMO No. ${cmo[1]} S. ${cmo[2]}` : null,
+    effectivity: eff ? norm(eff[1]) : null,
+    doc_control_no: doc ? doc[1] : null,
+  };
 }
 
 /* --------------------------------------------------------- putting together */
@@ -288,10 +517,15 @@ const sheetOrder = (name) => {
   const m = String(name).match(/(\d+)\s*$/);
   return /\)\D*$/.test(name) || !m ? 0 : Number(m[1]);
 };
+// "(3)Curriculum 1", "(6)Course Description 3", "(1)Prospectus Front (For Release)": by number and kind.
 const SHEET_KIND = [
-  ['grouping', /course\s*grouping/i],
-  ['description', /course\s*description/i],
-  ['curriculum', /curriculum/i],
+  ['prospectus_front', /^\(\s*1\s*\)|prospectus\s*front/i],
+  ['prospectus_back', /^\(\s*2\s*\)|prospectus\s*back/i],
+  ['curriculum', /^\(\s*3\s*\)|curriculum/i],
+  ['grouping', /^\(\s*4\s*\)|course\s*grouping/i],
+  ['summary', /^\(\s*5\s*\)|summary\s*of\s*changes/i],
+  ['description', /^\(\s*6\s*\)|course\s*description/i],
+  ['mapping', /^\(\s*7\s*[AB]?\s*\)|course\s*mapping/i],
 ];
 /** Which reader a sheet name is for (or null). */
 function sheetKind(name) {
@@ -368,16 +602,30 @@ function matchDescriptions(sheetsOfLines, known) {
   return { byCode, unmatched };
 }
 
+const LAB_HOURS_PER_UNIT = 3;
+const YEAR_LABEL = ['', '1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year'];
+const SEM_LABEL = ['', '1st Sem', '2nd Sem', 'Summer'];
+
 /**
- * One program's sheets → its courses with classification and description.
- *   sheets   [{ name, rows, kind?, priority? }]  kind is read from the name when missing
- *            ('grouping' | 'description' | 'curriculum'); a 'docx' sheet is
- *            read by all three readers.
+ * One program's sheets → everything the system needs from its Program of Study.
+ *   sheets   [{ name, rows, kind?, priority? }]  kind is read from the name when missing; a
+ *            'docx' sheet (the BLIS curriculum) is read by every reader.
+ *
+ * Merged by course code: (3)Curriculum first (titles, year, semester, units, hours,
+ * prerequisites), then (1)Prospectus Front only for courses the curriculum lacks;
+ * (2) prerequisites and co-requisites; (4) classification; (6) description; (7) PO mapping.
+ * Where a (1)Prospectus Front version disagrees with the curriculum, the curriculum
+ * wins and the difference is a warning.
+ *
  * → {
- *     program_title, revision,
- *     courses: [{ course_code, title, group, parent_group, units, description, prerequisites }],
- *     counts: { courses, byGroup: { [group]: n }, withDescription },
- *     noDescription: [code], noGroup: [code], unmatchedDescriptions: [{ code, title }],
+ *     program_name, program_title, doc_control_no, cmo, revision, effectivity,
+ *     courses: [{ course_code, title, year_level, semester, lec_units, lab_units, total_units,
+ *       non_credit, hrs_per_week, prerequisites: [], corequisites: [], prerequisites_text,
+ *       classification, classification_group, description, po_mapping,
+ *       group, parent_group, units }],          (group/parent_group: the catalog's names)
+ *     summary_of_changes, semester_totals, warnings: [text],
+ *     counts: { courses, byGroup, withDescription, curriculum }, noDescription, noGroup,
+ *     unmatchedDescriptions, has: { curriculum, prospectus_front, … },
  *   }
  */
 function parseProgramOfStudy(sheets, { filename } = {}) {
@@ -385,17 +633,51 @@ function parseProgramOfStudy(sheets, { filename } = {}) {
   const of = (kind) => typed
     .filter((s) => s.kind === kind || s.kind === 'all')
     .sort((a, b) => (a.priority || 0) - (b.priority || 0) || sheetOrder(a.name) - sheetOrder(b.name));
+  const warnings = [];
 
-  // Curriculum: the first sheet that has a course wins its title/prerequisites.
+  // (3) Curriculum: the first sheet that has a course wins it ("(3)Curriculum 1/2" are its pages).
   const curriculum = new Map();
+  const semesterTotals = {};
   for (const s of of('curriculum')) {
-    for (const c of parseCurriculum(s.rows)) {
+    const list = parseCurriculum(s.rows);
+    Object.assign(semesterTotals, list.totals);
+    for (const c of list) {
       const k = codeKey(c.course_code);
-      if (!curriculum.has(k)) curriculum.set(k, c);
+      if (!curriculum.has(k)) curriculum.set(k, { ...c, sheet: s.name });
     }
   }
 
-  // Grouping: the first grouping sheet that lists a course wins (the others are older pages/versions).
+  // (1) Prospectus Front: only for courses (3) doesn't have; its versions are compared with (3).
+  const front = new Map();
+  for (const s of of('prospectus_front')) {
+    if (s.kind === 'all') continue;
+    const list = parseProspectusFront(s.rows);
+    if (curriculum.size && list.length) {
+      const here = new Map(list.map((c) => [codeKey(c.course_code), c]));
+      const onlyHere = list.filter((c) => !curriculum.has(codeKey(c.course_code)));
+      const missing = [...curriculum.values()].filter((c) => !here.has(codeKey(c.course_code)));
+      if (onlyHere.length || missing.length) {
+        const where = (c) => `${YEAR_LABEL[c.year_level] || ''}${c.semester ? ' · ' + SEM_LABEL[c.semester] : ''}`;
+        warnings.push(`"${s.name}" differs from the curriculum sheet${onlyHere.length ? `: it lists ${onlyHere.map((c) => `${c.course_code} "${c.title}" (${where(c)})`).join(', ')}` : ''}`
+          + `${missing.length ? `${onlyHere.length ? ', and' : ':'} it doesn't list ${missing.map((c) => `${c.course_code} "${c.title}"`).join(', ')}` : ''}. The curriculum sheet is used.`);
+      }
+    }
+    for (const c of list) {
+      const k = codeKey(c.course_code);
+      if (!front.has(k)) front.set(k, { ...c, sheet: s.name });
+    }
+  }
+  if (!curriculum.size) {
+    for (const [k, c] of front) curriculum.set(k, { ...c, hrs_per_week: null, prerequisites_text: null });
+  }
+
+  // (2) Prerequisites and co-requisites.
+  const prereqs = new Map();
+  for (const s of of('prospectus_back')) {
+    for (const [k, v] of parsePrerequisiteList(s.rows)) if (!prereqs.has(k)) prereqs.set(k, v);
+  }
+
+  // (4) Grouping: the first grouping sheet that lists a course wins (the others are older pages/versions).
   const grouping = new Map();
   for (const s of of('grouping')) {
     for (const g of parseCourseGrouping(s.rows)) {
@@ -404,39 +686,82 @@ function parseProgramOfStudy(sheets, { filename } = {}) {
     }
   }
 
-  // Every course either list names, titled from the curriculum.
+  // (7) Course → PO mapping.
+  const mapping = new Map();
+  for (const s of of('mapping')) {
+    if (s.kind === 'all') continue;
+    for (const [k, v] of parseCourseMapping(s.rows)) mapping.set(k, { ...(mapping.get(k) || {}), ...v });
+  }
+
+  // (5) Summary of changes.
+  let summary = null;
+  for (const s of of('summary')) {
+    if (s.kind === 'all') continue;
+    summary = summary || parseSummaryOfChanges(s.rows);
+  }
+
+  // Every course: the curriculum's, then the grouping's (catalog-only courses: shared GE etc.).
   const known = new Map();
-  for (const [k, g] of grouping) known.set(k, { course_code: g.course_code, title: (curriculum.get(k) || g).title });
-  for (const [k, c] of curriculum) if (!known.has(k)) known.set(k, { course_code: c.course_code, title: c.title });
+  for (const [k, c] of curriculum) known.set(k, { course_code: c.course_code, title: c.title });
+  for (const [k, g] of grouping) if (!known.has(k)) known.set(k, { course_code: g.course_code, title: g.title });
 
   const descSheets = of('description').map((s) => ({ name: s.name, lines: parseCourseDescriptions(s.rows) }));
   const { byCode, unmatched } = matchDescriptions(descSheets, known);
 
   const courses = [];
   for (const [k, info] of known) {
+    const c = curriculum.get(k) || null;
     const g = grouping.get(k);
-    const c = curriculum.get(k);
     const d = byCode.get(k);
+    const p = prereqs.get(k);
+    const lec = c ? c.lec_units : null;
+    const lab = c ? (c.lab_units || 0) : 0;
+    const prereqList = c && c.prerequisites_text ? splitList(c.prerequisites_text) : (p ? p.prerequisites : []);
     courses.push({
       course_code: info.course_code,
       title: info.title,
+      year_level: c ? c.year_level : null,
+      semester: c ? c.semester : null,
+      lec_units: lec,
+      lab_units: c ? lab : null,
+      total_units: c ? c.total_units : null,
+      non_credit: Boolean(c && c.non_credit),
+      // Hours/week from the sheet; otherwise the hours rule: lec + lab × 3.
+      hrs_per_week: c ? (c.hrs_per_week ?? (lec !== null ? lec + lab * LAB_HOURS_PER_UNIT : null)) : null,
+      hrs_from_rule: Boolean(c && c.hrs_per_week == null && lec !== null),
+      prerequisites: prereqList,
+      corequisites: p ? p.corequisites : [],
+      prerequisites_text: prereqList.length ? prereqList.join(', ') : null,
+      classification: g ? g.group : null,
+      classification_group: g ? g.parent_group : null,
+      description: d ? d.description : null,
+      po_mapping: mapping.has(k) ? mapping.get(k).mapping : null,
+      in_curriculum: Boolean(c),
+      // the catalog's names (services/courseCatalog.js)
       group: g ? g.group : null,
       parent_group: g ? g.parent_group : null,
       units: g ? g.units : (c ? c.units : null),
-      description: d ? d.description : null,
-      prerequisites: c ? c.prerequisites : null,
     });
   }
   const byGroup = {};
   for (const c of courses) if (c.group) byGroup[c.group] = (byGroup[c.group] || 0) + 1;
+  const head = headerInfo(typed);
   return {
+    program_name: programTitleOf(typed),
     program_title: programTitleOf(typed),
+    doc_control_no: head.doc_control_no,
+    cmo: head.cmo,
     revision: revisionOf(typed, filename),
+    effectivity: head.effectivity,
     courses,
-    counts: { courses: courses.length, byGroup, withDescription: courses.filter((c) => c.description).length },
+    summary_of_changes: summary,
+    semester_totals: semesterTotals,
+    warnings,
+    counts: { courses: courses.length, curriculum: courses.filter((c) => c.in_curriculum).length, byGroup, withDescription: courses.filter((c) => c.description).length },
     noDescription: courses.filter((c) => !c.description).map((c) => c.course_code),
     noGroup: courses.filter((c) => !c.group).map((c) => c.course_code),
     unmatchedDescriptions: unmatched,
+    has: Object.fromEntries(SHEET_KIND.map(([kind]) => [kind, of(kind).length > 0])),
   };
 }
 
@@ -444,6 +769,24 @@ function parseProgramOfStudy(sheets, { filename } = {}) {
 function parseProgramOfStudyWorkbook(input, { filename } = {}) {
   const sheets = readWorkbookSheets(input).filter((s) => sheetKind(s.name));
   return parseProgramOfStudy(sheets, { filename });
+}
+
+/**
+ * Is this the registrar's Program of Study workbook? Its sheet names ("(3)Curriculum",
+ * "(1)Prospectus Front", …) or a "Program of Study" header on the first sheet.
+ */
+function looksLikeProgramOfStudyWorkbook(input) {
+  let sheets;
+  try { sheets = readWorkbookSheets(input); } catch { return false; }
+  const kinds = new Set(sheets.map((s) => sheetKind(s.name)).filter(Boolean));
+  if (kinds.has('curriculum') || kinds.has('prospectus_front')) return true;
+  const top = sheets.slice(0, 2).flatMap((s) => s.rows.slice(0, 10).flat().map(norm));
+  return top.some((c) => /^program of study\b/i.test(c));
+}
+
+/** The workbook's sheets and what was found, for a clear "this isn't a Program of Study" message. */
+function workbookKinds(input) {
+  try { return readWorkbookSheets(input).map((s) => ({ name: s.name, kind: sheetKind(s.name) })); } catch { return []; }
 }
 
 module.exports = {
@@ -456,8 +799,15 @@ module.exports = {
   parseCourseGrouping,
   parseCourseDescriptions,
   parseCurriculum,
+  parseProspectusFront,
+  parsePrerequisiteList,
+  parseSummaryOfChanges,
+  parseCourseMapping,
+  headerInfo,
   matchDescriptions,
   parseProgramOfStudy,
   parseProgramOfStudyWorkbook,
+  looksLikeProgramOfStudyWorkbook,
+  workbookKinds,
   sheetKind,
 };

@@ -41,7 +41,9 @@ const GROUPS = {
   // program_curricula / curriculum_courses / curriculum_year_levels: the revision a Program of
   // Study upload records, and which revision each year level follows (services/curriculumService.js).
   courses: [whole('Courses'), whole('Prerequisites'), termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments'), whole('course_pending_terms'),
-    whole('program_curricula'), whole('curriculum_courses'), termScoped('curriculum_year_levels')],
+    whole('program_curricula'), whole('curriculum_courses'), termScoped('curriculum_year_levels'),
+    // A Program of Study workbook also updates the program's classifications/descriptions.
+    whole('course_catalog_info')],
   // An assignment upload can create the term's offering for a course (synced to Composition).
   course_offering_assignments: [termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments')],
   // A Program Head's new Program of Study: the built-in classifications/descriptions, and the

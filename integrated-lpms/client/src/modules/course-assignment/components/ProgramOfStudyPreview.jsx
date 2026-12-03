@@ -57,12 +57,13 @@ export const ProgramOfStudyFiles = ({ data, files }) => {
           <AiMark size={32} />
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <AiTitle size={15}>Program of Study Scan{h.program_name ? ' — ' + h.program_name : ''}</AiTitle>
-              <AiChip>Read from the PDF</AiChip>
+              <AiTitle size={15}>Program of Study{pos.source === 'workbook' ? '' : ' Scan'}{h.program_name ? ' — ' + h.program_name : ''}</AiTitle>
+              <AiChip>{pos.source === 'workbook' ? 'Read from the workbook (all sheets)' : 'Read from the PDF'}</AiChip>
             </div>
             <div style={{ fontSize: 12.5, color: SLATE5 }}>
-              {[h.revision && 'Rev ' + h.revision, h.cmo, h.effectivity && 'Effective ' + h.effectivity].filter(Boolean).join(' · ') || 'Units, hours and prerequisites were read from the PDF.'}
+              {[h.revision && 'Rev ' + String(h.revision).replace(/^0+(?=\d)/, ''), h.cmo, h.effectivity && 'Effective ' + h.effectivity, h.doc_control_no && 'Doc. Control No. ' + h.doc_control_no].filter(Boolean).join(' · ') || 'Units, hours and prerequisites were read from the PDF.'}
             </div>
+            {pos.overview && <div style={{ fontSize: 13, color: SLATE9, fontWeight: 600, marginTop: 4 }}>{pos.overview}</div>}
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

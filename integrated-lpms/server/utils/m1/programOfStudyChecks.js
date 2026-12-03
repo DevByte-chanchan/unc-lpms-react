@@ -45,6 +45,8 @@ const yearOfCode = (code) => {
  *            program: { checked, expected, actual, ok, message } }
  */
 function checkProgramOfStudy(files, { prefixes = [], programCode = 'program' } = {}) {
+  // Where the numbers came from, for the messages.
+  const src = files.some((f) => f.kind === 'workbook') ? 'the workbook' : 'the PDF';
   const courses = files.flatMap((f) => f.courses);
   const byCode = new Map(courses.map((c) => [key(c.code), c]));
   const covered = new Set(files.flatMap((f) => f.years_covered || []));
@@ -59,7 +61,7 @@ function checkProgramOfStudy(files, { prefixes = [], programCode = 'program' } =
   for (const c of courses) {
     const n = numbersOfRow(c);
     if (c.total !== null && c.lec + c.lab !== c.total) {
-      add(c, 'Units', 'warning', c.code + ': ' + c.lec + ' + ' + c.lab + ' ≠ ' + c.total + ' in the PDF.');
+      add(c, 'Units', 'warning', c.code + ': ' + c.lec + ' + ' + c.lab + ' ≠ ' + c.total + ' in ' + src + '.');
     }
     // The hours rule: lecture units + lab units × 3 hrs/week. The PDF's Hrs/Week is used; a difference is flagged.
     if (n && n.hrs_mismatch) {
@@ -125,13 +127,13 @@ function checkProgramOfStudy(files, { prefixes = [], programCode = 'program' } =
   if (!allYears) {
     program = { checked: false, expected, actual, ok: null, message: 'Program total checked only when all years are uploaded.' };
   } else if (expected === null) {
-    program = { checked: false, expected, actual, ok: null, message: 'The PDF has no TOTAL NUMBER OF UNITS line to check against.' };
+    program = { checked: false, expected, actual, ok: null, message: (src === 'the PDF' ? 'The PDF has no TOTAL NUMBER OF UNITS line' : 'The workbook has no Summary of Changes total') + ' to check against.' };
   } else {
     program = {
       checked: true, expected, actual, ok: expected === actual,
       message: expected === actual
-        ? 'Program total: ' + actual + ' units, matching the PDF.'
-        : 'Program total: the years add up to ' + actual + ' units, but the PDF says ' + expected + '.',
+        ? 'Program total: ' + actual + ' units, matching ' + src + '.'
+        : 'Program total: the years add up to ' + actual + ' units, but ' + src + ' says ' + expected + '.',
     };
   }
   return { rows, semesters, years, program };

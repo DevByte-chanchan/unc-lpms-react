@@ -88,8 +88,8 @@ const uploadSheet = friendly(diskUpload(SHEET_EXT, MESSAGES.sheet).single('file'
 const uploadSheetOrPdf = friendly(diskUpload([...SHEET_EXT, '.pdf'], MESSAGES.sheetOrPdf).single('file'));
 /** One PDF (University VMGO, department vision and mission), field `file`. */
 const uploadPdf = friendly(diskUpload(['.pdf'], MESSAGES.pdf).single('file'));
-/** Course offerings: one spreadsheet, or up to 4 Program of Study PDFs, field `file`. */
-const uploadCourseFiles = friendly(diskUpload([...SHEET_EXT, '.pdf'], MESSAGES.sheetOrPdf, 4).array('file', 4));
+/** Course offerings: one spreadsheet (or the Program of Study workbook / .docx curriculum), or up to 4 Program of Study PDFs, field `file`. */
+const uploadCourseFiles = friendly(diskUpload([...SHEET_EXT, '.pdf', '.docx'], MESSAGES.sheetOrPdf, 4).array('file', 4));
 /** The Program of Study workbook (.xlsx) or curriculum (.docx), field `file`. */
 const uploadProgramOfStudyFile = friendly(diskUpload(['.xlsx', '.xls', '.docx'], MESSAGES.programOfStudy).single('file'));
 /** A list as a spreadsheet, a PDF or a screenshot (read with OCR), field `file`. */

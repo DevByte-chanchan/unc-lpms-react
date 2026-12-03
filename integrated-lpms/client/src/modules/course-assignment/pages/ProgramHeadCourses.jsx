@@ -1172,11 +1172,11 @@ const ProgramHeadCourses = () => {
                 >
                   <Upload size={36} color="#9CA3AF" />
                   <div style={{ fontWeight: 600, color: '#18191A', overflowWrap: 'anywhere' }}>{pickedFile ? pickedFile.name : 'Drag & drop file(s) here'}</div>
-                  <div style={{ color: SLATE5, fontSize: 13 }}>The Program of Study PDFs (pick both at once), or one .xlsx, .xls or .csv</div>
-                  <input type="file" multiple ref={uploadInputRef} accept=".pdf,.csv,.xlsx,.xls" onChange={(e) => pickFiles(e.target.files)} style={{ display: 'none' }} />
+                  <div style={{ color: SLATE5, fontSize: 13 }}>The Program of Study workbook (.xlsx) or curriculum (.docx), the Program of Study PDFs (pick both at once), or one .xlsx, .xls or .csv course list</div>
+                  <input type="file" multiple ref={uploadInputRef} accept=".pdf,.csv,.xlsx,.xls,.docx" onChange={(e) => pickFiles(e.target.files)} style={{ display: 'none' }} />
                 </div>
                 <div style={{ fontSize: 12, color: SLATE5, lineHeight: 1.5, background: SLATE05, border: '1px solid ' + SLATE2, borderRadius: 8, padding: '10px 12px' }}>
-                  <strong>Program of Study PDF</strong> (recommended): select all the registrar’s files (1st–2nd Year, 3rd–4th Year). Only this term’s semester is imported.
+                  <strong>Program of Study workbook</strong> (recommended): the registrar’s “Rev … PROGRAM OF STUDY.xlsx”. Every sheet is read: the curriculum (year, semester, units, hours, prerequisites), the classifications, the descriptions and the course → PO mapping. Each semester’s courses go to that semester’s term. The PDFs (1st–2nd Year, 3rd–4th Year) work too.
                 </div>
                 <div style={{ fontSize: 12, color: SLATE5, lineHeight: 1.5, background: SLATE05, border: '1px solid ' + SLATE2, borderRadius: 8, padding: '10px 12px' }}>
                   <strong>Spreadsheet:</strong> needs a <strong>Course No.</strong> and <strong>Course Title</strong> column. Optional: Units, Contact Hours, CMO, Year Level, Prerequisites. Existing courses are updated. Classification and description are built in (from the Program of Study), so the file doesn't need them.
