@@ -1288,11 +1288,14 @@ const AcademicTerms = () => {
                         >
                           <Calendar size={13} /> Set dates
                         </button>
-                        ) : upcomingTerm ? (
-                          <span title="It becomes the current term when this one ends." style={{ fontSize: 12.5, color: SLATE_600, fontWeight: 500 }}>
-                            Next term opened: {formatPeriodLabel(upcomingTerm)}
-                          </span>
                         ) : (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        {/* An upcoming term doesn't hide Update Term: the VPAA can still start a new term. */}
+                        {upcomingTerm && (
+                          <span title="It becomes the current term when this one ends." style={{ fontSize: 12.5, color: SLATE_600, fontWeight: 500 }}>
+                            Next: {formatPeriodLabel(upcomingTerm)}
+                          </span>
+                        )}
                         <button
                           onClick={() => startUpdate(nextAction)}
                           title={isWithinTerm ? 'Open the next term now as Upcoming: Program Heads can prepare it, and it becomes current when this term ends.' : undefined}
@@ -1312,8 +1315,9 @@ const AcademicTerms = () => {
                           onMouseEnter={(e) => { e.currentTarget.style.background = '#F3F4F6'; e.currentTarget.style.color = SLATE_900; }}
                           onMouseLeave={(e) => { e.currentTarget.style.background = ACCENT; e.currentTarget.style.color = '#FFFFFF'; }}
                         >
-                          <RefreshCw size={13} /> {isWithinTerm ? 'Open Next Term Early' : (nextAction === 'sem' ? 'Update Sem' : 'Update Term')}
+                          <RefreshCw size={13} /> {upcomingTerm ? 'Update Term' : isWithinTerm ? 'Open Next Term Early' : (nextAction === 'sem' ? 'Update Sem' : 'Update Term')}
                         </button>
+                        </span>
                         )}
                       </div>
                       {chevron}

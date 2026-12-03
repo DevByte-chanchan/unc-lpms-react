@@ -67,7 +67,6 @@ export const SIDEBAR_ITEMS = {
     { label: 'University VMGO', path: '/vpaa/university-vmgo', icon: 'award' },
     { label: 'Approved Learning Plans', path: '/vpaa/approved-plans', icon: 'fileText', matchPaths: ['/vpaa/approved-plans', '/role/vpaa', '/submissions/review'] },
     { label: 'Approved TOS', path: '/vpaa/approved-tos', icon: 'table', matchPaths: ['/vpaa/approved-tos'] },
-    { label: 'Faculty Compliance', path: '/vpaa/faculty-compliance', icon: 'listChecks' },
   ],
   Dean: [
     { label: 'Faculty', path: '/dean/faculty', icon: 'users' },

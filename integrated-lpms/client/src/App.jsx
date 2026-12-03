@@ -235,13 +235,13 @@ export default function App() {
               </RequireRole>
             }
           />
-          {/* Faculty Compliance: the Program Head issues NTEs; the Dean and the VPAA view it. */}
-          {['/program-head/faculty-compliance', '/dean/faculty-compliance', '/vpaa/faculty-compliance'].map((p) => (
+          {/* Faculty Compliance: the Program Head issues NTEs; the Dean views it. */}
+          {['/program-head/faculty-compliance', '/dean/faculty-compliance'].map((p) => (
             <Route
               key={p}
               path={p}
               element={
-                <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
+                <RequireRole allowedRoles={['Program Head', 'Dean']}>
                   <FacultyCompliancePage />
                 </RequireRole>
               }
