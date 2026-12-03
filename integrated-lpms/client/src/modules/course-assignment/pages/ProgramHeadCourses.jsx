@@ -19,7 +19,6 @@ import React from "react";
 import SkeletonA from "../layouts/SkeletonA.jsx";
 import HeaderA from "../components/HeaderA.jsx";
 import TermBar from "../../../shared/TermBar.jsx";
-import EditEntityModal from "../components/EditEntityModal.jsx";
 import UndoUploadButton from "../components/UndoUploadButton.jsx";
 import UploadPreviewFlow from "../components/UploadPreviewFlow.jsx";
 import DialogShell from "../components/DialogShell.jsx";
@@ -36,6 +35,7 @@ import { courseSemesterOf, periodSemesterOf } from '../services/courseTerm.js';
 import TermOpenNote from "../components/TermOpenNote.jsx";
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
+import { confirmDialog } from '../../../shared/shell/AppDialog.jsx';
 
 const ACCENT = '#B91C1C';
 const SLATE9 = '#0F172A';
@@ -317,7 +317,6 @@ const ProgramHeadCourses = () => {
   const [archiveOpen, setArchiveOpen] = React.useState(false);
   const [archivedCourses, setArchivedCourses] = React.useState([]);
   const [archiveBusyId, setArchiveBusyId] = React.useState(null);
-  const [editing, setEditing] = React.useState(null); // course being edited (hours/credit) — also hosts Archive
 
   // The signed-in Program Head (stubbed in CurrentUser until real auth).
   const { name: userName, facultyId, facultyLoaded } = useCurrentUser();
@@ -433,12 +432,19 @@ const ProgramHeadCourses = () => {
   // Archive a course that's no longer offered by the program — it leaves the
   // catalog grid (and every page that reads it) but stays restorable from
   // "View Archived". Invoked from the Edit modal's "Archive course" action.
-  const onArchiveCourse = async () => {
-    if (!editing) return;
+  // Course details are fixed by the Program of Study, so the only action left on
+  // a course is Archive (asks first; restorable from "View Archived").
+  const onArchiveCourse = async (course) => {
+    if (!course) return;
+    const termName = currentPeriod ? currentPeriod.label : 'this term';
+    const ok = await confirmDialog(
+      `Archive ${course.course_no}${course.course_title ? ' – ' + course.course_title : ''} from ${termName}? It leaves this term's course offerings; you can restore it from View Archived.`,
+      { title: 'Archive course?', confirmLabel: 'Archive', danger: true },
+    );
+    if (!ok) return;
     // Archived in this term only: the course stays in every other term.
-    await CoursesAPI.update(editing.course_id, { archived: true, period_id: periodId, program_id: selectedProgramId });
-    if (selectedId === editing.course_id) { setSelectedId(null); setDetail(null); }
-    setEditing(null);
+    await CoursesAPI.update(course.course_id, { archived: true, period_id: periodId, program_id: selectedProgramId });
+    if (selectedId === course.course_id) { setSelectedId(null); setDetail(null); }
     refresh();
   };
   const onRestoreCourse = async (course) => {
@@ -971,7 +977,7 @@ const ProgramHeadCourses = () => {
         onClick={() => setSelectedId(null)}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', border: 'none', color: SLATE7, fontSize: 14, fontWeight: 600, cursor: 'pointer', padding: '4px 0', marginBottom: 14 }}
       >
-        <ArrowLeft size={18} /> Back to Courses
+        <ArrowLeft size={18} /> Back to Course Offerings
       </button>
 
       {/* Header card — read-only. Course details are owned by the school's
@@ -988,11 +994,11 @@ const ProgramHeadCourses = () => {
           {isCurrentTermActive && (
             <button
               type="button"
-              onClick={() => setEditing(headerCourse)}
-              title="Course details are fixed by the Program of Study; archive this course here"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 38, padding: '0 18px', flexShrink: 0, background: '#18191A', border: 'none', borderRadius: 8, color: '#FFFFFF', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
+              onClick={() => onArchiveCourse(headerCourse)}
+              title="Remove this course from this term's offerings (restorable from View Archived)"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 38, padding: '0 16px', flexShrink: 0, background: '#FFFFFF', border: '1px solid #FCA5A5', borderRadius: 8, color: '#B91C1C', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
             >
-              <Archive size={15} /> Manage
+              <Archive size={15} /> Archive
             </button>
           )}
         </div>
@@ -1109,33 +1115,6 @@ const ProgramHeadCourses = () => {
         )}
       </div>
 
-      {/* Course Offerings (Program_Course_Offering rows) — always listed. */}
-      <div style={{ marginTop: 28 }}>
-        <SectionTitle>Course Offerings</SectionTitle>
-        {offerings.length === 0 ? (
-          <div style={{ fontSize: 14, color: SLATE5, fontStyle: 'italic' }}>
-            Not offered by any program yet — upload this course under a program to create its offering.
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {offerings.map((o) => (
-              <div key={o.pc_offering_id} style={{ border: '1px solid ' + SLATE2, borderRadius: 12, padding: 16, background: '#FFFFFF', display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-                {/* The offering IS the (course × program) pairing, so the program
-                    is the headline. Revision is a detail of that offering. */}
-                <div style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 8, background: SLATE05, border: '1px solid ' + SLATE2, color: '#18191A', fontSize: 12, fontWeight: 600 }}>
-                  <FileText size={13} color={SLATE5} />
-                  {(o.program && o.program.code) || 'Unknown program'}
-                  <span style={{ color: SLATE3 }}>·</span>
-                  <span style={{ color: SLATE5, fontWeight: 500 }}>Rev {o.revision_number}</span>
-                </div>
-                <div style={{ fontSize: 14, lineHeight: 1.6, color: SLATE7, minWidth: 0 }}>
-                  {o.course_description || <span style={{ color: SLATE5, fontStyle: 'italic' }}>No description.</span>}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   );
 
@@ -1435,30 +1414,6 @@ const ProgramHeadCourses = () => {
             </div>
           </div>
         </>
-      )}
-
-      {/* Edit modal — only Credit + Lecture/Lab Hours are editable; the course
-          number, title, etc. are owned by the school's system. The "Archive
-          course" action lives here too (course no longer offered → restorable
-          from "View Archived"). */}
-      {editing && (
-        <EditEntityModal
-          key={'course-edit-' + editing.course_id}
-          title={'Manage ' + (editing.course_no || 'course')}
-          termLabel={currentPeriod ? currentPeriod.label : undefined}
-          columns={1}
-          width="min(480px, 94vw)"
-          fields={[
-            { key: 'details', label: 'Course details', locked: true,
-              lockedHelper: 'Code, title, units, hours, CMO, year level, term, prerequisites and classification come from the Program of Study revision and can\'t be edited. Upload a new revision to change them. Edit the description on the course page.' },
-          ]}
-          record={{ details: [editing.credit, editing.contact_hrs].filter(Boolean).join(' · ') || '—',
-            createdAt: editing.createdAt ?? editing.created_at, updatedAt: editing.updatedAt ?? editing.updated_at }}
-          onSave={async () => {}}
-          onRemove={onArchiveCourse}
-          removeLabel="Archive course"
-          onClose={() => setEditing(null)}
-        />
       )}
 
       {/* Archived courses panel — restore brings a course back into the catalog
