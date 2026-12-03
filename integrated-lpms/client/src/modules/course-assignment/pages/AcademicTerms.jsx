@@ -1052,10 +1052,11 @@ const AcademicTerms = () => {
   // title. Nothing makes the page taller: each card shrinks and scrolls inside itself.
   // The side column shares its height by focus: an open form or past term gets more.
   const formOpen = isFocused('current-edit') || isFocused('current-update');
+  const updateOpen = isFocused('current-update');
   const pastViewOpen = Boolean(focus && focus.startsWith('past-view-'));
   const pastEditOpen = Boolean(focus && focus.startsWith('past-edit-'));
   // The open School Calendar view (detailsOpen; the rest is dimmed) takes most of the column too.
-  const currentFlex = isNarrow ? 'none' : formOpen ? '2.6 1 0' : isExpanded && !anyFocus ? '1 1 0' : pastViewOpen ? '1 1 0' : '2 1 0';  // the calendar card gets about two thirds of the side column
+  const currentFlex = isNarrow ? 'none' : updateOpen ? '2.6 1 0' : formOpen ? '0 1 auto' : isExpanded && !anyFocus ? '1 1 0' : pastViewOpen ? '1 1 0' : '2 1 0';  // the calendar card gets about two thirds of the side column
   const pastFlex = isNarrow ? 'none' : pastViewOpen ? '1.5 1 0' : '1 1 0';
 
   // KPI tiles: the same numbers the charts draw (TermDashboardAPI.counts), plus the next
@@ -1353,10 +1354,10 @@ const AcademicTerms = () => {
 
           {currentTerm && isFocused('current-edit') && (
             <div className="termCardPane" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div>
                   <div style={{ ...eyebrow(SLATE_500), textAlign: 'left' }}>{termDatesPending(currentTerm) ? 'Set Dates' : 'Edit Current Sem'}</div>
-                  <div style={{ marginTop: 6, fontSize: 20, fontWeight: 700, color: SLATE_900, letterSpacing: '-0.01em' }}>
+                  <div style={{ marginTop: 4, fontSize: 18, fontWeight: 600, color: SLATE_900, lineHeight: 1.3 }}>
                     {currentTerm.school_year} · {formatSemester(currentTerm.semester)}
                   </div>
                 </div>
@@ -1443,7 +1444,7 @@ const AcademicTerms = () => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div>
                     <div style={{ ...eyebrow(SLATE_500), textAlign: 'left' }}>{headerEyebrow}</div>
-                    <div style={{ marginTop: 6, fontSize: 20, fontWeight: 700, color: SLATE_900, letterSpacing: '-0.01em' }}>
+                    <div style={{ marginTop: 4, fontSize: 18, fontWeight: 600, color: SLATE_900, lineHeight: 1.3 }}>
                       {headerTitle}
                     </div>
                   </div>
@@ -1593,7 +1594,7 @@ const AcademicTerms = () => {
         <div className={vd.card} style={{ flex: pastFlex, ...(isNarrow ? { maxHeight: 420 } : null),
           // Full view, the School Calendar view (down arrow), or the add/update term form open: the term list steps aside
           // so the calendar gets the whole column.
-          ...(!isNarrow && ((!anyFocus && isExpanded) || formOpen) ? { display: 'none' } : null) }}>
+          ...(!isNarrow && ((!anyFocus && isExpanded) || updateOpen) ? { display: 'none' } : null) }}>
           <div className={vd.cardHead} style={{ marginBottom: 8 }}>
             <div>
               <h3 className={vd.cardTitle}>{upcomingTerm ? 'Upcoming & Past Academic Terms' : 'Past Academic Terms'}</h3>
@@ -1621,7 +1622,7 @@ const AcademicTerms = () => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                   <div>
                     <div style={{ ...eyebrow(SLATE_500), textAlign: 'left' }}>Edit Past Term</div>
-                    <div style={{ marginTop: 6, fontSize: 20, fontWeight: 700, color: SLATE_900, letterSpacing: '-0.01em' }}>
+                    <div style={{ marginTop: 4, fontSize: 18, fontWeight: 600, color: SLATE_900, lineHeight: 1.3 }}>
                       {p.school_year}
                     </div>
                   </div>
