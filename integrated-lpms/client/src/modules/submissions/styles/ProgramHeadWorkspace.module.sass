@@ -258,9 +258,11 @@
   // header covers that strip when it sticks, so the page behind never shows above it.
   position: sticky
   top: -24px
-  z-index: 5
+  // above everything in the page: the COAEP table's own sticky header row (z-index 20) slid over it while scrolling,
+  // which was the flash on the COAEP tab only. Under the app's header, menus and dialogs (100 and up).
+  z-index: 40
   background: white
-  // its own compositing layer: over a tall table (the COAEP) the browser repainted it while scrolling, so it flashed
+  // its own compositing layer, so it is not repainted under the table while scrolling
   transform: translateZ(0)
   will-change: transform
   margin-top: -24px
