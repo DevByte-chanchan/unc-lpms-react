@@ -4,6 +4,7 @@ const { QueryTypes } = require('sequelize');
 const { getConfig } = require('../config/database');
 const { runMigrations } = require('../migrate');
 const { seedIntegratedMaster } = require('../seeders/seedIntegratedMaster');
+const { seedCourseCatalog } = require('../seeders/seedCourseCatalog');
 const db = require('../models');
 
 let resetInProgress = false;
@@ -53,6 +54,7 @@ async function wipeAndReseedLiveDatabase() {
 
     // Re-seed all initial integrated-lpms data (roles, periods, depts, programs, courses, HCI & OOP)
     await seedIntegratedMaster();
+    await seedCourseCatalog();
 
     return { ok: true, droppedCount: tables.length, database: cfg.database };
   } finally {

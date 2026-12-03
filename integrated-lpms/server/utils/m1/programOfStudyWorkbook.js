@@ -370,7 +370,7 @@ function matchDescriptions(sheetsOfLines, known) {
 
 /**
  * One program's sheets → its courses with classification and description.
- *   sheets   [{ name, rows, kind? }]  kind is read from the name when missing
+ *   sheets   [{ name, rows, kind?, priority? }]  kind is read from the name when missing
  *            ('grouping' | 'description' | 'curriculum'); a 'docx' sheet is
  *            read by all three readers.
  * → {
@@ -384,7 +384,7 @@ function parseProgramOfStudy(sheets, { filename } = {}) {
   const typed = sheets.map((s) => ({ ...s, kind: s.kind || (s.name === 'docx' ? 'all' : sheetKind(s.name)) }));
   const of = (kind) => typed
     .filter((s) => s.kind === kind || s.kind === 'all')
-    .sort((a, b) => sheetOrder(a.name) - sheetOrder(b.name));
+    .sort((a, b) => (a.priority || 0) - (b.priority || 0) || sheetOrder(a.name) - sheetOrder(b.name));
 
   // Curriculum: the first sheet that has a course wins its title/prerequisites.
   const curriculum = new Map();

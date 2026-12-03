@@ -329,7 +329,27 @@ module.exports = (sequelize, DataTypes) => {
     indexes: [{ unique: true, fields: ['academic_period_id', 'program_id'], name: 'uq_term_carryovers_period_program' }],
   });
 
+  // Built-in course classification and description, from the registrar's Program
+  // of Study (migration 018, services/courseCatalog.js). One row per program and
+  // course code; a course every program shares (GE, PE, NSTP, Social Arts) is one
+  // row with program_code NULL. A program row wins over the shared row.
+  const CourseCatalogInfo = sequelize.define('CourseCatalogInfo', {
+    course_catalog_info_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
+    program_code: { type: DataTypes.STRING(20), allowNull: true },
+    course_code: { type: DataTypes.STRING(32), allowNull: false },
+    classification: { type: DataTypes.STRING(100), allowNull: true },
+    classification_group: { type: DataTypes.STRING(100), allowNull: true },
+    description: { type: DataTypes.TEXT, allowNull: true },
+    source_file: { type: DataTypes.STRING(255), allowNull: true },
+    revision: { type: DataTypes.STRING(20), allowNull: true },
+  }, {
+    tableName: 'course_catalog_info',
+    timestamps: true,
+    underscored: true,
+  });
+
   return {
+    CourseCatalogInfo,
     TermCarryover,
     Notification,
     AccountInvitation,

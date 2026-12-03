@@ -11,6 +11,7 @@
     "db:migrate": "node migrate.js",
     "db:seed": "node seeders/seedIntegratedMaster.js",
     "db:reset": "node scripts/resetDatabase.js",
+    "catalog:load": "node seeders/seedCourseCatalog.js",
     "demo:prep": "node scripts/demoPrep.js",
     "smoke-test": "node scripts/smokeTest.js",
     "test:revisions": "node scripts/defenseRevisionsTest.js",

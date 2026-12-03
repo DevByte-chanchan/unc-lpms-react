@@ -41,6 +41,9 @@ const GROUPS = {
   courses: [whole('Courses'), whole('Prerequisites'), termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments'), whole('course_pending_terms')],
   // An assignment upload can create the term's offering for a course (synced to Composition).
   course_offering_assignments: [termScoped('ProgramCourseOfferings'), termScoped('CourseOfferingAssignments')],
+  // A Program Head's new Program of Study: the built-in classifications/descriptions, and the
+  // courses whose classification followed them (services/courseCatalog.js).
+  course_catalog: [whole('course_catalog_info'), whole('Courses')],
 };
 
 const LABELS = {
@@ -50,6 +53,7 @@ const LABELS = {
   courses: 'course offerings',
   course_offering_assignments: 'course assignments',
   industry_consultants: 'industry consultant list',
+  course_catalog: 'course classifications and descriptions',
 };
 
 const ENTITIES = Object.keys(GROUPS);
