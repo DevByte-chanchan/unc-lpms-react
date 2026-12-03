@@ -240,6 +240,9 @@ const VPAAApprovedPlansRepository = () => {
       />
       </div>
 
+      {/* The same hairline under the page title as the other pages (TermBar's line). */}
+      <div aria-hidden="true" data-termbar-line style={{ height: 1, background: '#E5E7EB', flexShrink: 0 }} />
+
 
       {/* Body — cross-fades between Department Grid and Department's Approved Learning Plans */}
       <div

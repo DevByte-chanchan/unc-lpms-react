@@ -746,13 +746,22 @@ const AcademicTerms = () => {
   const [isExpanded, setIsExpanded] = React.useState(false);
   // Taller view of the Past Academic Terms card: it takes the whole side column
   // (the Current Term card steps aside; the charts stay) until it's closed (button or Esc).
-  const [pastFull, setPastFull] = React.useState(false);
+  const [pastFull, setPastFullRaw] = React.useState(false);
+  // Which animation the last toggle plays ('grow' / 'shrink'), so each toggle animates.
+  const [pastAnim, setPastAnim] = React.useState(null);
+  const setPastFull = React.useCallback((next) => {
+    setPastFullRaw((prev) => {
+      const v = typeof next === 'function' ? next(prev) : next;
+      if (v !== prev) setPastAnim(v ? 'grow' : 'shrink');
+      return v;
+    });
+  }, []);
   React.useEffect(() => {
     if (!pastFull) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') setPastFull(false); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [pastFull]);
+  }, [pastFull, setPastFull]);
   // Opening/closing the details animates: the pane fades and slides out (termClosing),
   // then the other pane fades in. While the details are open, the other panels dim + blur.
   const [termClosing, setTermClosing] = React.useState(false);
@@ -1082,6 +1091,8 @@ const AcademicTerms = () => {
           <PlannedTermNote />
         </div>
       </div>
+      {/* The same hairline under the page title as the other pages (TermBar). */}
+      <div aria-hidden="true" data-termbar-line style={{ height: 1, background: '#E5E7EB', margin: '0 0 16px', flexShrink: 0 }} />
 
       {!apiReachable && (
         <div style={{ marginBottom: 12, padding: '12px 16px', background: '#F3F4F6', border: '1px solid #D1D5DB', borderRadius: 8, color: ACCENT, fontSize: 13 }}>
@@ -1097,7 +1108,7 @@ const AcademicTerms = () => {
             The desk-calendar card; Edit / Update New Term turn it into a white form
             card that scrolls inside itself. Hidden while a past term is edited (the
             Past Academic Terms card takes the whole column). */}
-        <div className={formOpen ? vd.thinScroll : undefined} style={{
+        <div className={[formOpen ? vd.thinScroll : '', pastAnim === 'shrink' && !anyFocus ? vd.currentBack : ''].filter(Boolean).join(' ') || undefined} style={{
           ...(formOpen ? { ...formCard, padding: 20, overflowY: 'auto' } : (currentTerm ? termCardShell : displayCard)),
           flex: currentFlex, minHeight: isNarrow ? undefined : 0,
           ...(pastEditOpen || (pastFull && !anyFocus && !isNarrow) ? { display: 'none' } : null),
@@ -1591,7 +1602,9 @@ const AcademicTerms = () => {
         {/* ───── Past terms ─────
             Shares the side column with the Current Term card; its list scrolls inside
             the card. While a past term is edited it takes the whole column. */}
-        <div className={vd.card} style={{ flex: pastFlex, ...(isNarrow ? { maxHeight: 420 } : null),
+        <div className={[vd.card, pastAnim === 'grow' ? vd.pastGrow : pastAnim === 'shrink' ? vd.pastShrink : ''].filter(Boolean).join(' ')}
+          onAnimationEnd={(e) => { if (e.target === e.currentTarget) setPastAnim(null); }}
+          style={{ flex: pastFlex, ...(isNarrow ? { maxHeight: 420 } : null),
           // Full view, the School Calendar view (down arrow), or the add/update term form open: the term list steps aside
           // so the calendar gets the whole column.
           ...(!isNarrow && ((!anyFocus && isExpanded) || updateOpen) ? { display: 'none' } : null) }}>
@@ -1603,11 +1616,11 @@ const AcademicTerms = () => {
             {!isNarrow && !anyFocus && (
               <button type="button" onClick={() => setPastFull((v) => !v)}
                 title={pastFull ? 'Show less (Esc)' : 'Expand'} aria-label={pastFull ? 'Show less of the past terms' : 'Expand the past terms list'} aria-pressed={pastFull}
-                style={{ flexShrink: 0, width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                style={{ flexShrink: 0, width: 32, height: 32, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                   background: '#FFFFFF', border: '1px solid #E5E7EB', borderRadius: 8, color: SLATE_600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(15,23,42,0.06)' }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = '#F3F4F6'; e.currentTarget.style.color = SLATE_900; }}
                 onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = SLATE_600; }}>
-                {pastFull ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                {pastFull ? <Minimize2 size={15} style={{ flexShrink: 0 }} /> : <Maximize2 size={15} style={{ flexShrink: 0 }} />}
               </button>
             )}
           </div>
