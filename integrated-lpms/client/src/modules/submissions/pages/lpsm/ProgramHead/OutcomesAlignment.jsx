@@ -4,6 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import PoPeoAlignment from './PoPeoAlignment.jsx'
 import CoPoAlignment from './CoPoAlignment.jsx'
 import COAEPView from './COAEPView.jsx'
+// Course Assignment's built-in course classifications/descriptions: the Program of Study tab.
+import ProgramOfStudyCatalog from '../../../../course-assignment/components/ProgramOfStudyCatalog.jsx'
 import styles from '../../../styles/OutcomesAlignment.module.sass'
 import pill from '../../../styles/CoursesTable.module.sass'
 
@@ -12,6 +14,7 @@ const TABS = [
   { key: 'program', label: 'PO and PEO' },
   { key: 'course', label: 'CO and PO' },
   { key: 'coaep', label: 'COAEP' },
+  { key: 'study', label: 'Program of Study' },
 ]
 
 // Program Documents: every paper the Program Head keeps in one place. Per program: the uploaded first three syllabus
@@ -45,6 +48,7 @@ const ProgramDocuments = () => {
   )
   if (tab === 'course') return <CoPoAlignment tabs={header} />
   if (tab === 'coaep') return <COAEPView tabs={header} />
+  if (tab === 'study') return <ProgramOfStudyCatalog tabs={header} />
   return <PoPeoAlignment tabs={header} view={tab === 'front' ? 'front' : 'outcomes'} />
 }
 

@@ -39,6 +39,8 @@ const MESSAGES = {
   sheetOrPdf: 'Upload a spreadsheet (.xlsx, .xls, .csv) or a PDF.',
   pdf: 'Upload a PDF.',
   calendar: 'Upload a PNG, JPG or WEBP picture, or a PDF, of the school calendar.',
+  programOfStudy: 'Upload the Program of Study workbook (.xlsx) or curriculum (.docx).',
+  sheetPdfOrImage: 'Upload a spreadsheet (.xlsx, .xls, .csv), a PDF, or a PNG/JPG screenshot.',
 };
 
 function refuse(message) {
@@ -88,6 +90,10 @@ const uploadSheetOrPdf = friendly(diskUpload([...SHEET_EXT, '.pdf'], MESSAGES.sh
 const uploadPdf = friendly(diskUpload(['.pdf'], MESSAGES.pdf).single('file'));
 /** Course offerings: one spreadsheet, or up to 4 Program of Study PDFs, field `file`. */
 const uploadCourseFiles = friendly(diskUpload([...SHEET_EXT, '.pdf'], MESSAGES.sheetOrPdf, 4).array('file', 4));
+/** The Program of Study workbook (.xlsx) or curriculum (.docx), field `file`. */
+const uploadProgramOfStudyFile = friendly(diskUpload(['.xlsx', '.xls', '.docx'], MESSAGES.programOfStudy).single('file'));
+/** A list as a spreadsheet, a PDF or a screenshot (read with OCR), field `file`. */
+const uploadSheetPdfOrImage = friendly(diskUpload([...SHEET_EXT, '.pdf', '.png', '.jpg', '.jpeg'], MESSAGES.sheetPdfOrImage).single('file'));
 /** School calendar: one picture or PDF, field `file`. */
 const uploadCalendar = friendly(diskUpload(['.png', '.jpg', '.jpeg', '.webp', '.pdf'], MESSAGES.calendar).single('file'));
 
@@ -114,6 +120,8 @@ module.exports = {
   uploadSingle: (field = 'file') => memoryUpload.single(field),
   uploadMultiple: (field = 'files', max = 4) => memoryUpload.array(field, max),
   uploadSheet,
+  uploadProgramOfStudyFile,
+  uploadSheetPdfOrImage,
   uploadSheetOrPdf,
   uploadPdf,
   uploadCourseFiles,

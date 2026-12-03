@@ -596,6 +596,17 @@ export const TermDashboardAPI = {
 
 // Undo for the upload buttons: the server photographs the affected tables before each
 // upload and keeps them restorable for 30 seconds (the batch's ms_remaining).
+// Built-in course classifications and descriptions (server/services/courseCatalog.js):
+// the programs you head with their catalog, and a new Program of Study to update it.
+export const CatalogAPI = {
+  mine: async () => {
+    const res = await request('/course-catalog/mine');
+    return Array.isArray(res && res.programs) ? res.programs : [];
+  },
+  uploadPreview: (file, periodId, programId) => uploadPreview('/course-catalog/upload', file, periodId, { program_id: programId }),
+  upload: (file, periodId, programId) => uploadFile('/course-catalog/upload', file, periodId, { program_id: programId }),
+};
+
 export const ImportsAPI = {
   latest: (entity, periodId) => request('/imports/latest', { query: { entity, period_id: periodId } }),
   undo: (batchId) => request(`/imports/${batchId}/undo`, { method: 'POST' }),

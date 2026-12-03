@@ -10,7 +10,7 @@ const {
   requireEditableByWeek,
   requireEditableByIloRef,
 } = require('../middleware/editLock');
-const { uploadSingle, uploadSheet, uploadSheetOrPdf, uploadPdf, uploadCourseFiles, uploadCalendar } = require('../middleware/upload');
+const { uploadSingle, uploadSheet, uploadSheetOrPdf, uploadPdf, uploadCourseFiles, uploadCalendar, uploadProgramOfStudyFile, uploadSheetPdfOrImage } = require('../middleware/upload');
 const importCtrl = require('../controllers/courseAssignment/importController');
 const departmentUpload = require('../controllers/courseAssignment/uploads/departmentUpload');
 const facultyUpload = require('../controllers/courseAssignment/uploads/facultyUpload');
@@ -19,6 +19,7 @@ const courseUpload = require('../controllers/courseAssignment/uploads/courseUplo
 const consultantUpload = require('../controllers/courseAssignment/uploads/consultantUpload');
 const assignmentUpload = require('../controllers/courseAssignment/uploads/assignmentUpload');
 const officialCompare = require('../controllers/courseAssignment/uploads/officialCompare');
+const catalogUpload = require('../controllers/courseAssignment/uploads/catalogUpload');
 const curriculumDocsCtrl = require('../controllers/courseAssignment/curriculumDocumentController');
 const documentReading = require('../controllers/courseAssignment/documentReadingController');
 
@@ -173,6 +174,9 @@ router.get('/courses', requireAuth, courseCtrl.listCourses);
 router.post('/courses', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseCtrl.createCourse);
 // Course offerings: one spreadsheet, or the Program of Study PDFs (up to 4).
 router.post('/courses/upload', requireAuth, requireRole('Program Head'), uploadCourseFiles, courseUpload.uploadCourses);
+// Built-in course classifications and descriptions: the Program Head's new Program of Study (Program Documents).
+router.get('/course-catalog/mine', requireAuth, requireRole('Program Head'), catalogUpload.myCatalog);
+router.post('/course-catalog/upload', requireAuth, requireRole('Program Head'), uploadProgramOfStudyFile, catalogUpload.uploadCatalog);
 router.put('/courses/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseCtrl.updateCourse);
 router.delete('/courses/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), courseCtrl.deleteCourse);
 

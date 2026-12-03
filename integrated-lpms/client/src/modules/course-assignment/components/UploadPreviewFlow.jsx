@@ -58,6 +58,7 @@ const NOUNS = {
   courses: ['course', 'courses'],
   industry_consultants: ['industry consultant', 'industry consultants'],
   course_offering_assignments: ['course assignment', 'course assignments'],
+  course_catalog: ['course', 'courses'],
 };
 
 /** What the upload did, in plain words, from its own response. */
