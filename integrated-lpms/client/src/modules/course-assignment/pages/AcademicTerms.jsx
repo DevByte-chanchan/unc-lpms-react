@@ -199,10 +199,10 @@ const eyebrow = (color = SLATE_400) => ({
 
 // Soft dim overlay — slate tint + backdrop blur. Sits inside its panel
 // to fade just that one out without affecting the rest of the screen.
-const DimOverlay = ({ onClick }) => (
+const DimOverlay = ({ onClick, radius }) => (
   <div onClick={onClick} className="dashDimIn" style={{
     cursor: onClick ? 'pointer' : 'default',
-    position: 'absolute', inset: 0, borderRadius: 'inherit',
+    position: 'absolute', inset: 0, borderRadius: radius != null ? radius : 'inherit', overflow: 'hidden',
     background: 'rgba(15, 23, 42, 0.10)',
     backdropFilter: 'blur(2px)', WebkitBackdropFilter: 'blur(2px)',
     transition: 'opacity 0.3s ease', zIndex: 5,
@@ -1890,7 +1890,7 @@ const AcademicTerms = () => {
               subtitle={currentTerm ? chartTermLabel : null} data={tosData} loading={kpiLoading}
               emptyText={currentTerm ? 'No TOS submitted yet this term' : 'No current term'} />
           </div>
-          {dimCharts && <DimOverlay onClick={detailsOpen ? () => toggleTermDetails(false) : undefined} />}
+          {dimCharts && <DimOverlay radius={16} onClick={detailsOpen ? () => toggleTermDetails(false) : undefined} />}
         </div>
       </div>
 
