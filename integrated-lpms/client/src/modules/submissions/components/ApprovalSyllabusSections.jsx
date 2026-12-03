@@ -90,7 +90,11 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
   // Exportable once the Director of Libraries and the Program Head have accepted, even before the Dean.
   const exportInfo = exportEligibility(workflowState)
   const fallbackStage = workflowState.currentStage === 'draft' ? '' : (workflowState.currentStage || '')
-  const effectiveStatus = effectiveFromUrl || fallbackStage || 'submitted'
+  // The server's stage wins when it is settled (approved or returned): a link without ?status= (a notification's
+  // /submissions/review/:pcId) or with an old one otherwise showed an approved plan as pending, hiding Revisions and
+  // the consultant's assignment.
+  const settledStage = ['approved', 'returned'].includes(workflowState.currentStage) ? workflowState.currentStage : ''
+  const effectiveStatus = settledStage || effectiveFromUrl || fallbackStage || 'submitted'
   const params = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -917,20 +921,14 @@ ${suggestionLine}` : text,
               <span>Revisions</span>
             </button>
           )}
-          {/* A consultant reviews Dean-approved plans only, so they are assigned from an approved plan. */}
-          {roleKey === 'industry-consultant' && approved && (
-            <button type="button" className={styles.popoverItem} onClick={(e) => { e.stopPropagation(); setIsOpen(false); setReviewOpen(true); }}>
-              <MessageSquare strokeWidth={1.85} size={14} />
-              <span>Suggestions</span>
-            </button>
-          )}
+          {/* The consultant's own suggestions open from "Suggest & Sign" / "View my review" beside this menu: no second entry here. */}
           {roleKey === 'program-head' && approved && (
             <button type="button" className={styles.popoverItem} onClick={(e) => { e.stopPropagation(); setIsOpen(false); setSuggestionsOpen(true); }}>
               <MessageSquare strokeWidth={1.85} size={14} />
               <span>Consultant suggestions</span>
             </button>
           )}
-          {/* every course needs a consultant before its plan can be submitted, so this is on any plan */}
+          {/* on any plan, so a consultant can be removed anytime; assigning one waits for the Dean's approval (ConsultantDialog) */}
           {roleKey === 'program-head' && (
             <button type="button" className={styles.popoverItem} onClick={(e) => { e.stopPropagation(); setIsOpen(false); setIsConsultantOpen(true); }}>
               <UserPlus strokeWidth={1.85} size={14} />
@@ -1055,7 +1053,7 @@ ${suggestionLine}` : text,
                 }
                 if (roleKey === 'industry-consultant') {
                   // The consultant has one action, Suggest & Sign: they never return or approve. Their suggestions stay out
-                  // of the comment panel; the ⋮ menu reopens them (Suggestions) for editing.
+                  // of the comment panel; this button reopens them for editing.
                   const blocked = !reviewRecordAvailable || !canComment
                   return (<>
                     {/* Once signed it reopens their own review: a plain button with a plain name ("Signed · Suggestions" read as a

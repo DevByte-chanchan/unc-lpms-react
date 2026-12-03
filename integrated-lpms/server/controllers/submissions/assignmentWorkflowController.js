@@ -615,34 +615,80 @@ exports.getPlanChecks = async (req, res, next) => {
   }
 };
 
+// The accreditation review record of a plan (client: utils/reviewRecordHtml.js): the course, its status, the final
+// approvers with their signatures, every workflow action and every reviewer comment, in the shape the record reads:
+//   { course: { code, title, revisionNumber, term }, status: { state, approved, approvedAt }, generatedAt,
+//     approvers: [{ roleLabel, accepted, name, date, signature }], actions: [{ date, action, name, roleLabel, note, inChain }],
+//     comments: [{ date, reviewerName, roleLabel, section, message, resolved, resolvedDate, documentationOnly }] }
+// After the Dean's approval the workflow log is frozen (ReviewRecordSnapshot) and read from there; the course,
+// comments and signatures come from the database. `frozen` and `snapshot` are kept for older readers.
+const RR_ROLE = { INSTRUCTOR: 'Instructor', LIBRARY_DIRECTOR: 'Director of Libraries', PROGRAM_HEAD: 'Program Head', DEAN: 'Dean', INDUSTRY_CONSULTANT: 'Industry Consultant', VPAA: 'VPAA' };
+const RR_ACTION = { ASSIGNED: 'Assigned', SUBMITTED: 'Submitted', ACCEPTED: 'Approved', RETURNED: 'Returned to the instructor', FORWARDED: 'Forwarded to the instructor', COUNTERED: 'Sent back to the Dean', SUGGEST: 'Suggestion' };
+const RR_SECTION = { references: 'References', topics: 'Topics', tlas: 'Teaching & Learning Activities', tla: 'Teaching & Learning Activities' };
+const RR_CHAIN = ['LIBRARY_DIRECTOR', 'PROGRAM_HEAD', 'DEAN'];
+
 exports.getReviewRecord = async (req, res, next) => {
   try {
     const pcId = Number(req.params.pcId);
-    const snap = await db.ReviewRecordSnapshot.findByPk(pcId);
-    if (snap) {
-      return res.json({ frozen: true, snapshot: JSON.parse(snap.payload), savedAt: snap.createdAt });
-    }
-    const offering = await db.ProgramCourseOffering.findByPk(pcId, {
-      include: [
-        { model: db.Course, as: 'course' },
-        { model: db.Program, as: 'program' },
-        { model: db.Department, as: 'department' },
-      ],
-    });
+    const offering = await db.ProgramCourseOffering.findByPk(pcId, { include: [{ model: db.Course, as: 'course' }] });
     if (!offering) return res.status(404).json({ error: 'Offering not found.' });
+    const snap = await db.ReviewRecordSnapshot.findByPk(pcId);
+    const frozen = snap ? JSON.parse(snap.payload) : null;
     const assignment = await db.CourseOfferingAssignment.findOne({
       where: { pc_offering_id: pcId },
       include: [{ model: db.AssignmentWorkflowLog, as: 'logs' }, { model: db.Comment, as: 'comments' }],
       order: [['co_assign_id', 'DESC']],
     });
+    const plain = (x) => (x && x.toJSON ? x.toJSON() : x);
+    const logs = sortLogsChronologically((frozen?.logs?.length ? frozen.logs : (assignment?.logs || [])).map(plain));
+    const wf = computeWorkflowState(logs, offering);
+    const approved = wf.stage === 'approved';
+
+    // The approvers of the latest round (after the last submission): their acceptance and signature.
+    let lastSubmit = -1;
+    logs.forEach((l, i) => { if (normalizeAction(l.action_type) === 'SUBMITTED') lastSubmit = i; });
+    const { signatureDataUrl } = require('../auth/profileController');
+    const approvers = [];
+    for (const role of RR_CHAIN) {
+      const accepted = logs.filter((l, i) => i > lastSubmit && String(l.actor_role).toUpperCase() === role && normalizeAction(l.action_type) === 'ACCEPTED').pop();
+      const user = accepted?.actor_user_id ? await db.User.findByPk(accepted.actor_user_id) : null;
+      approvers.push({
+        roleLabel: RR_ROLE[role], accepted: Boolean(accepted), name: accepted?.actor_name || user?.name || null,
+        date: accepted?.createdAt || null, signature: user ? await signatureDataUrl(user) : null,
+      });
+    }
+
+    const term = [offering.semester, offering.school_year].filter(Boolean).join(' ');
     return res.json({
-      frozen: false,
-      snapshot: {
-        offering,
-        workflow: computeWorkflowState(assignment?.logs || [], offering),
-        logs: assignment?.logs || [],
-        comments: assignment?.comments || [],
+      frozen: Boolean(frozen),
+      snapshot: frozen || { offering, workflow: wf, logs, comments: assignment?.comments || [] },
+      savedAt: snap?.createdAt || null,
+      generatedAt: new Date().toISOString(),
+      course: {
+        code: offering.course?.course_no || null,
+        title: offering.course?.course_title || null,
+        revisionNumber: offering.revision_number > 0 ? offering.revision_number : null,
+        term: term || null,
       },
+      status: {
+        state: wf.overallStatus || (approved ? 'Approved' : 'In review'),
+        approved,
+        approvedAt: approved ? (offering.approved_at || frozen?.approved_at || null) : null,
+      },
+      approvers,
+      actions: logs.map((l) => {
+        const role = String(l.actor_role || '').toUpperCase();
+        const action = normalizeAction(l.action_type);
+        return { date: l.createdAt, action: RR_ACTION[action] || action, name: l.actor_name || null, roleLabel: RR_ROLE[role] || l.actor_role, note: l.note || null, inChain: role !== 'INDUSTRY_CONSULTANT' };
+      }),
+      comments: (assignment?.comments || []).map(plain).sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt)).map((c) => {
+        const role = String(c.commenter_role || '').toUpperCase();
+        return {
+          date: c.createdAt, reviewerName: c.commenter_name || null, roleLabel: RR_ROLE[role] || c.commenter_role,
+          section: RR_SECTION[String(c.comment_for || '').toLowerCase()] || null, message: c.message,
+          resolved: Boolean(c.resolved_status), resolvedDate: c.resolved_date || null, documentationOnly: role === 'INDUSTRY_CONSULTANT',
+        };
+      }),
     });
   } catch (err) {
     return next(err);
