@@ -52,7 +52,66 @@ const pageFooter = (pageNum, total) => `<div style="position:absolute; left:85px
   <span>Page No.: <span class="pgno">${pageNum}</span> of <span class="pgtot">${total}</span></span>
 </div>`
 
-function page1(logo, total) {
+const DEFAULT_UNIVERSITY_STATEMENT = {
+  vision: 'Our vision is to be the top university of choice for Bicolanos everywhere. We will nurture our students through empowering, outcome-based education, to help them become purposeful, productive, and future-ready human beings who will contribute to the sustainable development of Bicol and better tomorrows for all.',
+  mission: 'Our mission is to expand opportunities for every Bicolano everywhere and prepare them for a purposeful life, by providing empowering outcome-based education and a nurturing learning environment.',
+  educational_policy: 'Guided by its Mission and Vision, UNC is committed to achieving its institutional objectives. UNC shall champion continuous improvement in its Educational Organization Management System (EOMS) to meet regulatory and statutory requirements, as well as international standards. UNC pledges to promote scientific and technical developments in the region through research and management of intellectual property as its social responsibility to its stakeholders and the community.',
+  core_values: [
+    { title: 'We Champion Excellence.', description: 'We consistently strive for excellence in everything we do.' },
+    { title: 'We Nurture Dreams.', description: 'We passionately guide and inspire our students to leverage their potentials and aspire for better lives.' },
+    { title: 'We Do The Right Things Right.', description: 'We uphold integrity in everything we do. We hold ourselves to high standards for accountability and character. We do things right.' },
+    { title: 'We Are Dynamic and Creative.', description: 'We anticipate the forces of change. We explore possibilities with intent and purpose.' },
+    { title: 'We Respect Each Other and Work As A Team.', description: 'We collaboratively maximize our talents and capabilities. We hold each other in high regard and passionately realize our shared purpose, priorities and promises.' },
+  ],
+  graduate_attributes: [
+    { title: 'Excellent Communicator', description: 'Ability to effectively use oral and written skills in sharing and receiving updated and verified information in various communication channels.' },
+    { title: 'Creative Leader', description: 'Ability to critically think of solutions and strategies that contribute to making great decisions and innovation that promote societal development.' },
+    { title: 'Ethically Responsible Citizen', description: 'Ability to harmoniously live and work with others with trust, dignity and integrity, promoting respect for human rights, multicultural understanding, and preservation of cultural heritage.' },
+    { title: 'Lifelong Learner', description: 'Ability to up-skill, cross-skill and re-skill, learn independently, reflect, and adapt with societal changes.' },
+  ],
+}
+
+const formatVmgoItem = (item) => {
+  if (item && typeof item === 'object') {
+    const rawTitle = String(item.title || '').trim()
+    const desc = String(item.description || '').trim()
+    if (rawTitle && desc) {
+      const titled = rawTitle.replace(/\.+$/, '') + '.'
+      return `<strong>${safe(titled, '')}</strong> ${safe(desc, '')}`
+    }
+    return safe(rawTitle || desc, '')
+  }
+  return safe(item, '')
+}
+
+const gaInitialsFrom = (gaList) => {
+  const fallback = ['EC', 'CL', 'ERC', 'LL']
+  if (!Array.isArray(gaList) || gaList.length === 0) return fallback
+  const derived = gaList.map((item) => {
+    const title = item && typeof item === 'object' ? String(item.title || '').trim() : String(item || '').trim()
+    const words = title.replace(/\.+$/, '').split(/\s+/).filter(Boolean)
+    return words.map(w => w[0].toUpperCase()).join('')
+  }).filter(Boolean)
+  return derived.length === 4 ? derived : fallback
+}
+
+function page1(logo, total, alignment) {
+  const uni = alignment?.universityStatement || DEFAULT_UNIVERSITY_STATEMENT
+  const visionText = safe(uni.vision, '').replace(/\n/g, '<br>')
+  const missionText = safe(uni.mission, '').replace(/\n/g, '<br>')
+  const policyText = safe(uni.educational_policy, '').replace(/\n/g, '<br>')
+  const coreValues = Array.isArray(uni.core_values) && uni.core_values.length > 0
+    ? uni.core_values
+    : DEFAULT_UNIVERSITY_STATEMENT.core_values
+  const gradAttrs = Array.isArray(uni.graduate_attributes) && uni.graduate_attributes.length > 0
+    ? uni.graduate_attributes
+    : DEFAULT_UNIVERSITY_STATEMENT.graduate_attributes
+
+  const coreValuesHtml = `<ol style="margin:0; padding-left:18px;">
+            ${coreValues.map(cv => `<li>${formatVmgoItem(cv)}</li>`).join('\n            ')}
+          </ol>`
+  const gradAttrsHtml = gradAttrs.map(ga => `<p style="margin:2px 0;">${formatVmgoItem(ga)}</p>`).join('\n          ')
+
   return `<div class="page page-break">
     ${pageHeader(logo)}
     <table style="width:100%; border-collapse:collapse; font-family:Arial, Helvetica, sans-serif; font-size:10pt; margin-bottom:12px;">
@@ -61,35 +120,26 @@ function page1(logo, total) {
       </tr>
       <tr>
         <td style="width:16%; font-weight:700; border:1px solid #000; padding:4px 6px; vertical-align:top;">VISION STATEMENT</td>
-        <td style="border:1px solid #000; padding:4px 6px; text-align:justify;">Our vision is to be the top university of choice for Bicolanos everywhere. We will nurture our students through empowering, outcome-based education, to help them become purposeful, productive, and future-ready human beings who will contribute to the sustainable development of Bicol and better tomorrows for all.</td>
+        <td style="border:1px solid #000; padding:4px 6px; text-align:justify;">${visionText}</td>
       </tr>
       <tr>
         <td style="font-weight:700; border:1px solid #000; padding:4px 6px; vertical-align:top;">MISSION STATEMENT</td>
-        <td style="border:1px solid #000; padding:4px 6px; text-align:justify;">Our mission is to expand opportunities for every Bicolano everywhere and prepare them for a purposeful life, by providing empowering outcome-based education and a nurturing learning environment.</td>
+        <td style="border:1px solid #000; padding:4px 6px; text-align:justify;">${missionText}</td>
       </tr>
       <tr>
         <td style="font-weight:700; border:1px solid #000; padding:4px 6px; vertical-align:top;">EDUCATIONAL POLICY</td>
-        <td style="border:1px solid #000; padding:4px 6px; text-align:justify;">Guided by its Mission and Vision, UNC is committed to achieving its institutional objectives. UNC shall champion continuous improvement in its Educational Organization Management System (EOMS) to meet regulatory and statutory requirements, as well as international standards. UNC pledges to promote scientific and technical developments in the region through research and management of intellectual property as its social responsibility to its stakeholders and the community.</td>
+        <td style="border:1px solid #000; padding:4px 6px; text-align:justify;">${policyText}</td>
       </tr>
       <tr>
         <td style="font-weight:700; border:1px solid #000; padding:4px 6px; vertical-align:top;">CORE VALUES</td>
         <td style="border:1px solid #000; padding:4px 6px;">
-          <ol style="margin:0; padding-left:18px;">
-            <li><strong>We Champion Excellence.</strong> We consistently strive for excellence in everything we do.</li>
-            <li><strong>We Nurture Dreams.</strong> We passionately guide and inspire our students to leverage their potentials and aspire for better lives.</li>
-            <li><strong>We Do The Right Things Right.</strong> We uphold integrity in everything we do. We hold ourselves to high standards for accountability and character. We do things right.</li>
-            <li><strong>We Are Dynamic and Creative.</strong> We anticipate the forces of change. We explore possibilities with intent and purpose.</li>
-            <li><strong>We Respect Each Other and Work As A Team.</strong> We collaboratively maximize our talents and capabilities. We hold each other in high regard and passionately realize our shared purpose, priorities and promises.</li>
-          </ol>
+          ${coreValuesHtml}
         </td>
       </tr>
       <tr>
         <td style="font-weight:700; border:1px solid #000; padding:4px 6px; vertical-align:top;">GRADUATE ATTRIBUTES</td>
         <td style="border:1px solid #000; padding:4px 6px;">
-          <p style="margin:2px 0;"><strong>Excellent Communicator.</strong> Ability to effectively use oral and written skills in sharing and receiving updated and verified information in various communication channels.</p>
-          <p style="margin:2px 0;"><strong>Creative Leader.</strong> Ability to critically think of solutions and strategies that contribute to making great decisions and innovation that promote societal development.</p>
-          <p style="margin:2px 0;"><strong>Ethically Responsible Citizen.</strong> Ability to harmoniously live and work with others with trust, dignity and integrity, promoting respect for human rights, multicultural understanding, and preservation of cultural heritage.</p>
-          <p style="margin:2px 0;"><strong>Lifelong Learner.</strong> Ability to up-skill, cross-skill and re-skill, learn independently, reflect, and adapt with societal changes.</p>
+          ${gradAttrsHtml}
         </td>
       </tr>
     </table>
@@ -99,12 +149,15 @@ function page1(logo, total) {
 }
 
 // alignment === undefined keeps the built-in BSIT sample (older callers and tests); anything else is the
-// program's real data, or null when it could not be found.
+// program's real data (Dean's Department Vision & Mission + Program Head's PEOs), or null when not found.
 function page2(logo, total, alignment) {
   const real = alignment !== undefined
   const peos = alignment?.peos || []
-  const departmentLine = real ? safe(alignment?.program?.department, '') : 'DEPARTMENT NAME'
+  const deptStmt = alignment?.departmentStatement || null
+  const departmentLine = real ? safe(deptStmt?.department_name || alignment?.program?.department, '') : 'DEPARTMENT NAME'
   const programLine = real ? safe(alignment?.program?.name, '') : 'Bachelor of Science in _______________'
+  const deptVision = real ? safe(deptStmt?.vision, '').replace(/\n/g, '<br>') : ''
+  const deptMission = real ? safe(deptStmt?.mission, '').replace(/\n/g, '<br>') : ''
   const peoCell = real ? peos.map((peo, i) => `${i + 1}. ${safe(peo.statement)}`).join('<br>') : '<em>per program (ie BSIT, BSCS) usually 1-3 PEOs</em>'
   const missionBlock = real ? missionTableHtml(peos) : null
   return `<div class="page page-break">
@@ -119,11 +172,11 @@ function page2(logo, total, alignment) {
       </tr>
       <tr>
         <td style="width:20%; font-weight:700; border:1px solid #000; padding:4px 6px; vertical-align:top;">VISION STATEMENT</td>
-        <td style="border:1px solid #000; padding:4px 6px;"></td>
+        <td style="border:1px solid #000; padding:4px 6px; text-align:justify;">${deptVision}</td>
       </tr>
       <tr>
         <td style="font-weight:700; border:1px solid #000; padding:4px 6px; vertical-align:top;">MISSION STATEMENT</td>
-        <td style="border:1px solid #000; padding:4px 6px;"></td>
+        <td style="border:1px solid #000; padding:4px 6px; text-align:justify;">${deptMission}</td>
       </tr>
       <tr>
         <td style="font-weight:700; border:1px solid #000; padding:4px 6px; vertical-align:top;">PROGRAM EDUCATIONAL OBJECTIVES</td>
@@ -161,9 +214,10 @@ function page3(logo, total, alignment) {
   if (alignment !== undefined) {
     const peoCount = Math.max((alignment?.peos || []).length, 1)
     const rows = (alignment?.outcomes || []).map(o => ({ text: o.text, peos: o.peos || [], gas: o.gas || [] }))
+    const gaLabels = gaInitialsFrom(alignment?.universityStatement?.graduate_attributes)
     return `<div class="page page-break">
     ${pageHeader(logo)}
-    ${poTableHtml(rows, peoCount, safe(alignment?.program?.name, ''))}
+    ${poTableHtml(rows, peoCount, safe(alignment?.program?.name, ''), gaLabels)}
 
     ${pageFooter(3, total)}
   </div>`
@@ -224,10 +278,10 @@ function page3(logo, total, alignment) {
 
 function page4(syllabus, logo, total) {
   const desc = safe(syllabus.description).replace(/\n/g, '<br>')
-  const L = (t) => `<td style="border:1px solid #000; padding:3px 5px; font-weight:bold; vertical-align:middle; font-size:9pt; background:#efefef;">${t}</td>`
-  const VB = (t) => `<td style="border:1px solid #000; padding:3px 5px; color:#1155CC; vertical-align:middle; font-size:9pt;">${t}</td>`
-  const VBB = (t) => `<td style="border:1px solid #000; padding:3px 5px; color:#1155CC; font-weight:bold; vertical-align:middle; font-size:9pt;">${t}</td>`
-  const VP = (t) => `<td style="border:1px solid #000; padding:3px 5px; vertical-align:top; font-size:9pt;">${t}</td>`
+  const L = (t) => `<td style="border:1px solid #000; padding:3px 5px; font-weight:bold; vertical-align:middle; font-size:9pt; background:#efefef; color:#000;">${t}</td>`
+  const VB = (t) => `<td style="border:1px solid #000; padding:3px 5px; color:#000; vertical-align:middle; font-size:9pt;">${t}</td>`
+  const VBB = (t) => `<td style="border:1px solid #000; padding:3px 5px; color:#000; font-weight:bold; vertical-align:middle; font-size:9pt;">${t}</td>`
+  const VP = (t) => `<td style="border:1px solid #000; padding:3px 5px; color:#000; vertical-align:top; font-size:9pt;">${t}</td>`
   const descCell = `<td rowspan="7" style="border:1px solid #000; padding:0; vertical-align:top;">
     <div style="font-weight:bold; padding:3px 5px; border-bottom:1px solid #000; background:#efefef;">Course Description</div>
     <div style="padding:5px 7px; text-align:justify; line-height:1.45;">${desc}</div>
@@ -274,8 +328,8 @@ function page4(syllabus, logo, total) {
         ${VB(safe(syllabus.class))}
       </tr>
       <tr>
-        <td style="border:1px solid #000; padding:3px 5px; font-weight:bold; vertical-align:top; font-size:9pt; background:#efefef;">CMO</td>
-        <td style="border:1px solid #000; padding:6px 8px; vertical-align:top; color:#1155CC; font-size:9pt;">${safe(syllabus.cmo)}</td>
+        <td style="border:1px solid #000; padding:3px 5px; font-weight:bold; vertical-align:top; font-size:9pt; background:#efefef; color:#000;">CMO</td>
+        <td style="border:1px solid #000; padding:6px 8px; vertical-align:top; color:#000; font-size:9pt;">${safe(syllabus.cmo)}</td>
       </tr>
       <tr>
         ${L('Syllabus Revision No.')}
@@ -454,7 +508,85 @@ function computeCoverageChunks(syllabus) {
 
   const PERIOD_NAMES = ['PRELIM', 'MIDTERM', 'SEMIFINAL', 'FINAL']
   const PERIOD_TOP_WEEKS = [4, 8, 13, 17]
-  const getPeriod = wk => PERIOD_TOP_WEEKS.findIndex(pw => wk <= pw)
+  const getPeriod = (ilo, coId, wk) => {
+    const coNum = Number(ilo?.coNumber) || (() => {
+      const m = /^CO\s*(\d+)$/i.exec(String(coId || '').trim())
+      return m ? Number(m[1]) : 0
+    })()
+    if (coNum >= 1 && coNum <= 4) return coNum - 1
+    const idx = PERIOD_TOP_WEEKS.findIndex(pw => wk <= pw)
+    return idx >= 0 ? idx : 3
+  }
+
+  // Build title -> List of Resources ID lookup (TB1, OE1, OR1...) so Course Coverage displays ONLY reference IDs
+  // matching the exact ID column in LIST OF RESOURCES without full titles.
+  const refIdByTitle = new Map()
+  const refPrefixMap = { TEXTBOOKS: 'TB', 'OPEN EDUCATIONAL RESOURCES': 'OE', 'ONLINE RESOURCES': 'OR' }
+  ;[
+    { name: 'TEXTBOOKS', items: (syllabus.references || []).filter(r => (r.type || '').toLowerCase() === 'textbook') },
+    { name: 'OPEN EDUCATIONAL RESOURCES', items: (syllabus.references || []).filter(r => { const t = (r.type || '').toLowerCase(); return t.includes('educational') || t === 'open educational resources' }) },
+    { name: 'ONLINE RESOURCES', items: (syllabus.references || []).filter(r => (r.type || '').toLowerCase() === 'online resources') },
+  ].forEach(bucket => {
+    const pref = refPrefixMap[bucket.name] || 'ID'
+    bucket.items.forEach((r, idx) => {
+      const titleKey = String(r.title || r.name || '').trim().toLowerCase()
+      if (titleKey && !refIdByTitle.has(titleKey)) {
+        refIdByTitle.set(titleKey, pref + (idx + 1))
+      }
+    })
+  })
+
+  const extractRefIds = (arr) => {
+    const seen = new Set()
+    const out = []
+    ;(arr || []).forEach(entry => {
+      const raw = String(entry || '').trim()
+      if (!raw) return
+      const sepMatch = raw.match(/^([A-Za-z]+\d+)\s+[-–—]\s+([\s\S]+)$/)
+      let id = ''
+      if (sepMatch) {
+        const titleKey = sepMatch[2].trim().toLowerCase()
+        id = refIdByTitle.get(titleKey) || sepMatch[1].trim().replace(/^OER(?=\d+$)/i, 'OE')
+      } else {
+        const mapped = refIdByTitle.get(raw.toLowerCase())
+        id = mapped || raw.split(/\s+[-–—]\s+/)[0].trim().replace(/^OER(?=\d+$)/i, 'OE')
+      }
+      if (id && !seen.has(id)) {
+        seen.add(id)
+        out.push(id)
+      }
+    })
+    return out
+  }
+
+  // Resolve exam divider metadata (week & hours for MIDTERM & FINAL) from server-provided examDividers,
+  // with clean fallback calculation when legacy callers don't pass examDividers.
+  const examDividerByPeriod = {}
+  ;(syllabus.examDividers || []).forEach(d => {
+    if (!d) return
+    const key = String(d.id || d.label || '').trim().toUpperCase()
+    if (key) examDividerByPeriod[key] = d
+    if (d.coNumber >= 1 && d.coNumber <= 4) {
+      examDividerByPeriod[PERIOD_NAMES[d.coNumber - 1]] = d
+    }
+  })
+
+  const inferExamHours = () => {
+    const direct = Number(syllabus.weeklyContactHours)
+    if (Number.isFinite(direct) && direct > 0) return direct
+    const contactStr = String(syllabus.contact || '')
+    const matches = contactStr.match(/\d+(?:\.\d+)?/g)
+    if (matches && matches.length) {
+      const sum = matches.reduce((s, n) => s + Number(n), 0)
+      if (sum > 0) return sum
+    }
+    for (const ilo of sorted) {
+      const m = String(ilo.allocatedTime || '').match(/(\d+(?:\.\d+)?)\s*hr/i)
+      if (m && Number(m[1]) > 0) return Number(m[1])
+    }
+    return 0
+  }
+  const fallbackExamHours = inferExamHours()
 
   const toBullets = arr => arr.length > 0
     ? '<ul style="margin:0; padding-left:16px;">' + arr.map(n => '<li>' + safe(n) + '</li>').join('') + '</ul>'
@@ -475,7 +607,7 @@ function computeCoverageChunks(syllabus) {
       tlaHtml: tlaParts.join(''),
       tlaParts,
       assHtml: buildAssessmentsHtml(ilo),
-      refHtml: toBullets(ilo.references || [])
+      refHtml: toBullets(extractRefIds(ilo.references || []))
     }
   }
 
@@ -487,7 +619,7 @@ function computeCoverageChunks(syllabus) {
   sorted.forEach(ilo => {
     const coId = ilo.id ? ilo.id.split('-')[0] : ''
     const wk = weekNum(ilo.deliveryWeek)
-    const period = getPeriod(wk)
+    const period = getPeriod(ilo, coId, wk)
 
     if (period !== curPeriod && curSec.length > 0) {
       sections.push({ period: curPeriod, entries: curSec })
@@ -501,7 +633,7 @@ function computeCoverageChunks(syllabus) {
   // Phase 2: within each section, compute contiguous CO groups and emit rows
   const rows = []
 
-  sections.forEach((sec, si) => {
+  sections.forEach((sec) => {
     const secRows = []
 
     let gs = 0
@@ -532,8 +664,25 @@ function computeCoverageChunks(syllabus) {
 
     rows.push(...secRows)
 
-    if (si < sections.length - 1) {
-      rows.push({ t: 'divider', label: PERIOD_NAMES[sec.period] })
+    const periodLabel = PERIOD_NAMES[sec.period] || ''
+    if (periodLabel) {
+      const divMeta = examDividerByPeriod[periodLabel] || null
+      let deliveryWeek = divMeta?.deliveryWeek || ''
+      let allocatedTime = divMeta?.allocatedTime || ''
+      if (!deliveryWeek && (periodLabel === 'MIDTERM' || periodLabel === 'FINAL')) {
+        const maxWk = sec.entries.reduce((m, e) => Math.max(m, weekNum(e.ilo?.deliveryWeek)), 0)
+        const examWk = maxWk > 0 ? maxWk + 1 : (periodLabel === 'MIDTERM' ? 9 : 18)
+        deliveryWeek = `Week ${examWk}`
+        if (!allocatedTime && fallbackExamHours > 0) {
+          allocatedTime = `(${fallbackExamHours} ${fallbackExamHours === 1 ? 'hr' : 'hrs'})`
+        }
+      }
+      rows.push({
+        t: 'divider',
+        label: divMeta?.label || periodLabel,
+        deliveryWeek,
+        allocatedTime,
+      })
     }
   })
 
@@ -722,7 +871,19 @@ function courseCoveragePages(syllabus, logo, startPageNum, total) {
 
     const tbodyRows = chunk.map((row) => {
       if (row.t === 'divider') {
-        return '<tr data-div="1"><td data-c="div" colspan="7" style="background:#f2f2f2; font-weight:bold; border:1px solid black; padding:4px 6px; font-size:10pt; font-family:Arial,Helvetica,sans-serif;">' + row.label + '</td></tr>'
+        const DIV_STYLE = 'background:#f2f2f2; font-weight:bold; border:1px solid black; padding:4px 6px; font-size:10pt; font-family:Arial,Helvetica,sans-serif; vertical-align:middle;'
+        const periodParts = [
+          row.deliveryWeek ? escapeHtml(row.deliveryWeek) : '',
+          row.allocatedTime ? escapeHtml(row.allocatedTime) : '',
+        ].filter(Boolean)
+        if (periodParts.length > 0) {
+          return '<tr data-div="1">' +
+            '<td data-c="div" colspan="3" style="' + DIV_STYLE + '">' + escapeHtml(row.label) + '</td>' +
+            '<td data-c="period" style="' + DIV_STYLE + ' text-align:center;">' + periodParts.join('<br>') + '</td>' +
+            '<td colspan="3" style="' + DIV_STYLE + '"></td>' +
+          '</tr>'
+        }
+        return '<tr data-div="1"><td data-c="div" colspan="7" style="' + DIV_STYLE + '">' + escapeHtml(row.label) + '</td></tr>'
       }
       const coBm = mb(row._mCoTop, row._mCoBot)
       const tkBm = mb(row._mTkTop, row._mTkBot)
@@ -869,17 +1030,17 @@ function resourcesToHtml(chunks, logo, startPageNum, total) {
 function page14(syllabus, workflow, logo, pageNum, total) {
   const grading = syllabus.gradingSystem || []
 
-  const gradeRows = grading.length > 0 ? grading.flatMap(g => {
+  const gradeGroups = grading.length > 0 ? grading.map(g => {
     const co = g.co || ''
-    return (g.ilos || []).map((ilo, idx) => ({
-      co,
+    const ilos = (g.ilos || []).map((ilo, idx) => ({
       iloNum: idx + 1,
       iloId: ilo.id || '',
       assessment: (ilo.assessments || []).join(', '),
       weight: ilo.weight || {},
       minPassing: ilo.minPassing || ''
     }))
-  }) : []
+    return { co, ilos }
+  }).filter(g => g.ilos.length > 0) : []
 
   // Course details carry no instructor; the submitting instructor's name comes from the workflow log.
   const extractInstructorName = () => safe(syllabus.instructor || workflow?.submittedBy)
@@ -916,19 +1077,24 @@ function page14(syllabus, workflow, logo, pageNum, total) {
   const SIG_CELL = 'border:1px solid black; text-align:center; padding:4px 6px; font-family:Arial,Helvetica,sans-serif; vertical-align:top;'
   const bg = (v) => v && v !== '' ? '' : 'background:#d9d9d9;'
 
-  const rows = gradeRows.length > 0 ? gradeRows.map(r => {
-    const w = r.weight
-    return '<tr>\n' +
-      '<td class="center">' + safe(r.co, '') + '</td>\n' +
-      '<td class="center">ILO ' + r.iloNum + '</td>\n' +
-      '<td style="text-align:left;">' + safe(r.assessment) + '</td>\n' +
-      '<td class="center" style="' + bg(w.prelim) + '">' + safe(w.prelim || '', '') + '</td>\n' +
-      '<td class="center" style="' + bg(w.midterm) + '">' + safe(w.midterm || '', '') + '</td>\n' +
-      '<td class="center" style="' + bg(w.semi) + '">' + safe(w.semi || '', '') + '</td>\n' +
-      '<td class="center" style="' + bg(w.final) + '">' + safe(w.final || '', '') + '</td>\n' +
-      '<td class="center">' + safe(r.minPassing, '') + '</td>\n' +
-    '</tr>'
-  }).join('\n      ') : '<tr><td colspan="8" style="text-align:center;color:#888;">No grading criteria available.</td></tr>'
+  const rows = gradeGroups.length > 0 ? gradeGroups.flatMap(g =>
+    g.ilos.map((r, idx) => {
+      const w = r.weight
+      const coCell = idx === 0
+        ? '<td class="center" rowspan="' + g.ilos.length + '" style="vertical-align:middle; font-weight:bold;">' + safe(g.co, '') + '</td>\n'
+        : ''
+      return '<tr>\n' +
+        coCell +
+        '<td class="center">ILO ' + r.iloNum + '</td>\n' +
+        '<td style="text-align:left;">' + safe(r.assessment) + '</td>\n' +
+        '<td class="center" style="' + bg(w.prelim) + '">' + safe(w.prelim || '', '') + '</td>\n' +
+        '<td class="center" style="' + bg(w.midterm) + '">' + safe(w.midterm || '', '') + '</td>\n' +
+        '<td class="center" style="' + bg(w.semi) + '">' + safe(w.semi || '', '') + '</td>\n' +
+        '<td class="center" style="' + bg(w.final) + '">' + safe(w.final || '', '') + '</td>\n' +
+        '<td class="center">' + safe(r.minPassing, '') + '</td>\n' +
+      '</tr>'
+    })
+  ).join('\n      ') : '<tr><td colspan="8" style="text-align:center;color:#888;">No grading criteria available.</td></tr>'
 
   return [`<div class="page">
     ${pageHeader(logo)}
@@ -1104,8 +1270,11 @@ export function buildSyllabusHtml(syllabus, courseCode, workflow, logoBase64, op
     var lastRow=tb.lastElementChild;
     if(lastRow)for(var c=0;c<lastRow.children.length;c++)lastRow.children[c].style.borderBottom='none';
     var tr=document.createElement('tr');
-    var cells=lastRow&&lastRow.getAttribute('data-div')?1:7;
-    for(var k=0;k<cells;k++){var td=document.createElement('td');td.style.cssText='border:1px solid black;border-top:none;padding:0;';if(cells===1)td.colSpan=7;tr.appendChild(td);}
+    if(lastRow&&lastRow.getAttribute('data-div')){
+      for(var c2=0;c2<lastRow.children.length;c2++){var td=document.createElement('td');td.style.cssText='border:1px solid black;border-top:none;padding:0;';if(lastRow.children[c2].colSpan>1)td.colSpan=lastRow.children[c2].colSpan;tr.appendChild(td);}
+    }else{
+      for(var k=0;k<7;k++){var td=document.createElement('td');td.style.cssText='border:1px solid black;border-top:none;padding:0;';tr.appendChild(td);}
+    }
     tr.style.height=gap+'px';
     tb.appendChild(tr);
   }
@@ -1268,7 +1437,7 @@ export function buildSyllabusHtml(syllabus, courseCode, workflow, logoBase64, op
   const frontPdfPages = Number(options.frontPdfPages) || 0
   const allPages = [
     ...(frontPdfPages ? [] : [
-      page1(logo, total),
+      page1(logo, total, options.programAlignment),
       page2(logo, total, options.programAlignment),
       page3(logo, total, options.programAlignment),
     ]),
@@ -1339,29 +1508,30 @@ function missionTableHtml(peoList) {
     </table>`
 }
 
-function poTableHtml(poData, peoCount, prog) {
+function poTableHtml(poData, peoCount, prog, gaLabels = ['EC', 'CL', 'ERC', 'LL']) {
   const check = (on) => (on ? CHECK : '')
   const cell = 'border:1px solid #000; padding:2px 4px; text-align:center;'
+  const gas = Array.isArray(gaLabels) && gaLabels.length > 0 ? gaLabels : ['EC', 'CL', 'ERC', 'LL']
   return `
     <table style="width:100%; border-collapse:collapse; font-family:Arial,Helvetica,sans-serif; font-size:9pt;">
       <tr>
-        <td colspan="${peoCount + 6}" style="font-weight:700; border:1px solid #000; padding:3px 5px;">PROGRAM OUTCOMES (POs) AND ITS RELATIONSHIP TO PROGRAM EDUCATIONAL OBJECTIVES (PEOs)</td>
+        <td colspan="${peoCount + 2 + gas.length}" style="font-weight:700; border:1px solid #000; padding:3px 5px;">PROGRAM OUTCOMES (POs) AND ITS RELATIONSHIP TO PROGRAM EDUCATIONAL OBJECTIVES (PEOs)</td>
       </tr>
       <tr>
         <td colspan="${peoCount}" style="font-weight:700; ${cell}">PEOs</td>
         <td colspan="2" style="font-weight:700; ${cell}">PROGRAM OUTCOMES (POs)</td>
-        <td colspan="4" style="font-weight:700; ${cell}">GRADUATE ATTRIBUTES</td>
+        <td colspan="${gas.length}" style="font-weight:700; ${cell}">GRADUATE ATTRIBUTES</td>
       </tr>
       <tr>
         ${Array.from({ length: peoCount }, (_, i) => `<td style="width:34px; font-weight:700; ${cell}">${i + 1}</td>`).join('')}
         <td colspan="2" style="border:1px solid #000; padding:2px 4px; text-align:left;">By the time of graduation, the students of the <strong>${prog}</strong> program shall have the ability to:</td>
-        ${['EC', 'CL', 'ERC', 'LL'].map(label => `<td style="width:36px; font-weight:700; ${cell}">${label}</td>`).join('')}
+        ${gas.map(label => `<td style="width:36px; font-weight:700; ${cell}">${safe(label, '')}</td>`).join('')}
       </tr>
       ${poData.map((po, i) => `<tr>
         ${Array.from({ length: peoCount }, (_, p) => `<td style="${cell}">${check(po.peos.includes(p + 1))}</td>`).join('')}
         <td style="width:52px; font-weight:700; ${cell}">PO${i + 1}</td>
         <td style="border:1px solid #000; padding:2px 4px; text-align:justify; overflow-wrap:break-word;">${safe(po.text)}</td>
-        ${[1, 2, 3, 4].map(g => `<td style="${cell}">${check(po.gas.includes(g))}</td>`).join('')}
+        ${gas.map((_, gi) => `<td style="${cell}">${check(po.gas.includes(gi + 1))}</td>`).join('')}
       </tr>`).join('')}
     </table>`
 }

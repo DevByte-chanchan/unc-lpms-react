@@ -152,6 +152,7 @@ const ProgramHeadTOSCoursesTable = () => {
         <>
             <TosReviewListView
                 title="Table of Specifications Review"
+                subtitle="Review, comment on, and approve your program's Midterm and Final tables of specifications."
                 reviewRole="program-head"
                 statusTabs={statusTabs}
                 selectedStatus={selectedStatus}

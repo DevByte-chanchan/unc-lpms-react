@@ -17,6 +17,7 @@
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { prettifyLabel, formatSemester } from '../modules/course-assignment/services/periodLabel.js';
+import { manilaToday } from '../modules/course-assignment/services/termCalendar.js';
 import { PeriodsAPI, AUTH_SIGNED_IN_EVENT } from '../modules/course-assignment/services/api.js';
 
 const STORAGE_KEY = 'lpms.period_id';
@@ -26,31 +27,99 @@ const PeriodContext = React.createContext({
   currentPeriod: null,
   activeTerm: null,
   isCurrentTermActive: true,
+  isEarlyNextTerm: false,
   apiReachable: true,
   setCurrentPeriodId: () => {},
   refreshPeriods: () => {},
+  openNextTerm: async () => null,
 });
 
 const semesterRank = (sem) => {
   const s = String(sem || '').trim().toLowerCase();
-  if (s === 'summer' || s === '3') return 3;
+  if (s === 'summer' || s === 'midyear' || s === '3' || /^(summer|mid-?year)\b/.test(s)) return 3;
   if (s === '2' || s === 'second' || s === '2nd' || s === 'sem 2' || s.startsWith('2nd')) return 2;
   if (s === '1' || s === 'first' || s === '1st' || s === 'sem 1' || s.startsWith('1st')) return 1;
   const n = Number(s);
   return Number.isFinite(n) ? n : 0;
 };
 
-export const rankPeriod = (p) => {
-  if (!p) return -Infinity;
-  const m = String(p.school_year || '').match(/(\d{4})/);
-  const year = m ? Number(m[1]) : 0;
-  return year * 1e9 + semesterRank(p.semester) * 1e6 + (Number(p.sort_order) || 0) * 1e3 + (Number(p.id) || 0);
+const parseStartYear = (sy) => {
+  const m = String(sy || '').match(/(\d{4})/);
+  return m ? Number(m[1]) : 0;
 };
 
-/** THE current term: the newest Active one. */
+const normalizeDay = (value) => {
+  if (!value) return null;
+  const m = String(value).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : null;
+};
+
+export const rankPeriod = (p) => {
+  if (!p) return -Infinity;
+  const year = parseStartYear(p.school_year || p.label);
+  return year * 1e9 + semesterRank(p.semester) * 1e6 + (Number(p.sort_order) || 0) * 1e3 + (Number(p.id ?? p.academic_period_id) || 0);
+};
+
+/**
+ * The immediate next term after `p`:
+ *   1st Semester YYYY-(YYYY+1) → 2nd Semester YYYY-(YYYY+1)
+ *   2nd Semester YYYY-(YYYY+1) → 1st Semester (YYYY+1)-(YYYY+2)
+ *   Summer       YYYY-(YYYY+1) → 1st Semester (YYYY+1)-(YYYY+2)
+ */
+export const nextTermSpec = (p) => {
+  if (!p) return null;
+  const y = parseStartYear(p.school_year || p.label);
+  if (!y) return null;
+  const r = semesterRank(p.semester);
+  if (r === 1) {
+    const sy = `${y}-${y + 1}`;
+    return { school_year: sy, semester: '2nd Semester', label: `2nd Semester SY ${sy}` };
+  }
+  const sy = `${y + 1}-${y + 2}`;
+  return { school_year: sy, semester: '1st Semester', label: `1st Semester SY ${sy}` };
+};
+
+/** True when two period-like objects represent the same (school_year, semester). */
+export const sameTermIdentity = (a, b) => {
+  if (!a || !b) return false;
+  const ya = parseStartYear(a.school_year || a.label);
+  const yb = parseStartYear(b.school_year || b.label);
+  if (!ya || !yb || ya !== yb) return false;
+  const sa = semesterRank(a.semester);
+  const sb = semesterRank(b.semester);
+  return sa > 0 && sa === sb;
+};
+
+/** True strictly after `period.final_exam` (Asia/Manila date). False when unset or today <= final_exam. */
+export const isFinalExamEnded = (period, today = manilaToday()) => {
+  const finalDay = normalizeDay(period && period.final_exam);
+  if (!finalDay) return false;
+  const todayDay = normalizeDay(today) || manilaToday();
+  return todayDay > finalDay;
+};
+
+/**
+ * True when `period` is an early-opened next term (opened by Program Head after
+ * the current term's final exam ended, before the VPAA officially activates it).
+ */
+export const isEarlyNextPeriod = (period, activeTerm) => {
+  if (!period || !activeTerm) return false;
+  const pid = Number(period.id ?? period.academic_period_id);
+  const aid = Number(activeTerm.id ?? activeTerm.academic_period_id);
+  if (pid && aid && pid === aid) return false;
+  if (period.is_active) return false;
+  if (period.status !== 'Active') return false;
+  return rankPeriod(period) > rankPeriod(activeTerm);
+};
+
+/** THE current term: prefers is_active === true, else newest status === 'Active'. */
 export const currentTermOf = (periods) => {
   const list = Array.isArray(periods) ? periods : [];
-  const actives = list.filter((p) => p.status === 'Active' || p.is_active);
+  const primary = list.filter((p) => Boolean(p.is_active));
+  if (primary.length > 0) {
+    return primary.reduce((best, p) => (rankPeriod(p) > rankPeriod(best) ? p : best), primary[0]);
+  }
+  const actives = list.filter((p) => p.status === 'Active');
   if (actives.length === 0) return null;
   return actives.reduce((best, p) => (rankPeriod(p) > rankPeriod(best) ? p : best), actives[0]);
 };
@@ -58,7 +127,8 @@ export const currentTermOf = (periods) => {
 const isWritable = (period, periods) => {
   if (!period) return true;
   const current = currentTermOf(periods);
-  return !!current && current.id === period.id;
+  if (!current) return false;
+  return current.id === period.id || isEarlyNextPeriod(period, current);
 };
 
 /** "1st Semester 2027–2028" (en dash, no "SY"). */
@@ -137,13 +207,32 @@ export const PeriodProvider = ({ children }) => {
     }
   }, [currentId]);
 
+  const openNextTerm = React.useCallback(async () => {
+    const opened = await PeriodsAPI.openNext();
+    await refreshPeriods();
+    const id = opened && (opened.id ?? opened.academic_period_id);
+    if (id) setCurrentId(id);
+    return opened;
+  }, [refreshPeriods]);
+
   const currentPeriod = periods.find((p) => p.id === currentId) || null;
   const activeTerm = React.useMemo(() => currentTermOf(periods), [periods]);
   const isCurrentTermActive = isWritable(currentPeriod, periods);
+  const isEarlyNextTerm = Boolean(currentPeriod && activeTerm && isEarlyNextPeriod(currentPeriod, activeTerm));
 
   const value = React.useMemo(
-    () => ({ periods, currentPeriod, activeTerm, isCurrentTermActive, apiReachable, setCurrentPeriodId: setCurrentId, refreshPeriods }),
-    [periods, currentPeriod, activeTerm, isCurrentTermActive, apiReachable, refreshPeriods]
+    () => ({
+      periods,
+      currentPeriod,
+      activeTerm,
+      isCurrentTermActive,
+      isEarlyNextTerm,
+      apiReachable,
+      setCurrentPeriodId: setCurrentId,
+      refreshPeriods,
+      openNextTerm,
+    }),
+    [periods, currentPeriod, activeTerm, isCurrentTermActive, isEarlyNextTerm, apiReachable, refreshPeriods, openNextTerm]
   );
   return <PeriodContext.Provider value={value}>{children}</PeriodContext.Provider>;
 };

@@ -32,13 +32,16 @@ function parseJsonBody(body) {
 }
 
 function normalizeProgramOutcomesResponse(raw) {
-  if (!raw || typeof raw !== 'object') return { program: null, peos: [], outcomes: [], frontPage: null };
+  if (!raw || typeof raw !== 'object') {
+    return { program: null, peos: [], outcomes: [], universityStatement: null, departmentStatement: null, frontPage: null };
+  }
   const prog = raw.program
     ? {
         id: raw.program.program_id ?? raw.program.id,
         name: raw.program.name || '',
         code: raw.program.code || '',
         department: raw.program.department?.name || raw.program.department || '',
+        departmentCode: raw.program.department?.code || raw.program.departmentCode || '',
       }
     : null;
   const peos = (raw.peos || []).map((p, idx) => ({
@@ -61,6 +64,8 @@ function normalizeProgramOutcomesResponse(raw) {
     peos,
     outcomes,
     programOutcomes: rawOutcomes,
+    universityStatement: raw.universityStatement || null,
+    departmentStatement: raw.departmentStatement || null,
     frontPage: raw.frontPage || null,
     canEdit: Boolean(raw.canEdit),
     locks: raw.locks || {},

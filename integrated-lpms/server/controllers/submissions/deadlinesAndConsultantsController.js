@@ -5,6 +5,7 @@ const { reviewScope, inScope } = require('../../utils/reviewScope');
 const { computeWorkflowState } = require('../../utils/workflowRules');
 const { cloneOfferingContent } = require('../../services/offeringService');
 const { createNotification } = require('../../services/notifyService');
+const { deriveLearningPlanDeadline } = require('../../utils/deadlineHelper');
 
 function normalizeSemesterForDb(sem) {
   const v = String(sem || '').trim().toLowerCase();
@@ -95,8 +96,9 @@ exports.deleteTermDeadline = async (req, res, next) => {
 // Missing Submissions Monitoring
 exports.listMissingSubmissions = async (req, res, next) => {
   try {
-    const [deadlines, pauses, reminderNotifs, assigns] = await Promise.all([
+    const [deadlines, periods, pauses, reminderNotifs, assigns] = await Promise.all([
       db.TermDeadline.findAll(),
+      db.AcademicPeriod.findAll({ raw: true }),
       db.ReminderPause.findAll(),
       db.Notification.findAll({
         where: { type: 'reminder' },
@@ -155,6 +157,13 @@ exports.listMissingSubmissions = async (req, res, next) => {
           String(d.school_year || '').trim() === offYear &&
           normalizeSemesterForDb(d.semester) === offSem
       );
+      const matchedPeriod = periods.find(
+        (p) =>
+          (a.offering.academic_period_id && Number(p.academic_period_id) === Number(a.offering.academic_period_id)) ||
+          (String(p.school_year || '').trim() === offYear && normalizeSemesterForDb(p.semester) === offSem)
+      ) || null;
+      const derivedLp = deriveLearningPlanDeadline(matchedPeriod);
+      const effectiveSubmissionDue = derivedLp.deadlineDate || dl?.syllabus_due || null;
 
       const instrUser = a.instructorUser;
       const instructorActive = instrUser
@@ -176,8 +185,10 @@ exports.listMissingSubmissions = async (req, res, next) => {
         stakeholder_id: a.stakeholder_id,
         date_assigned: a.date_assigned || a.createdAt || null,
         stage: wf.stage,
-        syllabus_due: dl?.syllabus_due || null,
-        due_date: dl?.syllabus_due || null,
+        syllabus_due: effectiveSubmissionDue,
+        due_date: effectiveSubmissionDue,
+        classes_start: derivedLp.classesStartDate || null,
+        overdue_date: derivedLp.overdueDate || null,
         last_reminder_at: lastReminderByOffering.get(Number(a.pc_offering_id)) || null,
         reminders_paused: pausedSet.has(Number(a.pc_offering_id)),
       });

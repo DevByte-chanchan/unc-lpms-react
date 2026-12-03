@@ -153,6 +153,7 @@ const DeanTOSCoursesTable = () => {
         <>
             <TosReviewListView
                 title="Table of Specifications Review"
+                subtitle="Review and approve escalated Midterm and Final tables of specifications."
                 reviewRole="dean"
                 statusTabs={statusTabs}
                 selectedStatus={selectedStatus}

@@ -5,11 +5,11 @@ import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import styles from '../styles/CoursesTable.module.sass';
 
 /**
- * PAGE-02: Two-Tier Studio Header shared by Instructor Assigned Learning Plans
- * and Assigned Table of Specifications full pages.
+ * PAGE-02: Two-Tier Studio Header shared by Instructor and Approver
+ * Learning Plans and Table of Specifications full pages.
  *
- * - Tier 1: Title + Subtitle (Left) | Compact Term Picker [+ optional Exam Period Picker] (Right)
- * - Tier 2: Underline Status Tabs (Left) | Compact Search + Showing Count + View Toggle (Right)
+ * - Tier 1: Title + Subtitle (Left) | [Optional Exam Period] + Compact Term Picker + View Toggle (Right)
+ * - Tier 2: Underline Status Tabs (Left) | Compact Search (Right)
  */
 const Page02Header = ({
     title,
@@ -21,14 +21,11 @@ const Page02Header = ({
     onSearchChange,
     searchPlaceholder = 'Search course code or name...',
     searchLabel = 'Search course code or name',
-    showCount = true,
-    visibleCount = 0,
-    unitNoun = 'courses',
     viewMode = 'grid',
     onViewModeChange,
     examPeriod = null,
     // optional: something shown left of the term picker (the VPAA's "N approved plans" count), and whether the
-    // second row (tabs, search, count, view switch) is shown at all
+    // second row (tabs, search) is shown at all
     extra = null,
     showRail = true,
 }) => {
@@ -77,11 +74,9 @@ const Page02Header = ({
     const examOptions = examPeriod?.options || [];
     const currentExamOption = examOptions.find((o) => String(o.value) === String(examPeriod?.value)) || examOptions[0];
 
-    const unitLabel = visibleCount === 1 ? unitNoun.replace(/s$/, '') : unitNoun;
-
     return (
         <header className={styles.p02Head}>
-            {/* Tier 1: Page Identity (Left) | Compact Term [+ Exam Period on TOS Only] (Right) */}
+            {/* Tier 1: Page Identity (Left) | [Exam Period on TOS] + Compact Term + View Toggle (Right) */}
             <div className={styles.p02Top}>
                 <div className={styles.p02TitleCol}>
                     <h1 className={titleClass}>{title}</h1>
@@ -97,6 +92,62 @@ const Page02Header = ({
                     )}
 
                     {extra}
+
+                    {/* TOS PAGE ONLY: Exam Period Selector */}
+                    {examPeriod && (
+                        <div className={styles.p02DdWrap} ref={examRef}>
+                            <button
+                                type="button"
+                                className={`${styles.p02SelectTrigger} ${examOpen ? styles.p02SelectTriggerOpen : ''}`}
+                                onClick={() => setExamOpen((v) => !v)}
+                                aria-haspopup="listbox"
+                                aria-expanded={examOpen}
+                                aria-controls={examOpen ? examListId : undefined}
+                                aria-label={`Exam period: ${currentExamOption?.label || examPeriod.value}`}
+                                title={currentExamOption?.label || examPeriod.value}
+                            >
+                                <FileText size={12.5} className={styles.p02MutedIco} aria-hidden="true" />
+                                <span className={styles.p02TriggerLabel}>{currentExamOption?.label || examPeriod.value}</span>
+                                <ChevronDown size={12.5} className={styles.p02ChevIco} aria-hidden="true" />
+                            </button>
+
+                            {examOpen && (
+                                <div
+                                    id={examListId}
+                                    role="listbox"
+                                    aria-label="Exam period"
+                                    className={`${styles.p02DdMenu} ${styles.p02DdMenuCompact}`}
+                                >
+                                    {examOptions.map((opt) => {
+                                        const isSelected = String(opt.value) === String(examPeriod.value);
+                                        return (
+                                            <button
+                                                key={opt.value}
+                                                type="button"
+                                                role="option"
+                                                aria-selected={isSelected}
+                                                className={`${styles.p02DdItem} ${isSelected ? styles.p02DdItemActive : ''}`}
+                                                onClick={() => {
+                                                    examPeriod.onChange(opt.value);
+                                                    setExamOpen(false);
+                                                }}
+                                            >
+                                                <span className={styles.p02DdItemLeft}>
+                                                    {isSelected ? (
+                                                        <Check size={13} className={styles.p02DdCheck} aria-hidden="true" />
+                                                    ) : (
+                                                        <span className={styles.p02DdCheckSpacer} />
+                                                    )}
+                                                    <span>{opt.label}</span>
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
                     {/* Compact Term Selector */}
                     <div className={styles.p02DdWrap} ref={termRef}>
                         <button
@@ -158,64 +209,35 @@ const Page02Header = ({
                         )}
                     </div>
 
-                    {/* TOS PAGE ONLY: Exam Period Selector */}
-                    {examPeriod && (
-                        <div className={styles.p02DdWrap} ref={examRef}>
+                    {/* View Mode Switcher positioned directly to the right of the Term selector */}
+                    {showRail && typeof onViewModeChange === 'function' && (
+                        <div className={styles.p02ViewToggle}>
                             <button
                                 type="button"
-                                className={`${styles.p02SelectTrigger} ${examOpen ? styles.p02SelectTriggerOpen : ''}`}
-                                onClick={() => setExamOpen((v) => !v)}
-                                aria-haspopup="listbox"
-                                aria-expanded={examOpen}
-                                aria-controls={examOpen ? examListId : undefined}
-                                aria-label={`Exam period: ${currentExamOption?.label || examPeriod.value}`}
-                                title={currentExamOption?.label || examPeriod.value}
+                                className={`${styles.p02ViewBtn} ${viewMode === 'list' ? styles.p02ViewBtnActive : ''}`}
+                                onClick={() => onViewModeChange('list')}
+                                title="List View"
+                                aria-label="List View"
+                                aria-pressed={viewMode === 'list'}
                             >
-                                <FileText size={12.5} className={styles.p02MutedIco} aria-hidden="true" />
-                                <span className={styles.p02TriggerLabel}>{currentExamOption?.label || examPeriod.value}</span>
-                                <ChevronDown size={12.5} className={styles.p02ChevIco} aria-hidden="true" />
+                                <List size={15} aria-hidden="true" />
                             </button>
-
-                            {examOpen && (
-                                <div
-                                    id={examListId}
-                                    role="listbox"
-                                    aria-label="Exam period"
-                                    className={`${styles.p02DdMenu} ${styles.p02DdMenuCompact}`}
-                                >
-                                    {examOptions.map((opt) => {
-                                        const isSelected = String(opt.value) === String(examPeriod.value);
-                                        return (
-                                            <button
-                                                key={opt.value}
-                                                type="button"
-                                                role="option"
-                                                aria-selected={isSelected}
-                                                className={`${styles.p02DdItem} ${isSelected ? styles.p02DdItemActive : ''}`}
-                                                onClick={() => {
-                                                    examPeriod.onChange(opt.value);
-                                                    setExamOpen(false);
-                                                }}
-                                            >
-                                                <span className={styles.p02DdItemLeft}>
-                                                    {isSelected ? (
-                                                        <Check size={13} className={styles.p02DdCheck} aria-hidden="true" />
-                                                    ) : (
-                                                        <span className={styles.p02DdCheckSpacer} />
-                                                    )}
-                                                    <span>{opt.label}</span>
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                            <button
+                                type="button"
+                                className={`${styles.p02ViewBtn} ${viewMode === 'grid' ? styles.p02ViewBtnActive : ''}`}
+                                onClick={() => onViewModeChange('grid')}
+                                title="Grid View"
+                                aria-label="Grid View"
+                                aria-pressed={viewMode === 'grid'}
+                            >
+                                <Grid size={15} aria-hidden="true" />
+                            </button>
                         </div>
                     )}
                 </div>
             </div>
 
-            {/* Tier 2: Underline Status Tabs (Left) | Compact Search + Showing Count + View Toggle (Right) */}
+            {/* Tier 2: Underline Status Tabs (Left) | Compact Search (Right) */}
             {showRail && <div className={styles.p02Rail}>
                 <div className={styles.p02Tabs} role="tablist" aria-label="Filter by status">
                     {statusTabs.map((tab) => {
@@ -248,37 +270,6 @@ const Page02Header = ({
                             aria-label={searchLabel}
                         />
                     </label>
-
-                    <div className={styles.p02MetaControls}>
-                        {showCount && (
-                            <span className={styles.p02ShowingLabel} aria-live="polite">
-                                Showing <strong>{visibleCount}</strong> {unitLabel}
-                            </span>
-                        )}
-
-                        <div className={styles.p02ViewToggle}>
-                            <button
-                                type="button"
-                                className={`${styles.p02ViewBtn} ${viewMode === 'list' ? styles.p02ViewBtnActive : ''}`}
-                                onClick={() => onViewModeChange('list')}
-                                title="List View"
-                                aria-label="List View"
-                                aria-pressed={viewMode === 'list'}
-                            >
-                                <List size={15} aria-hidden="true" />
-                            </button>
-                            <button
-                                type="button"
-                                className={`${styles.p02ViewBtn} ${viewMode === 'grid' ? styles.p02ViewBtnActive : ''}`}
-                                onClick={() => onViewModeChange('grid')}
-                                title="Grid View"
-                                aria-label="Grid View"
-                                aria-pressed={viewMode === 'grid'}
-                            >
-                                <Grid size={15} aria-hidden="true" />
-                            </button>
-                        </div>
-                    </div>
                 </div>
             </div>}
         </header>

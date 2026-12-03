@@ -1204,6 +1204,13 @@
   justify-content: space-between
   align-items: center
   margin-top: auto
+  gap: 8px
+
+.miniCardActionsGroup
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  flex-wrap: wrap
 
 .miniActionBtn
   display: inline-flex
@@ -1227,6 +1234,10 @@
 
   &:active
     transform: scale(0.97)
+
+  &:disabled
+    opacity: 0.65
+    cursor: not-allowed
 
 .toggleDetailsBtn
   background: transparent !important

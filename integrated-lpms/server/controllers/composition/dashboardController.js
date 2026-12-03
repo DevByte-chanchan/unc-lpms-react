@@ -3,7 +3,8 @@
 const { Op } = require('sequelize');
 const db = require('../../models');
 const { computeWorkflowState } = require('../../utils/workflowRules');
-const { deriveLearningPlanDeadline, isDeadlineOverdue } = require('../../utils/deadlineHelper');
+const { deriveLearningPlanDeadline, isLearningPlanOverdue } = require('../../utils/deadlineHelper');
+const { pickActiveTerm } = require('../../utils/nextTermHelper');
 
 const semRank = (s) => {
   const v = String(s || '').trim().toLowerCase();
@@ -25,10 +26,8 @@ async function getActiveAcademicPeriod() {
     order: [['sort_order', 'DESC'], ['academic_period_id', 'DESC']],
   });
   if (allPeriods.length === 0) return null;
-  const actives = allPeriods.filter((p) => p.status === 'Active' || p.is_active);
-  if (actives.length > 0) {
-    return actives.reduce((best, p) => (rankPeriod(p) > rankPeriod(best) ? p : best), actives[0]);
-  }
+  const active = pickActiveTerm(allPeriods);
+  if (active) return active;
   return allPeriods.reduce((best, p) => (rankPeriod(p) > rankPeriod(best) ? p : best), allPeriods[0]);
 }
 
@@ -114,7 +113,7 @@ async function getDashboardSummary(req, res, next) {
       const wf = computeWorkflowState(data.logs, a.ProgramCourseOffering);
       const resolvedPeriod = a.ProgramCourseOffering?.period || a.period || currentTerm || null;
       const lpDeadline = deriveLearningPlanDeadline(resolvedPeriod);
-      const isOverdue = isDeadlineOverdue(lpDeadline.deadline, wf.compositionStatus);
+      const isOverdue = isLearningPlanOverdue(lpDeadline, wf.compositionStatus);
 
       data.overallStatus = wf.compositionStatus;
       data.workflowStage = wf.stage;
@@ -126,6 +125,10 @@ async function getDashboardSummary(req, res, next) {
       data.deadlineDate = lpDeadline.deadlineDate;
       data.learningPlanDeadline = lpDeadline.deadline;
       data.learningPlanDeadlineDate = lpDeadline.deadlineDate;
+      data.advanceReminderDate = lpDeadline.advanceReminderDate;
+      data.classesStartDate = lpDeadline.classesStartDate;
+      data.overdueDate = lpDeadline.overdueDate;
+      data.overdueAt = lpDeadline.overdueAt;
       data.isOverdue = isOverdue;
 
       const lower = wf.compositionStatus.toLowerCase();

@@ -9,7 +9,7 @@ const { reviewScope, inScope, headedProgramIds, passOwnReview } = require('../..
 const { pastTermProblem } = require('../../services/termGuard');
 const { checkSubmission, planSubmissionBlockers, lateSubmission } = require('../../utils/planSubmission');
 const { snapshotOnReturn, planChanges } = require('../../utils/planChanges');
-const { deriveLearningPlanDeadline, isDeadlineOverdue } = require('../../utils/deadlineHelper');
+const { deriveLearningPlanDeadline, isLearningPlanOverdue } = require('../../utils/deadlineHelper');
 
 function normalizeSemKey(semester) {
   const s = String(semester || '').trim().toLowerCase();
@@ -68,7 +68,7 @@ async function buildEnrichedAssignment(a, periodLookup = null) {
     ? (typeof resolvedPeriod.toJSON === 'function' ? resolvedPeriod.toJSON() : resolvedPeriod)
     : null;
   const lpDeadline = deriveLearningPlanDeadline(periodJson);
-  const isOverdue = isDeadlineOverdue(lpDeadline.deadline, wf.compositionStatus);
+  const isOverdue = isLearningPlanOverdue(lpDeadline, wf.compositionStatus);
 
   const offeringJson = offering
     ? {
@@ -115,6 +115,10 @@ async function buildEnrichedAssignment(a, periodLookup = null) {
     deadlineDate: lpDeadline.deadlineDate,
     learningPlanDeadline: lpDeadline.deadline,
     learningPlanDeadlineDate: lpDeadline.deadlineDate,
+    advanceReminderDate: lpDeadline.advanceReminderDate,
+    classesStartDate: lpDeadline.classesStartDate,
+    overdueDate: lpDeadline.overdueDate,
+    overdueAt: lpDeadline.overdueAt,
     isOverdue,
     unresolvedComments,
     totalComments: comments.length,

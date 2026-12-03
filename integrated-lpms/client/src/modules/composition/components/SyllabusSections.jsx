@@ -8,7 +8,12 @@ import SyllabusPreview from "./SyllabusPreview.jsx";
 import Revisions from "./Revisions.jsx";
 import {fetchJson} from "../utils/api";
 import { shortDate } from '../../../shared/table/DataTable.jsx';
-import { isDeadlineOverdue, isDueToday } from '../../../shared/deadlines.js';
+import { isLearningPlanOverdue, isDueToday } from '../../../shared/deadlines.js';
+import { buildSyllabusExportFile } from '../../submissions/utils/exportSyllabus.js';
+import { apiErrorMessage } from '../../submissions/utils/api.js';
+import PDFViewerModal from '../../submissions/components/PDFViewerModal.jsx';
+import unclogo from '../../submissions/assets/unclogo.png';
+import { alertDialog } from '../../../shared/shell/AppDialog.jsx';
 
 import CourseDetails from "./CourseDetails";
 import OutcomeAlignment from './OutcomeAlignment';
@@ -33,6 +38,45 @@ const SyllabusSections = () => {
     const [isRevisionsOpen, setIsRevisionsOpen] = useState(false);
     const [suggestionsModal, setSuggestionsModal] = useState({ isOpen: false, data: [] });
     const [infoModal, setInfoModal] = useState({ isOpen: false, title: '', message: '' });
+    const [exportFile, setExportFile] = useState(null);
+    const [exportingPdf, setExportingPdf] = useState(false);
+    const exportFileRef = useRef(null);
+    exportFileRef.current = exportFile;
+
+    useEffect(() => () => {
+        if (exportFileRef.current?.file_url) {
+            URL.revokeObjectURL(exportFileRef.current.file_url);
+        }
+    }, []);
+
+    const closeExportModal = () => {
+        if (exportFile?.file_url) URL.revokeObjectURL(exportFile.file_url);
+        setExportFile(null);
+    };
+
+    const handleExportPdf = async () => {
+        if (exportingPdf || !offeringID) return;
+        setExportingPdf(true);
+        try {
+            const logoUrl = new URL(unclogo, window.location.origin).href;
+            const file = await buildSyllabusExportFile({
+                pcId: offeringID,
+                revNum: revisionNum || 1,
+                code: courseInfo.code || String(offeringID),
+                workflow: null,
+                logoUrl,
+            });
+            setExportFile({
+                ...file,
+                course_name: file.course_name || courseInfo.name || '',
+            });
+        } catch (err) {
+            console.warn('Export failed:', err);
+            alertDialog(`The learning plan could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' });
+        } finally {
+            setExportingPdf(false);
+        }
+    };
 
     // Weekly content validation state (drives Submit button enabled/disabled & hover tooltip)
     const [weeklyValidation, setWeeklyValidation] = useState({
@@ -235,7 +279,7 @@ const SyllabusSections = () => {
     }, [isOpen]);
 
     // Document identity (course code / title / deadline) for the header breadcrumb
-    const [courseInfo, setCourseInfo] = useState({ code: '', name: '', deadline: null, deadlineDate: null, approvedAt: null });
+    const [courseInfo, setCourseInfo] = useState({ code: '', name: '', deadline: null, deadlineDate: null, classesStartDate: null, overdueDate: null, overdueAt: null, approvedAt: null });
     useEffect(() => {
         if (!offeringID || !revisionNum) return undefined;
         let mounted = true;
@@ -247,6 +291,9 @@ const SyllabusSections = () => {
                         name: data?.name ?? '',
                         deadline: data?.deadline ?? null,
                         deadlineDate: data?.deadlineDate ?? null,
+                        classesStartDate: data?.classesStartDate ?? null,
+                        overdueDate: data?.overdueDate ?? null,
+                        overdueAt: data?.overdueAt ?? null,
                         approvedAt: data?.approvedAt ?? null,
                     });
                 }
@@ -257,9 +304,10 @@ const SyllabusSections = () => {
 
     const statusLabel = status ? String(status).charAt(0).toUpperCase() + String(status).slice(1) : '';
     const isPlanApproved = String(status || '').toLowerCase() === 'approved' || Boolean(courseInfo.approvedAt);
-    const isPlanOverdue = isDeadlineOverdue(courseInfo.deadline || courseInfo.deadlineDate, isPlanApproved);
+    const isPlanOverdue = isLearningPlanOverdue(courseInfo, isPlanApproved);
     const isPlanDueToday = isDueToday(courseInfo.deadline || courseInfo.deadlineDate, isPlanApproved);
     const planDueLabel = courseInfo.deadlineDate ? shortDate(courseInfo.deadlineDate) : '';
+    const classesStartLabel = courseInfo.classesStartDate ? shortDate(courseInfo.classesStartDate) : '';
 
     // Same sections, order and visibility rules as the former dropdown
     const sectionTabs = [
@@ -343,25 +391,37 @@ const SyllabusSections = () => {
                             {!isPlanApproved && isPlanOverdue && (
                                 <span
                                     className={`${styles.statusPill} ${styles.statusPill_overdue}`}
-                                    title={planDueLabel ? `Due ${planDueLabel} (must be approved by deadline)` : 'Past due date'}
+                                    title={classesStartLabel ? `Overdue — classes started ${classesStartLabel}${planDueLabel ? ` (submission was due ${planDueLabel})` : ''}` : 'Past start of classes'}
                                 >
                                     <AlertTriangle size={11} aria-hidden="true" />
-                                    {planDueLabel ? `Overdue · Due ${planDueLabel}` : 'Overdue'}
+                                    {classesStartLabel ? `Overdue · Classes started ${classesStartLabel}` : 'Overdue'}
                                 </span>
                             )}
                             {!isPlanApproved && !isPlanOverdue && planDueLabel && (
                                 <span
                                     className={`${styles.statusPill} ${isPlanDueToday ? styles.statusPill_dueToday : styles.statusPill_due}`}
-                                    title={`Approval deadline: ${planDueLabel}`}
+                                    title={classesStartLabel ? `Submit by ${planDueLabel} (1 week before classes start on ${classesStartLabel}; remaining 1 week is for approval)` : `Submission deadline: ${planDueLabel}`}
                                 >
                                     <Clock size={11} aria-hidden="true" />
-                                    {isPlanDueToday ? `Due today · ${planDueLabel}` : `Due ${planDueLabel}`}
+                                    {isPlanDueToday ? `Submit today · ${planDueLabel}` : `Submit by ${planDueLabel}`}
                                 </span>
                             )}
                         </div>
                     </div>
 
                     <div className={styles.nav04Actions}>
+                        {isPlanApproved && (
+                            <button
+                                type="button"
+                                onClick={handleExportPdf}
+                                disabled={exportingPdf}
+                                className={styles.btnGhost}
+                                title="Export Learning Plan"
+                            >
+                                <Download size={14} strokeWidth={1.85}/>
+                                {exportingPdf ? 'Exporting…' : 'Export'}
+                            </button>
+                        )}
                         {(status === 'draft' || status === 'returned') &&
                             <>
                                 <button type="button" onClick={() => setIsPreviewOpen(true)} className={styles.btnGhost}>
@@ -785,6 +845,13 @@ const SyllabusSections = () => {
                         </div>
                     )}
                 </div>
+            )}
+            {exportFile && (
+                <PDFViewerModal
+                    file={exportFile}
+                    kind="Syllabus"
+                    onClose={closeExportModal}
+                />
             )}
         </div>
     )

@@ -12,21 +12,49 @@
  */
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Calendar, AlertTriangle, Lock, ChevronDown, Check } from 'react-feather';
-import { usePeriod, rankPeriod, termName } from './period.jsx';
+import { Calendar, AlertTriangle, Lock, Unlock, ChevronDown, Check } from 'react-feather';
+import {
+  usePeriod,
+  rankPeriod,
+  termName,
+  nextTermSpec,
+  sameTermIdentity,
+  isFinalExamEnded,
+  isEarlyNextPeriod,
+} from './period.jsx';
 import { useAuth } from './AuthContext.jsx';
 import { termDatesPending } from '../modules/course-assignment/services/periodLabel.js';
+import { manilaToday } from '../modules/course-assignment/services/termCalendar.js';
+import { showToast } from '../modules/course-assignment/services/appToast.js';
 import styles from './PeriodSelector.module.sass';
 
 const TERMS_PAGE = '/vpaa/academic-terms';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December'];
+
+const fmtReadableDate = (d) => {
+  if (!d) return '';
+  const s = String(d).slice(0, 10);
+  const [y, m, day] = s.split('-').map(Number);
+  if (!y || !m || !day || m < 1 || m > 12) return String(d);
+  return `${MONTHS[m - 1]} ${day}, ${y}`;
+};
 
 const linkBtn = {
   background: 'transparent', border: 'none', padding: '4px 6px', fontFamily: 'inherit',
   fontSize: 12, fontWeight: 500, color: '#18191A', cursor: 'pointer', textDecoration: 'underline',
 };
 
-const PeriodSelector = ({ prominent = true }) => {
-  const { periods, currentPeriod, activeTerm, isCurrentTermActive, setCurrentPeriodId } = usePeriod();
+const PeriodSelector = ({ prominent = true, enableNextTerm = false }) => {
+  const {
+    periods,
+    currentPeriod,
+    activeTerm,
+    isCurrentTermActive,
+    isEarlyNextTerm,
+    setCurrentPeriodId,
+    openNextTerm,
+  } = usePeriod();
   const empty = !Array.isArray(periods) || periods.length === 0;
   const { activeRole } = useAuth() || {};
   const navigate = useNavigate();
@@ -34,16 +62,84 @@ const PeriodSelector = ({ prominent = true }) => {
   const isVpaa = activeRole === 'VPAA';
   const onTermsPage = location.pathname === TERMS_PAGE;
 
-  // The current term first, then the rest newest → oldest.
-  const ordered = React.useMemo(() => {
-    if (!Array.isArray(periods)) return [];
-    const rest = periods.filter((p) => !activeTerm || p.id !== activeTerm.id).sort((a, b) => rankPeriod(b) - rankPeriod(a));
-    return activeTerm ? [activeTerm, ...rest] : rest;
-  }, [periods, activeTerm]);
-
   const [open, setOpen] = React.useState(false);
+  const [openingNext, setOpeningNext] = React.useState(false);
+  const [today, setToday] = React.useState(() => manilaToday());
   const wrapRef = React.useRef(null);
   const listId = React.useId();
+
+  // Keep Asia/Manila date fresh (when opening the menu and every minute for midnight rollover).
+  React.useEffect(() => {
+    setToday(manilaToday());
+    const t = setInterval(() => setToday(manilaToday()), 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  React.useEffect(() => {
+    if (open) setToday(manilaToday());
+  }, [open]);
+
+  // Real periods split into: early-opened future terms, active current term, and past terms.
+  const { earlyPeriods, pastPeriods } = React.useMemo(() => {
+    const list = Array.isArray(periods) ? periods : [];
+    const early = [];
+    const past = [];
+    for (const p of list) {
+      if (activeTerm && p.id === activeTerm.id) continue;
+      if (isEarlyNextPeriod(p, activeTerm)) early.push(p);
+      else past.push(p);
+    }
+    early.sort((a, b) => rankPeriod(b) - rankPeriod(a));
+    past.sort((a, b) => rankPeriod(b) - rankPeriod(a));
+    return { earlyPeriods: early, pastPeriods: past };
+  }, [periods, activeTerm]);
+
+  // Next-term lock/unlock progression (Course Assignment):
+  //   - Before/on activeTerm.final_exam (or unset): 1 disabled locked next term sits on top of Current.
+  //   - After activeTerm.final_exam (or already opened): that next term is unlocked/clickable above Current,
+  //     and a new disabled locked option for the term AFTER it takes over on top.
+  const nextTermState = React.useMemo(() => {
+    if (!enableNextTerm || !activeTerm) return null;
+    const nextSpec = nextTermSpec(activeTerm);
+    if (!nextSpec) return null;
+    const existingNext = earlyPeriods.find((p) => sameTermIdentity(p, nextSpec)) || null;
+    const unlocked = Boolean(existingNext || isFinalExamEnded(activeTerm, today));
+    if (!unlocked) {
+      return {
+        lockedOption: {
+          spec: nextSpec,
+          tooltip: activeTerm.final_exam
+            ? `Unlocks after Final Exam (${fmtReadableDate(activeTerm.final_exam)})`
+            : "Unlocks after the current term's Final Exam",
+        },
+        unlockedOption: null,
+      };
+    }
+    const baseForNextLock = existingNext || nextSpec;
+    const afterNextSpec = nextTermSpec(baseForNextLock);
+    return {
+      lockedOption: afterNextSpec ? {
+        spec: afterNextSpec,
+        tooltip: `Unlocks after ${termName(baseForNextLock)} Final Exam`,
+      } : null,
+      unlockedOption: {
+        spec: nextSpec,
+        existingPeriod: existingNext,
+        tooltip: existingNext
+          ? "Open for early course assignment — OVPAA hasn't set calendar dates yet"
+          : (activeTerm.final_exam
+            ? `Unlocked after Final Exam (${fmtReadableDate(activeTerm.final_exam)}) — click to open for early course assignment`
+            : 'Click to open next term for early course assignment'),
+      },
+    };
+  }, [enableNextTerm, activeTerm, earlyPeriods, today]);
+
+  // Any other early periods not already represented by nextTermState.unlockedOption.
+  const otherEarlyPeriods = React.useMemo(() => {
+    if (!nextTermState?.unlockedOption?.existingPeriod) return earlyPeriods;
+    const skipId = nextTermState.unlockedOption.existingPeriod.id;
+    return earlyPeriods.filter((p) => p.id !== skipId);
+  }, [earlyPeriods, nextTermState]);
 
   React.useEffect(() => {
     if (!open) return undefined;
@@ -60,6 +156,23 @@ const PeriodSelector = ({ prominent = true }) => {
   const pick = (id) => {
     setCurrentPeriodId(id);
     setOpen(false);
+  };
+
+  const handleSelectUnlockedNext = async () => {
+    if (!nextTermState?.unlockedOption || openingNext) return;
+    if (nextTermState.unlockedOption.existingPeriod) {
+      pick(nextTermState.unlockedOption.existingPeriod.id);
+      return;
+    }
+    setOpeningNext(true);
+    try {
+      const opened = await openNextTerm();
+      if (opened) setOpen(false);
+    } catch (err) {
+      showToast((err && err.message) || 'Could not open the next academic term.');
+    } finally {
+      setOpeningNext(false);
+    }
   };
 
   const buttonLabel = empty
@@ -108,14 +221,85 @@ const PeriodSelector = ({ prominent = true }) => {
             aria-label="Terms"
             style={{
               position: 'absolute', top: 'calc(100% + 4px)', left: 0,
-              minWidth: '100%', maxWidth: 360, maxHeight: 260, overflowY: 'auto',
+              minWidth: '100%', maxWidth: 380, maxHeight: 280, overflowY: 'auto',
               background: '#FFFFFF', border: '1px solid #D1D5DB', borderRadius: 8,
               boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: 4, zIndex: 80, whiteSpace: 'nowrap',
             }}
           >
-            {ordered.map((p) => {
+            {/* 1. Disabled locked future term option (top of menu on Course Assignment) */}
+            {nextTermState?.lockedOption && (
+              <button
+                key={`locked-${nextTermState.lockedOption.spec.label}`}
+                type="button"
+                role="option"
+                aria-selected={false}
+                aria-disabled="true"
+                disabled
+                title={nextTermState.lockedOption.tooltip}
+                style={{
+                  width: '100%', textAlign: 'left',
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                  padding: '8px 10px', borderRadius: 6,
+                  background: '#F9FAFB',
+                  border: 'none', cursor: 'not-allowed', fontSize: 13,
+                  color: '#9CA3AF', fontWeight: 500, opacity: 0.78,
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Lock size={13} color="#9CA3AF" aria-hidden="true" />
+                  {termName(nextTermState.lockedOption.spec)}
+                </span>
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 4,
+                  fontSize: 11, fontWeight: 600, color: '#6B7280', background: '#F3F4F6',
+                  border: '1px solid #E5E7EB', borderRadius: 9999, padding: '1px 8px',
+                }}>
+                  Locked
+                </span>
+              </button>
+            )}
+
+            {/* 2. Unlocked next term option (selectable after Current's Final Exam has ended) */}
+            {nextTermState?.unlockedOption && (() => {
+              const existing = nextTermState.unlockedOption.existingPeriod;
+              const isSelected = Boolean(existing && currentPeriod && currentPeriod.id === existing.id);
+              return (
+                <button
+                  key={`unlocked-${nextTermState.unlockedOption.spec.label}`}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  disabled={openingNext}
+                  onClick={handleSelectUnlockedNext}
+                  title={nextTermState.unlockedOption.tooltip}
+                  style={{
+                    width: '100%', textAlign: 'left',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    padding: '8px 10px', borderRadius: 6,
+                    background: isSelected ? '#EFF6FF' : 'transparent',
+                    border: 'none', cursor: openingNext ? 'wait' : 'pointer', fontSize: 13,
+                    color: '#18191A', fontWeight: isSelected ? 600 : 500,
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {isSelected ? <Check size={14} aria-hidden="true" /> : <span style={{ width: 14 }} />}
+                    {termName(existing || nextTermState.unlockedOption.spec)}
+                  </span>
+                  <span style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 4,
+                    fontSize: 11, fontWeight: 600, color: '#1D4ED8', background: '#DBEAFE',
+                    borderRadius: 9999, padding: '1px 8px',
+                  }}>
+                    <Unlock size={10} aria-hidden="true" />
+                    {openingNext ? 'Opening…' : 'Unlocked'}
+                  </span>
+                </button>
+              );
+            })()}
+
+            {/* 3. Any real early-open next term on pages without enableNextTerm */}
+            {otherEarlyPeriods.map((p) => {
               const isSelected = Boolean(currentPeriod && p.id === currentPeriod.id);
-              const isCurrent = Boolean(activeTerm && p.id === activeTerm.id);
               return (
                 <button
                   key={p.id}
@@ -123,27 +307,88 @@ const PeriodSelector = ({ prominent = true }) => {
                   role="option"
                   aria-selected={isSelected}
                   onClick={() => pick(p.id)}
-                  title={isCurrent ? 'Current term' : 'Past term — view only'}
+                  title="Open for early setup — OVPAA dates not set yet"
                   style={{
                     width: '100%', textAlign: 'left',
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
                     padding: '8px 10px', borderRadius: 6,
-                    background: isSelected ? '#F3F4F6' : 'transparent',
+                    background: isSelected ? '#EFF6FF' : 'transparent',
                     border: 'none', cursor: 'pointer', fontSize: 13,
-                    color: isCurrent ? '#18191A' : '#4B5563', fontWeight: isSelected ? 600 : 500,
+                    color: '#18191A', fontWeight: isSelected ? 600 : 500,
                   }}
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     {isSelected ? <Check size={14} aria-hidden="true" /> : <span style={{ width: 14 }} />}
                     {termName(p)}
                   </span>
-                  {isCurrent ? (
-                    <span style={{ fontSize: 11, fontWeight: 600, color: '#166534', background: '#DCFCE7', borderRadius: 9999, padding: '1px 8px' }}>
-                      Current{termDatesPending(p) ? ' · dates not set' : ''}
-                    </span>
-                  ) : (
-                    <Lock size={13} color="#9CA3AF" aria-hidden="true" />
-                  )}
+                  <span style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 4,
+                    fontSize: 11, fontWeight: 600, color: '#1D4ED8', background: '#DBEAFE',
+                    borderRadius: 9999, padding: '1px 8px',
+                  }}>
+                    <Unlock size={10} aria-hidden="true" />
+                    Open early
+                  </span>
+                </button>
+              );
+            })}
+
+            {/* 4. Current active term (with green "Current" badge) */}
+            {activeTerm && (() => {
+              const isSelected = Boolean(currentPeriod && activeTerm.id === currentPeriod.id);
+              return (
+                <button
+                  key={activeTerm.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => pick(activeTerm.id)}
+                  title="Current term"
+                  style={{
+                    width: '100%', textAlign: 'left',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    padding: '8px 10px', borderRadius: 6,
+                    background: isSelected ? '#F3F4F6' : 'transparent',
+                    border: 'none', cursor: 'pointer', fontSize: 13,
+                    color: '#18191A', fontWeight: isSelected ? 600 : 500,
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {isSelected ? <Check size={14} aria-hidden="true" /> : <span style={{ width: 14 }} />}
+                    {termName(activeTerm)}
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: '#166534', background: '#DCFCE7', borderRadius: 9999, padding: '1px 8px' }}>
+                    Current{termDatesPending(activeTerm) ? ' · dates not set' : ''}
+                  </span>
+                </button>
+              );
+            })()}
+
+            {/* 5. Past terms (newest → oldest, read-only) */}
+            {pastPeriods.map((p) => {
+              const isSelected = Boolean(currentPeriod && p.id === currentPeriod.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => pick(p.id)}
+                  title="Past term — view only"
+                  style={{
+                    width: '100%', textAlign: 'left',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    padding: '8px 10px', borderRadius: 6,
+                    background: isSelected ? '#F3F4F6' : 'transparent',
+                    border: 'none', cursor: 'pointer', fontSize: 13,
+                    color: '#4B5563', fontWeight: isSelected ? 600 : 500,
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {isSelected ? <Check size={14} aria-hidden="true" /> : <span style={{ width: 14 }} />}
+                    {termName(p)}
+                  </span>
+                  <Lock size={13} color="#9CA3AF" aria-hidden="true" />
                 </button>
               );
             })}
@@ -151,7 +396,16 @@ const PeriodSelector = ({ prominent = true }) => {
         )}
       </div>
 
-      {currentPeriod && !isCurrentTermActive && (
+      {isEarlyNextTerm && (
+        <span
+          role="status"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#1D4ED8', background: '#DBEAFE', border: '1px solid #BFDBFE', borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 500 }}
+        >
+          <Unlock size={12} aria-hidden="true" /> Next term · open early
+        </span>
+      )}
+
+      {!isEarlyNextTerm && currentPeriod && !isCurrentTermActive && (
         <span
           role="status"
           style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#92400E', background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 500 }}

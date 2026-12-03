@@ -9,6 +9,7 @@
 //   - a first submission after the program's due date for the term needs the instructor's reason (panel feedback)
 
 const db = require('../models');
+const { deriveLearningPlanDeadline } = require('./deadlineHelper');
 
 // The grading weights the composition module keeps on each ILO (prelim/midterm/semi/final_weight); like its own plan
 // checks (assignmentWorkflowController.getPlanChecks), every term must total 100%.
@@ -57,15 +58,21 @@ const planSubmissionBlockers = async (offeringId) => {
 const schoolDay = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: process.env.LPMS_TIMEZONE || 'Asia/Manila' }).format(now);
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 
-// Is submitting now late? Late = the plan's first submission, after the syllabus due date its program set for the
-// term. A resubmission after a return, and a revision or carry-over of an approved plan, are not late.
+// Is submitting now late? Late = the plan's first submission, after the submission due date
+// (1 week ahead of the term's classes_start, or the program's explicit TermDeadlines.syllabus_due).
+// A resubmission after a return, and a revision or carry-over of an approved plan, are not late.
 const lateSubmission = async (offeringId, now = new Date()) => {
   const [plan] = await select(
-    `SELECT pco.base_pc_offering_id AS baseId, pco.carried_from_offering_id AS carriedFrom, td.syllabus_due AS due
+    `SELECT pco.base_pc_offering_id AS baseId, pco.carried_from_offering_id AS carriedFrom,
+            td.syllabus_due AS due, ap.classes_start AS classesStart
        FROM ProgramCourseOfferings pco
        LEFT JOIN TermDeadlines td ON td.program_id = pco.program_id AND td.school_year = pco.school_year AND td.semester = pco.semester
-      WHERE pco.pc_offering_id = ?`, [offeringId]);
-  const due = plan?.due ? (plan.due instanceof Date ? plan.due.toISOString() : String(plan.due)).slice(0, 10) : null;
+       LEFT JOIN AcademicPeriods ap ON ap.academic_period_id = pco.academic_period_id
+         OR (pco.academic_period_id IS NULL AND ap.school_year = pco.school_year AND ap.semester = pco.semester)
+      WHERE pco.pc_offering_id = ?
+      LIMIT 1`, [offeringId]);
+  const derivedDue = plan?.classesStart ? deriveLearningPlanDeadline({ classes_start: plan.classesStart }).deadlineDate : null;
+  const due = derivedDue || (plan?.due ? (plan.due instanceof Date ? plan.due.toISOString() : String(plan.due)).slice(0, 10) : null);
   if (!due || plan.baseId != null || plan.carriedFrom != null) return { late: false, dueDate: due };
   const [before] = await select(
     `SELECT 1 AS yes FROM AssignmentWorkflowLogs l INNER JOIN CourseOfferingAssignments a ON a.co_assign_id = l.co_assign_id

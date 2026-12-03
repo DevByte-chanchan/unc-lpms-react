@@ -375,7 +375,8 @@ exports.getCarryOver = async (req, res, next) => {
       ? await db.AcademicPeriod.findByPk(Number(req.query.academic_period_id))
       : await db.AcademicPeriod.findOne({ where: { is_active: true } });
     if (!period || !programId) return res.status(400).json({ error: 'academic_period_id and program_id are required.' });
-    if (period.is_active && req.user.activeRole === 'Program Head' && await headsProgram(req.user, programId)) {
+    const writable = !(await pastTermProblem(period.academic_period_id));
+    if (writable && req.user.activeRole === 'Program Head' && await headsProgram(req.user, programId)) {
       await carryOver.runCarryOver({ period, programId, actor: req.user });
     }
     return res.json(await carryOverState(period, programId));

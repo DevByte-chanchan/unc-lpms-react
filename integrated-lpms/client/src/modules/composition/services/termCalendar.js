@@ -69,9 +69,9 @@ export const termDeadlines = (term, today) => {
         {
             key: 'lp_deadline',
             shortLabel: 'Learning Plan',
-            label: 'Learning Plan Deadline',
+            label: 'Learning Plan Submission Deadline',
             anchorKey: 'classes_start',
-            anchorNote: '1 wk before classes',
+            anchorNote: 'Submit 1 wk before classes',
             day: lpDay,
         },
         {

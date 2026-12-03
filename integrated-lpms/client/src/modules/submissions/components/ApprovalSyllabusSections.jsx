@@ -18,7 +18,6 @@ import ApprovalCommentBox from './ApprovalCommentBox.jsx'
 import { useServerWorkflow } from '../utils/useServerWorkflow.js'
 import { fetchFormInfo } from '../utils/formSettings.js'
 import { fetchProgramAlignment } from '../utils/programAlignment.js'
-import { fetchFrontPages, countPdfPages } from '../utils/frontPages.js'
 import { buildReviewRecordFile } from '../utils/exportSyllabus.js'
 import { getSuggestions, addSuggestion, acceptSuggestion, rejectSuggestion } from '../utils/suggestions.js'
 import { loadLibrary, serverId } from '../utils/referenceStore.js'
@@ -188,12 +187,11 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
       const logoUrl = new URL(unclogo, window.location.origin).href
       const formInfo = await fetchFormInfo()
       const programAlignment = await fetchProgramAlignment(validPcId)
-      // The program's uploaded front pages replace the three generated ones (utils/frontPages.js).
-      const frontPdf = await fetchFrontPages(programAlignment?.program?.id)
-      const frontPdfPages = frontPdf ? await countPdfPages(frontPdf) : 0
+      // Pages 1–3 are always built live from VPAA (University VMGO), Dean (Department Vision & Mission),
+      // and Program Head (PEOs & POs) management pages.
       // E-signature images, only for the steps each person performed (server-checked); none is never an error.
       const signatureImages = (await fetchJson(`/api/assignments/offering/${validPcId}/signatures`).catch(() => null))?.signatures || {}
-      const html = buildSyllabusHtml(syllabus, codeToUse, { ...workflowState, signatureImages }, logoUrl, { formInfo, programAlignment, pendingApproval: exportInfo.pendingDean, frontPdfPages })
+      const html = buildSyllabusHtml(syllabus, codeToUse, { ...workflowState, signatureImages }, logoUrl, { formInfo, programAlignment, pendingApproval: exportInfo.pendingDean, frontPdfPages: 0 })
       const blob = new Blob([html], { type: 'text/html' })
       const url = URL.createObjectURL(blob)
       setPreviewFile({
@@ -204,8 +202,8 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
         course_name: syllabus?.name || '',
         submission_date: syllabus?.update || '',
         period_label: (syllabus?.year || '') + ' — ' + (syllabus?.sem || ''),
-        front_pdf: frontPdf,
-        front_pages: frontPdfPages,
+        front_pdf: null,
+        front_pages: 0,
       })
     } catch (err) {
       console.warn('Export generation failed:', err)
@@ -455,6 +453,8 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
       instructor: resolvedCourse?.instructor || '',
       courseOutcomes: cpaData?.courseOutcomes || [],
       ilos: coverage?.ilos || [],
+      examDividers: coverage?.examDividers || [],
+      weeklyContactHours: coverage?.weeklyContactHours ?? null,
       topics: coverage?.topics || [],
       assessments: coverage?.assessments || [],
       gradingSystem: criteria?.gradingSystem || [],

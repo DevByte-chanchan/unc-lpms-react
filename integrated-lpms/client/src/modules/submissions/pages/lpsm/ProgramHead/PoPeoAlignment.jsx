@@ -1,20 +1,17 @@
 import TermSelect from '../../../components/TermSelect.jsx'
 import Select from '../../../components/Select.jsx'
-import { alertDialog, confirmDialog, confirmLockable } from '../../../utils/appDialog.jsx'
+import { alertDialog, confirmLockable } from '../../../utils/appDialog.jsx'
 import { toast } from '../../../utils/toast.jsx'
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { PenLine as Edit3, Check, X, Plus, Trash as Trash2, Upload, Zap, Download, FileText, Lock } from 'lucide-react';
+import { PenLine as Edit3, Check, X, Plus, Trash as Trash2, Upload, Zap, Download, Lock } from 'lucide-react';
 import { SOURCE_LABEL } from '../../../utils/scanSource.js';
 import { DocumentBar, TemplateButton } from '../../../components/CourseDocumentBar.jsx';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
-import EmptyState from '../../../components/EmptyState.jsx';
 import { Loading, TableSkeleton, BarSkeleton, Bone } from '../../../components/LoadingSkeleton.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
 import PDFViewerModal from '../../../components/PDFViewerModal.jsx';
-import PdfViewer from '../../../components/PdfViewer.jsx';
 import { buildPoPeoHtml } from '../../../utils/syllabusPdfHtml.js';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
-import { fetchFrontPages, countPdfPages } from '../../../utils/frontPages.js';
 import unclogo from '../../../assets/unclogo.png';
 import cc from '../../../styles/SyllabusPreview.module.sass';
 import tbl from '../../../styles/AlignmentTables.module.sass';
@@ -38,10 +35,8 @@ const toggle = (list, value) => (list.includes(value) ? list.filter(v => v !== v
 // The program's master data, kept by its Program Head and read from the database: the program
 // educational objectives (PEOs) with their relationship to the UNC mission statement, and the
 // program outcomes (POs) with the PEOs and graduate attributes each supports.
-// `tabs`: shown as the page header when this page is a tab of Outcomes Alignment.
-// `view`: 'front' for the Front pages tab (the uploaded first three syllabus pages), else the PO / PEO tables.
-const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
-  const frontView = view === 'front'
+// `tabs`: shown as the page header when this page is a tab of Program Documents.
+const PoPeoAlignment = ({ tabs = null }) => {
   const [programs, setPrograms] = useState(null)
   const [programId, setProgramId] = useState('')
   const [data, setData] = useState(null)
@@ -51,13 +46,8 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
-  // The program's uploaded front pages (first three syllabus pages): { pages } or null; undefined while loading.
-  const [front, setFront] = useState(undefined)
   const importRef = useRef(null)
   const scanRef = useRef(null)
-  const frontRef = useRef(null)
-  // The front pages read and checked against this program's PEOs and POs (null until checked)
-  const [frontCheck, setFrontCheck] = useState(null)
 
   useEffect(() => {
     let live = true
@@ -88,53 +78,10 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
     if (programId) load(programId)
   }, [programId, load])
 
-  const loadFront = useCallback(async (id) => {
-    setFront(undefined)
-    try {
-      const bytes = await fetchFrontPages(id)
-      setFront(bytes ? { bytes, pages: await countPdfPages(bytes) } : null)
-    } catch {
-      setFront(null)
-    }
-  }, [])
-  useEffect(() => { if (programId) loadFront(programId) }, [programId, loadFront])
-
   // A file as raw bytes to one of the program's document endpoints (controllers/programDocumentsController.js).
   const sendFile = (path, method, file) => fetchJson(`/api/program-outcomes/${programId}/${path}`, {
     method, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) }, body: file,
   })
-
-  const uploadFront = async (file) => {
-    if (!file) return
-    if (!(await confirmLockable('front pages'))) { if (frontRef.current) frontRef.current.value = ''; return }
-    setBusy(true); setError(''); setNotice('')
-    try {
-      const pages = await countPdfPages(await file.arrayBuffer()).catch(() => 0)
-      if (!pages) throw new Error('This file is not a readable PDF.')
-      await sendFile('front-pages', 'PUT', file)
-      toast(`Front pages uploaded (${pages} page${pages === 1 ? '' : 's'}).`)
-      await loadFront(programId)
-    } catch (err) {
-      alertDialog(apiErrorMessage(err, 'The front pages were not uploaded.'), { title: 'Not uploaded' })
-    } finally {
-      setBusy(false)
-      if (frontRef.current) frontRef.current.value = ''
-    }
-  }
-
-  const removeFront = async () => {
-    if (!(await confirmDialog('Exports go back to the generated front pages.', { title: `Remove the front pages of ${programName}?`, confirmLabel: 'Remove', danger: true }))) return
-    setBusy(true); setError(''); setNotice('')
-    try {
-      await fetchJson(`/api/program-outcomes/${programId}/front-pages`, { method: 'DELETE' })
-      toast('Front pages removed.')
-      await loadFront(programId)
-    } catch (err) {
-      alertDialog(apiErrorMessage(err, 'The front pages were not removed.'), { title: 'Not removed' })
-    } finally {
-      setBusy(false)
-    }
-  }
 
   // The PO / PEO spreadsheet goes into the editor, not straight into the database: check it, then Save.
   const importSheet = async (file) => {
@@ -204,29 +151,14 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
     }
   }
 
-  // Read the uploaded front pages and say whether this program's vision, mission, PEOs and POs are in them.
-  const checkFront = async () => {
-    setBusy(true); setError(''); setNotice(''); setFrontCheck(null)
-    try {
-      setFrontCheck(await fetchJson(`/api/program-outcomes/${programId}/front-pages/check`, { method: 'POST' }))
-    } catch (err) {
-      alertDialog(apiErrorMessage(err, 'The front pages could not be read.'), { title: 'Check failed' })
-    } finally {
-      setBusy(false)
-    }
-  }
-  useEffect(() => { setFrontCheck(null) }, [programId, front])
-
   const rows = editing ? draft : data
   const peos = rows?.peos || []
   const outcomes = rows?.outcomes || []
   const programName = data?.program?.name || ''
   // Locked by themselves once an instructor is assigned to a course of this program this term (server:
-  // programOutcomeFilesController.programLocked): no upload, edit or removal then.
+  // programOutcomeFilesController.programLocked): no edit then.
   const poLocked = Boolean(data?.locks?.['po-peo'])
-  const frontLocked = Boolean(data?.locks?.front)
   const canPo = Boolean(data?.canEdit) && !poLocked
-  const canFront = Boolean(data?.canEdit) && !frontLocked
   const LockMark = ({ what }) => (
     <span role="img" aria-label={`Locked: the ${what}`} title={`Locked: an instructor is already assigned to a course of this program this term, so the ${what} can no longer be changed`}
       style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--ink-muted, #64748B)', padding: '0 4px', cursor: 'help' }}><Lock size={15} /></span>
@@ -283,7 +215,7 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
     <div className={`${pageStyles.page} ${pageStyles.flowPage}`}>
       <div className={pageStyles.pageHeader}>
         {tabs || <h2 className={titleClass}>Program Outcomes &amp; PEO Alignment</h2>}
-        {!frontView && <div className={pageStyles.pageHeaderActions}>
+        <div className={pageStyles.pageHeaderActions}>
           {!editing ? (
             <>
               {canPo && (
@@ -301,35 +233,31 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
               </button>
             </>
           )}
-        </div>}
+        </div>
       </div>
 
       <div className={pageStyles.toolbarControls}>
         <Select variant="pill" prefix="Program:" value={programId} onChange={event => { setNotice(''); setProgramId(event.target.value) }} disabled={editing} aria-label="Select program">
             {(programs || []).map(program => <option key={program.id} value={program.id}>{program.name}</option>)}
           </Select>
-        {/* the term the lock is counted for (an instructor assigned this term locks the front pages and PO / PEO) */}
+        {/* the term the lock is counted for (an instructor assigned this term locks PO / PEO) */}
         <TermSelect />
       </div>
 
       {!data && !error && (
         <Loading label="Loading the program…">
           <BarSkeleton buttons={3} />
-          {frontView ? null : (
-            <>
-              <Bone w={420} h={18} style={{ margin: '18px 0 12px' }} />
-              <TableSkeleton form rows={3} cols={[56, '1fr', 160]} rowHeight={56} />
-              <Bone w={420} h={18} style={{ margin: '22px 0 12px' }} />
-              <TableSkeleton form rows={4} cols={[56, '1fr', 60, 60, 60, 60, 60, 60, 60]} rowHeight={56} />
-            </>
-          )}
+          <Bone w={420} h={18} style={{ margin: '18px 0 12px' }} />
+          <TableSkeleton form rows={3} cols={[56, '1fr', 160]} rowHeight={56} />
+          <Bone w={420} h={18} style={{ margin: '22px 0 12px' }} />
+          <TableSkeleton form rows={4} cols={[56, '1fr', 60, 60, 60, 60, 60, 60, 60]} rowHeight={56} />
         </Loading>
       )}
 
-      {data && !frontView && data.canEdit && poLocked && (
+      {data && data.canEdit && poLocked && (
         <DocumentBar label="PO and PEO table" status="locked: an instructor is assigned this term."><LockMark what="PO and PEO table" /></DocumentBar>
       )}
-      {data && !frontView && canPo && (
+      {data && canPo && (
         <DocumentBar label="Import" status={editing ? 'check, then Save.' : 'Excel or PDF fills the tables below.'}>
           <TemplateButton path="/api/program-outcomes/template.xlsx" name="PO-PEO-template.xlsx" onError={setError} />
           <input ref={importRef} type="file" accept=".xlsx,.xls,.pdf,application/pdf" hidden aria-label="PO and PEO spreadsheet" onChange={e => importSheet(e.target.files?.[0])} />
@@ -340,52 +268,8 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
           <button type="button" className="btn btn-secondary btn-sm" title="Read photos or a PDF of the PEO / PO tables, then check them" onClick={() => scanRef.current?.click()} disabled={busy || editing}>
             <Zap size={14} /> {busy ? 'Reading…' : 'Scan'}
           </button>
-          {/* The uploaded front pages already hold the PEO and PO tables: read them the same way, no second upload. */}
-          {front?.bytes && (
-            <button type="button" className="btn btn-secondary btn-sm" title="Read the PEOs, POs and their ticks from the uploaded front pages, then check them"
-              onClick={() => scanSheets([new File([front.bytes], `${programName || 'Program'} front pages.pdf`, { type: 'application/pdf' })])} disabled={busy || editing}>
-              <FileText size={14} /> From front pages
-            </button>
-          )}
         </DocumentBar>
       )}
-
-      {data && frontView && (
-        <DocumentBar label="Front pages" status={
-          front === undefined ? 'checking…' : front ? `${front.pages}-page PDF, added to exports.` : 'none, generated pages are used.'
-        }>
-          {/* No View button: the PDF is already shown below, with full screen and Download in its toolbar. */}
-          {data.canEdit && frontLocked && <LockMark what="front pages" />}
-          {canFront && (
-            <>
-              <input ref={frontRef} type="file" accept="application/pdf,.pdf" hidden aria-label="Front pages PDF" onChange={e => uploadFront(e.target.files?.[0])} />
-              <button type="button" className="btn btn-secondary btn-sm" disabled={busy || editing} onClick={() => frontRef.current?.click()}>
-                <Upload size={14} /> {busy ? 'Checking…' : front ? 'Replace PDF' : 'Upload PDF'}
-              </button>
-              {front && <button type="button" className="btn btn-secondary btn-sm" disabled={busy || editing} title="Read the front pages and check them against this program's PEOs and POs" onClick={checkFront}>
-                <Zap size={14} /> {busy ? 'Reading…' : 'Check'}
-              </button>}
-              {front && <button type="button" className="btn btn-danger-outline btn-sm" disabled={busy || editing} onClick={removeFront}>Remove</button>}
-            </>
-          )}
-        </DocumentBar>
-      )}
-
-      {frontView && frontCheck && (() => {
-        const missing = [
-          !frontCheck.vision && 'the vision statement',
-          !frontCheck.mission && 'the mission statement',
-          ...frontCheck.peos.filter(x => !x.found).map(x => x.label),
-          ...frontCheck.outcomes.filter(x => !x.found).map(x => x.label),
-        ].filter(Boolean)
-        const found = frontCheck.peos.filter(x => x.found).length + frontCheck.outcomes.filter(x => x.found).length
-        return (
-          <div role="status" className={missing.length ? styles.alert : styles.ok}>
-            {SOURCE_LABEL[frontCheck.source] || 'Read'}: {found} of {frontCheck.peos.length + frontCheck.outcomes.length} found.
-            {missing.length ? ` Missing: ${missing.join(', ')}.` : ' All match.'}
-          </div>
-        )
-      })()}
 
       {/* Ready for learning plans? Courses of this program cannot be assigned until it is (server: utils/programReadiness.js). */}
       {data?.readiness && (
@@ -403,18 +287,7 @@ const PoPeoAlignment = ({ tabs = null, view = 'outcomes' }) => {
         <div className={pageStyles.contextBar}><span>No program is assigned to you yet. Ask the Dean to assign one.</span></div>
       )}
 
-      {/* nothing uploaded: say what the exports use instead of leaving the page empty */}
-      {frontView && data && front === null && (
-        <EmptyState
-          icon={<FileText size={22} strokeWidth={1.6} />}
-          title="No front pages uploaded"
-          hint="Exports use the generated pages: the university, the program, its PEOs and POs. Upload the first three syllabus pages as one PDF to use those instead."
-        />
-      )}
-
-      {frontView && front?.bytes && <PdfViewer bytes={front.bytes} fileName={`${programName || 'Program'} front pages.pdf`} kind="Front pages" title={programName} detail="University, Program and PEOs, POs and PEOs" />}
-
-      {data && !frontView && (
+      {data && (
         <>
           {editing && <p className={pageStyles.contextLine}>Save or cancel these changes before switching programs.</p>}
 

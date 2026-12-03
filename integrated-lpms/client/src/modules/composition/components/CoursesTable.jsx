@@ -7,7 +7,7 @@ import dt, { TwoLine, shortDate, useTableFit } from '../../../shared/table/DataT
 import { fetchJson } from "../utils/api.js";
 import { useCurrentUser } from "../services/currentUser.jsx";
 import Page02Header from "./Page02Header.jsx";
-import { resolveLearningPlanDeadline, isDeadlineOverdue } from '../../../shared/deadlines.js';
+import { resolveLearningPlanDeadline, isLearningPlanOverdue } from '../../../shared/deadlines.js';
 import { buildSyllabusExportFile } from '../../submissions/utils/exportSyllabus.js';
 import { apiErrorMessage } from '../../submissions/utils/api.js';
 import PDFViewerModal from '../../submissions/components/PDFViewerModal.jsx';
@@ -381,20 +381,24 @@ const CoursesTable = () => {
 
     const getDeadlineMeta = (row, overallStatus) => {
         const isApproved = selectedStatus === 'APPROVED' || overallStatus === 'Approved';
-        const { deadline, deadlineDate } = resolveLearningPlanDeadline(row, termFilter.period);
-        const overdue = isDeadlineOverdue(deadline || deadlineDate, isApproved);
-        return { deadline, deadlineDate, isApproved, overdue };
+        const lpMeta = resolveLearningPlanDeadline(row, termFilter.period);
+        const overdue = isLearningPlanOverdue(lpMeta, isApproved);
+        return { ...lpMeta, isApproved, overdue };
     };
 
     const renderCourseCodeWithOverdue = (code, meta) => {
         const dueLabel = meta.deadlineDate ? shortDate(meta.deadlineDate) : '';
+        const classesStartLabel = meta.classesStartDate ? shortDate(meta.classesStartDate) : '';
+        const overdueTitle = classesStartLabel
+            ? `Overdue — classes started ${classesStartLabel}${dueLabel ? ` (submission due ${dueLabel})` : ''}`
+            : (dueLabel ? `Submission due ${dueLabel}` : 'Overdue');
         return (
             <span className={styles.codeBadgeGroup}>
                 <span className={styles.cardCode}>{code}</span>
                 {meta.overdue && (
                     <span
                         className={styles.inlineOverduePill}
-                        title={dueLabel ? `Due ${dueLabel}` : 'Overdue'}
+                        title={overdueTitle}
                     >
                         <AlertTriangle size={11} aria-hidden="true" />
                         Overdue

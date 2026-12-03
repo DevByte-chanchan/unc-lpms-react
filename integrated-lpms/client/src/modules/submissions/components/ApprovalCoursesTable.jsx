@@ -1,12 +1,13 @@
 import Select from './Select.jsx'
-import dt, { TwoLine, SearchBox, PillFilter, ShowingCount, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
+import dt, { TwoLine, SearchBox, PillFilter, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { useTermFilter, termName } from '../../../shared/period.jsx';
 import { alertDialog } from "../utils/appDialog.jsx";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
 import Page02Header from '../../composition/components/Page02Header.jsx';
-import { ChevronRight, ChevronDown, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, Clock, RotateCcw, CircleCheck as CheckCircle, Search, List, LayoutGrid as Grid, Eye, Layers } from 'lucide-react';
+import { ChevronRight, ChevronDown, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, Clock, RotateCcw, CircleCheck as CheckCircle, Search, List, LayoutGrid as Grid, Eye, Layers, TriangleAlert as AlertTriangle } from 'lucide-react';
+import { resolveLearningPlanDeadline, isLearningPlanOverdue } from '../../../shared/deadlines.js';
 import SortableTh from './SortableTh.jsx';
 import { sortRows, nextSort } from '../utils/tableSort.js';
 import { fetchJson, apiErrorMessage } from "../utils/api.js";
@@ -34,13 +35,21 @@ const EXPORT_ROLES = ['dean', 'vpaa', 'instructor', 'program-head'];
 // Short dates, e.g. "Jun 17, 2026" (shared table design).
 const formatDate = (dateString) => (dateString ? shortDate(dateString) : '-');
 
-const ApprovalCard = ({ code, date, title, link, exportButton }) => {
+const ApprovalCard = ({ code, date, title, link, exportButton, isOverdue = false, overdueTitle = '' }) => {
     const [expanded, setExpanded] = useState(false);
     return (
         <div className={styles.gridCard}>
             <div className={styles.cardMain}>
                 <div className={styles.cardHeader}>
-                    <span className={styles.cardCode}>{code}</span>
+                    <span className={styles.codeBadgeGroup}>
+                        <span className={styles.cardCode}>{code}</span>
+                        {isOverdue && (
+                            <span className={styles.inlineOverduePill} title={overdueTitle || 'Overdue'}>
+                                <AlertTriangle size={11} aria-hidden="true" />
+                                Overdue
+                            </span>
+                        )}
+                    </span>
                     <span className={styles.cardDate}>{date}</span>
                 </div>
                 <div className={styles.cardTitle} title={title}>{title}</div>
@@ -461,6 +470,34 @@ const ApprovalCoursesTable = ({
     };
 
 
+    const getOverdueMeta = (row) => {
+        const overall = computeOverallStatus(row);
+        const isApproved = selectedStatus === 'APPROVED' || overall.toUpperCase() === 'APPROVED';
+        const lpMeta = resolveLearningPlanDeadline(row, termFilter.period);
+        const isOverdue = isLearningPlanOverdue(lpMeta, isApproved);
+        const classesStartLabel = lpMeta.classesStartDate ? shortDate(lpMeta.classesStartDate) : '';
+        const dueLabel = lpMeta.deadlineDate ? shortDate(lpMeta.deadlineDate) : '';
+        const overdueTitle = classesStartLabel
+            ? `Overdue — classes started ${classesStartLabel}${dueLabel ? ` (submission due ${dueLabel})` : ''}`
+            : 'Overdue';
+        return { isOverdue, overdueTitle };
+    };
+
+    const renderCourseCodeCell = (row) => {
+        const { isOverdue, overdueTitle } = getOverdueMeta(row);
+        return (
+            <span className={styles.codeBadgeGroup}>
+                <span className={styles.cardCode}>{getCode(row)}</span>
+                {isOverdue && (
+                    <span className={styles.inlineOverduePill} title={overdueTitle}>
+                        <AlertTriangle size={11} aria-hidden="true" />
+                        Overdue
+                    </span>
+                )}
+            </span>
+        );
+    };
+
     return (
         <div
             className={`${styles['courses-table']} ${styleHooks.root || ''}`.trim()}
@@ -482,9 +519,8 @@ const ApprovalCoursesTable = ({
                     onSelectStatus={updateStatus}
                     searchValue={query}
                     onSearchChange={setPageSearch}
-                    showCount={!notSubmitted && !effectiveLoading && !effectiveLoadError}
-                    visibleCount={sortedRows.length}
-                    unitNoun="learning plans"
+                    searchPlaceholder="Search course code, title, or instructor..."
+                    searchLabel="Search course code, title, or instructor"
                     viewMode={layoutMode}
                     onViewModeChange={setLayoutMode}
                 />
@@ -496,36 +532,37 @@ const ApprovalCoursesTable = ({
                 </div>
             )}
 
-            <div className={styles.tableControlsOuter}>
-                {embedded && <SearchBox value={query} onChange={setPageSearch} placeholder="Search course code or name…" label="Search course code or name" />}
-                {termPrograms.length > 0 && (
-                    <PillFilter icon={<Layers size={16} aria-hidden="true" />} label="Program" value={programFilter} onChange={setSelectedProgram}
-                        options={[{ value: '', label: 'All programs' }, ...termPrograms.map((name) => ({ value: name, label: name }))]} />
-                )}
-                {embedded && !notSubmitted && !effectiveLoading && !effectiveLoadError && <ShowingCount count={sortedRows.length} noun="plans" />}
-                {selectedStatus === 'APPROVED' && EXPORT_ROLES.includes(role) && role !== 'instructor' && sortedRows.length >= 2 && (
-                    <button type="button" className={`btn btn-secondary btn-sm ${styles.termExport}`} onClick={exportTerm} disabled={termProgress !== null}
-                        title="Every approved plan in this list as a ZIP: one PDF per plan, each with its program's front pages">
-                        <Download size={14} /> {termProgress === 'stopping' ? 'Stopping after this plan…' : termProgress ? `Exporting ${termProgress}…` : `Export all (${sortedRows.length}) as ZIP`}
-                    </button>
-                )}
-                {termProgress !== null && (
-                    <button type="button" className={`btn btn-secondary btn-sm ${styles.termExport}`} onClick={() => { stopTerm.current = true; setTermProgress('stopping'); }}
-                        disabled={termProgress === 'stopping'}>Stop</button>
-                )}
-                {embedded && !notSubmitted && (
-                    <div className={styles.layoutToggles}>
-                        <button type="button" className={`${styles.toggleBtn} ${layoutMode === 'list' ? styles.active : ''}`}
-                            onClick={() => setLayoutMode('list')} title="List view" aria-pressed={layoutMode === 'list'}>
-                            <List size={16} />
+            {(embedded || termPrograms.length > 0 || (selectedStatus === 'APPROVED' && EXPORT_ROLES.includes(role) && role !== 'instructor' && sortedRows.length >= 2) || termProgress !== null) && (
+                <div className={styles.tableControlsOuter}>
+                    {embedded && <SearchBox value={query} onChange={setPageSearch} placeholder="Search course code, title, or instructor..." label="Search course code, title, or instructor" />}
+                    {termPrograms.length > 0 && (
+                        <PillFilter icon={<Layers size={16} aria-hidden="true" />} label="Program" value={programFilter} onChange={setSelectedProgram}
+                            options={[{ value: '', label: 'All programs' }, ...termPrograms.map((name) => ({ value: name, label: name }))]} />
+                    )}
+                    {selectedStatus === 'APPROVED' && EXPORT_ROLES.includes(role) && role !== 'instructor' && sortedRows.length >= 2 && (
+                        <button type="button" className={`btn btn-secondary btn-sm ${styles.termExport}`} onClick={exportTerm} disabled={termProgress !== null}
+                            title="Every approved plan in this list as a ZIP: one PDF per plan, each with its program's front pages">
+                            <Download size={14} /> {termProgress === 'stopping' ? 'Stopping after this plan…' : termProgress ? `Exporting ${termProgress}…` : `Export all (${sortedRows.length}) as ZIP`}
                         </button>
-                        <button type="button" className={`${styles.toggleBtn} ${layoutMode === 'grid' ? styles.active : ''}`}
-                            onClick={() => setLayoutMode('grid')} title="Grid view" aria-pressed={layoutMode === 'grid'}>
-                            <Grid size={16} />
-                        </button>
-                    </div>
-                )}
-            </div>
+                    )}
+                    {termProgress !== null && (
+                        <button type="button" className={`btn btn-secondary btn-sm ${styles.termExport}`} onClick={() => { stopTerm.current = true; setTermProgress('stopping'); }}
+                            disabled={termProgress === 'stopping'}>Stop</button>
+                    )}
+                    {embedded && !notSubmitted && (
+                        <div className={styles.layoutToggles}>
+                            <button type="button" className={`${styles.toggleBtn} ${layoutMode === 'list' ? styles.active : ''}`}
+                                onClick={() => setLayoutMode('list')} title="List view" aria-pressed={layoutMode === 'list'}>
+                                <List size={16} />
+                            </button>
+                            <button type="button" className={`${styles.toggleBtn} ${layoutMode === 'grid' ? styles.active : ''}`}
+                                onClick={() => setLayoutMode('grid')} title="Grid view" aria-pressed={layoutMode === 'grid'}>
+                                <Grid size={16} />
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {!notSubmitted && layoutMode === 'grid' && (
                 effectiveLoading
@@ -538,10 +575,14 @@ const ApprovalCoursesTable = ({
                             ? <table><tbody>{emptyRow(1)}</tbody></table>
                             : (
                                 <div className={styles.gridContainer}>
-                                    {sortedRows.map((row) => (
+                                    {sortedRows.map((row) => {
+                                        const { isOverdue, overdueTitle } = getOverdueMeta(row);
+                                        return (
                                         <ApprovalCard
                                             key={`${getOfferingID(row)}-${(row.ProgramCourseOffering || {}).revision_number || 0}`}
                                             code={getCode(row)}
+                                            isOverdue={isOverdue}
+                                            overdueTitle={overdueTitle}
                                             date={formatDate(selectedStatus === 'APPROVED' ? row.date_approved : row.date_assigned)}
                                             title={getName(row)}
                                             link={{ to: getCourseLink(row), submittedAt: latestSubmissionAt(row), steps: buildApproverStatus(row) }}
@@ -552,7 +593,8 @@ const ApprovalCoursesTable = ({
                                                 </button>
                                             )}
                                         />
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             )
             )}
@@ -619,7 +661,7 @@ const ApprovalCoursesTable = ({
                         {sortedRows.map((row, index) => (
                             <tr key={index}>
                                 <td className={dt.cDate}>{formatDate(row.date_assigned)}</td>
-                                <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={<span className={styles.cardCode}>{getCode(row)}</span>} secondary={getName(row)} /></td>
+                                <td className={dt.cMain} title={`${getCode(row)} — ${getName(row)}`}><TwoLine primary={renderCourseCodeCell(row)} secondary={getName(row)} /></td>
                                 <td className={dt.cActions}>{rowActions(row)}</td>
                             </tr>
                         ))}

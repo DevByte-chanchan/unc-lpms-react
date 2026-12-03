@@ -2,15 +2,21 @@
  * Shared Deadline & Overdue Helpers (Learning Plans + TOS)
  *
  * Rules:
- * - Learning Plan deadline: 7 days (1 week) before `classes_start` set on the VPAA side.
- * - Midterm TOS deadline:   7 days (1 week) before `midterm_exam`.
- * - Final TOS deadline:     7 days (1 week) before `final_exam`.
- * - Overdue rule:           Both Learning Plans and TOS must be APPROVED up to the deadline;
- *                           if not approved and past the deadline (Asia/Manila), it is overdue.
+ * - Learning Plan submission deadline: 7 days (1 week) before `classes_start`, leaving the
+ *   remaining 1 week before start of classes as the approval window.
+ * - Learning Plan advance reminder:    14 days (2 weeks) before `classes_start`.
+ * - Learning Plan overdue rule:        Marked overdue once current time reaches `classes_start`
+ *   (00:00:00+08:00 Asia/Manila) if NOT yet approved — whether submitted (in the approval cycle)
+ *   or not submitted.
+ * - Midterm TOS deadline:              7 days (1 week) before `midterm_exam`.
+ * - Final TOS deadline:                7 days (1 week) before `final_exam`.
+ * - TOS overdue rule:                  Must be APPROVED up to the TOS deadline (23:59:59+08:00);
+ *                                      otherwise overdue.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DAYS_BEFORE_DEADLINE = 7;
+export const DAYS_BEFORE_LP_REMINDER = 14;
 
 const MANILA_DAY_FMT = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Manila',
@@ -49,6 +55,14 @@ export const subtractDays = (dateOnly, days = DAYS_BEFORE_DEADLINE) => {
   return `${yy}-${mm}-${dd}`;
 };
 
+/** Start-of-day ISO timestamp in Asia/Manila (+08:00) for a 'YYYY-MM-DD' day. */
+export const startOfManilaDayIso = (dateOnly) => {
+  const day = toManilaDay(dateOnly);
+  if (!day) return null;
+  const dt = new Date(`${day}T00:00:00+08:00`);
+  return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
+};
+
 /** End-of-day ISO timestamp in Asia/Manila (+08:00) for a 'YYYY-MM-DD' day. */
 export const endOfManilaDayIso = (dateOnly) => {
   const day = toManilaDay(dateOnly);
@@ -57,12 +71,27 @@ export const endOfManilaDayIso = (dateOnly) => {
   return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
 };
 
-/** Compute Learning Plan deadline ('YYYY-MM-DD' + ISO) from a term/period record. */
+/**
+ * Compute Learning Plan schedule milestones from a term/period record:
+ * - `deadlineDate` / `submissionDueDate`: 1 week before `classes_start`
+ * - `advanceReminderDate`: 2 weeks before `classes_start`
+ * - `classesStartDate` / `overdueDate` / `overdueAt`: start of `classes_start` (00:00:00+08:00)
+ */
 export const deriveLearningPlanDeadline = (term) => {
-  const deadlineDate = subtractDays(term?.classes_start, DAYS_BEFORE_DEADLINE);
+  const classesStartDate = toManilaDay(term?.classes_start);
+  const deadlineDate = subtractDays(classesStartDate, DAYS_BEFORE_DEADLINE);
+  const advanceReminderDate = subtractDays(classesStartDate, DAYS_BEFORE_LP_REMINDER);
+  const deadline = endOfManilaDayIso(deadlineDate);
+  const overdueAt = startOfManilaDayIso(classesStartDate);
   return {
     deadlineDate,
-    deadline: endOfManilaDayIso(deadlineDate),
+    deadline,
+    submissionDueDate: deadlineDate,
+    submissionDeadline: deadline,
+    advanceReminderDate,
+    classesStartDate,
+    overdueDate: classesStartDate,
+    overdueAt,
   };
 };
 
@@ -78,26 +107,69 @@ export const deriveTosDeadline = (term, examPeriod = 'Midterm') => {
 };
 
 /**
- * Resolve the Learning Plan deadline date ('YYYY-MM-DD') and ISO string for an assignment row,
+ * Resolve the Learning Plan submission deadline and start-of-classes overdue threshold for an assignment row,
  * preferring server-enriched fields and falling back to period/term metadata.
  */
 export const resolveLearningPlanDeadline = (row, fallbackTerm = null) => {
-  if (row?.deadlineDate || row?.learningPlanDeadlineDate) {
-    const deadlineDate = toManilaDay(row.deadlineDate || row.learningPlanDeadlineDate);
-    return {
-      deadlineDate,
-      deadline: row.deadline || row.learningPlanDeadline || endOfManilaDayIso(deadlineDate),
-    };
-  }
-  if (row?.deadline || row?.learningPlanDeadline) {
-    const iso = row.deadline || row.learningPlanDeadline;
-    return {
-      deadlineDate: toManilaDay(iso),
-      deadline: iso,
-    };
-  }
   const period = row?.period || row?.ProgramCourseOffering?.period || row?.offering?.period || fallbackTerm;
-  return deriveLearningPlanDeadline(period);
+  const fromPeriod = deriveLearningPlanDeadline(period);
+
+  const deadlineDate = toManilaDay(row?.deadlineDate || row?.learningPlanDeadlineDate || row?.deadline || row?.learningPlanDeadline)
+    || fromPeriod.deadlineDate;
+  const deadline = row?.deadline || row?.learningPlanDeadline || endOfManilaDayIso(deadlineDate) || fromPeriod.deadline;
+
+  const classesStartDate = toManilaDay(row?.classesStartDate || row?.overdueDate || row?.overdueAt)
+    || fromPeriod.classesStartDate;
+  const overdueAt = row?.overdueAt || startOfManilaDayIso(classesStartDate) || fromPeriod.overdueAt;
+  const advanceReminderDate = toManilaDay(row?.advanceReminderDate)
+    || subtractDays(classesStartDate, DAYS_BEFORE_LP_REMINDER)
+    || fromPeriod.advanceReminderDate;
+
+  return {
+    deadlineDate,
+    deadline,
+    submissionDueDate: deadlineDate,
+    submissionDeadline: deadline,
+    advanceReminderDate,
+    classesStartDate,
+    overdueDate: classesStartDate,
+    overdueAt,
+  };
+};
+
+/**
+ * Learning Plan overdue rule:
+ * Marked overdue once current time reaches `classes_start` (00:00:00+08:00 Asia/Manila)
+ * if NOT approved — whether submitted (in the approval cycle) or not submitted.
+ */
+export const isLearningPlanOverdue = (deadlineInfoOrClassesStart, statusOrApproved, now = Date.now()) => {
+  if (!deadlineInfoOrClassesStart) return false;
+  const isApproved = typeof statusOrApproved === 'boolean'
+    ? statusOrApproved
+    : String(statusOrApproved || '').trim().toLowerCase() === 'approved';
+  if (isApproved) return false;
+
+  const threshold = (typeof deadlineInfoOrClassesStart === 'object' && !(deadlineInfoOrClassesStart instanceof Date))
+    ? (deadlineInfoOrClassesStart.overdueAt
+      || deadlineInfoOrClassesStart.overdueDate
+      || deadlineInfoOrClassesStart.classesStartDate
+      || deadlineInfoOrClassesStart.classes_start
+      || null)
+    : deadlineInfoOrClassesStart;
+  if (!threshold) return false;
+
+  let dueMs;
+  if (threshold instanceof Date) {
+    dueMs = threshold.getTime();
+  } else {
+    const raw = String(threshold).trim();
+    const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00+08:00` : raw;
+    dueMs = new Date(iso).getTime();
+  }
+  if (Number.isNaN(dueMs)) return false;
+
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  return nowMs >= dueMs;
 };
 
 /**

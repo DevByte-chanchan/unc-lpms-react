@@ -1,7 +1,7 @@
 // controllers/courseDetailsController.js
 const { Course, ProgramCourseOffering, Prerequisite, AcademicPeriod } = require('../../models');
 const { findOfferingByPcIdAndRev, markOfferingModified } = require('../../utils/versionHelper');
-const { deriveLearningPlanDeadline, isDeadlineOverdue } = require('../../utils/deadlineHelper');
+const { deriveLearningPlanDeadline, isLearningPlanOverdue } = require('../../utils/deadlineHelper');
 
 async function getCourseDetailsByPcOffering(req, res) {
     try {
@@ -50,7 +50,7 @@ async function getCourseDetailsByPcOffering(req, res) {
         }
         const lpDeadline = deriveLearningPlanDeadline(resolvedPeriod);
         const isApproved = Boolean(pco.approved_at);
-        const isOverdue = isDeadlineOverdue(lpDeadline.deadline, isApproved);
+        const isOverdue = isLearningPlanOverdue(lpDeadline, isApproved);
 
         const course = pco.Course;
 
@@ -103,6 +103,10 @@ async function getCourseDetailsByPcOffering(req, res) {
             sem: formatOfferingTerm(pco, course ? course.term : ''),
             deadline: lpDeadline.deadline,
             deadlineDate: lpDeadline.deadlineDate,
+            advanceReminderDate: lpDeadline.advanceReminderDate,
+            classesStartDate: lpDeadline.classesStartDate,
+            overdueDate: lpDeadline.overdueDate,
+            overdueAt: lpDeadline.overdueAt,
             approvedAt: pco.approved_at || null,
             isOverdue
         };
