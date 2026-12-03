@@ -74,6 +74,10 @@ const DeanPrograms = () => {
   // Programs with an uploaded Program of Study: only these get "View Program of Study" in their ⋮ menu.
   const [posProgramIds, setPosProgramIds] = React.useState(() => new Set());
   const [confirmUpload, setConfirmUpload]     = React.useState(false);
+  // One Program Head per program: replacing one asks first.
+  // { message, resolve } while the "Replace X with Y as BSIT Program Head?" question is open.
+  const [replaceAsk, setReplaceAsk] = React.useState(null);
+  const askReplace = (message) => new Promise((resolve) => setReplaceAsk({ message, resolve }));
   const [selectedFile, setSelectedFile] = React.useState(null);
   // The file under review in the Preview & Confirm overlay. Nothing is written
   // while this is set — the commit only happens on "Confirm & Import".
@@ -228,7 +232,16 @@ const DeanPrograms = () => {
   const onSaveEdit = async (patch) => {
     setProgramsList((prev) => prev.map((r) => r.id === editingProgram.id ? { ...r, ...patch } : r));
     try {
-      const saved = await ProgramsAPI.update(editingProgram.id, patch);
+      let saved;
+      try {
+        saved = await ProgramsAPI.update(editingProgram.id, patch);
+      } catch (err) {
+        // The program already has a Program Head: the server asks before replacing them.
+        if (err.status !== 409 || err.code !== 'REPLACE_PROGRAM_HEAD') throw err;
+        const ok = await askReplace(err.message);
+        if (!ok) throw new Error('The Program Head was not changed.');
+        saved = await ProgramsAPI.update(editingProgram.id, { ...patch, confirm_replace: true });
+      }
       setProgramsList((prev) => prev.map((r) => r.id === editingProgram.id ? { ...r, ...saved } : r));
       if (saved && saved.message) setNotice({ text: saved.message, tone: 'ok' });
       await refresh();
@@ -384,6 +397,15 @@ const DeanPrograms = () => {
           </>
         );
       })()}
+
+      <ConfirmModal
+        open={!!replaceAsk}
+        title="Replace the Program Head?"
+        message={replaceAsk ? replaceAsk.message + ' A program has one Program Head. The current one loses the Program Head role for this program (and keeps their other roles); the new one is emailed.' : ''}
+        confirmLabel="Replace"
+        onConfirm={() => { const r = replaceAsk; setReplaceAsk(null); if (r) r.resolve(true); }}
+        onCancel={() => { const r = replaceAsk; setReplaceAsk(null); if (r) r.resolve(false); }}
+      />
 
       <ConfirmModal
         open={confirmUpload}
