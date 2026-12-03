@@ -531,7 +531,8 @@ function buildRevisionVariant(baseData, revNum) {
     }
   }
 
-  return variant;
+  // the Bloom level in front of each CO and ILO, as on the university's COAEP (bloomTags.js)
+  return require('./bloomTags').withBloomTags(variant);
 }
 
 module.exports = {

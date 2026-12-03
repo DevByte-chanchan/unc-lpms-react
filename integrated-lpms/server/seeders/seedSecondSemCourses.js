@@ -38,10 +38,12 @@ const { Op } = require('sequelize');
 const db = require('../models');
 const { REVISION_TERMS, buildRevisionVariant } = require('./secondSemRevisionsData');
 
+// The Bloom level in front of each CO and ILO, as on the university's COAEP ("[APPLYING] Apply …"): bloomTags.js.
+const { withBloomTags } = require('./bloomTags');
 const COURSES = [
   require('./softwareEngineeringData'),
   require('./appDevEmergingTechData'),
-];
+].map(withBloomTags);
 
 // Institutional orientation references (same records the HCI seed files under BIT313L).
 const SHARED_REFERENCES = {
