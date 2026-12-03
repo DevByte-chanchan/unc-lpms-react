@@ -7,17 +7,23 @@
  * the defense revisions: the official Faculty ID is a column, there is no
  * "On Leave", and only Active faculty are in the term's list.
  *
- * Template: Name, Role, Faculty ID, and optional Department, Status, About,
- * Sex, Birthdate, Email, Contact Number.
+ * Template: Faculty ID and Name (the registrar's list is just "Faculty ID |
+ * Faculty Name"), and optional Role, Department, Status, About, Sex, Birthdate,
+ * Email, Contact Number. A screenshot (PNG/JPG) of the list is read with OCR.
  *
  *   - Rows match existing faculty by Faculty ID (or, for an old row with no
  *     Faculty ID yet, by name); a Faculty ID that already belongs to someone
  *     else is an error on that row, and so is one repeated in the file.
  *   - The Role column is information only (the person's rank): it gives no
- *     system access. Active faculty get an Instructor account through
- *     accountService (emails wait out the undo window).
- *   - No Email: firstname.surname@unc.edu.ph is formed and held for the Dean
- *     to review (no account until they click Create account).
+ *     system access, and defaults to Instructor. Active faculty get an
+ *     Instructor account through accountService (emails wait out the undo window).
+ *     A Program Head is never made by this upload ("Assign Program Head").
+ *   - Names are stored "First M. Surname" in proper case ("DELA CRUZ, JUAN P."
+ *     → "Juan P. Dela Cruz").
+ *   - No Email: firstname.surname@unc.edu.ph is formed (utils/emailFromName.js)
+ *     and shown as "generated" in the preview, where the Dean can change it (and
+ *     the Role) before Confirm. Two people with the same email: the second gets
+ *     a number (juan.delacruz2@…) and is flagged.
  *   - A Dean only uploads for their own department.
  */
 
@@ -28,15 +34,38 @@ const { unassignLeadInCurrentTerm } = require('../../../services/facultyStatusSe
 const { removeUploads } = require('../../../middleware/upload');
 const { pick } = require('../../../utils/m1/excelParser');
 const { isPreviewRequest, PreviewRows, previewResponse } = require('../../../utils/m1/importPreview');
-const { schoolEmail, samePerson } = require('../../../utils/m1/schoolEmail');
+const { samePerson } = require('../../../utils/m1/schoolEmail');
+const { emailFromName, nameFirstLast } = require('../../../utils/emailFromName');
+const { readListRows, parseEdits, ListSourceError } = require('../../../utils/m1/listSource');
+const { OcrTableError } = require('../../../utils/m1/ocrTable');
 const { linkAssignmentsSafely } = require('../../../services/facultyLinkService');
 const { displayName } = require('../../../utils/m1/nameCase');
-const { readListSheet, handleUploadError, text, lower } = require('../../../utils/m1/listUpload');
+const { handleUploadError, text, lower } = require('../../../utils/m1/listUpload');
 const { uploadTerm, deanDepartmentId } = require('../../../utils/m1/uploadScope');
 const { beginImportBatch, completeImportBatch, sendAfterFor } = require('../importController');
 
 const STATUS = { active: 'Active', inactive: 'Inactive', emeritus: 'Emeritus' };
 const deptKey = (s) => lower(s).replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+const ROLES = ['Instructor', 'Assistant Professor', 'Associate Professor', 'Professor'];
+
+const COLUMNS = [
+  { key: 'facultyNo', label: 'Faculty ID', aliases: ['facultyid', 'facultyno', 'facultynumber', 'employeeid', 'employeeno'], words: [/^faculty$/i, /^(id|no\.?)$/i] },
+  { key: 'name', label: 'Name', aliases: ['name', 'fullname', 'facultyname', 'completename', 'employeename'], words: [/^faculty$/i, /^name$/i] },
+  { key: 'role', label: 'Role', aliases: ['role', 'position', 'designation', 'rank'], optional: true },
+  { key: 'email', label: 'Email', aliases: ['email', 'emailaddress'], optional: true },
+  { key: 'department', label: 'Department', aliases: ['department', 'college', 'school'], optional: true },
+  { key: 'status', label: 'Status', aliases: ['status'], optional: true },
+];
+
+/** "juan.delacruz@unc.edu.ph" → the first free of it, juan.delacruz2@…, juan.delacruz3@… */
+function numbered(email, taken) {
+  if (!taken.has(email)) return email;
+  const [local, domain] = email.split('@');
+  for (let n = 2; ; n += 1) {
+    const candidate = `${local}${n}@${domain}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
 
 /** A sheet date (an Excel day number or a written date) as YYYY-MM-DD, or null. */
 function toIsoDate(v) {
@@ -57,7 +86,8 @@ exports.uploadFaculty = async (req, res, next) => {
     const period = await uploadTerm(req, res);
     if (!period) return undefined;
 
-    const { rows, headers } = readListSheet(req.file, { required: ['Name', 'Role', ['Faculty ID', 'Faculty No', 'Faculty Number', 'Employee ID']], label: 'faculty list' });
+    const edits = parseEdits(req.body && req.body.edits);
+    const { rows, headers, source } = await readListRows(req.file, COLUMNS, { label: 'faculty list', edits });
 
     const ownDeptId = deanDepartmentId(req);
     const departments = await db.Department.findAll();
@@ -73,28 +103,48 @@ exports.uploadFaculty = async (req, res, next) => {
 
     const existing = await db.Faculty.findAll();
     const byNo = new Map(existing.filter((f) => f.faculty_no).map((f) => [lower(f.faculty_no), f]));
+    // Emails already used by someone: a generated one that collides gets a number.
+    const users = await db.User.findAll({ attributes: ['email', 'faculty_id'], raw: true });
+    const emailOwner = new Map();
+    for (const f of existing) if (f.email) emailOwner.set(lower(f.email), f.faculty_id);
+    for (const u of users) if (u.email && !emailOwner.has(lower(u.email))) emailOwner.set(lower(u.email), u.faculty_id || -1);
+    const usedInFile = new Map();   // email → rowNum
+    const cellFlags = {};
 
     const preview = new PreviewRows();
     const records = [];
     const errors = [];
     const seenNo = new Map();
 
-    rows.forEach((row, i) => {
-      const rowNum = i + 2;
-      const name = displayName(text(pick(row, 'name', 'fullname', 'facultyname', 'completename', 'employeename')));
-      const role = text(pick(row, 'role', 'position', 'designation', 'rank'));
-      const facultyNo = text(pick(row, 'facultyid', 'facultyno', 'facultynumber', 'employeeid', 'employeeno'));
-      const deptName = text(pick(row, 'department', 'college', 'school'));
-      const statusRaw = text(pick(row, 'status'));
-      const email = text(pick(row, 'email', 'emailaddress'));
-      const cells = {
-        Name: name, Role: role, 'Faculty ID': facultyNo, Department: deptName || (ownDept ? ownDept.name : ''),
-        Status: statusRaw || 'Active', Email: email,
-      };
+    rows.forEach((r) => {
+      const { rowNum } = r;
+      const row = r.raw || {};
+      const name = nameFirstLast(text(r.cells.name));
+      let role = text(r.cells.role);
+      const facultyNo = text(r.cells.facultyNo);
+      const deptName = text(r.cells.department);
+      const statusRaw = text(r.cells.status);
+      const email = text(r.cells.email);
+      const edited = new Set(r.edited || []);
       const problems = [];
       const warnings = [];
+      if (/program\s*head/i.test(role)) {
+        warnings.push({ field: 'Role', message: 'Program Heads are not made by an upload: imported as Instructor. Use "Assign Program Head" on the program (one per program).' });
+        role = 'Instructor';
+      }
+      if (!role) role = 'Instructor';
+      const cells = {
+        'Faculty ID': facultyNo, Name: name, Role: role, Email: email,
+        Department: deptName || (ownDept ? ownDept.name : ''), Status: statusRaw || 'Active',
+      };
+      const flags = {};
+      for (const k of r.low || []) flags[COLUMNS.find((c) => c.key === k).label] = 'low';
+      for (const k of edited) flags[COLUMNS.find((c) => c.key === k).label] = 'edited';
+      cellFlags[rowNum] = flags;
+      if (r.low && r.low.length) {
+        warnings.push({ field: COLUMNS.find((c) => c.key === r.low[0]).label, message: `OCR wasn't sure of ${r.low.map((k) => COLUMNS.find((c) => c.key === k).label).join(', ')}: check it against the screenshot and correct it here.` });
+      }
       if (!name) problems.push({ field: 'Name', message: 'Missing Name: this row is skipped.' });
-      if (!role) problems.push({ field: 'Role', message: 'Missing Role: this row is skipped.' });
       if (!facultyNo) problems.push({ field: 'Faculty ID', message: 'Missing Faculty ID: every faculty member needs their official Faculty ID.' });
       else if (facultyNo.length > 30) problems.push({ field: 'Faculty ID', message: 'Faculty ID can be at most 30 characters.' });
       else if (seenNo.has(lower(facultyNo))) problems.push({ field: 'Faculty ID', message: `Faculty ID ${facultyNo} is already on row ${seenNo.get(lower(facultyNo))}.` });
@@ -117,7 +167,7 @@ exports.uploadFaculty = async (req, res, next) => {
         else warnings.push({ field: 'Department', message: `"${deptName}" did not match a department; it is kept as text.` });
       }
 
-      const address = email ? normalizeEmail(email) : null;
+      let address = email ? normalizeEmail(email) : null;
       if (address && !isAllowedEmail(address, ['Instructor'])) {
         problems.push({ field: 'Email', message: `"${email}" is not a UNC email address. Faculty sign in with their UNC email.` });
       }
@@ -139,19 +189,42 @@ exports.uploadFaculty = async (req, res, next) => {
       }
       if (facultyNo) seenNo.set(lower(facultyNo), rowNum);
 
-      let finalEmail = address;
-      let held = false;
-      if (!finalEmail && status === 'Active') {
-        finalEmail = schoolEmail(name) || null;
-        held = Boolean(finalEmail);
-        warnings.push({ field: 'Email', message: finalEmail
-          ? `No Email: ${finalEmail} is filled in and held. Check it, then use Create account to send it.`
-          : 'No Email, and no UNC email could be formed from the name: add one, then use Create account.' });
+      // No email in the file: firstname.surname@unc.edu.ph, marked "generated" for the Dean to check.
+      const self = (match || legacy) ? (match || legacy).faculty_id : null;
+      let generated = false;
+      if (!address) {
+        const formed = emailFromName(name);
+        if (formed) {
+          generated = true;
+          const taken = new Set([...usedInFile.keys(), ...[...emailOwner].filter(([, fid]) => fid !== self).map(([e]) => e)]);
+          address = numbered(formed, taken);
+          if (address !== formed) {
+            const other = usedInFile.get(formed);
+            warnings.push({ field: 'Email', message: other
+              ? `${formed} is also generated for row ${other}: this person gets ${address}. Check it before Confirm.`
+              : `${formed} already belongs to someone else: this person gets ${address}. Check it before Confirm.` });
+          }
+          flags.Email = 'generated';
+        } else if (status === 'Active') {
+          warnings.push({ field: 'Email', message: 'No Email, and no UNC email could be formed from the name: type one here, or this person gets no account.' });
+        }
+      } else if (usedInFile.has(address)) {
+        problems.push({ field: 'Email', message: `${address} is already on row ${usedInFile.get(address)}.` });
+      } else if (emailOwner.has(address) && emailOwner.get(address) !== self && emailOwner.get(address) !== -1) {
+        warnings.push({ field: 'Email', message: `${address} already belongs to another faculty member: check it.` });
       }
+      cells.Email = address || '';
+      if (problems.length) {
+        errors.push({ row: rowNum, message: problems.map((p) => p.message).join(' ') });
+        preview.error(rowNum, cells, problems);
+        return;
+      }
+      if (address) usedInFile.set(address, rowNum);
       if (warnings.length) preview.warning(rowNum, cells, warnings); else preview.ok(rowNum, cells);
+      const finalEmail = address;
       records.push({
         target: match || legacy || null,
-        held,
+        generated,
         fields: {
           faculty_no: facultyNo,
           name,
@@ -168,7 +241,18 @@ exports.uploadFaculty = async (req, res, next) => {
       });
     });
 
-    if (isPreviewRequest(req)) return previewResponse(res, { filename: req.file.originalname, headers, preview });
+    if (isPreviewRequest(req)) {
+      return previewResponse(res, {
+        filename: req.file.originalname, headers, preview,
+        extra: {
+          source,
+          editableColumns: ['Faculty ID', 'Name', 'Role', 'Email'],
+          columnOptions: { Role: ROLES },
+          cellFlags,
+          generatedEmails: Object.values(cellFlags).filter((f) => f.Email === 'generated').length,
+        },
+      });
+    }
     if (!records.length) return res.status(400).json({ error: 'No valid rows found.', headers, errors });
 
     const batch = await beginImportBatch('faculty', period.academic_period_id, req.file.originalname, req.user);
@@ -206,7 +290,6 @@ exports.uploadFaculty = async (req, res, next) => {
     for (const r of saved) {
       const f = r.target;
       if (f.status !== 'Active' || !f.email) continue;
-      if (r.held) { invitations.held += 1; continue; }
       try {
         const result = await grantRole({
           email: f.email, name: f.name, role: 'Instructor', actor: req.user, link: { faculty_id: f.faculty_id },
