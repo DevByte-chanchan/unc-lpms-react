@@ -251,7 +251,7 @@ const DeanFaculty = () => {
       )}
 
       {/* Top toolbar — Current Term (left), View Archived (far right). */}
-      <TermBar right={<>
+      <TermBar compact right={<>
         <ViewArchivedButton moduleType="faculty" onEditStatus={onEditStatus} />
       </>} />
 

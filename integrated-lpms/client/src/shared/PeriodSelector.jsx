@@ -27,6 +27,7 @@ import { termDatesPending } from '../modules/course-assignment/services/periodLa
 import { manilaToday } from '../modules/course-assignment/services/termCalendar.js';
 import { showToast } from '../modules/course-assignment/services/appToast.js';
 import styles from './PeriodSelector.module.sass';
+import TermPicker, { TermStatus } from './TermPicker.jsx';
 
 const TERMS_PAGE = '/vpaa/academic-terms';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
@@ -45,7 +46,11 @@ const linkBtn = {
   fontSize: 12, fontWeight: 500, color: '#18191A', cursor: 'pointer', textDecoration: 'underline',
 };
 
-const PeriodSelector = ({ prominent = true, enableNextTerm = false }) => {
+/*
+ * variant: 'label' (default: "Current Term:" + pill, every module) | 'compact' (the TOS-style pill
+ * of shared/TermPicker.jsx, no label; the Course Assignment pages). Same terms, same chips.
+ */
+const PeriodSelector = ({ prominent = true, enableNextTerm = false, variant = 'label' }) => {
   const {
     periods,
     currentPeriod,
@@ -178,6 +183,98 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false }) => {
   const buttonLabel = empty
     ? (isVpaa ? 'No terms yet' : "No terms yet — the OVPAA hasn't added one")
     : (currentPeriod ? termName(currentPeriod) : '— Select —');
+
+  const chips = (
+    <>
+      {isEarlyNextTerm && (
+        <span
+          role="status"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#1D4ED8', background: '#DBEAFE', border: '1px solid #BFDBFE', borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 500 }}
+        >
+          <Unlock size={12} aria-hidden="true" /> Next term · open early
+        </span>
+      )}
+
+      {!isEarlyNextTerm && currentPeriod && !isCurrentTermActive && (
+        <span
+          role="status"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#92400E', background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 500 }}
+        >
+          <Lock size={12} aria-hidden="true" /> Past term · view only
+        </span>
+      )}
+
+      {empty && isVpaa && !onTermsPage && (
+        <button type="button" style={linkBtn} onClick={() => navigate(TERMS_PAGE)}>
+          Create a term
+        </button>
+      )}
+
+      {empty && !isVpaa && (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#B45309', fontSize: 12, marginLeft: 4 }} title="No academic terms exist yet">
+          <AlertTriangle size={14} /> setup needed
+        </span>
+      )}
+    </>
+  );
+
+  if (variant === 'compact') {
+    // The same rows, in the same order, as the menu below: a locked next term, the unlocked
+    // next term, terms opened early, the current term, past terms. Status in grey on the right.
+    const sel = (p) => Boolean(p && currentPeriod && p.id === currentPeriod.id);
+    const options = [];
+    if (nextTermState?.lockedOption) {
+      options.push({
+        key: 'locked-' + nextTermState.lockedOption.spec.label,
+        label: termName(nextTermState.lockedOption.spec),
+        disabled: true,
+        title: nextTermState.lockedOption.tooltip,
+        right: <TermStatus><Lock size={11} aria-hidden="true" style={{ verticalAlign: -1, marginRight: 3 }} />Locked</TermStatus>,
+      });
+    }
+    if (nextTermState?.unlockedOption) {
+      const existing = nextTermState.unlockedOption.existingPeriod;
+      options.push({
+        key: 'unlocked-' + nextTermState.unlockedOption.spec.label,
+        label: termName(existing || nextTermState.unlockedOption.spec),
+        selected: sel(existing),
+        disabled: openingNext,
+        title: nextTermState.unlockedOption.tooltip,
+        right: <TermStatus>{openingNext ? 'Opening…' : (existing ? 'Upcoming' : 'Open early')}</TermStatus>,
+        onSelect: handleSelectUnlockedNext,
+      });
+    }
+    for (const p of otherEarlyPeriods) {
+      options.push({
+        key: p.id, label: termName(p), selected: sel(p),
+        title: 'Open for early setup — OVPAA dates not set yet',
+        right: <TermStatus>Upcoming</TermStatus>,
+        onSelect: () => pick(p.id),
+      });
+    }
+    if (activeTerm) {
+      options.push({
+        key: activeTerm.id, label: termName(activeTerm), selected: sel(activeTerm),
+        title: 'Current term',
+        right: <TermStatus>Current{termDatesPending(activeTerm) ? ' · dates not set' : ''}</TermStatus>,
+        onSelect: () => pick(activeTerm.id),
+      });
+    }
+    for (const p of pastPeriods) {
+      options.push({
+        key: p.id, label: termName(p), selected: sel(p),
+        title: 'Past term — view only',
+        right: <TermStatus>Past</TermStatus>,
+        onSelect: () => pick(p.id),
+      });
+    }
+    return (
+      <div className={styles.wrapper}>
+        <TermPicker size="lg" label={buttonLabel} disabled={empty} options={options} ariaLabel="Current term" listLabel="Terms" />
+        {chips}
+      </div>
+    );
+  }
 
   return (
     <div className={styles.wrapper} ref={wrapRef}>
@@ -396,35 +493,7 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false }) => {
         )}
       </div>
 
-      {isEarlyNextTerm && (
-        <span
-          role="status"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#1D4ED8', background: '#DBEAFE', border: '1px solid #BFDBFE', borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 500 }}
-        >
-          <Unlock size={12} aria-hidden="true" /> Next term · open early
-        </span>
-      )}
-
-      {!isEarlyNextTerm && currentPeriod && !isCurrentTermActive && (
-        <span
-          role="status"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#92400E', background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 500 }}
-        >
-          <Lock size={12} aria-hidden="true" /> Past term · view only
-        </span>
-      )}
-
-      {empty && isVpaa && !onTermsPage && (
-        <button type="button" style={linkBtn} onClick={() => navigate(TERMS_PAGE)}>
-          Create a term
-        </button>
-      )}
-
-      {empty && !isVpaa && (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#B45309', fontSize: 12, marginLeft: 4 }} title="No academic terms exist yet">
-          <AlertTriangle size={14} /> setup needed
-        </span>
-      )}
+      {chips}
     </div>
   );
 };

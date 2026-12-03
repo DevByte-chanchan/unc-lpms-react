@@ -604,7 +604,7 @@ const ProgramHeadCourseAssignment = () => {
       {/* Top toolbar — the Current Term selector stays visible even when the
           user has no program this term, so they can always switch back to a
           term where they're assigned (View Archived hides while blocked). */}
-      <TermBar enableNextTerm right={<>
+      <TermBar compact enableNextTerm right={<>
         {!noProgramAssigned && <ViewArchivedButton moduleType="course_offering_assignments" onEditStatus={onEditStatus} />}
       </>} />
 

@@ -810,7 +810,7 @@ const ProgramHeadCourses = () => {
 
       {/* Current-term selector row — term on the left, "View Archived" on the
           right (shown only when this term has archived courses). */}
-      <TermBar right={<>
+      <TermBar compact right={<>
         {periodId && archivedInTerm.length > 0 && (
           <button
             type="button"

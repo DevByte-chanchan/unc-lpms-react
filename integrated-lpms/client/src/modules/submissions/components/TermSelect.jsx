@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
-import Select from './Select.jsx'
-import { usePeriod, rankPeriod, termName } from '../../../shared/period.jsx'
+import { usePeriod, rankPeriod, termName, isEarlyNextPeriod } from '../../../shared/period.jsx'
+import TermPicker, { TermStatus } from '../../../shared/TermPicker.jsx'
 
-// The term as a pill beside the Program Documents pickers ("Term: 1st Semester 2026–2027"), the same look as the
-// Program: and Course: pills. It sets the app-wide Current Term (shared/period.jsx), as the header selector does.
+// The term beside the Program Documents pickers (Program Head): the TOS-style term pill
+// (shared/TermPicker.jsx), like every Course Assignment page. It sets the app-wide Current Term
+// (shared/period.jsx), as the header selector does. Same list as before: the current term first,
+// then the others, newest first.
 const TermSelect = () => {
   const { periods, currentPeriod, activeTerm, setCurrentPeriodId } = usePeriod()
   const ordered = useMemo(() => {
@@ -12,11 +14,27 @@ const TermSelect = () => {
     return activeTerm ? [activeTerm, ...rest] : rest
   }, [periods, activeTerm])
   if (!ordered.length) return null
+  const selected = currentPeriod || activeTerm
+  const status = (p) => {
+    if (activeTerm && p.id === activeTerm.id) return 'Current'
+    if (p.status === 'Upcoming' || isEarlyNextPeriod(p, activeTerm)) return 'Upcoming'
+    return 'Past'
+  }
   return (
-    <Select variant="pill" prefix="Term:" aria-label="Term" value={String((currentPeriod || activeTerm)?.id ?? '')}
-      onChange={e => setCurrentPeriodId(Number(e.target.value))}>
-      {ordered.map(p => <option key={p.id} value={String(p.id)}>{termName(p)}{activeTerm && p.id === activeTerm.id ? ' (current)' : ''}</option>)}
-    </Select>
+    <TermPicker
+      size="lg"
+      label={selected ? termName(selected) : 'Select term'}
+      ariaLabel="Term"
+      listLabel="Terms"
+      options={ordered.map(p => ({
+        key: p.id,
+        label: termName(p),
+        selected: Boolean(selected && p.id === selected.id),
+        title: status(p) === 'Past' ? 'Past term — view only' : `${status(p)} term`,
+        right: <TermStatus>{status(p)}</TermStatus>,
+        onSelect: () => setCurrentPeriodId(p.id),
+      }))}
+    />
   )
 }
 

@@ -1,8 +1,10 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Calendar, ChevronDown, FileText, Search, List, Grid, Check, Lock } from 'react-feather';
+import { ChevronDown, FileText, Search, List, Grid, Check, Lock } from 'react-feather';
 import { usePeriod, rankPeriod, termName } from '../../../shared/period.jsx';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import styles from '../styles/CoursesTable.module.sass';
+// The term selector is shared (src/shared/TermPicker.jsx), so other modules use the same control.
+import TermPicker from '../../../shared/TermPicker.jsx';
 
 /**
  * PAGE-02: Two-Tier Studio Header shared by Instructor and Approver
@@ -40,24 +42,17 @@ const Page02Header = ({
         return activeTerm ? [activeTerm, ...rest] : rest;
     }, [periods, activeTerm]);
 
-    const [termOpen, setTermOpen] = useState(false);
     const [examOpen, setExamOpen] = useState(false);
-    const termRef = useRef(null);
     const examRef = useRef(null);
-    const termListId = useId();
     const examListId = useId();
 
     useEffect(() => {
-        if (!termOpen && !examOpen) return undefined;
+        if (!examOpen) return undefined;
         const onMouseDown = (e) => {
-            if (termRef.current && !termRef.current.contains(e.target)) setTermOpen(false);
             if (examRef.current && !examRef.current.contains(e.target)) setExamOpen(false);
         };
         const onKeyDown = (e) => {
-            if (e.key === 'Escape') {
-                setTermOpen(false);
-                setExamOpen(false);
-            }
+            if (e.key === 'Escape') setExamOpen(false);
         };
         document.addEventListener('mousedown', onMouseDown);
         document.addEventListener('keydown', onKeyDown);
@@ -65,7 +60,7 @@ const Page02Header = ({
             document.removeEventListener('mousedown', onMouseDown);
             document.removeEventListener('keydown', onKeyDown);
         };
-    }, [termOpen, examOpen]);
+    }, [examOpen]);
 
     const selectedTermLabel = emptyPeriods
         ? 'No terms yet'
@@ -148,66 +143,24 @@ const Page02Header = ({
                         </div>
                     )}
 
-                    {/* Compact Term Selector */}
-                    <div className={styles.p02DdWrap} ref={termRef}>
-                        <button
-                            type="button"
-                            className={`${styles.p02SelectTrigger} ${termOpen ? styles.p02SelectTriggerOpen : ''}`}
-                            onClick={() => !emptyPeriods && setTermOpen((v) => !v)}
-                            disabled={emptyPeriods}
-                            aria-haspopup="listbox"
-                            aria-expanded={termOpen}
-                            aria-controls={termOpen ? termListId : undefined}
-                            aria-label={`Academic term: ${selectedTermLabel}`}
-                            title={selectedTermLabel}
-                        >
-                            <Calendar size={12.5} className={styles.p02MutedIco} aria-hidden="true" />
-                            <span className={styles.p02TriggerLabel}>{selectedTermLabel}</span>
-                            <ChevronDown size={12.5} className={styles.p02ChevIco} aria-hidden="true" />
-                        </button>
-
-                        {termOpen && !emptyPeriods && (
-                            <div
-                                id={termListId}
-                                role="listbox"
-                                aria-label="Academic terms"
-                                className={styles.p02DdMenu}
-                            >
-                                {orderedPeriods.map((p) => {
-                                    const isSelected = Boolean(currentPeriod && p.id === currentPeriod.id);
-                                    const isCurrent = Boolean(activeTerm && p.id === activeTerm.id);
-                                    return (
-                                        <button
-                                            key={p.id}
-                                            type="button"
-                                            role="option"
-                                            aria-selected={isSelected}
-                                            className={`${styles.p02DdItem} ${isSelected ? styles.p02DdItemActive : ''}`}
-                                            onClick={() => {
-                                                setCurrentPeriodId(p.id);
-                                                setTermOpen(false);
-                                            }}
-                                            title={isCurrent ? 'Current term' : 'Past term — view only'}
-                                        >
-                                            <span className={styles.p02DdItemLeft}>
-                                                {isSelected ? (
-                                                    <Check size={13} className={styles.p02DdCheck} aria-hidden="true" />
-                                                ) : (
-                                                    <span className={styles.p02DdCheckSpacer} />
-                                                )}
-                                                <span>{termName(p)}</span>
-                                            </span>
-                                            {isCurrent ? (
-                                                <span className={styles.p02DdCurrentBadge}>Current</span>
-                                            ) : (
-                                                <Lock size={12} className={styles.p02DdLockIcon} aria-hidden="true" />
-                                            )}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
+                    {/* Compact Term Selector (shared/TermPicker.jsx) */}
+                    <TermPicker
+                        label={selectedTermLabel}
+                        disabled={emptyPeriods}
+                        options={orderedPeriods.map((p) => {
+                            const isCurrent = Boolean(activeTerm && p.id === activeTerm.id);
+                            return {
+                                key: p.id,
+                                label: termName(p),
+                                selected: Boolean(currentPeriod && p.id === currentPeriod.id),
+                                title: isCurrent ? 'Current term' : 'Past term — view only',
+                                right: isCurrent
+                                    ? <span className={styles.p02DdCurrentBadge}>Current</span>
+                                    : <Lock size={12} className={styles.p02DdLockIcon} aria-hidden="true" />,
+                                onSelect: () => setCurrentPeriodId(p.id),
+                            };
+                        })}
+                    />
 
                     {/* View Mode Switcher positioned directly to the right of the Term selector */}
                     {showRail && typeof onViewModeChange === 'function' && (

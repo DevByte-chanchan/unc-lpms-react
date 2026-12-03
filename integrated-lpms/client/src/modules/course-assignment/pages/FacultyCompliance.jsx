@@ -122,7 +122,7 @@ const FacultyCompliance = () => {
           {data && !data.can_issue_nte ? ' View only.' : ' On an overdue item you can issue a Notice to Explain (once per item).'}
         </div>
       </div>
-      <TermBar />
+      <TermBar compact />
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', margin: '12px 0' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #D1D5DB', borderRadius: 8, padding: '0 10px', height: 36, minWidth: 240, background: '#FFFFFF' }}>
