@@ -1001,6 +1001,55 @@
   border: 2px solid #EA1212 !important
   box-shadow: 0 0 0 1px #EA1212
 
+.aoOutputSectionBlock
+  border-radius: 8px
+  border: 1px solid transparent
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease
+
+.aoOutputSectionSelectable
+  cursor: pointer
+  padding: 10px 12px
+  margin: -10px -12px
+  border-color: #E5E7EB
+  border-style: dashed
+
+  &:hover
+    border-style: solid
+    border-color: #EA1212
+    background-color: #FEF2F2
+    box-shadow: 0 0 0 1px #EA1212
+
+.aoOutputRubricSelectable
+  cursor: pointer
+  padding: 10px 12px
+  margin: -10px -12px
+  border-color: #E5E7EB
+  border-style: dashed
+
+  &:hover:not(:has(.aoRowSelectable:hover))
+    border-style: solid
+    border-color: #EA1212
+    background-color: #FEF2F2
+    box-shadow: 0 0 0 1px #EA1212
+
+.aoOutputSectionActive
+  padding: 10px 12px
+  margin: -10px -12px
+  border: 2px solid #EA1212 !important
+  border-style: solid !important
+  background-color: #FEF2F2
+  box-shadow: 0 0 0 1px #EA1212
+
+.aoOutputCommentHint
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  font-size: 11px
+  font-weight: 600
+  color: #6B7280
+  letter-spacing: 0.01em
+  margin-bottom: 6px
+
 // ─── Clean In-App Assessment Preview Layout ──────────────────────────────────
 .builderGridHeader, .builderGridRow
   display: grid
@@ -1253,27 +1302,36 @@
 
 .aoMatrixScroll
   overflow-x: auto
-  border-top: 1px solid #E5E7EB
 
 .aoMatrixGridHead, .aoMatrixGridRow
   display: grid
   gap: 1px
   background: #E5E7EB
 
+.aoMatrixGridHead
+  border-bottom: 1px solid #E5E7EB
+
+.aoMatrixGridRow
+  border-bottom: 1px solid #F1F5F9
+
+  &:last-child
+    border-bottom: none
+
 .aoMatrixGridHead > span
   background: #F8FAFC
-  padding: 5px 8px
-  font-size: 10.5px
+  padding: 10px 14px
+  font-size: 11px
   font-weight: 700
+  letter-spacing: 0.04em
   text-transform: uppercase
   color: #475569
 
 .aoMatrixGridRow > div
   background: #FFFFFF
-  padding: 6px 8px
-  font-size: 11.5px
-  color: #475569
-  line-height: 1.4
+  padding: 12px 14px
+  font-size: 12.5px
+  color: #334155
+  line-height: 1.55
 
 .aoGuideBox
   margin-top: 2px

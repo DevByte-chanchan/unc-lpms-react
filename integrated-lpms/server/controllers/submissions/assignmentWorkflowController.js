@@ -689,7 +689,7 @@ exports.getReviewRecord = async (req, res, next) => {
         return { date: l.createdAt, action: RR_ACTION[action] || action, name: l.actor_name || null, roleLabel: RR_ROLE[role] || l.actor_role, note: l.note || null, inChain: role !== 'INDUSTRY_CONSULTANT' };
       }).concat(db.NteRecord ? (await db.NteRecord.findAll({ where: { pc_offering_id: pcId }, raw: true })).map((n) => ({
         date: n.nte_issued_at, action: 'Notice to Explain issued', name: n.issued_by_name || null, roleLabel: RR_ROLE.PROGRAM_HEAD,
-        note: `To ${n.faculty_name} for late ${n.item}${n.due_date ? ` (due ${n.due_date})` : ''}.`, inChain: false,
+        note: `To ${n.faculty_name} for late ${(require('../../services/complianceService').ITEMS.find((i) => i.key === n.item) || {}).label || n.item}${n.due_date ? ` (due ${n.due_date})` : ''}.`, inChain: false,
       })) : []).sort((a, b) => new Date(a.date) - new Date(b.date)),
       comments: (assignment?.comments || []).map(plain).sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt)).map((c) => {
         const role = String(c.commenter_role || '').toUpperCase();

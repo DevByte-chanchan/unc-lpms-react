@@ -730,6 +730,7 @@ const AssessmentBuilder = ({
     const renderObjectiveList = () => builderItems.map((item, idx) => renderObjectiveCard(item, idx));
 
     const renderObjectiveCard = (item, idx) => {
+        const itemKey = item._clientKey || item.id;
         const itemType = OBJECTIVE_ITEM_TYPES.some(t => t.value === item.itemType) ? item.itemType : 'multiple_choice';
         const details = item.details || {};
         const choices = Array.isArray(details.choices) && details.choices.length >= 2
@@ -753,12 +754,12 @@ const AssessmentBuilder = ({
             const clean = String(raw || '').trim();
             if (!clean) return;
             if (acceptedAnswers.some(a => a.toLowerCase() === clean.toLowerCase())) {
-                setChipDraftById(prev => ({ ...prev, [item.id]: '' }));
+                setChipDraftById(prev => ({ ...prev, [itemKey]: '' }));
                 return;
             }
             const next = [...acceptedAnswers, clean];
             updateDetails(item, { acceptedAnswers: next, answerKey: next[0] || '' });
-            setChipDraftById(prev => ({ ...prev, [item.id]: '' }));
+            setChipDraftById(prev => ({ ...prev, [itemKey]: '' }));
         };
 
         const removeAcceptedAnswer = (idxToRemove) => {
@@ -801,7 +802,7 @@ const AssessmentBuilder = ({
 
         return (
             <div
-                key={item.id}
+                key={item._clientKey || item.id}
                 className={`${styles.itemCard} ${isAiItem ? styles.aiSuggestedItemCard : ''} ${hasIssues ? styles.itemCardIncomplete : ''}`}
                 data-item-id={item.id}
                 data-co={coData?.co}
@@ -1056,26 +1057,26 @@ const AssessmentBuilder = ({
                                         <input
                                             type="text"
                                             className={styles.chipInput}
-                                            value={chipDraftById[item.id] ?? ''}
+                                            value={chipDraftById[itemKey] ?? ''}
                                             placeholder={acceptedAnswers.length === 0 ? 'Type expected answer and press Enter…' : 'Add variant (e.g., acronym)…'}
-                                            onChange={e => setChipDraftById(prev => ({ ...prev, [item.id]: e.target.value }))}
+                                            onChange={e => setChipDraftById(prev => ({ ...prev, [itemKey]: e.target.value }))}
                                             onKeyDown={e => {
                                                 if (e.key === 'Enter' || e.key === ',') {
                                                     e.preventDefault();
-                                                    addAcceptedAnswer(chipDraftById[item.id]);
+                                                    addAcceptedAnswer(chipDraftById[itemKey]);
                                                 }
                                             }}
                                             onBlur={() => {
-                                                if ((chipDraftById[item.id] || '').trim()) {
-                                                    addAcceptedAnswer(chipDraftById[item.id]);
+                                                if ((chipDraftById[itemKey] || '').trim()) {
+                                                    addAcceptedAnswer(chipDraftById[itemKey]);
                                                 }
                                             }}
                                         />
-                                        {(chipDraftById[item.id] || '').trim() && (
+                                        {(chipDraftById[itemKey] || '').trim() && (
                                             <button
                                                 type="button"
                                                 className={styles.quietLinkBtn}
-                                                onMouseDown={e => { e.preventDefault(); addAcceptedAnswer(chipDraftById[item.id]); }}
+                                                onMouseDown={e => { e.preventDefault(); addAcceptedAnswer(chipDraftById[itemKey]); }}
                                             >
                                                 Add
                                             </button>
@@ -1154,43 +1155,43 @@ const AssessmentBuilder = ({
                                             <input
                                                 type="text"
                                                 className={styles.chipInput}
-                                                value={distractorDraftById[item.id] ?? ''}
+                                                value={distractorDraftById[itemKey] ?? ''}
                                                 placeholder="Add distractor + Enter…"
-                                                onChange={e => setDistractorDraftById(prev => ({ ...prev, [item.id]: e.target.value }))}
+                                                onChange={e => setDistractorDraftById(prev => ({ ...prev, [itemKey]: e.target.value }))}
                                                 onKeyDown={e => {
                                                     if (e.key === 'Enter') {
                                                         e.preventDefault();
-                                                        const v = (distractorDraftById[item.id] || '').trim();
+                                                        const v = (distractorDraftById[itemKey] || '').trim();
                                                         if (v) {
                                                             if (!distractors.some(d => d.toLowerCase() === v.toLowerCase())) {
                                                                 commitMatching(pairs, pointsPerPair, [...distractors, v]);
                                                             }
-                                                            setDistractorDraftById(prev => ({ ...prev, [item.id]: '' }));
+                                                            setDistractorDraftById(prev => ({ ...prev, [itemKey]: '' }));
                                                         }
                                                     }
                                                 }}
                                                 onBlur={() => {
-                                                    const v = (distractorDraftById[item.id] || '').trim();
+                                                    const v = (distractorDraftById[itemKey] || '').trim();
                                                     if (v) {
                                                         if (!distractors.some(d => d.toLowerCase() === v.toLowerCase())) {
                                                             commitMatching(pairs, pointsPerPair, [...distractors, v]);
                                                         }
-                                                        setDistractorDraftById(prev => ({ ...prev, [item.id]: '' }));
+                                                        setDistractorDraftById(prev => ({ ...prev, [itemKey]: '' }));
                                                     }
                                                 }}
                                             />
-                                            {(distractorDraftById[item.id] || '').trim() && (
+                                            {(distractorDraftById[itemKey] || '').trim() && (
                                                 <button
                                                     type="button"
                                                     className={styles.quietLinkBtn}
                                                     onMouseDown={e => {
                                                         e.preventDefault();
-                                                        const v = (distractorDraftById[item.id] || '').trim();
+                                                        const v = (distractorDraftById[itemKey] || '').trim();
                                                         if (v) {
                                                             if (!distractors.some(d => d.toLowerCase() === v.toLowerCase())) {
                                                                 commitMatching(pairs, pointsPerPair, [...distractors, v]);
                                                             }
-                                                            setDistractorDraftById(prev => ({ ...prev, [item.id]: '' }));
+                                                            setDistractorDraftById(prev => ({ ...prev, [itemKey]: '' }));
                                                         }
                                                     }}
                                                 >
@@ -1334,7 +1335,8 @@ const AssessmentBuilder = ({
             }]
             : (Array.isArray(effectiveDetails.criteria) ? effectiveDetails.criteria : []);
 
-        const showMatrix = Boolean(expandedLevelsByTask[item.id]);
+        const itemKey = item._clientKey || item.id;
+        const showMatrix = Boolean(expandedLevelsByTask[itemKey]);
         const promptValue = isLegacyCriterion ? (details.taskPrompt || '') : (item.instruction || '');
         const hasIssues = (itemIssuesById[item.id] || []).length > 0;
         const rawScale = Number(effectiveDetails.scaleLevels) || (criteria[0]?.levels?.length) || (effectiveDetails.holisticLevels?.length) || 3;
@@ -1566,7 +1568,7 @@ const AssessmentBuilder = ({
 
         return (
             <div
-                key={item.id}
+                key={item._clientKey || item.id}
                 className={`${styles.itemCard} ${isAiItem ? styles.aiSuggestedItemCard : ''} ${hasIssues ? styles.itemCardIncomplete : ''}`}
                 data-item-id={item.id}
                 data-co={coData?.co}
@@ -1813,16 +1815,16 @@ const AssessmentBuilder = ({
                                         <button
                                             type="button"
                                             className={`${styles.optInRubricBtn} ${styles.optInRubricLinkBtn}`}
-                                            aria-expanded={openCopyMenuId === item.id}
-                                            onClick={() => setOpenCopyMenuId(prev => prev === item.id ? null : item.id)}
+                                            aria-expanded={openCopyMenuId === itemKey}
+                                            onClick={() => setOpenCopyMenuId(prev => prev === itemKey ? null : itemKey)}
                                             title="Copy a rubric from any task in this TOS and customize it independently"
                                         >
                                             <Copy size={12} /> Copy existing rubric
-                                            {openCopyMenuId === item.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                            {openCopyMenuId === itemKey ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                                         </button>
                                     )}
                                 </div>
-                                {openCopyMenuId === item.id && copyableRubrics.length > 1 && (
+                                {openCopyMenuId === itemKey && copyableRubrics.length > 1 && (
                                     <div className={styles.copyRubricPicker} role="menu" aria-label="Choose a rubric to copy">
                                         <div className={styles.copyRubricPickerHint}>
                                             Copies criteria &amp; levels into this task so you can adjust points independently.
@@ -2077,7 +2079,7 @@ const AssessmentBuilder = ({
                                                 <button
                                                     type="button"
                                                     className={styles.quietLinkBtn}
-                                                    onClick={() => setExpandedLevelsByTask(prev => ({ ...prev, [item.id]: !prev[item.id] }))}
+                                                    onClick={() => setExpandedLevelsByTask(prev => ({ ...prev, [itemKey]: !prev[itemKey] }))}
                                                 >
                                                     <Sliders size={12} /> {showMatrix ? 'Hide performance scale' : `Add performance scale (${scaleCount} levels · optional)`}
                                                 </button>

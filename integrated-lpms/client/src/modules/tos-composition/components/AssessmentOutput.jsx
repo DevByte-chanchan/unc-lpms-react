@@ -180,6 +180,7 @@ export default function AssessmentOutput({
     activeScope = null,
     onFileClick = null,
     onRowClick = null,
+    onOutputSectionClick = null,
     attachments: propAttachments = null,
     enableAiCheck = false,
     allowDownload = false,
@@ -196,6 +197,7 @@ export default function AssessmentOutput({
     const [previewFile, setPreviewFile] = useState(null);
     const [collapsedCOs, setCollapsedCOs] = useState(new Set());
     const [collapsedILOs, setCollapsedILOs] = useState(new Set());
+    const [expandedOutputCOs, setExpandedOutputCOs] = useState(new Set());
     const [expandedMatrixById, setExpandedMatrixById] = useState({});
     const [alignmentByIlo, setAlignmentByIlo] = useState({});
     const [alignmentOpenByIlo, setAlignmentOpenByIlo] = useState({});
@@ -254,6 +256,16 @@ export default function AssessmentOutput({
         });
     };
 
+    const isOutputCoExpanded = (coName) => expandedOutputCOs.has(coName);
+    const toggleOutputCO = (coName) => {
+        setExpandedOutputCOs(prev => {
+            const next = new Set(prev);
+            if (next.has(coName)) next.delete(coName);
+            else next.add(coName);
+            return next;
+        });
+    };
+
     useEffect(() => {
         if (!targetScope) return;
         let targetCo = targetScope.co;
@@ -270,6 +282,12 @@ export default function AssessmentOutput({
                 if (!prev.has(targetCo)) return prev;
                 const next = new Set(prev);
                 next.delete(targetCo);
+                return next;
+            });
+            setExpandedOutputCOs(prev => {
+                if (prev.has(targetCo)) return prev;
+                const next = new Set(prev);
+                next.add(targetCo);
                 return next;
             });
         }
@@ -388,7 +406,6 @@ export default function AssessmentOutput({
                 <div className={layout.aoDocItemHead}>
                     <div className={layout.aoDocItemHeadLeft}>
                         <span className={layout.aoDocNum}>Item {qNum}</span>
-                        {typeBadge && <span className={layout.aoMetaPill}>{typeBadge}</span>}
                         {row.cognitiveLevel && (
                             <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>{row.cognitiveLevel}</span>
                         )}
@@ -517,9 +534,6 @@ export default function AssessmentOutput({
                     <div className={layout.aoDocItemHeadLeft}>
                         <span className={layout.aoDocNum}>Item {tNum}</span>
                         {details.title && <span className={layout.aoDocTitle}>· {details.title}</span>}
-                        <span className={`${layout.aoMetaPill} ${layout.aoMetaPillTask}`}>
-                            {isEssayItemType(row.itemType) ? 'Essay' : 'Task / Output'} · {methodBadgeLabel}
-                        </span>
                         {row.cognitiveLevel && (
                             <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>{row.cognitiveLevel}</span>
                         )}
@@ -684,8 +698,8 @@ export default function AssessmentOutput({
         const instAtt = spec.instructionAttachmentId ? attachmentsById[Number(spec.instructionAttachmentId)] : null;
         const rubricAtt = spec.rubricAttachmentId ? attachmentsById[Number(spec.rubricAttachmentId)] : null;
         const totalOutPts = outputCriteria.reduce((s, c) => s + (Number(c.points) || 0), 0);
-        const hasMatrix = outputCriteria.some(c => Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim()));
-        const showMatrix = Boolean(expandedMatrixById.__unifiedOutput);
+        const hasMatrix = spec.scaleEnabled !== false && outputCriteria.some(c => Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim()));
+        const showMatrix = hasMatrix && Boolean(expandedMatrixById.__unifiedOutput);
 
         const writtenCoSet = new Set((writtenOutcomeData || []).map(c => c.co));
         const outputByCo = [];
@@ -699,7 +713,7 @@ export default function AssessmentOutput({
             }
             coMap.get(ilo.co).ilos.push(ilo);
         });
-        const rubricCols = 'minmax(160px, 0.9fr) minmax(240px, 1.85fr) 92px 96px 52px';
+        const rubricCols = 'minmax(165px, 0.95fr) minmax(240px, 1.9fr) 90px 90px 48px';
 
         return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: effectiveFormat === 'mixed' ? 16 : 0 }}>
@@ -709,91 +723,65 @@ export default function AssessmentOutput({
                     </div>
                 )}
                 <div className={layout.coBlock}>
-                    <div className={layout.coHeader}>
-                        <div className={layout.coHeaderLeft}>
-                            <span className={layout.coTitle}>
-                                {spec.title || 'Performance / Output Assessment'}
-                            </span>
-                        </div>
-                        <span className={layout.coPts}>{totalOutPts} pts</span>
-                    </div>
-                    <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-                        {/* Clean Student Instructions */}
-                        {spec.instructionMode === 'file' ? (
-                            <>
-                                <InlineAttChip att={instAtt} label="Student instructions file" allowDownload={allowDownload} />
-                                {spec.instructions && <div className={layout.aoPromptText}>{spec.instructions}</div>}
-                            </>
-                        ) : (
-                            <div className={layout.aoPromptText} style={{ whiteSpace: 'pre-wrap' }}>
-                                {spec.instructions || 'No student instructions provided.'}
-                            </div>
-                        )}
-
-                        {rubricAtt && (
-                            <InlineAttChip att={rubricAtt} label="Scoring rubric file" allowDownload={allowDownload} />
-                        )}
-
-                        {/* Assessed Outcomes — clean list with ILO descriptions, no redundant CO repeat when already shown in Part I */}
-                        <div style={{
-                            border: '1px solid #E5E7EB',
-                            borderRadius: 8,
-                            overflow: 'hidden',
-                            background: '#FFFFFF'
-                        }}>
-                            <div style={{
-                                padding: '7px 14px',
-                                background: '#F8FAFC',
-                                borderBottom: '1px solid #E5E7EB',
-                                fontSize: 11,
-                                fontWeight: 700,
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.04em',
-                                color: '#64748B'
-                            }}>
-                                Assessed Learning Outcomes
-                            </div>
-                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                {outputByCo.map((grp, gIdx) => {
-                                    const showCoHeader = !writtenCoSet.has(grp.co);
-                                    return (
-                                        <div key={grp.co} style={{ borderTop: gIdx > 0 ? '1px solid #E5E7EB' : 'none' }}>
-                                            {showCoHeader && (
-                                                <div
-                                                    id={`co-header-${grp.co}`}
-                                                    style={{
-                                                        padding: '8px 14px 4px',
-                                                        background: '#FAFAFA',
-                                                        fontSize: 12.5,
-                                                        fontWeight: 700,
-                                                        color: '#111827'
-                                                    }}
-                                                >
-                                                    {grp.co}{grp.description ? ` · ${grp.description}` : ''}
-                                                </div>
-                                            )}
+                    {/* Collapsible CO3 / CO4 Outcome Dropdowns (2 clean lines by default, expands to covered ILOs) */}
+                    <div style={{ borderBottom: '1px solid #E5E7EB', background: '#FFFFFF' }}>
+                        {outputByCo.map((grp, gIdx) => {
+                            const expanded = isOutputCoExpanded(grp.co);
+                            const coOutPts = grp.ilos.reduce((s, i) => s + (Number(i.items) || 0), 0);
+                            return (
+                                <div key={grp.co} style={{ borderTop: gIdx > 0 ? '1px solid #E5E7EB' : 'none' }}>
+                                    <div
+                                        id={`co-header-${grp.co}`}
+                                        className={layout.coHeader}
+                                        onClick={() => toggleOutputCO(grp.co)}
+                                        style={{
+                                            cursor: 'pointer',
+                                            borderBottom: expanded ? '1px solid #F3F4F6' : 'none'
+                                        }}
+                                    >
+                                        <div className={layout.coHeaderLeft}>
+                                            <button
+                                                type="button"
+                                                className={layout.aoCollapseBtn}
+                                                onClick={e => {
+                                                    e.stopPropagation();
+                                                    toggleOutputCO(grp.co);
+                                                }}
+                                                aria-expanded={expanded}
+                                                aria-label={`${expanded ? 'Collapse' : 'Expand'} ${grp.co}`}
+                                            >
+                                                {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                            </button>
+                                            <span className={layout.coTitle}>
+                                                {grp.co}{grp.description ? ` · ${grp.description}` : ''}
+                                            </span>
+                                        </div>
+                                        <span className={layout.coPts}>
+                                            {coOutPts} {coOutPts === 1 ? 'pt' : 'pts'}
+                                        </span>
+                                    </div>
+                                    {expanded && (
+                                        <div style={{ background: '#FFFFFF', padding: '4px 16px 8px 40px' }}>
                                             {grp.ilos.map((ilo, iIdx) => {
                                                 const iloKey = `${ilo.co}|${ilo.id}`;
                                                 const alignState = enableAiCheck ? (alignmentByIlo[iloKey] || null) : null;
-                                                const firstOfCoAndNoHeader = !showCoHeader && iIdx === 0;
                                                 return (
                                                     <div
                                                         key={iloKey}
-                                                        id={firstOfCoAndNoHeader ? `co-header-${grp.co}` : undefined}
                                                         data-ilo-header={iloKey}
                                                         style={{
                                                             display: 'flex',
                                                             alignItems: 'flex-start',
                                                             justifyContent: 'space-between',
                                                             gap: 12,
-                                                            padding: '9px 14px',
-                                                            borderTop: (iIdx > 0 || showCoHeader) ? '1px solid #F3F4F6' : 'none'
+                                                            padding: '8px 0',
+                                                            borderTop: iIdx > 0 ? '1px solid #F3F4F6' : 'none'
                                                         }}
                                                     >
                                                         <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
                                                             <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                                                                 <span style={{ fontSize: 12.5, fontWeight: 700, color: '#111827' }}>
-                                                                    {showCoHeader ? ilo.id : `${ilo.co} · ${ilo.id}`}
+                                                                    {ilo.id}
                                                                 </span>
                                                                 {ilo.bloomLevel && (
                                                                     <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>
@@ -823,11 +811,14 @@ export default function AssessmentOutput({
                                                 );
                                             })}
                                         </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
 
+                    {/* Output Deliverable Body: Project Title + Instructions + Scoring Rubric */}
+                    <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
                         {enableAiCheck && outputIlos.map(ilo => {
                             const iloKey = `${ilo.co}|${ilo.id}`;
                             const alignState = alignmentByIlo[iloKey];
@@ -842,125 +833,232 @@ export default function AssessmentOutput({
                             );
                         })}
 
-                        {/* Scoring Rubric Table — balanced widths & generous spacing */}
-                        <div className={layout.aoSubTable}>
-                            {!showMatrix ? (
-                                <>
-                                    <div
-                                        className={layout.aoRubricHead}
-                                        style={{ gridTemplateColumns: rubricCols, columnGap: 18, padding: '9px 14px' }}
-                                    >
-                                        <span>Criterion</span>
-                                        <span>What is assessed</span>
-                                        <span>CO · ILO</span>
-                                        <span>Bloom&apos;s</span>
-                                        <span style={{ textAlign: 'right' }}>Pts</span>
+                        {/* Output Instructions / Guide (commentable as a whole when addingComment is active) */}
+                        {(() => {
+                            const isInstActive = Boolean(
+                                activeScope && (
+                                    activeScope.outputSection === 'instructions' ||
+                                    activeScope.cognitiveLevel === 'Output Instructions'
+                                )
+                            );
+                            const canSelectOutputSection = Boolean(addingComment && onOutputSectionClick);
+                            return (
+                                <div
+                                    data-output-section="instructions"
+                                    className={`${layout.aoOutputSectionBlock}${canSelectOutputSection ? ` ${layout.aoOutputSectionSelectable}` : ''}${isInstActive ? ` ${layout.aoOutputSectionActive}` : ''}`}
+                                    style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                                    title={canSelectOutputSection ? 'Click to comment on the performance/output instructions' : undefined}
+                                    onClick={e => {
+                                        if (canSelectOutputSection) {
+                                            e.stopPropagation();
+                                            onOutputSectionClick('instructions');
+                                        }
+                                    }}
+                                >
+                                    {canSelectOutputSection && (
+                                        <div className={layout.aoOutputCommentHint}>
+                                            Output Instructions · Click to comment on instructions
+                                        </div>
+                                    )}
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                                        <div style={{ fontSize: 14.5, fontWeight: 700, color: '#111827', lineHeight: 1.4 }}>
+                                            {spec.title || 'Performance / Output Assessment'}
+                                        </div>
+                                        <span className={layout.aoDocPts}>{totalOutPts} {totalOutPts === 1 ? 'pt' : 'pts'}</span>
                                     </div>
-                                    {outputCriteria.map((crit, ci) => {
-                                        const d = crit.details || {};
-                                        const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(crit.id);
-                                        const coObj = outcomeData.find(c => c.co === crit.co) || { co: crit.co };
-                                        const iloObj = coObj.ilos?.find(i => i.id === crit.ilo) || { id: crit.ilo };
-                                        return (
-                                            <div
-                                                key={crit.id}
-                                                data-item-id={crit.id}
-                                                data-co={crit.co}
-                                                data-ilo={crit.ilo}
-                                                data-cog={crit.cognitiveLevel}
-                                                className={`${layout.aoRubricRow}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`}
-                                                style={{
-                                                    gridTemplateColumns: rubricCols,
-                                                    columnGap: 18,
-                                                    padding: '10px 14px',
-                                                    alignItems: 'start',
-                                                    cursor: addingComment && onRowClick ? 'pointer' : 'default'
-                                                }}
-                                                onClick={e => {
-                                                    if (addingComment && onRowClick) {
-                                                        e.stopPropagation();
-                                                        onRowClick(null, coObj, iloObj, crit);
-                                                    }
-                                                }}
-                                            >
-                                                <strong style={{ color: '#111827', lineHeight: 1.45 }}>
-                                                    {d.criterionName || crit.instruction || `Criterion ${ci + 1}`}
-                                                </strong>
-                                                <span style={{ color: '#374151', lineHeight: 1.5 }}>{d.description || '—'}</span>
-                                                <span style={{ whiteSpace: 'nowrap', color: '#4B5563' }}>{crit.co} · {crit.ilo}</span>
-                                                <span style={{ color: '#4338CA', fontWeight: 600, whiteSpace: 'nowrap' }}>{crit.cognitiveLevel || '—'}</span>
-                                                <span style={{ fontWeight: 700, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#111827' }}>{crit.points || 0}</span>
-                                            </div>
-                                        );
-                                    })}
-                                </>
-                            ) : (
-                                <div className={layout.aoMatrixScroll}>
-                                    <div
-                                        className={layout.aoMatrixGridHead}
-                                        style={{ gridTemplateColumns: `minmax(150px, 1.15fr) repeat(${levelHeaders.length}, minmax(120px, 1fr))` }}
-                                    >
-                                        <span>Criterion</span>
-                                        {levelHeaders.map((lbl, hi) => <span key={hi}>{lbl || defaultHeaders[hi]}</span>)}
-                                    </div>
-                                    {outputCriteria.map((crit, ci) => {
-                                        const d = crit.details || {};
-                                        const lvls = normalizeCriteriaLevels(d.levels, scaleCount, levelHeaders);
-                                        const bandList = getRubricPointBandList(crit.points, scaleCount);
-                                        const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(crit.id);
-                                        const coObj = outcomeData.find(c => c.co === crit.co) || { co: crit.co };
-                                        const iloObj = coObj.ilos?.find(i => i.id === crit.ilo) || { id: crit.ilo };
-                                        return (
-                                            <div
-                                                key={crit.id}
-                                                data-item-id={crit.id}
-                                                data-co={crit.co}
-                                                data-ilo={crit.ilo}
-                                                data-cog={crit.cognitiveLevel}
-                                                className={`${layout.aoMatrixGridRow}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`}
-                                                style={{
-                                                    gridTemplateColumns: `minmax(150px, 1.15fr) repeat(${levelHeaders.length}, minmax(120px, 1fr))`,
-                                                    cursor: addingComment && onRowClick ? 'pointer' : 'default'
-                                                }}
-                                                onClick={e => {
-                                                    if (addingComment && onRowClick) {
-                                                        e.stopPropagation();
-                                                        onRowClick(null, coObj, iloObj, crit);
-                                                    }
-                                                }}
-                                            >
-                                                <div>
-                                                    <strong style={{ display: 'block', color: '#111827' }}>{d.criterionName || crit.instruction || `Criterion ${ci + 1}`}</strong>
-                                                    <span style={{ fontSize: 10.5, color: '#4338CA', fontWeight: 600 }}>
-                                                        {crit.co} · {crit.ilo} · {crit.cognitiveLevel} · {crit.points} pts
-                                                    </span>
+
+                                    {spec.instructionMode === 'file' ? (
+                                        <>
+                                            <InlineAttChip att={instAtt} label="Student instructions file" allowDownload={allowDownload} />
+                                            {spec.instructions && <div className={layout.aoPromptText}>{spec.instructions}</div>}
+                                        </>
+                                    ) : (
+                                        <div className={layout.aoPromptText} style={{ whiteSpace: 'pre-wrap' }}>
+                                            {spec.instructions || 'No student instructions provided.'}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })()}
+
+                        {/* Whole Scoring Rubric Container (commentable as a whole, while individual criterion rows remain selectable) */}
+                        {(() => {
+                            const isRubricActive = Boolean(
+                                activeScope && (
+                                    activeScope.outputSection === 'rubric' ||
+                                    activeScope.cognitiveLevel === 'Scoring Rubric'
+                                )
+                            );
+                            const canSelectOutputSection = Boolean(addingComment && onOutputSectionClick);
+                            return (
+                                <div
+                                    data-output-section="rubric"
+                                    className={`${layout.aoOutputSectionBlock}${canSelectOutputSection ? ` ${layout.aoOutputRubricSelectable}` : ''}${isRubricActive ? ` ${layout.aoOutputSectionActive}` : ''}`}
+                                    style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                                    title={canSelectOutputSection ? 'Click rubric header/frame to comment on the whole rubric, or click a specific criterion row' : undefined}
+                                    onClick={e => {
+                                        if (canSelectOutputSection) {
+                                            e.stopPropagation();
+                                            onOutputSectionClick('rubric');
+                                        }
+                                    }}
+                                >
+                                    {canSelectOutputSection && (
+                                        <div className={layout.aoOutputCommentHint}>
+                                            Scoring Rubric · Click here to comment on the whole rubric, or select a criterion below
+                                        </div>
+                                    )}
+                                    {rubricAtt && (
+                                        <InlineAttChip att={rubricAtt} label="Scoring rubric file" allowDownload={allowDownload} />
+                                    )}
+
+                                    {/* Scoring Rubric Table — balanced widths, clean PTS alignment & airy matrix */}
+                                    <div className={layout.aoSubTable}>
+                                        {!showMatrix ? (
+                                            <>
+                                                <div
+                                                    className={layout.aoRubricHead}
+                                                    style={{ gridTemplateColumns: rubricCols, columnGap: 14, padding: '10px 14px' }}
+                                                >
+                                                    <span>Criterion</span>
+                                                    <span>What is assessed</span>
+                                                    <span>CO · ILO</span>
+                                                    <span>Bloom&apos;s</span>
+                                                    <span>Pts</span>
                                                 </div>
-                                                {lvls.map((lv, li) => (
-                                                    <div key={li}>
-                                                        {bandList[li] && (
-                                                            <div style={{ fontSize: 10, fontWeight: 700, color: '#6D28D9', marginBottom: 2 }}>{bandList[li]}</div>
-                                                        )}
-                                                        <span>{lv.desc || '—'}</span>
-                                                    </div>
-                                                ))}
+                                                {outputCriteria.map((crit, ci) => {
+                                                    const d = crit.details || {};
+                                                    const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(crit.id);
+                                                    const coObj = outcomeData.find(c => c.co === crit.co) || { co: crit.co };
+                                                    const iloObj = coObj.ilos?.find(i => i.id === crit.ilo) || { id: crit.ilo };
+                                                    return (
+                                                        <div
+                                                            key={crit.id}
+                                                            data-item-id={crit.id}
+                                                            data-co={crit.co}
+                                                            data-ilo={crit.ilo}
+                                                            data-cog={crit.cognitiveLevel}
+                                                            className={`${layout.aoRubricRow}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`}
+                                                            style={{
+                                                                gridTemplateColumns: rubricCols,
+                                                                columnGap: 14,
+                                                                padding: '10px 14px',
+                                                                alignItems: 'start',
+                                                                cursor: addingComment && onRowClick ? 'pointer' : 'default'
+                                                            }}
+                                                            onClick={e => {
+                                                                if (addingComment && onRowClick) {
+                                                                    e.stopPropagation();
+                                                                    onRowClick(null, coObj, iloObj, crit);
+                                                                }
+                                                            }}
+                                                        >
+                                                            <strong style={{ color: '#111827', lineHeight: 1.45 }}>
+                                                                {d.criterionName || crit.instruction || `Criterion ${ci + 1}`}
+                                                            </strong>
+                                                            <span style={{ color: '#374151', lineHeight: 1.5 }}>{d.description || '—'}</span>
+                                                            <span style={{ whiteSpace: 'nowrap', color: '#4B5563' }}>{crit.co} · {crit.ilo}</span>
+                                                            <span style={{ color: '#4338CA', fontWeight: 600, whiteSpace: 'nowrap' }}>{crit.cognitiveLevel || '—'}</span>
+                                                            <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#111827' }}>{crit.points || 0}</span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </>
+                                        ) : (
+                                            <div className={layout.aoMatrixScroll}>
+                                                <div
+                                                    className={layout.aoMatrixGridHead}
+                                                    style={{ gridTemplateColumns: `minmax(180px, 1.2fr) repeat(${levelHeaders.length}, minmax(140px, 1fr))` }}
+                                                >
+                                                    <span>Criterion</span>
+                                                    {levelHeaders.map((lbl, hi) => <span key={hi}>{lbl || defaultHeaders[hi]}</span>)}
+                                                </div>
+                                                {outputCriteria.map((crit, ci) => {
+                                                    const d = crit.details || {};
+                                                    const lvls = normalizeCriteriaLevels(d.levels, scaleCount, levelHeaders);
+                                                    const bandList = getRubricPointBandList(crit.points, scaleCount);
+                                                    const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(crit.id);
+                                                    const coObj = outcomeData.find(c => c.co === crit.co) || { co: crit.co };
+                                                    const iloObj = coObj.ilos?.find(i => i.id === crit.ilo) || { id: crit.ilo };
+                                                    return (
+                                                        <div
+                                                            key={crit.id}
+                                                            data-item-id={crit.id}
+                                                            data-co={crit.co}
+                                                            data-ilo={crit.ilo}
+                                                            data-cog={crit.cognitiveLevel}
+                                                            className={`${layout.aoMatrixGridRow}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`}
+                                                            style={{
+                                                                gridTemplateColumns: `minmax(180px, 1.2fr) repeat(${levelHeaders.length}, minmax(140px, 1fr))`,
+                                                                cursor: addingComment && onRowClick ? 'pointer' : 'default'
+                                                            }}
+                                                            onClick={e => {
+                                                                if (addingComment && onRowClick) {
+                                                                    e.stopPropagation();
+                                                                    onRowClick(null, coObj, iloObj, crit);
+                                                                }
+                                                            }}
+                                                        >
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                                                <strong style={{ color: '#111827', fontSize: 13, lineHeight: 1.4 }}>
+                                                                    {d.criterionName || crit.instruction || `Criterion ${ci + 1}`}
+                                                                </strong>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                                                    <span style={{ fontSize: 11.5, fontWeight: 500, color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                                                                        {crit.co} · {crit.ilo} · {crit.points} {Number(crit.points) === 1 ? 'pt' : 'pts'}
+                                                                    </span>
+                                                                    {crit.cognitiveLevel && (
+                                                                        <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>
+                                                                            {crit.cognitiveLevel}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                            {lvls.map((lv, li) => (
+                                                                <div key={li} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                                                    {bandList[li] && (
+                                                                        <span
+                                                                            style={{
+                                                                                alignSelf: 'flex-start',
+                                                                                fontSize: 10.5,
+                                                                                fontWeight: 600,
+                                                                                color: '#4338CA',
+                                                                                background: '#EEF2FF',
+                                                                                padding: '1px 7px',
+                                                                                borderRadius: 4,
+                                                                                fontVariantNumeric: 'tabular-nums'
+                                                                            }}
+                                                                        >
+                                                                            {bandList[li]}
+                                                                        </span>
+                                                                    )}
+                                                                    <span style={{ color: '#334155', lineHeight: 1.5 }}>{lv.desc || '—'}</span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
-                                        );
-                                    })}
+                                        )}
+                                        {hasMatrix && (
+                                            <div style={{ padding: '9px 14px', background: '#F8FAFC', borderTop: '1px solid #E5E7EB' }}>
+                                                <button
+                                                    type="button"
+                                                    className={layout.aoMatrixToggleBtn}
+                                                    onClick={e => {
+                                                        e.stopPropagation();
+                                                        setExpandedMatrixById(p => ({ ...p, __unifiedOutput: !p.__unifiedOutput }));
+                                                    }}
+                                                >
+                                                    <Sliders size={12} />
+                                                    {showMatrix ? 'Hide rubric matrix' : `View ${scaleCount}-level rubric matrix`}
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
-                            )}
-                            {hasMatrix && (
-                                <div style={{ padding: '7px 14px', background: '#FAFAFA', borderTop: '1px solid #F3F4F6' }}>
-                                    <button
-                                        type="button"
-                                        className={layout.aoMatrixToggleBtn}
-                                        onClick={() => setExpandedMatrixById(p => ({ ...p, __unifiedOutput: !p.__unifiedOutput }))}
-                                    >
-                                        <Sliders size={11} />
-                                        {showMatrix ? 'Hide rubric matrix' : `View ${scaleCount}-level rubric matrix`}
-                                    </button>
-                                </div>
-                            )}
-                        </div>
+                            );
+                        })()}
                     </div>
                 </div>
             </div>

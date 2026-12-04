@@ -8,18 +8,18 @@
  * VPAA: one department at a time, read-only.
  */
 import React from 'react';
-import { Search, AlertTriangle, Send, Check } from 'react-feather';
+import { AlertTriangle, Send, Check } from 'react-feather';
 import TermBar from '../../../shared/TermBar.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
 import { ComplianceAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
-import { shortDate } from '../../../shared/table/DataTable.jsx';
+import dt, { shortDate, TwoLine, RowButton, TableToolbar, SearchBox, EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
+import tableStyles from '../styles/CoursesTable.module.sass';
 
 const SLATE900 = '#0F172A';
 const SLATE700 = '#334155';
 const SLATE500 = '#64748B';
-const SLATE200 = '#E2E8F0';
 const RED = '#B91C1C';
 
 const ITEMS = [
@@ -37,11 +37,7 @@ const STATE_TONE = {
 // Dates and the Overdue pill as on the Learning Plan / TOS lists (shared/table/DataTable.jsx shortDate,
 // the inlineOverduePill colours): one look for a deadline everywhere.
 const fmt = (d) => (d ? shortDate(String(d).slice(0, 10)) : '');
-const OVERDUE_PILL = { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 9px', borderRadius: 9999, background: '#FEF2F2', border: '1px solid #FECACA', color: '#DC2626', fontSize: 11.5, fontWeight: 600 };
 const FILTERS = [['all', 'All'], ['overdue', 'Overdue'], ['compliant', 'Compliant']];
-const FACULTY_COL = '200px';
-const COURSE_COLS = 'minmax(200px, 1.3fr) repeat(3, minmax(150px, 1fr))';
-const COLS = FACULTY_COL + ' ' + COURSE_COLS;
 
 const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
   if (!cell || !cell.state) return <span style={{ color: SLATE500 }} title="The TOS data could not be read.">—</span>;
@@ -52,24 +48,24 @@ const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
   const overdueTitle = isPlan && cell.overdue_date
     ? `Overdue — classes started ${fmt(cell.overdue_date)}${cell.due_date ? ` (submission due ${fmt(cell.due_date)})` : ''}`
     : (cell.due_date ? `Overdue — due ${fmt(cell.due_date)}` : 'Overdue');
+  // Three lines, one look: the status pill; a deadline line (red with a warning icon when overdue); the NTE line,
+  // either "NTE issued · date" in the same small text as the deadline, or the app's danger-outline button.
+  const line = { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, lineHeight: '18px' };
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: tone.bg, color: tone.fg, borderRadius: 9999, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>
-          {cell.label}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+      <span style={{ background: tone.bg, color: tone.fg, borderRadius: 4, padding: '4px 10px', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{cell.label}</span>
+      {cell.due_date && (
+        <span title={cell.overdue ? overdueTitle : undefined} style={{ ...line, color: cell.overdue ? '#DC2626' : SLATE500 }}>
+          {cell.overdue && <AlertTriangle size={13} aria-hidden="true" />}
+          {cell.overdue ? 'Overdue since' : 'Due'} {fmt(cell.due_date)}
         </span>
-        {cell.overdue && <span style={OVERDUE_PILL} title={overdueTitle}><AlertTriangle size={12} aria-hidden="true" />Overdue</span>}
-      </span>
-      {cell.due_date && <span style={{ fontSize: 12, color: cell.overdue ? '#DC2626' : SLATE500 }}>{isPlan ? 'Submission due' : 'Due'} {fmt(cell.due_date)}</span>}
+      )}
       {cell.nte ? (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: SLATE700 }} title={'Issued by ' + (cell.nte.issued_by || '')}>
-          <Check size={12} /> NTE issued · {fmt(cell.nte.issued_at)}
+        <span title={'Issued by ' + (cell.nte.issued_by || '')} style={{ ...line, color: SLATE700 }}>
+          <Check size={13} aria-hidden="true" color="#047857" /> NTE issued {fmt(cell.nte.issued_at)}
         </span>
       ) : (cell.overdue && canIssue && (
-        <button type="button" onClick={onIssue} disabled={busy}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 26, padding: '0 9px', borderRadius: 7, border: '1px solid ' + RED, background: '#FFFFFF', color: RED, fontSize: 12, fontWeight: 600, cursor: busy ? 'wait' : 'pointer' }}>
-          <Send size={12} /> Issue NTE
-        </button>
+        <RowButton icon={<Send size={14} aria-hidden="true" />} onClick={onIssue} disabled={busy}>Issue NTE</RowButton>
       ))}
     </div>
   );
@@ -87,6 +83,7 @@ const FacultyCompliance = () => {
   const [ask, setAsk] = React.useState(null);      // { faculty, course, item }
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState(null);
+  const fit = useTableFit();
 
   const load = React.useCallback(() => {
     if (!periodId) return;
@@ -137,12 +134,8 @@ const FacultyCompliance = () => {
       </div>
       <TermBar compact />
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', margin: '12px 0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #D1D5DB', borderRadius: 8, padding: '0 10px', height: 36, minWidth: 240, background: '#FFFFFF' }}>
-          <Search size={15} color={SLATE500} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name" aria-label="Search by name"
-            style={{ border: 0, outline: 'none', width: '100%', fontSize: 14, background: 'transparent' }} />
-        </div>
+      <TableToolbar>
+        <SearchBox value={query} onChange={setQuery} placeholder="Search by name" />
         <div role="tablist" aria-label="Filter" style={{ display: 'inline-flex', gap: 4, background: '#F1F5F9', borderRadius: 10, padding: 3 }}>
           {FILTERS.map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}
@@ -165,7 +158,7 @@ const FacultyCompliance = () => {
             {programs.map((p) => <option key={p.program_id} value={p.program_id}>{p.code}</option>)}
           </select>
         )}
-      </div>
+      </TableToolbar>
 
       {notice && (
         <div role="status" style={{ marginBottom: 10, padding: '8px 12px', borderRadius: 8, fontSize: 13, background: notice.tone === 'ok' ? '#ECFDF5' : notice.tone === 'warn' ? '#FFFBEB' : '#FEF2F2', color: notice.tone === 'ok' ? '#047857' : notice.tone === 'warn' ? '#92400E' : RED }}>
@@ -182,43 +175,41 @@ const FacultyCompliance = () => {
         </div>
       )}
 
-      {/* A grid, not a <table>: the app shell styles tables for its own lists. */}
       {data && (
-        <div role="table" aria-label="Faculty compliance" style={{ border: '1px solid ' + SLATE200, borderRadius: 12, overflowX: 'auto' }}>
-          <div style={{ minWidth: 860 }}>
-            <div role="row" style={{ display: 'grid', gridTemplateColumns: COLS, background: '#F8FAFC', fontSize: 12, fontWeight: 600, color: SLATE500, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              {['Faculty', 'Course', ...ITEMS.map((i) => i.label)].map((h) => <div key={h} role="columnheader" style={{ padding: '10px 12px' }}>{h}</div>)}
-            </div>
-            {rows.map((f) => (
-              <div key={f.key} role="rowgroup" style={{ display: 'grid', gridTemplateColumns: FACULTY_COL + ' 1fr', borderTop: '1px solid ' + SLATE200 }}>
-                <div role="rowheader" style={{ padding: '10px 12px', fontWeight: 600, color: SLATE900 }}>
-                  {f.name}
-                  <div style={{ fontSize: 12, fontWeight: 500, color: f.overdue ? RED : '#047857' }}>{f.overdue ? `${f.overdue} overdue` : 'Compliant'}</div>
-                </div>
-                <div>
-                  {f.courses.map((c, idx) => (
-                    <div key={c.pc_offering_id} role="row" style={{ display: 'grid', gridTemplateColumns: COURSE_COLS, borderTop: idx ? '1px solid ' + SLATE200 : 'none' }}>
-                      <div role="cell" style={{ padding: '10px 12px' }}>
-                        <div style={{ fontWeight: 600, color: SLATE900 }}>{c.course_no}</div>
-                        <div style={{ fontSize: 12, color: SLATE500 }}>{c.course_title}</div>
-                      </div>
-                      {ITEMS.map((i) => (
-                        <div key={i.key} role="cell" style={{ padding: '10px 12px' }}>
-                          <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte} busy={busy}
-                            onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
-                        </div>
-                      ))}
-                    </div>
+        <div className={`${tableStyles['table-container']} ${dt.card}`}>
+          <table ref={fit} className={dt.table} aria-label="Faculty compliance">
+            <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
+              <tr>
+                <th className={dt.cHead}>NAME</th>
+                <th className={dt.cMain}>COURSE</th>
+                {ITEMS.map((i) => <th key={i.key}>{i.label.toUpperCase()}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.flatMap((f) => f.courses.map((c, idx) => (
+                <tr key={f.key + '-' + c.pc_offering_id}>
+                  {idx === 0 && (
+                    <td className={dt.cHead} rowSpan={f.courses.length} style={{ verticalAlign: 'middle' }}>
+                      {f.name}
+                      <div style={{ fontSize: 12, marginTop: 2, color: f.overdue ? RED : '#047857' }}>{f.overdue ? `${f.overdue} overdue` : 'Compliant'}</div>
+                    </td>
+                  )}
+                  <td className={dt.cMain} style={{ paddingLeft: 16 }}><TwoLine primary={c.course_no} secondary={c.course_title} /></td>
+                  {ITEMS.map((i) => (
+                    <td key={i.key} style={{ verticalAlign: 'top' }}>
+                      <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte} busy={busy}
+                        onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
+                    </td>
                   ))}
-                </div>
-              </div>
-            ))}
-            {!rows.length && (
-              <div style={{ padding: 16, color: SLATE500, borderTop: '1px solid ' + SLATE200, fontSize: 14 }}>
-                {data.faculty.length ? 'Nobody matches this filter.' : (data.departments && !deptId ? 'Choose a department.' : 'No faculty are assigned in this term yet. Course Assignment assigns them.')}
-              </div>
-            )}
-          </div>
+                </tr>
+              )))}
+              {!rows.length && (
+                <EmptyTable colSpan={5}>
+                  {data.faculty.length ? 'Nobody matches this filter.' : (data.departments && !deptId ? 'Choose a department.' : 'No faculty are assigned in this term yet. Course Assignment assigns them.')}
+                </EmptyTable>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
 

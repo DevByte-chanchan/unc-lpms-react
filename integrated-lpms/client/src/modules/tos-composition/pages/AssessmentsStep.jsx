@@ -373,13 +373,14 @@ const AssessmentsStep = ({
         highlightTimerRef.current = setTimeout(() => setHighlightedOutputId(null), 1600);
     }, []);
 
-    // Jump smoothly to Output Guide or a specific Output ILO section on the single unified rubric page
+    // Jump smoothly to Output Guide, Scoring Rubric, or a specific Output ILO section on the single unified rubric page
     const jumpToOutputSection = useCallback((target) => {
         const isGuide = !target || target === 'output_guide';
-        const navId = isGuide ? 'output_guide' : `o|${target.co}|${target.id || target.ilo}`;
-        const domId = isGuide ? 'output-guide-section' : `output-ilo-${target.co}-${target.id || target.ilo}`;
-        setActiveOutputJumpId(navId);
-        if (!isGuide && target.co && (target.id || target.ilo)) {
+        const isRubric = target === 'output_rubric';
+        const navId = isGuide ? 'output_guide' : (isRubric ? 'output_rubric' : `o|${target.co}|${target.id || target.ilo}`);
+        const domId = isGuide ? 'output-guide-section' : (isRubric ? 'output-rubric-section' : `output-ilo-${target.co}-${target.id || target.ilo}`);
+        setActiveOutputJumpId(isRubric ? 'output_guide' : navId);
+        if (!isGuide && !isRubric && target.co && (target.id || target.ilo)) {
             setSelectedIlo({ co: target.co, ilo: target.id || target.ilo });
         }
         if (activeStep?.kind !== 'output_page') {
@@ -438,9 +439,20 @@ const AssessmentsStep = ({
             co: targetScope.co,
             ilo: targetScope.ilo,
             itemId: targetScope.itemId,
-            cognitiveLevel: targetScope.cognitiveLevel
+            cognitiveLevel: targetScope.cognitiveLevel,
+            outputSection: targetScope.outputSection || ''
         });
         if (lastHandledTargetTsRef.current === targetKey) return;
+        const outputSection = targetScope.outputSection || (
+            targetScope.cognitiveLevel === 'Output Instructions'
+                ? 'instructions'
+                : (targetScope.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+        );
+        if (outputSection === 'instructions' || outputSection === 'rubric') {
+            lastHandledTargetTsRef.current = targetKey;
+            jumpToOutputSection(outputSection === 'instructions' ? 'output_guide' : 'output_rubric');
+            return;
+        }
         let targetCo = targetScope.co;
         let targetIlo = targetScope.ilo;
         if ((!targetCo || !targetIlo) && targetScope.itemId && (questions || []).length > 0) {
@@ -1688,6 +1700,12 @@ const AssessmentsStep = ({
                                             <span className={`${layout.trackerStatusDot} ${layout.statusDotAmber}`} aria-hidden="true" />
                                         )}
                                         <span className={layout.compactIloLabel}>Output Guide</span>
+                                        {((openCommentsByIlo.__output_instructions || 0) + (openCommentsByIlo.__output_rubric || 0)) > 0 && (
+                                            <span className={layout.trackerCommentBadge}>
+                                                <MessageCircle size={13} strokeWidth={2.1} aria-hidden="true" />
+                                                <span>{(openCommentsByIlo.__output_instructions || 0) + (openCommentsByIlo.__output_rubric || 0)}</span>
+                                            </span>
+                                        )}
                                     </button>
                                     {outputIlos.map(ilo => {
                                         const jumpId = `o|${ilo.co}|${ilo.id}`;
@@ -1959,6 +1977,12 @@ const AssessmentsStep = ({
                                     <span style={{ flex: 1, textAlign: 'left', fontWeight: activeStep?.kind === 'output_page' && activeOutputJumpId === 'output_guide' ? 600 : 500 }}>
                                         Output Guide
                                     </span>
+                                    {((openCommentsByIlo.__output_instructions || 0) + (openCommentsByIlo.__output_rubric || 0)) > 0 && (
+                                        <span className={layout.trackerCommentBadge}>
+                                            <MessageCircle size={13} strokeWidth={2.1} aria-hidden="true" />
+                                            <span>{(openCommentsByIlo.__output_instructions || 0) + (openCommentsByIlo.__output_rubric || 0)}</span>
+                                        </span>
+                                    )}
                                     <span style={{ fontSize: 11, fontWeight: 500, opacity: activeStep?.kind === 'output_page' && activeOutputJumpId === 'output_guide' ? 0.9 : 0.65 }}>
                                         {outputValidation?.guideValid ? 'Ready' : 'Setup'}
                                     </span>
@@ -2350,7 +2374,7 @@ const AssessmentsStep = ({
                                                             const rowIssues = activeLocal.completeness.itemIssuesById[row.id];
                                                             return (
                                                                 <div
-                                                                    key={row.id}
+                                                                    key={row._clientKey || row.id}
                                                                     className={`${layout.pointRow} ${rowIssues?.length ? layout.pointRowIncomplete : ''}`}
                                                                     role="row"
                                                                     data-item-id={row.id}

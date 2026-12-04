@@ -178,7 +178,9 @@ export default function OutputAssessmentBuilder({
     onRunIloAlignment,
     highlightedSectionId = null
 }) {
-    const hasExistingScale = criteriaItems.some(c => Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim()));
+    const hasExistingScale = outputSpec?.scaleEnabled === false
+        ? false
+        : (outputSpec?.scaleEnabled === true || criteriaItems.some(c => Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim())));
     const [showScale, setShowScale] = useState(hasExistingScale);
     const [showRubricFileRow, setShowRubricFileRow] = useState(Boolean(outputSpec?.rubricAttachmentId));
     const [uploadingRole, setUploadingRole] = useState('');
@@ -413,18 +415,21 @@ export default function OutputAssessmentBuilder({
 
         if (!wantGuide && selectedCriteria.length === 0) return;
 
+        const hasSelectedScale = selectedCriteria.some(c => Array.isArray(c.levels) && c.levels.length > 0);
         if (wantGuide) {
             updateSpec({
                 title: aiResult.title || spec.title || '',
                 instructionMode: 'text',
                 instructions: aiResult.instructions || spec.instructions || '',
                 scaleLevels: resScale,
-                scaleHeaderLabels: headers
+                scaleHeaderLabels: headers,
+                ...(hasSelectedScale ? { scaleEnabled: true } : {})
             });
-        } else if (selectedCriteria.some(c => Array.isArray(c.levels) && c.levels.length > 0)) {
+        } else if (hasSelectedScale) {
             updateSpec({
                 scaleLevels: resScale,
-                scaleHeaderLabels: headers
+                scaleHeaderLabels: headers,
+                scaleEnabled: true
             });
         }
 
@@ -510,6 +515,7 @@ export default function OutputAssessmentBuilder({
             {/* Section 1: Performance / Output Guide (Unified on the same page) */}
             <div
                 id="output-guide-section"
+                data-output-section="instructions"
                 className={styles.itemCard}
                 style={{
                     padding: 0,
@@ -655,7 +661,17 @@ export default function OutputAssessmentBuilder({
             </div>
 
             {/* Section 2: Unified Scoring Rubric (All Output ILOs on ONE page) */}
-            <div id="output-rubric-section" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div
+                id="output-rubric-section"
+                data-output-section="rubric"
+                style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12,
+                    scrollMarginTop: 12,
+                    borderRadius: 10
+                }}
+            >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <h4 className={styles.sectionTitle} style={{ margin: 0 }}>Scoring Rubric</h4>
@@ -696,7 +712,11 @@ export default function OutputAssessmentBuilder({
                         <button
                             type="button"
                             className={styles.quietLinkBtn}
-                            onClick={() => setShowScale(v => !v)}
+                            onClick={() => {
+                                const nextShow = !showScale;
+                                setShowScale(nextShow);
+                                updateSpec({ scaleEnabled: nextShow });
+                            }}
                             title="Applies across all rubric criteria below"
                         >
                             <Sliders size={12} /> {showScale ? 'Hide performance scale' : 'Add performance scale (optional)'}
@@ -893,7 +913,7 @@ export default function OutputAssessmentBuilder({
 
                                             return (
                                                 <div
-                                                    key={crit.id}
+                                                    key={crit._clientKey || crit.id}
                                                     data-item-id={crit.id}
                                                     data-co={crit.co}
                                                     data-ilo={crit.ilo}
@@ -1136,7 +1156,14 @@ export default function OutputAssessmentBuilder({
                                                 {aiSelectedIloKeys.size === outputIlos.length ? 'Deselect all' : 'Select all'}
                                             </button>
                                         </div>
-                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                        <div
+                                            style={{
+                                                display: 'grid',
+                                                gridTemplateColumns: `repeat(${Math.min(Math.max(outputIlos.length, 1), 6)}, minmax(0, 1fr))`,
+                                                gap: 8,
+                                                width: '100%'
+                                            }}
+                                        >
                                             {outputIlos.map(ilo => {
                                                 const key = `${ilo.co}|${ilo.id}`;
                                                 const active = aiSelectedIloKeys.has(key);
@@ -1146,6 +1173,15 @@ export default function OutputAssessmentBuilder({
                                                         type="button"
                                                         disabled={aiLoading}
                                                         className={`${aiStyles.optionPill} ${active ? aiStyles.optionPillActive : ''}`}
+                                                        style={{
+                                                            width: '100%',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'center',
+                                                            whiteSpace: 'nowrap',
+                                                            padding: '8px 6px',
+                                                            boxSizing: 'border-box'
+                                                        }}
                                                         onClick={() => {
                                                             setAiSelectedIloKeys(prev => {
                                                                 const next = new Set(prev);
@@ -1155,7 +1191,7 @@ export default function OutputAssessmentBuilder({
                                                             });
                                                         }}
                                                     >
-                                                        {ilo.co} · {ilo.id} ({ilo.items} pts)
+                                                        {ilo.co} · {ilo.id}
                                                     </button>
                                                 );
                                             })}
