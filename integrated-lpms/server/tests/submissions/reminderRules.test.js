@@ -12,6 +12,9 @@ const {
   learningPlanReminderWindow,
   buildTwoWeeksAheadNotice,
   buildSubmissionDueUnsubmittedNotice,
+  tosReminderWindow,
+  buildTosTwoWeeksAheadNotice,
+  buildTosSubmissionDueUnsubmittedNotice,
 } = require('../../services/reminderService');
 
 test('the school day and hour are Manila time', () => {
@@ -73,4 +76,41 @@ test('Learning Plan calendar reminders: 2 weeks ahead and 1 week ahead unsubmitt
   });
   assert.match(n1wk.message, /not been submitted yet/i);
   assert.match(n1wk.message, /Jun 8, 2026/);
+});
+
+test('TOS calendar reminders: 2 weeks before exam (create TOS) and 1 week before exam (submit deadline)', () => {
+  // midterm_exam = 2026-10-05 -> 2wk ahead = 2026-09-21, 1wk submission due = 2026-09-28
+  const tooEarly = tosReminderWindow('2026-10-05', '2026-09-20', 'Midterm');
+  assert.equal(tooEarly.sendTwoWeeksAhead, false);
+  assert.equal(tooEarly.sendSubmissionDueUnsubmitted, false);
+
+  const twoWeeks = tosReminderWindow('2026-10-05', '2026-09-21', 'Midterm');
+  assert.equal(twoWeeks.advanceReminderDate, '2026-09-21');
+  assert.equal(twoWeeks.submissionDueDate, '2026-09-28');
+  assert.equal(twoWeeks.sendTwoWeeksAhead, true);
+  assert.equal(twoWeeks.sendSubmissionDueUnsubmitted, false);
+
+  const onDueDay = tosReminderWindow('2026-10-05', '2026-09-28', 'Midterm');
+  assert.equal(onDueDay.sendTwoWeeksAhead, false);
+  assert.equal(onDueDay.sendSubmissionDueUnsubmitted, true);
+
+  const n2wk = buildTosTwoWeeksAheadNotice({
+    courseCode: 'BIT205',
+    examPeriod: 'Midterm',
+    examDate: '2026-10-05',
+    submissionDueDate: '2026-09-28',
+    termLabel: '1st Semester SY 2026-2027',
+  });
+  assert.match(n2wk.message, /Sep 28, 2026/);
+  assert.match(n2wk.message, /Oct 5, 2026/);
+
+  const n1wk = buildTosSubmissionDueUnsubmittedNotice({
+    courseCode: 'BIT205',
+    examPeriod: 'Finals',
+    examDate: '2026-12-07',
+    submissionDueDate: '2026-11-30',
+    termLabel: '1st Semester SY 2026-2027',
+  });
+  assert.match(n1wk.message, /not been submitted yet/i);
+  assert.match(n1wk.message, /Nov 30, 2026/);
 });

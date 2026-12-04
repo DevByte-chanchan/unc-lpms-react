@@ -28,7 +28,7 @@ const db = require('../models');
 const { computeWorkflowState } = require('../utils/workflowRules');
 const { termDeadlines } = require('./termDueDates');
 const {
-  deriveLearningPlanDeadline, deriveTosDeadline, isLearningPlanOverdue, isDeadlineOverdue,
+  deriveLearningPlanDeadline, deriveTosDeadline, isLearningPlanOverdue, isTosOverdue,
 } = require('../utils/deadlineHelper');
 const { manilaToday } = require('./termGuard');
 
@@ -64,7 +64,7 @@ function isOverdue(itemKey, state, date, today) {
   const approved = state === 'approved';
   const now = new Date(`${String(today).slice(0, 10)}T00:00:00+08:00`);
   if (itemKey === 'learning_plan') return isLearningPlanOverdue({ overdueDate: String(date).slice(0, 10) }, approved, now);
-  return isDeadlineOverdue(String(date).slice(0, 10), approved, now);
+  return isTosOverdue({ overdueDate: String(date).slice(0, 10) }, approved, now);
 }
 
 const nameOf = (a) => (a.leadFaculty && a.leadFaculty.name) || a.faculty_name || (a.instructorUser && a.instructorUser.name) || null;
@@ -139,16 +139,18 @@ async function complianceFor({ periodId, programIds, today = manilaToday() }) {
     // TOS's from its exam or its own override.
     const lpDates = deriveLearningPlanDeadline(period);
     const tosRow = (exam) => tos.find((t) => t.pc_offering_id === o.pc_offering_id && t.exam_period === exam) || null;
+    const midTosDates = deriveTosDeadline(period, 'Midterm', tosRow('Midterm'));
+    const finTosDates = deriveTosDeadline(period, 'Finals', tosRow('Finals'));
     const dates = {
       learning_plan: { due: lpDates.deadlineDate, overdueFrom: lpDates.overdueDate },
-      tos_midterm: { due: deriveTosDeadline(period, 'Midterm', tosRow('Midterm')).deadlineDate },
-      tos_final: { due: deriveTosDeadline(period, 'Finals', tosRow('Finals')).deadlineDate },
+      tos_midterm: { due: midTosDates.deadlineDate, overdueFrom: midTosDates.overdueDate },
+      tos_final: { due: finTosDates.deadlineDate, overdueFrom: finTosDates.overdueDate },
     };
     const items = {};
     for (const it of ITEMS) {
       const state = states[it.key];
-      const d = dates[it.key] || { due: due[it.key] };
-      const overdue = state ? isOverdue(it.key, state, it.key === 'learning_plan' ? d.overdueFrom : d.due, today) : false;
+      const d = dates[it.key] || { due: due[it.key], overdueFrom: null };
+      const overdue = state ? isOverdue(it.key, state, d.overdueFrom || d.due, today) : false;
       const nte = ntes.find((n) => n.pc_offering_id === o.pc_offering_id && n.item === it.key && n.faculty_name === name) || null;
       items[it.key] = {
         state, label: state ? STATE_LABEL[state] : '—', due_date: d.due || null, overdue_date: d.overdueFrom || null, overdue,
@@ -249,6 +251,17 @@ async function issueNte({ periodId, pcOfferingId, item, actor, renderPdf, send, 
       sentByAccountId: actor.user_id,
     });
   }
+  // The Dean of the department is told too (team decision, Dec 2026): the NTE goes on the faculty member's record.
+  const { notifyResponsible } = require('./notifyService');
+  await notifyResponsible('Dean', offering, {
+    type: 'nte',
+    title: `Notice to Explain issued: ${course.course_no}`,
+    message: `${actor.name} issued a Notice to Explain to ${person.name} for ${course.course_no} — ${it.label}${dueText}.`,
+    link: '/dean/faculty-compliance',
+    offeringId: pcOfferingId,
+    actorRole: 'PROGRAM_HEAD',
+    sentByAccountId: actor.user_id,
+  });
   return { record: record.toJSON(), mail };
 }
 

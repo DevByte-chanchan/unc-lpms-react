@@ -28,7 +28,8 @@ exports.listTermDeadlines = async (req, res, next) => {
   }
 };
 
-// May this person set or remove a program's due date? Its Program Head, its department's Dean, the VPAA.
+// Deadlines are computed automatically from the Academic Period calendar (1 week before start of classes).
+// Legacy manual override endpoints remain VPAA-only.
 const ownsProgram = async (user, programId) => {
   const program = await db.Program.findByPk(programId, { attributes: ['program_id', 'dept_id'], raw: true });
   return Boolean(program) && inScope(await reviewScope(user), program);
@@ -96,8 +97,7 @@ exports.deleteTermDeadline = async (req, res, next) => {
 // Missing Submissions Monitoring
 exports.listMissingSubmissions = async (req, res, next) => {
   try {
-    const [deadlines, periods, pauses, reminderNotifs, assigns] = await Promise.all([
-      db.TermDeadline.findAll(),
+    const [periods, pauses, reminderNotifs, assigns] = await Promise.all([
       db.AcademicPeriod.findAll({ raw: true }),
       db.ReminderPause.findAll(),
       db.Notification.findAll({
@@ -151,19 +151,13 @@ exports.listMissingSubmissions = async (req, res, next) => {
 
       const offYear = String(a.offering.school_year || '').trim();
       const offSem = normalizeSemesterForDb(a.offering.semester || '1st Semester');
-      const dl = deadlines.find(
-        (d) =>
-          Number(d.program_id) === Number(a.offering.program_id) &&
-          String(d.school_year || '').trim() === offYear &&
-          normalizeSemesterForDb(d.semester) === offSem
-      );
       const matchedPeriod = periods.find(
         (p) =>
           (a.offering.academic_period_id && Number(p.academic_period_id) === Number(a.offering.academic_period_id)) ||
           (String(p.school_year || '').trim() === offYear && normalizeSemesterForDb(p.semester) === offSem)
       ) || null;
       const derivedLp = deriveLearningPlanDeadline(matchedPeriod);
-      const effectiveSubmissionDue = derivedLp.deadlineDate || dl?.syllabus_due || null;
+      const effectiveSubmissionDue = derivedLp.deadlineDate || null;
 
       const instrUser = a.instructorUser;
       const instructorActive = instrUser

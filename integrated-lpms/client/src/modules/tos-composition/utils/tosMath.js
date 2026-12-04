@@ -177,7 +177,7 @@ export function checkTos(aggregate) {
   if (levelSum !== t.points) problems.push(`The cognitive levels add up to ${levelSum} points, but the questions to ${t.points}.`);
   for (const co of cos) {
     for (const ilo of co.ilos) {
-      if (ilo.itemCount && ilo.items !== ilo.itemCount) problems.push(`${co.co} ${ilo.id}: ${ilo.items} items stored, ${ilo.itemCount} in the questions.`);
+      if (ilo.itemPoints && ilo.points !== ilo.itemPoints) problems.push(`${co.co} ${ilo.id}: ${ilo.points} points expected, ${ilo.itemPoints} allocated.`);
     }
   }
   return problems;

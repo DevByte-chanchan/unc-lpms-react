@@ -1,5 +1,6 @@
 import {
     ALL_OBJECTIVE_TYPES,
+    OPEN_ENDED_TYPES,
     isObjectiveItemType,
     sumRubricCriteriaPoints
 } from './assessmentTool.js';
@@ -35,7 +36,7 @@ export function computeFileContentHash({ iloData, att }) {
     const payload = {
         ilo: iloData?.id || '',
         desc: iloData?.description || '',
-        tool: iloData?.assessmentTool || '',
+        bloom: iloData?.bloomLevel || '',
         target: Number(iloData?.items) || 0,
         attId: att?.id || 0,
         filepath: att?.filepath || '',
@@ -49,11 +50,11 @@ export function computeIloContentHash({ iloData, builderItems = [], fileRows = [
     const payload = {
         ilo: iloData?.id || '',
         desc: iloData?.description || '',
-        tool: iloData?.assessmentTool || '',
+        bloom: iloData?.bloomLevel || '',
         target: Number(iloData?.items) || 0,
         builder: (builderItems || []).map(q => {
             const d = q.details || {};
-            if (q.itemType === 'non_objective_task' || q.itemType === 'rubric_criterion') {
+            if (OPEN_ENDED_TYPES.has(q.itemType) || q.itemType === 'output_criterion') {
                 return {
                     t: q.itemType,
                     i: (q.instruction || '').trim(),
@@ -264,7 +265,7 @@ export function validateBuilderItem(item, allIloBuilderItems = [], attachmentsBy
     const pts = Number(item.points) || 0;
     const prompt = String(item.instruction || '').trim();
     const details = item.details || {};
-    const isTask = item.itemType === 'non_objective_task' || item.itemType === 'rubric_criterion';
+    const isTask = OPEN_ENDED_TYPES.has(item.itemType);
 
     if (pts <= 0) {
         problems.push('Enter points (at least 1)');
@@ -435,19 +436,17 @@ export function isBuilderItemComplete(item, allIloBuilderItems = [], attachments
 }
 
 /**
- * Tier 1 instant deterministic checks (Scoring, COAEP format, Bloom tags, Completeness).
+ * Tier 1 instant deterministic checks (Scoring, Bloom tags, Completeness).
  * Runs synchronously on every edit — zero latency, zero AI hallucinations.
  */
 export function computeLocalIloChecks({
     iloData,
-    toolInfo,
     allowedLevels = [],
     builderItems = [],
     fileRows = [],
     attachments = []
 }) {
     const target = Number(iloData?.items) || 0;
-    const mode = toolInfo?.mode || 'objective';
     const allowedSet = new Set(allowedLevels || []);
 
     // Only standalone assessment documents belong to the Uploaded Files point-row workflow;
@@ -477,28 +476,19 @@ export function computeLocalIloChecks({
         issues.push({ attachmentId: attId, message });
     };
 
-    let coaepStatus = 'aligned';
-    let coaepNote = mode === 'mixed'
-        ? `Supports both objective and non-objective items (${toolInfo?.toolName || 'Mixed Assessment'}).`
-        : mode === 'rubric'
-            ? `Matches ${toolInfo?.toolName || 'Non-Objective Rubric'}.`
-            : `Matches ${toolInfo?.toolName || 'Objective Test'}.`;
-
     let bloomStatus = 'aligned';
     let bloomNote = allowedLevels.length
         ? `All items within ${allowedLevels.join(' / ')}.`
         : 'Bloom levels tagged.';
     const bloomProblems = [];
     const overMaxObjItems = [];
-    const offFormatItems = [];
 
-    let objCounter = 0;
-    let taskCounter = 0;
+    let itemCounter = 0;
 
     (builderItems || []).forEach((item) => {
-        const isTask = item.itemType === 'non_objective_task' || item.itemType === 'rubric_criterion';
+        const isTask = OPEN_ENDED_TYPES.has(item.itemType);
         const isObj = isObjectiveItemType(item.itemType);
-        const label = isTask ? `Task ${++taskCounter}` : `Q${++objCounter}`;
+        const label = isTask ? `Item ${++itemCounter}` : `Item ${++itemCounter}`;
         const pts = Number(item.points) || 0;
 
         if (!item.cognitiveLevel) {
@@ -509,13 +499,6 @@ export function computeLocalIloChecks({
             bloomProblems.push(`${label} tagged ${item.cognitiveLevel}`);
         }
 
-        // COAEP format check (mixed mode accepts both!)
-        if (mode === 'rubric' && !isTask) {
-            offFormatItems.push(label);
-        } else if (mode === 'objective' && !isObj) {
-            offFormatItems.push(label);
-        }
-
         if (isObj && item.itemType !== 'matching' && item.itemType !== 'enumeration' && pts > 5) {
             overMaxObjItems.push(`${label} (${pts} pts)`);
         }
@@ -523,13 +506,6 @@ export function computeLocalIloChecks({
         const itemProblems = validateBuilderItem(item, builderItems, attachmentsById);
         itemProblems.forEach(msg => addItemIssue(item.id, msg));
     });
-
-    if (offFormatItems.length > 0) {
-        coaepStatus = 'mismatch';
-        coaepNote = mode === 'rubric'
-            ? `${offFormatItems.join(', ')} ${offFormatItems.length === 1 ? 'is' : 'are'} objective, but COAEP specifies ${toolInfo?.toolName}.`
-            : `${offFormatItems.join(', ')} ${offFormatItems.length === 1 ? 'is' : 'are'} non-objective, but COAEP specifies ${toolInfo?.toolName}.`;
-    }
 
     // Standalone uploaded documents & point rows completeness
     let zeroPtFiles = 0;
@@ -569,7 +545,7 @@ export function computeLocalIloChecks({
     let scoringNote = `${allocated} / ${target} pts allocated.`;
     if (!hasAnyContent && target > 0) {
         scoringStatus = 'warning';
-        scoringNote = `0 / ${target} pts — add questions/tasks or upload a file.`;
+        scoringNote = `0 / ${target} pts — add items or upload a file.`;
     } else if (allocated > target && target > 0) {
         scoringStatus = 'mismatch';
         scoringNote = `${allocated} / ${target} pts (${allocated - target} pts over target).`;
@@ -601,7 +577,6 @@ export function computeLocalIloChecks({
         overBy: Math.max(0, allocated - target),
         hasAnyContent,
         scoring: { status: scoringStatus, note: scoringNote },
-        coaep: { status: coaepStatus, note: coaepNote },
         bloom: { status: bloomStatus, note: bloomNote },
         completeness: {
             complete: hasAnyContent && issues.length === 0 && allocated === target,
@@ -613,5 +588,147 @@ export function computeLocalIloChecks({
             itemIssuesById,
             fileIssuesById
         }
+    };
+}
+
+/**
+ * Deterministic validation for the Finals Performance / Output unified rubric builder.
+ * Ensures an output title/instructions, >= 1 criterion per covered ILO, exact point match per ILO,
+ * valid Bloom's levels per ILO, and complete criterion details.
+ */
+export function validateOutputAssessment({
+    outputSpec = {},
+    criteria = [],
+    outputIlos = [],
+    attachmentsById = null
+}) {
+    const errors = [];
+    const criterionIssuesById = {};
+    const iloStatusById = {};
+
+    const addCritIssue = (id, msg) => {
+        if (!criterionIssuesById[id]) criterionIssuesById[id] = [];
+        criterionIssuesById[id].push(msg);
+    };
+
+    const title = String(outputSpec?.title || '').trim();
+    const instructionMode = outputSpec?.instructionMode === 'file' ? 'file' : 'text';
+    const instructions = String(outputSpec?.instructions || '').trim();
+    const scoringMethod = outputSpec?.scoringMethod || 'analytic';
+
+    let guideValid = true;
+    if (!title) {
+        guideValid = false;
+        errors.push('Enter a title for the Finals Performance / Output.');
+    }
+
+    if (instructionMode === 'file') {
+        const hasInstrFile = Boolean(outputSpec?.instructionAttachmentId) &&
+            (!attachmentsById || Boolean(attachmentsById[Number(outputSpec.instructionAttachmentId)]));
+        if (!hasInstrFile) {
+            guideValid = false;
+            errors.push('Attach a Student Instructions file for the Finals Output.');
+        }
+    } else if (!instructions) {
+        guideValid = false;
+        errors.push('Add student instructions for the Finals Performance / Output.');
+    }
+
+    const resolveIloKeyId = (ilo) => Number(ilo?.iloDbId ?? ilo?.dbIloId ?? ilo?.id);
+
+    const iloMap = new Map();
+    (outputIlos || []).forEach(ilo => {
+        const keyId = resolveIloKeyId(ilo);
+        if (!Number.isFinite(keyId)) return;
+        iloMap.set(keyId, ilo);
+        iloStatusById[keyId] = {
+            target: Number(ilo.items) || 0,
+            allocated: 0,
+            count: 0,
+            ok: false
+        };
+    });
+
+    const rawOutScale = Number(outputSpec?.scaleLevels) || (criteria[0]?.details?.levels?.length) || 3;
+    const outScaleCount = [3, 4, 5].includes(rawOutScale) ? rawOutScale : 3;
+    const anyOutMatrix = (criteria || []).some(c =>
+        Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim())
+    );
+    const outHeaders = anyOutMatrix
+        ? resolveScaleHeaders((criteria || []).map(c => c.details || {}), outScaleCount, outputSpec?.scaleHeaderLabels)
+        : null;
+
+    (criteria || []).forEach((crit, idx) => {
+        const label = `Criterion ${idx + 1}`;
+        const d = crit.details || {};
+        const name = String(d.criterionName || crit.instruction || '').trim();
+        const desc = String(d.description || '').trim();
+        const pts = Number(crit.points) || 0;
+        const dbIloId = Number(crit.iloId);
+        const targetIlo = iloMap.get(dbIloId);
+
+        if (!name) {
+            addCritIssue(crit.id, 'Name this rubric criterion');
+            errors.push(`${label} needs a criterion name.`);
+        }
+        if (anyOutMatrix) {
+            const lvls = normalizeCriteriaLevels(d.levels, outScaleCount, outHeaders);
+            const missingCells = lvls.filter(l => !String(l?.desc || '').trim()).length;
+            if (missingCells > 0) {
+                addCritIssue(crit.id, `Fill ${missingCells === 1 ? 'the blank scale cell' : `${missingCells} blank scale cells`}`);
+                errors.push(`${label} has ${missingCells} blank performance scale ${missingCells === 1 ? 'cell' : 'cells'}.`);
+            }
+        } else if (!desc) {
+            addCritIssue(crit.id, 'Describe what is graded or fill the performance scale');
+            errors.push(`${label} needs a description of what is graded or performance scale levels.`);
+        }
+        if (pts <= 0) {
+            addCritIssue(crit.id, 'Enter points (at least 1)');
+            errors.push(`${label} must have at least 1 point.`);
+        }
+        if (!targetIlo) {
+            addCritIssue(crit.id, 'Choose a learning outcome for this criterion');
+            errors.push(`${label} needs a learning outcome selected.`);
+        } else {
+            const st = iloStatusById[dbIloId];
+            st.allocated += pts;
+            st.count += 1;
+
+            const allowed = Array.isArray(targetIlo.allowedCognitiveLevels) ? targetIlo.allowedCognitiveLevels : [];
+            if (!crit.cognitiveLevel) {
+                addCritIssue(crit.id, 'Choose a cognitive level');
+                errors.push(`${label} needs a cognitive level.`);
+            } else if (allowed.length > 0 && !allowed.includes(crit.cognitiveLevel)) {
+                addCritIssue(crit.id, `Use ${allowed.join(' or ')}`);
+                errors.push(`${label} uses "${crit.cognitiveLevel}" which is outside ${targetIlo.co} ${targetIlo.id}'s allowed levels (${allowed.join(' / ')}).`);
+            }
+        }
+    });
+
+    (outputIlos || []).forEach(ilo => {
+        const keyId = resolveIloKeyId(ilo);
+        const st = iloStatusById[keyId];
+        if (!st) return;
+        const iloCritIssues = (criteria || []).some(c => Number(c.iloId) === keyId && (criterionIssuesById[c.id] || []).length > 0);
+        if (st.count === 0) {
+            errors.push(`${ilo.co} ${ilo.id} needs at least 1 rubric criterion (${st.target} pts).`);
+        } else if (st.allocated !== st.target) {
+            errors.push(`${ilo.co} ${ilo.id} rubric criteria total ${st.allocated} pts (target is ${st.target} pts).`);
+        } else if (!iloCritIssues) {
+            st.ok = true;
+        }
+    });
+
+    const totalTarget = (outputIlos || []).reduce((s, i) => s + (Number(i.items) || 0), 0);
+    const totalAllocated = (criteria || []).reduce((s, c) => s + (Number(c.points) || 0), 0);
+
+    return {
+        valid: errors.length === 0 && (outputIlos || []).length > 0,
+        guideValid,
+        errors,
+        criterionIssuesById,
+        iloStatusById,
+        totalTarget,
+        totalAllocated
     };
 }

@@ -1,11 +1,12 @@
 // src/components/ReferencePicker.jsx
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import styles from '../styles/ReferencePicker.module.sass';
-import { Book, Bookmark, Globe, Unlock, ExternalLink, Plus, Edit2, PlusCircle } from 'react-feather';
+import { Book, Bookmark, Globe, Unlock, ExternalLink, Plus, Edit2, PlusCircle, Search, X } from 'react-feather';
 import ColumnValidationBar from './ColumnValidationBar.jsx';
 
 // Layout metrics synced with ReferencePicker.module.sass for height-driven ghost grid calculation
 const LIST_VERTICAL_PADDING = 24; // 12px top + 12px bottom
+const SEARCH_SLOT_HEIGHT = 54;    // sticky search card + gap
 const CARD_GAP = 12;              // gap: 12px
 const CARD_SLOT_HEIGHT = 82;      // min-height / height of reference & ghost cards
 const EMPTY_PROMPT_HEIGHT = 176;  // 2 * 82 + 12 (matches exactly 2 card slots)
@@ -34,7 +35,11 @@ const ReferencePicker = ({
     revealRequest = null
 }) => {
     const [activeFilter, setActiveFilter] = useState('Textbook');
+    const [searchQuery, setSearchQuery] = useState('');
     const [listHeight, setListHeight] = useState(0);
+    const [highlightedTargets, setHighlightedTargets] = useState({ ids: [], titles: [], token: 0 });
+    const highlightTimerRef = useRef(null);
+    const highlightRafRef = useRef(null);
     const listRef = useRef(null);
 
     const filterTabs = [
@@ -156,17 +161,80 @@ const ReferencePicker = ({
         return counts;
     }, [value]);
 
-    // "Show in plan" on a reference comment: open the tab that holds that reference.
+    // "Show in plan" on a reference comment: open the tab that holds that reference and highlight it.
     useEffect(() => {
         if (!revealRequest) return;
-        const key = normalizeTypeKey(revealRequest.type);
-        const tab = filterTabs.find(t => normalizeTypeKey(t.key) === key);
+        setSearchQuery('');
+        const targetIds = Array.from(new Set(
+            [
+                ...(Array.isArray(revealRequest.referenceIds) ? revealRequest.referenceIds : []),
+                ...(revealRequest.referenceId != null ? [revealRequest.referenceId] : [])
+            ].filter(v => v != null).map(Number)
+        ));
+        const targetTitles = Array.from(new Set(
+            (Array.isArray(revealRequest.titles) ? revealRequest.titles : [])
+                .map(t => String(t || '').trim().toLowerCase())
+                .filter(Boolean)
+        ));
+
+        let resolvedTypeKey = normalizeTypeKey(revealRequest.type);
+        if (!resolvedTypeKey && (targetIds.length > 0 || targetTitles.length > 0)) {
+            const matchedOpt = normalizedOptions.find(opt =>
+                (opt.reference_id != null && targetIds.includes(Number(opt.reference_id))) ||
+                (opt.title && targetTitles.includes(String(opt.title).trim().toLowerCase()))
+            );
+            if (matchedOpt) resolvedTypeKey = matchedOpt.typeKey;
+        }
+        const tab = filterTabs.find(t => normalizeTypeKey(t.key) === resolvedTypeKey);
         if (tab) setActiveFilter(tab.key);
+
+        if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+        if (highlightRafRef.current) cancelAnimationFrame(highlightRafRef.current);
+
+        // Clear first so consecutive "Show in plan" clicks replay the highlight pulse cleanly
+        setHighlightedTargets({ ids: [], titles: [], token: 0 });
+        if (targetIds.length > 0 || targetTitles.length > 0) {
+            const token = revealRequest.at || Date.now();
+            highlightRafRef.current = requestAnimationFrame(() => {
+                setHighlightedTargets({ ids: targetIds, titles: targetTitles, token });
+                highlightTimerRef.current = setTimeout(() => {
+                    setHighlightedTargets({ ids: [], titles: [], token: 0 });
+                }, 3250);
+            });
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [revealRequest]);
 
+    useEffect(() => () => {
+        if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+        if (highlightRafRef.current) cancelAnimationFrame(highlightRafRef.current);
+    }, []);
+
+    useEffect(() => {
+        if (!highlightedTargets.token || !listRef.current) return;
+        const timer = setTimeout(() => {
+            const container = listRef.current;
+            if (!container) return;
+            let el = null;
+            for (const id of highlightedTargets.ids) {
+                el = container.querySelector(`[data-plan-anchor="ref:${id}"]`);
+                if (el) break;
+            }
+            if (!el && highlightedTargets.titles.length > 0) {
+                const candidates = Array.from(container.querySelectorAll('[data-plan-title]'));
+                el = candidates.find(node =>
+                    highlightedTargets.titles.includes(String(node.getAttribute('data-plan-title') || '').trim().toLowerCase())
+                ) || null;
+            }
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }, 70);
+        return () => clearTimeout(timer);
+    }, [highlightedTargets, activeFilter]);
+
     // Filter AND Sort by active type and selection status
-    const filteredOptions = useMemo(() => {
+    const tabOptions = useMemo(() => {
         const activeKey = normalizeTypeKey(activeFilter);
 
         let results = normalizedOptions.filter(ref => {
@@ -176,23 +244,38 @@ const ReferencePicker = ({
             return true;
         });
 
-        // Sort results so that Selected items ALWAYS bubble to the top
+        // Sort results so that Selected items ALWAYS bubble to the top,
+        // and sort alphabetically by title within both Selected and Unselected groups.
         results.sort((a, b) => {
             const aSelected = isRefSelected(a);
             const bSelected = isRefSelected(b);
 
             if (aSelected && !bSelected) return -1;
             if (!aSelected && bSelected) return 1;
-            return 0;
+            return String(a.title || '').trim().localeCompare(
+                String(b.title || '').trim(),
+                undefined,
+                { sensitivity: 'base', numeric: true }
+            );
         });
 
         return results;
     }, [normalizedOptions, activeFilter, isRefSelected]);
 
+    const trimmedSearch = searchQuery.trim().toLowerCase();
+    const filteredOptions = useMemo(() => {
+        if (!trimmedSearch) return tabOptions;
+        return tabOptions.filter(ref =>
+            [ref.title, ref.author, ref.isbn, ref.displayYear, ref.link]
+                .some(field => String(field || '').toLowerCase().includes(trimmedSearch))
+        );
+    }, [tabOptions, trimmedSearch]);
+
     // Compute how many ghost placeholder cards to render based on current list container height
     const ghostPlaceholderCount = useMemo(() => {
+        if (trimmedSearch) return 0;
         const slotStride = CARD_SLOT_HEIGHT + CARD_GAP;
-        const usableHeight = Math.max(0, listHeight - LIST_VERTICAL_PADDING);
+        const usableHeight = Math.max(0, listHeight - LIST_VERTICAL_PADDING - SEARCH_SLOT_HEIGHT);
 
         if (filteredOptions.length === 0) {
             if (listHeight === 0) return 3;
@@ -205,7 +288,7 @@ const ReferencePicker = ({
             : 5;
 
         return Math.max(0, totalVisibleSlots - filteredOptions.length);
-    }, [listHeight, filteredOptions.length]);
+    }, [listHeight, filteredOptions.length, trimmedSearch]);
 
     const emptyCategoryLabel = useMemo(() => {
         if (activeFilter === 'Textbook') return 'textbooks';
@@ -293,11 +376,45 @@ const ReferencePicker = ({
                     </div>
                 </div>
 
-                {/* Card List with dynamic height-based ghost grid placeholders */}
+                {/* Card List with sticky search bar as first item + dynamic height-based ghost grid placeholders */}
                 <div className={styles.list} ref={listRef}>
+                    <div className={styles.stickySearchSlot}>
+                        <div className={styles.stickySearchCard}>
+                            <Search size={14} className={styles.stickySearchIcon} aria-hidden="true" />
+                            <input
+                                type="text"
+                                className={styles.stickySearchInput}
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder={`Search ${emptyCategoryLabel}...`}
+                                aria-label={`Search ${emptyCategoryLabel}`}
+                            />
+                            {trimmedSearch && (
+                                <>
+                                    <span className={styles.stickySearchCount}>
+                                        {filteredOptions.length} / {tabOptions.length}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className={styles.stickySearchClear}
+                                        onClick={() => setSearchQuery('')}
+                                        title="Clear search"
+                                        aria-label="Clear references search"
+                                    >
+                                        <X size={13} aria-hidden="true" />
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    </div>
+
                     {filteredOptions.length > 0 ? (
                         filteredOptions.map((ref, index) => {
                             const selected = isRefSelected(ref);
+                            const isHighlighted = Boolean(
+                                (ref.reference_id != null && highlightedTargets.ids.includes(Number(ref.reference_id))) ||
+                                (ref.title && highlightedTargets.titles.includes(String(ref.title).trim().toLowerCase()))
+                            );
                             const isTextbook = ref.typeKey === 'textbook';
                             const canEdit = Boolean(
                                 onEditReference && (
@@ -314,7 +431,7 @@ const ReferencePicker = ({
                                     key={ref.reference_id != null ? `ref-${ref.reference_id}` : `ref-temp-${index}`}
                                     data-plan-anchor={ref.reference_id != null ? `ref:${ref.reference_id}` : undefined}
                                     data-plan-title={String(ref.title || '').trim().toLowerCase() || undefined}
-                                    className={`${styles.row} ${selected ? styles.selectedRow : ''} ${isTextbook && !hasInteractiveActions ? styles.textbookRow : ''}`}
+                                    className={`${styles.row} ${selected ? styles.selectedRow : ''} ${isHighlighted ? styles.highlightedRow : ''} ${isTextbook && !hasInteractiveActions ? styles.textbookRow : ''}`}
                                     onClick={() => handleToggle(ref)}
                                     role="button"
                                     tabIndex={0}
@@ -380,6 +497,17 @@ const ReferencePicker = ({
                                 </div>
                             );
                         })
+                    ) : trimmedSearch ? (
+                        <div className={styles.searchNoMatchesCard}>
+                            <span>No {emptyCategoryLabel} match &ldquo;{searchQuery.trim()}&rdquo;.</span>
+                            <button
+                                type="button"
+                                className={styles.searchNoMatchesResetBtn}
+                                onClick={() => setSearchQuery('')}
+                            >
+                                Clear search
+                            </button>
+                        </div>
                     ) : (
                         <div className={styles.emptyPromptCard}>
                             <div className={styles.emptyPromptIcon}>

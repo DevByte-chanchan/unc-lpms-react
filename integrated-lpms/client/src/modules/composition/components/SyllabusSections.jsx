@@ -24,11 +24,12 @@ import ReferenceSummary from "./ReferenceSummary";
 
 
 const SyllabusSections = () => {
-    const [searchParams, setSearchParams] = useSearchParams();
-    const selectedSection = searchParams.get('section') || 'Course Details';
-
     const { status, revNum: revisionNum, pcId: offeringID } = useParams();
     const navigate = useNavigate();
+
+    const [searchParams, setSearchParams] = useSearchParams();
+    const defaultSection = status === 'returned' ? 'Intended Learning Outcomes' : 'Course Details';
+    const selectedSection = searchParams.get('section') || defaultSection;
 
     const isEditableStatus = status === 'draft' || status === 'returned';
     const isDraftCoverage = status === 'draft' && selectedSection === 'Intended Learning Outcomes';
@@ -327,16 +328,13 @@ const SyllabusSections = () => {
     // Before the confirm dialog: the server's submit rules (an industry consultant, grading weights that total 100%
     // per term) and whether the plan is late, which needs the instructor's reason (GET /assignments/:pcId/submit-check).
     const [submitCheck, setSubmitCheck] = useState(null);
-    const [lateReason, setLateReason] = useState('');
     const handleInitialSubmitClick = async () => {
         if (isSubmitDisabled) return;
         setSubmitTooltipPos(null);
-        setLateReason('');
         setSubmitCheck(await fetchJson(`/api/assignments/${offeringID}/submit-check`).catch(() => null));
         setSubmitPhase('CONFIRM');
     };
     const blockers = submitCheck?.blockers || [];
-    const lateReasonShort = Boolean(submitCheck?.late) && lateReason.trim().length < 5;
 
     const cancelSubmission = () => {
         setSubmitPhase('IDLE');
@@ -348,7 +346,7 @@ const SyllabusSections = () => {
             await fetchJson(`/api/submit-learning-plan/${offeringID}/${revisionNum}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(submitCheck?.late ? { late_reason: lateReason } : {})
+                body: JSON.stringify({})
             });
 
             setSubmitPhase('DONE');
@@ -794,22 +792,19 @@ const SyllabusSections = () => {
                             ) : (
                                 <div className={styles.submitModalBody}>
                                     Are you sure you want to finalize and submit this learning plan for review? You will no longer be able to edit it unless it is returned.
+                                    {/* A late plan can still be submitted: it is marked Overdue, and the Program Head may issue a
+                                        Notice to Explain (no explanation is asked here; team decision, Dec 2026). */}
                                     {submitCheck?.late && (
-                                        <label style={{ display: 'block', marginTop: 12 }}>
-                                            <span style={{ display: 'block', color: '#b91c1c', fontWeight: 500, marginBottom: 6 }}>
-                                                This plan is {submitCheck.daysLate} day{submitCheck.daysLate === 1 ? '' : 's'} late (due {submitCheck.dueDate}). Why is it late? The Program Head and the Dean will read it.
-                                            </span>
-                                            <textarea value={lateReason} onChange={(e) => setLateReason(e.target.value)} rows={3} maxLength={1000}
-                                                style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #d1d5db', font: 'inherit' }} />
-                                        </label>
+                                        <span style={{ display: 'block', marginTop: 12, color: '#b91c1c', fontWeight: 500 }}>
+                                            Overdue: this plan is {submitCheck.daysLate} day{submitCheck.daysLate === 1 ? '' : 's'} late (due {submitCheck.dueDate}). You can still submit it; it is marked late, and your Program Head may issue a Notice to Explain.
+                                        </span>
                                     )}
                                 </div>
                             )}
                             <div className={styles.submitModalActions}>
                                 <button type="button" className={styles.btnCancelPlain} onClick={() => setSubmitPhase('IDLE')}>{blockers.length ? 'Close' : 'Cancel'}</button>
                                 {blockers.length === 0 && (
-                                    <button type="button" className={styles.btnConfirmDark} onClick={confirmSubmission} disabled={lateReasonShort}
-                                        title={lateReasonShort ? 'Say why the plan is late (a few words).' : undefined}>Yes, Submit</button>
+                                    <button type="button" className={styles.btnConfirmDark} onClick={confirmSubmission}>Yes, Submit</button>
                                 )}
                             </div>
                         </div>

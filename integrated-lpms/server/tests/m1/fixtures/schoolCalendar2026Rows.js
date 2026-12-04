@@ -80,7 +80,7 @@ const EXPECTED_2026 = {
   },
   '2': {
     start_date: '2026-12-09', end_date: '2027-04-24', classes_start: '2026-12-09',
-    prelim_exam: '2027-01-15', midterm_exam: '2027-02-12', semifinal_exam: '2027-03-12', final_exam: '2027-04-21',
+    prelim_exam: '2027-01-15', midterm_exam: '2027-02-12', semifinal_exam: '2027-03-12', final_exam: '2027-04-12',
   },
   Summer: {
     start_date: '2027-05-04', end_date: '2027-06-14', classes_start: '2027-05-04',

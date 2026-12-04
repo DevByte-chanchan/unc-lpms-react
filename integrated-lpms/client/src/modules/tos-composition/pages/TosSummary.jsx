@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { ChevronLeft } from "react-feather";
 import styles from "../styles/TosSummary.module.sass";
+import { getIloEffectiveMode } from "../utils/bloomUtils.js";
 
 /* ---------- Presentational components (props only, no data logic) ---------- */
 
@@ -17,18 +18,34 @@ const LevelTile = ({ level, points }) => {
     );
 };
 
-const IloCard = ({ ilo, levelPoints, totalPoints, mismatch, diff }) => (
+const IloCard = ({ ilo, levelPoints, totalPoints, mismatch, diff, modeBadge = '' }) => (
     <div className={styles.iloCard}>
         <div className={styles.iloHead}>
             <div className={styles.iloTitle}>
                 <span className={styles.iloCode}>{ilo.id}</span>
+                {modeBadge && (
+                    <span
+                        style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            padding: '1px 7px',
+                            borderRadius: 999,
+                            background: modeBadge === 'Output' ? '#EEF2FF' : '#F3F4F6',
+                            color: modeBadge === 'Output' ? '#4338CA' : '#4B5563',
+                            border: `1px solid ${modeBadge === 'Output' ? '#C7D2FE' : '#E5E7EB'}`,
+                            flexShrink: 0
+                        }}
+                    >
+                        {modeBadge}
+                    </span>
+                )}
                 <span className={styles.iloDesc}>{ilo.description}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {mismatch && (
                     <span
                         className={styles.warnIcon}
-                        title={`Target (${ilo.items}) ≠ row total (${totalPoints}): ${diff > 0 ? `+${diff}` : diff} pts`}
+                        title={`Target (${ilo.items}) ≠ item total (${totalPoints}): ${diff > 0 ? `+${diff}` : diff} pts`}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#B45309', fontSize: 12, fontWeight: 500 }}
                     >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -62,8 +79,8 @@ const CoHeader = ({ co, totalPoints, iloSum, mismatch, diff }) => (
                     className={styles.warnIcon}
                     tabIndex={0}
                     role="img"
-                    aria-label={`Warning: target is ${totalPoints} points but rows sum to ${iloSum} points (${diff > 0 ? `+${diff}` : diff} pts)`}
-                    title={`Target (${totalPoints}) ≠ row total (${iloSum}): ${diff > 0 ? `+${diff}` : diff} pts`}
+                    aria-label={`Warning: target is ${totalPoints} points but items sum to ${iloSum} points (${diff > 0 ? `+${diff}` : diff} pts)`}
+                    title={`Target (${totalPoints}) ≠ item total (${iloSum}): ${diff > 0 ? `+${diff}` : diff} pts`}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#B45309', fontSize: 12, fontWeight: 500 }}
                 >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -126,7 +143,7 @@ const CoTabs = ({ cos, selectedCo, onSelect, tabRefs }) => {
 
 /* ---------- Main component (existing logic untouched) ---------- */
 
-const TOSSummary = ({ outcomeData, questions, onBack = null }) => {
+const TOSSummary = ({ outcomeData, questions, examType = 'Midterm', assessmentFormat = 'written', iloModes = {}, onBack = null }) => {
     const cognitiveLevels = [
         'Remembering',
         'Understanding',
@@ -150,7 +167,7 @@ const TOSSummary = ({ outcomeData, questions, onBack = null }) => {
             });
         });
         questions.forEach(q => {
-            if (q.co && q.ilo && q.cognitiveLevel && data[q.co] && data[q.co][q.ilo]) {
+            if (q.co && q.ilo && q.cognitiveLevel && data[q.co] && data[q.co][q.ilo] && Array.isArray(data[q.co][q.ilo][q.cognitiveLevel])) {
                 const span = q.span || 1;
                 const pts = (q.points && String(q.points).trim()) ? Number(q.points) : 0;
                 data[q.co][q.ilo][q.cognitiveLevel].push({ span, points: pts });
@@ -209,9 +226,14 @@ const TOSSummary = ({ outcomeData, questions, onBack = null }) => {
             >
                 <CoHeader co={activeCo} totalPoints={coTarget} iloSum={iloSum} mismatch={coMismatch} diff={coDiff} />
                 <div className={styles.iloList}>
-                    {ilosData.map(({ ilo, levelPoints, iloTotal, iloMismatch, iloDiff }) => (
-                        <IloCard key={ilo.id} ilo={ilo} levelPoints={levelPoints} totalPoints={iloTotal} mismatch={iloMismatch} diff={iloDiff} />
-                    ))}
+                    {ilosData.map(({ ilo, levelPoints, iloTotal, iloMismatch, iloDiff }) => {
+                        const modeBadge = examType === 'Finals' && assessmentFormat === 'mixed'
+                            ? (getIloEffectiveMode('mixed', iloModes, ilo) === 'output' ? 'Output' : 'Written')
+                            : '';
+                        return (
+                            <IloCard key={ilo.id} ilo={ilo} levelPoints={levelPoints} totalPoints={iloTotal} mismatch={iloMismatch} diff={iloDiff} modeBadge={modeBadge} />
+                        );
+                    })}
                 </div>
             </div>
         );

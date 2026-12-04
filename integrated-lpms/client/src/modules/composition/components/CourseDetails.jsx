@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
 import editStyles from '../styles/SectionEditActions.module.sass';
 
+const MIN_DESCRIPTION_CHARS = 50;
+
 const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFetchJson, isReadOnly = false }) => {
     const [courseDetailsData, setCourseDetailsData] = useState({
         code: '', name: '', description: '', credits: '', contact: '',
@@ -54,12 +56,19 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
         return () => { mounted = false; };
     }, [offeringID, revisionNum, apiFetch]);
 
-    const hasChanges = (editData.description ?? '') !== (courseDetailsData.description ?? '') &&
-        (editData.description ?? '').trim() !== '';
+    const trimmedDescription = String(editData.description ?? '').trim();
+    const descCharCount = trimmedDescription.length;
+    const isDescriptionValid = descCharCount >= MIN_DESCRIPTION_CHARS;
+    const hasChanges = (editData.description ?? '') !== (courseDetailsData.description ?? '');
+    const canSave = hasChanges && isDescriptionValid;
+
+    const saveDisabledTitle = !isDescriptionValid
+        ? `Course description must be at least ${MIN_DESCRIPTION_CHARS} characters (${descCharCount}/${MIN_DESCRIPTION_CHARS}).`
+        : (!hasChanges ? 'No changes to save' : 'Save course description');
 
     const handleEditToggle = () => {
         if (isEditing) {
-            if (!hasChanges) return;
+            if (!canSave) return;
             setShowConfirm(true);
         } else {
             setEditData({ description: courseDetailsData.description || '' });
@@ -107,12 +116,20 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
         if (isEditing) {
             return (
                 <div className="matrix-edit-desc-wrapper">
-                    <textarea 
-                        className="matrix-edit-textarea"
-                        value={editData.description ?? ''} 
-                        onChange={handleDescriptionChange} 
-                        placeholder="Enter course description..."
+                    <textarea
+                        className={`matrix-edit-textarea ${!isDescriptionValid ? editStyles.inputInvalid : ''}`}
+                        value={editData.description ?? ''}
+                        onChange={handleDescriptionChange}
+                        placeholder={`Enter course description (at least ${MIN_DESCRIPTION_CHARS} characters)...`}
                     />
+                    <div className={`${editStyles.fieldCounter} ${!isDescriptionValid ? editStyles.fieldCounterError : ''}`}>
+                        <span>
+                            {!isDescriptionValid
+                                ? `Minimum ${MIN_DESCRIPTION_CHARS} characters required (${MIN_DESCRIPTION_CHARS - descCharCount} more needed)`
+                                : `Minimum ${MIN_DESCRIPTION_CHARS} characters met`}
+                        </span>
+                        <span>{descCharCount} / {MIN_DESCRIPTION_CHARS} min</span>
+                    </div>
                 </div>
             );
         }
@@ -136,7 +153,8 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
                         type="button"
                         className={isEditing ? editStyles.saveEditBtn : editStyles.editSectionBtn} 
                         onClick={handleEditToggle}
-                        disabled={isEditing && !hasChanges}
+                        disabled={isEditing && !canSave}
+                        title={isEditing ? saveDisabledTitle : 'Edit course description'}
                     >
                         {isEditing ? (
                             <>

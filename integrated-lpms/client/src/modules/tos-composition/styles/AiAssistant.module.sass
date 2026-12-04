@@ -397,7 +397,7 @@
 .modalBox
   background: #FFFFFF
   border-radius: 16px
-  width: 780px
+  width: 840px
   max-width: 100%
   max-height: 90vh
   display: flex
@@ -586,7 +586,7 @@
   color: #475569
   font-size: 12px
   font-weight: 600
-  padding: 0 4px
+  padding: 0 10px
   cursor: pointer
   white-space: nowrap
   transition: all 0.12s ease
@@ -599,6 +599,26 @@
   background: #7C3AED !important
   color: #FFFFFF !important
 
+.itemTypePillWrap
+  display: flex
+  flex-wrap: wrap
+  gap: 7px
+  width: 100%
+
+  .optionPill
+    display: inline-flex
+    align-items: center
+    justify-content: center
+    min-height: 34px
+    padding: 5px 12px
+    border-radius: 8px
+    font-size: 12px
+    font-weight: 600
+    border-color: #CBD5E1
+    white-space: nowrap
+    line-height: 1.2
+    transition: all 0.12s ease
+
 .equalPillGrid
   display: grid
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr))
@@ -606,14 +626,18 @@
   width: 100%
 
   .optionPill
-    height: 38px
-    width: 100%
+    display: inline-flex
+    align-items: center
     justify-content: center
+    min-height: 38px
+    width: 100%
     border-radius: 8px
     font-size: 12.5px
     font-weight: 600
     border-color: #CBD5E1
-    padding: 0 10px
+    padding: 6px 12px
+    line-height: 1.25
+    text-align: center
 
   @media (max-width: 560px)
     grid-template-columns: 1fr

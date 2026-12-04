@@ -10,15 +10,19 @@
  * - Learning Plan overdue rule:        Marked overdue once current time reaches `classes_start`
  *   (00:00:00+08:00 Asia/Manila) if NOT yet approved — whether submitted (in the approval cycle)
  *   or not submitted.
- * - Midterm TOS deadline:              7 days (1 week) before `midterm_exam` (unless overridden).
- * - Final TOS deadline:                7 days (1 week) before `final_exam` (unless overridden).
- * - TOS overdue rule:                  Must be APPROVED up to the TOS deadline (end of deadline
- *   day 23:59:59+08:00 in Asia/Manila); otherwise overdue.
+ * - Midterm TOS submission deadline:   7 days (1 week) before `midterm_exam` (unless overridden),
+ *   leaving the remaining 1 week before exam day as the approval window.
+ * - Final TOS submission deadline:     7 days (1 week) before `final_exam` (unless overridden).
+ * - TOS advance reminder:              14 days (2 weeks) before `midterm_exam` / `final_exam`.
+ * - TOS overdue rule:                  Marked overdue once current time reaches `midterm_exam` /
+ *   `final_exam` (00:00:00+08:00 Asia/Manila) if NOT yet approved — whether still with the
+ *   instructor (`draft` / `returned`) or awaiting Program Head / Dean approval (`pending`).
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAYS_BEFORE_DEADLINE = 7;
 const DAYS_BEFORE_LP_REMINDER = 14;
+const DAYS_BEFORE_TOS_REMINDER = 14;
 
 const MANILA_DAY_FMT = new Intl.DateTimeFormat('en-CA', {
   timeZone: process.env.LPMS_TIMEZONE || 'Asia/Manila',
@@ -129,22 +133,65 @@ function deriveLearningPlanDeadline(periodRecord) {
   };
 }
 
-/** Derive TOS deadline (1 week before midterm_exam or final_exam, respecting deadline_override). */
+/**
+ * Derive TOS schedule milestones from an AcademicPeriod's `midterm_exam` / `final_exam`:
+ * - advance reminder date (`advanceReminderDate`): 2 weeks (14 days) before exam date
+ * - submission due date (`deadlineDate` / `submissionDueDate`): 1 week (7 days) before exam date
+ *   (or `deadline_override` if set on the TOS row)
+ * - overdue threshold (`overdueDate` / `overdueAt`): start of exam day (00:00:00+08:00)
+ */
 function deriveTosDeadline(periodRecord, examPeriod, statusRow = null) {
-  if (statusRow?.deadline_override) {
-    const dt = new Date(statusRow.deadline_override);
-    if (!Number.isNaN(dt.getTime())) {
-      return {
-        deadline: dt.toISOString(),
-        deadlineDate: MANILA_DAY_FMT.format(dt),
-      };
-    }
-  }
   const s = String(examPeriod || 'Midterm').trim().toLowerCase();
   const rawDate = (s === 'finals' || s === 'final')
     ? periodRecord?.final_exam
     : periodRecord?.midterm_exam;
-  return deriveDeadlineFromDate(rawDate, DAYS_BEFORE_DEADLINE);
+  const examDate = normalizeDateOnly(rawDate);
+
+  if (statusRow?.deadline_override) {
+    const dt = new Date(statusRow.deadline_override);
+    if (!Number.isNaN(dt.getTime())) {
+      const overrideDay = MANILA_DAY_FMT.format(dt);
+      const overdueDate = examDate || subtractCalendarDays(overrideDay, -1);
+      return {
+        deadline: dt.toISOString(),
+        deadlineDate: overrideDay,
+        submissionDeadline: dt.toISOString(),
+        submissionDueDate: overrideDay,
+        advanceReminderDate: examDate ? subtractCalendarDays(examDate, DAYS_BEFORE_TOS_REMINDER) : subtractCalendarDays(overrideDay, DAYS_BEFORE_DEADLINE),
+        examDate: examDate || null,
+        overdueDate,
+        overdueAt: startOfManilaDayIso(overdueDate),
+      };
+    }
+  }
+
+  if (!examDate) {
+    return {
+      deadline: null,
+      deadlineDate: null,
+      submissionDeadline: null,
+      submissionDueDate: null,
+      advanceReminderDate: null,
+      examDate: null,
+      overdueDate: null,
+      overdueAt: null,
+    };
+  }
+
+  const submissionDueDate = subtractCalendarDays(examDate, DAYS_BEFORE_DEADLINE);
+  const advanceReminderDate = subtractCalendarDays(examDate, DAYS_BEFORE_TOS_REMINDER);
+  const submissionDeadline = endOfManilaDayIso(submissionDueDate);
+  const overdueAt = startOfManilaDayIso(examDate);
+  return {
+    deadline: submissionDeadline,
+    deadlineDate: submissionDueDate,
+    submissionDeadline,
+    submissionDueDate,
+    advanceReminderDate,
+    examDate,
+    overdueDate: examDate,
+    overdueAt,
+  };
 }
 
 /**
@@ -236,9 +283,52 @@ function isLearningPlanOverdue(deadlineInfoOrClassesStart, statusOrApproved, now
   return nowMs >= overdueMs;
 }
 
+/**
+ * TOS overdue rule:
+ * Instructors are reminded 2 weeks before the exam and must submit 1 week before the exam,
+ * leaving the final 1 week for Program Head / Dean approval. A TOS is marked overdue once
+ * current time reaches the exam day (`midterm_exam` / `final_exam` at 00:00:00+08:00 Asia/Manila)
+ * if NOT yet approved — whether still with the instructor (`draft`/`returned`) or with the
+ * Program Head / Dean (`pending`).
+ */
+function isTosOverdue(tosScheduleOrExamDate, statusOrApproved, now = new Date()) {
+  if (!tosScheduleOrExamDate) return false;
+  const isApproved = typeof statusOrApproved === 'boolean'
+    ? statusOrApproved
+    : String(statusOrApproved || '').trim().toLowerCase() === 'approved';
+  if (isApproved) return false;
+
+  const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  if (Number.isNaN(nowMs)) return false;
+
+  let threshold = null;
+  if (typeof tosScheduleOrExamDate === 'object' && !(tosScheduleOrExamDate instanceof Date)) {
+    threshold = tosScheduleOrExamDate.overdueAt
+      || tosScheduleOrExamDate.overdueDate
+      || tosScheduleOrExamDate.examDate
+      || null;
+  } else {
+    threshold = tosScheduleOrExamDate;
+  }
+  if (!threshold) return false;
+
+  let overdueMs;
+  if (threshold instanceof Date) {
+    overdueMs = threshold.getTime();
+  } else {
+    const raw = String(threshold).trim();
+    const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00+08:00` : raw;
+    overdueMs = new Date(iso).getTime();
+  }
+  if (Number.isNaN(overdueMs)) return false;
+
+  return nowMs >= overdueMs;
+}
+
 module.exports = {
   DAYS_BEFORE_DEADLINE,
   DAYS_BEFORE_LP_REMINDER,
+  DAYS_BEFORE_TOS_REMINDER,
   normalizeDateOnly,
   subtractCalendarDays,
   startOfManilaDayIso,
@@ -250,4 +340,5 @@ module.exports = {
   computeTermDeadlines,
   isDeadlineOverdue,
   isLearningPlanOverdue,
+  isTosOverdue,
 };

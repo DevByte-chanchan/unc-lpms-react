@@ -1,8 +1,9 @@
 import { buildTosReportHtml, buildAssessmentInstrumentHtml } from './tosPdfHtml.js';
 import { fetchFormInfo } from './formSettings.js';
 import { getSealDataUrl } from './sealDataUrl.js';
-import { downloadDocumentPdf } from './pdfExport.js';
+import { downloadDocumentPdf, downloadHtmlPdf } from './pdfExport.js';
 import { fetchOutcomes, fetchItems, fetchAttachments, fetchStatus, fetchCourse } from '../services/api.js';
+import { filterActiveModeItems } from './bloomUtils.js';
 
 export const NOT_APPROVED = "This TOS hasn't been approved yet.";
 
@@ -67,6 +68,9 @@ export async function buildTosExportFiles({
   outcomes,
   questions,
   attachments,
+  assessmentFormat = null,
+  iloModes = null,
+  outputSpec = null,
   semester,
   schoolYear,
   yearLevel,
@@ -84,13 +88,17 @@ export async function buildTosExportFiles({
   let liveOutcomes = Array.isArray(outcomes) && outcomes.length ? outcomes : null;
   let liveQuestions = Array.isArray(questions) ? questions : null;
   let liveAttachments = Array.isArray(attachments) ? attachments : null;
+  let resolvedFormat = assessmentFormat || 'written';
+  let resolvedIloModes = iloModes || {};
+  let resolvedOutputSpec = outputSpec || null;
   let resolvedInstructor = formatInstructorName(instructorName || row?.instructor || '');
   let resolvedApprover = approverName || row?.reviewerName || (row?.reviewerRole === 'dean' ? row?.deanName : row?.programHeadName) || '';
   let resolvedSemester = semester || row?.semester || '';
   let resolvedSchoolYear = (schoolYear || row?.schoolYear) ? normalizeSchoolYear(schoolYear || row?.schoolYear) : '';
   let resolvedYearLevel = yearLevel || row?.yearLevel || '';
-  let resolvedSubmittedAt = toIsoDate(submittedAt || row?.dateSubmitted || row?.midtermTos?.submittedAt || '');
-  let resolvedApprovedAt = toIsoDate(approvedAt || row?.dateStatus || row?.midtermTos?.approvedAt || '');
+  const periodTosRow = activeExamPeriod === 'Finals' ? row?.finalsTos : row?.midtermTos;
+  let resolvedSubmittedAt = toIsoDate(submittedAt || row?.dateSubmitted || periodTosRow?.submittedAt || '');
+  let resolvedApprovedAt = toIsoDate(approvedAt || row?.dateStatus || periodTosRow?.approvedAt || '');
 
   // Always hydrate real database data when called from list/card tables
   if (!liveOutcomes && offeringId) {
@@ -114,6 +122,9 @@ export async function buildTosExportFiles({
       if (dbCourse?.yearLevel && !resolvedYearLevel) resolvedYearLevel = dbCourse.yearLevel;
       if (dbStatus?.submittedAt) resolvedSubmittedAt = toIsoDate(dbStatus.submittedAt);
       if (dbStatus?.approvedAt) resolvedApprovedAt = toIsoDate(dbStatus.approvedAt);
+      if (dbStatus?.assessmentFormat && activeExamPeriod === 'Finals') resolvedFormat = dbStatus.assessmentFormat;
+      if (dbStatus?.iloModes && typeof dbStatus.iloModes === 'object') resolvedIloModes = dbStatus.iloModes;
+      if (dbStatus?.outputSpec && typeof dbStatus.outputSpec === 'object') resolvedOutputSpec = dbStatus.outputSpec;
 
       if (Array.isArray(dbOutcomes) && dbOutcomes.length > 0) {
         const lookup = {};
@@ -134,7 +145,6 @@ export async function buildTosExportFiles({
               percentage: Number(ilo.percentage) || 0,
               items: Number(ilo.items) || 0,
               points: Number(ilo.items) || 0,
-              assessmentTool: ilo.assessmentTool || ilo.assessment_tool || '',
             };
           }),
         }));
@@ -155,6 +165,13 @@ export async function buildTosExportFiles({
     }
   }
 
+  const activeLiveQuestions = filterActiveModeItems(liveQuestions || [], {
+    examPeriod: activeExamPeriod,
+    assessmentFormat: activeExamPeriod === 'Finals' ? resolvedFormat : 'written',
+    iloModes: resolvedIloModes,
+    outcomes: liveOutcomes || [],
+  });
+
   code = code || 'TOS';
   name = name || 'Table of Specifications';
   resolvedSemester = resolvedSemester || '1st Semester';
@@ -173,11 +190,14 @@ export async function buildTosExportFiles({
     courseCode: code,
     courseName: name,
     examPeriod: activeExamPeriod,
+    assessmentFormat: activeExamPeriod === 'Finals' ? resolvedFormat : 'written',
+    iloModes: resolvedIloModes,
+    outputSpec: resolvedOutputSpec,
     semester: resolvedSemester,
     schoolYear: resolvedSchoolYear,
     yearLevel: inferYearLevel(code, resolvedYearLevel),
     outcomes: normalizedOutcomes,
-    questions: liveQuestions || [],
+    questions: activeLiveQuestions,
     attachments: liveAttachments || [],
     signatories: signatories || {
       preparedBy: { name: resolvedInstructor || '', date: resolvedSubmittedAt },
@@ -240,11 +260,6 @@ export async function downloadIloInAppPdf({
   const resolvedSY = normalizeSchoolYear(schoolYear);
   const resolvedInstructor = formatInstructorName(instructorName);
 
-  const [logo, forms] = await Promise.all([
-    getSealDataUrl(),
-    fetchFormInfo(),
-  ]);
-
   const scopedTos = {
     status: 'approved',
     courseCode: code,
@@ -278,12 +293,58 @@ export async function downloadIloInAppPdf({
   const filo = fileCode(ilo?.id || 'ILO');
   const fe = fileCode(exam);
   const fileName = `${fc}_${fco}_${filo}_${fe}.pdf`;
-  const url = htmlUrl(buildAssessmentInstrumentHtml(scopedTos, logo, { formInfo: forms }));
-  try {
-    await downloadDocumentPdf({ file_url: url, file_name: fileName });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const html = buildAssessmentInstrumentHtml(scopedTos);
+  await downloadHtmlPdf(html, fileName);
+}
+
+/**
+ * Compiles all active in-app assessment items (Written, Output, or Mixed) into 1 clean printable PDF.
+ */
+export async function downloadFullAssessmentPdf({
+  courseCode,
+  courseName = '',
+  period = 'Midterm',
+  semester = '1st Semester',
+  schoolYear = '',
+  outcomes = [],
+  questions = [],
+  attachments = [],
+  assessmentFormat = 'written',
+  iloModes = {},
+  outputSpec = null,
+} = {}) {
+  const code = String(courseCode || 'TOS').trim();
+  const exam = String(period || 'Midterm').trim();
+  const resolvedSemester = semester || '1st Semester';
+  const resolvedSY = normalizeSchoolYear(schoolYear);
+
+  const activeQuestions = filterActiveModeItems(questions, {
+    examPeriod: exam,
+    assessmentFormat: exam === 'Finals' ? assessmentFormat : 'written',
+    iloModes,
+    outcomes,
+  });
+
+  const fullTos = {
+    courseCode: code,
+    courseName: courseName || '',
+    examPeriod: exam,
+    semester: resolvedSemester,
+    schoolYear: resolvedSY,
+    periodLabel: `${resolvedSemester} SY ${resolvedSY}`,
+    outcomes,
+    questions: activeQuestions,
+    attachments,
+    assessmentFormat,
+    iloModes,
+    outputSpec,
+  };
+
+  const fc = fileCode(code);
+  const fe = fileCode(exam);
+  const fileName = `Assessment-Compilation_${fc}_${fe}.pdf`;
+  const html = buildAssessmentInstrumentHtml(fullTos);
+  await downloadHtmlPdf(html, fileName);
 }
 
 export function revokeExportFiles(file) {

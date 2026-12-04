@@ -5,7 +5,6 @@ const { findOfferingByPcIdAndRev } = require('../../utils/versionHelper');
 const { computeWorkflowState } = require('../../utils/workflowRules');
 const { notifyUsersByRole, notifyResponsible } = require('../../services/notifyService');
 const { checkSubmission } = require('../../utils/planSubmission');
-const { passOwnReview } = require('../../utils/reviewScope');
 
 /**
  * POST /api/submit-learning-plan/:pcId/:revNum
@@ -78,7 +77,6 @@ async function submitLearningPlan(req, res, next) {
     const actorUserId = req.user?.user_id || assignment.stakeholder_id || 1;
     const actorName = req.user?.name || assignment.faculty_name || 'Instructor';
 
-    let ownPlan = null;
     await db.sequelize.transaction(async (t) => {
       await assignment.update({ date_submitted: now, date_updated: now }, { transaction: t });
 
@@ -90,14 +88,12 @@ async function submitLearningPlan(req, res, next) {
         actor_role: 'INSTRUCTOR',
         action_type: 'SUBMITTED',
         note: submission.late.late
-          ? `Submitted late (${submission.late.daysLate} day${submission.late.daysLate === 1 ? '' : 's'} after ${submission.late.dueDate}): ${submission.note}`
+          ? `Submitted late (${submission.late.daysLate} day${submission.late.daysLate === 1 ? '' : 's'} after ${submission.late.dueDate}).`
           : (wf.stage === 'returned' ? 'Addressed review comments and resubmitted learning plan.' : 'Submitted learning plan for review.'),
         is_viewed: true,
         createdAt: now,
         updatedAt: now,
       }, { transaction: t });
-      // A Program Head submitting a plan of their own program: their review step is passed (utils/reviewScope.js).
-      ownPlan = await passOwnReview(assignment, offering, req.user, t);
 
       // The return snapshot is kept: the approvers compare the resubmitted plan with it (utils/planChanges.js).
     });
@@ -117,8 +113,7 @@ async function submitLearningPlan(req, res, next) {
     };
     await Promise.all([
       notifyUsersByRole('Director of Libraries', notifPayload),
-      // not the Program Head who wrote it: their step is already passed, nothing waits on them
-      ownPlan ? null : notifyResponsible('Program Head', offering, notifPayload),
+      notifyResponsible('Program Head', offering, notifPayload),
     ]);
 
     return res.status(200).json({

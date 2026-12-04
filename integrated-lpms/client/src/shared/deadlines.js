@@ -8,15 +8,19 @@
  * - Learning Plan overdue rule:        Marked overdue once current time reaches `classes_start`
  *   (00:00:00+08:00 Asia/Manila) if NOT yet approved — whether submitted (in the approval cycle)
  *   or not submitted.
- * - Midterm TOS deadline:              7 days (1 week) before `midterm_exam`.
- * - Final TOS deadline:                7 days (1 week) before `final_exam`.
- * - TOS overdue rule:                  Must be APPROVED up to the TOS deadline (23:59:59+08:00);
- *                                      otherwise overdue.
+ * - Midterm TOS submission deadline:   7 days (1 week) before `midterm_exam`, leaving the
+ *   remaining 1 week before exam day as the approval window.
+ * - Final TOS submission deadline:     7 days (1 week) before `final_exam`.
+ * - TOS advance reminder:              14 days (2 weeks) before `midterm_exam` / `final_exam`.
+ * - TOS overdue rule:                  Marked overdue once current time reaches `midterm_exam` /
+ *   `final_exam` (00:00:00+08:00 Asia/Manila) if NOT yet approved — whether still with the
+ *   instructor (`draft`/`returned`) or awaiting Program Head / Dean approval (`pending`).
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DAYS_BEFORE_DEADLINE = 7;
 export const DAYS_BEFORE_LP_REMINDER = 14;
+export const DAYS_BEFORE_TOS_REMINDER = 14;
 
 const MANILA_DAY_FMT = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Manila',
@@ -95,14 +99,23 @@ export const deriveLearningPlanDeadline = (term) => {
   };
 };
 
-/** Compute Midterm / Final TOS deadline ('YYYY-MM-DD' + ISO) from a term/period record. */
+/** Compute Midterm / Final TOS schedule milestones ('YYYY-MM-DD' + ISO) from a term/period record. */
 export const deriveTosDeadline = (term, examPeriod = 'Midterm') => {
   const isFinals = String(examPeriod || '').trim().toLowerCase().startsWith('final');
-  const baseDate = isFinals ? term?.final_exam : term?.midterm_exam;
-  const deadlineDate = subtractDays(baseDate, DAYS_BEFORE_DEADLINE);
+  const examDate = toManilaDay(isFinals ? term?.final_exam : term?.midterm_exam);
+  const deadlineDate = subtractDays(examDate, DAYS_BEFORE_DEADLINE);
+  const advanceReminderDate = subtractDays(examDate, DAYS_BEFORE_TOS_REMINDER);
+  const deadline = endOfManilaDayIso(deadlineDate);
+  const overdueAt = startOfManilaDayIso(examDate);
   return {
     deadlineDate,
-    deadline: endOfManilaDayIso(deadlineDate),
+    deadline,
+    submissionDueDate: deadlineDate,
+    submissionDeadline: deadline,
+    advanceReminderDate,
+    examDate,
+    overdueDate: examDate,
+    overdueAt,
   };
 };
 
@@ -156,6 +169,40 @@ export const isLearningPlanOverdue = (deadlineInfoOrClassesStart, statusOrApprov
       || deadlineInfoOrClassesStart.classes_start
       || null)
     : deadlineInfoOrClassesStart;
+  if (!threshold) return false;
+
+  let dueMs;
+  if (threshold instanceof Date) {
+    dueMs = threshold.getTime();
+  } else {
+    const raw = String(threshold).trim();
+    const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00+08:00` : raw;
+    dueMs = new Date(iso).getTime();
+  }
+  if (Number.isNaN(dueMs)) return false;
+
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  return nowMs >= dueMs;
+};
+
+/**
+ * TOS overdue rule:
+ * Marked overdue once current time reaches the exam date (00:00:00+08:00 Asia/Manila)
+ * if NOT approved — whether still with the instructor (draft/returned) or with PH/Dean (pending).
+ */
+export const isTosOverdue = (tosScheduleOrExamDate, statusOrApproved, now = Date.now()) => {
+  if (!tosScheduleOrExamDate) return false;
+  const isApproved = typeof statusOrApproved === 'boolean'
+    ? statusOrApproved
+    : String(statusOrApproved || '').trim().toLowerCase() === 'approved';
+  if (isApproved) return false;
+
+  const threshold = (typeof tosScheduleOrExamDate === 'object' && !(tosScheduleOrExamDate instanceof Date))
+    ? (tosScheduleOrExamDate.overdueAt
+      || tosScheduleOrExamDate.overdueDate
+      || tosScheduleOrExamDate.examDate
+      || null)
+    : tosScheduleOrExamDate;
   if (!threshold) return false;
 
   let dueMs;

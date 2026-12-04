@@ -1,6 +1,7 @@
 import Select from './Select.jsx'
-import React, { useState, useEffect, useRef } from 'react'
-import { Search, X, Maximize, Minimize2, MessageSquare, Plus, RotateCcw } from 'lucide-react'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { createPortal } from 'react-dom'
+import { Search, X, Maximize, Minimize2, MessageSquare, Plus, RotateCcw, ChevronDown, Check, Book, Unlock, Globe } from 'lucide-react'
 import { toast } from '../utils/toast.jsx'
 import { alertDialog, confirmDialog } from '../utils/appDialog.jsx'
 import styles from '../styles/ApprovalCommentBox.module.sass'
@@ -18,6 +19,306 @@ import useDialogFocus from '../utils/useDialogFocus.js'
 // coverageDetail may be an array (multi-select) or a legacy string — this reports whether anything is selected
 // Deprecated follows the Director's recency rule (Reference Library settings), like the library page does.
 const isDeprecated = (ref) => isReferenceDeprecated(ref, new Date().getFullYear(), getCatalogSettings().recencyYears)
+
+const REF_CATEGORY_ORDER = ['Textbook', 'Open Educational Resources', 'Online Resources']
+const REF_CATEGORY_SHORT = {
+  'Textbook': 'Textbooks',
+  'Open Educational Resources': 'OER',
+  'Online Resources': 'Online'
+}
+
+const normalizeRefCategory = (rawType) => {
+  const t = String(rawType || '').trim().toLowerCase()
+  if (!t || t.includes('textbook')) return 'Textbook'
+  if (t.includes('oer') || t.includes('open')) return 'Open Educational Resources'
+  if (t.includes('online')) return 'Online Resources'
+  return String(rawType).trim()
+}
+
+const compareRefTitles = (a, b) =>
+  String(a?.title || '').trim().localeCompare(String(b?.title || '').trim(), undefined, { sensitivity: 'base', numeric: true })
+
+const groupReferencesByCategory = (refs = []) => {
+  const buckets = new Map()
+  for (const ref of refs) {
+    const cat = normalizeRefCategory(ref.type)
+    if (!buckets.has(cat)) buckets.set(cat, [])
+    buckets.get(cat).push(ref)
+  }
+  const orderedKeys = Array.from(buckets.keys()).sort((a, b) => {
+    const ia = REF_CATEGORY_ORDER.indexOf(a)
+    const ib = REF_CATEGORY_ORDER.indexOf(b)
+    if (ia !== -1 && ib !== -1) return ia - ib
+    if (ia !== -1) return -1
+    if (ib !== -1) return 1
+    return a.localeCompare(b, undefined, { sensitivity: 'base' })
+  })
+  return orderedKeys.map(category => ({
+    category,
+    shortLabel: REF_CATEGORY_SHORT[category] || category,
+    items: [...buckets.get(category)].sort(compareRefTitles)
+  }))
+}
+
+const categoryIcon = (category) => {
+  if (category === 'Textbook') return <Book size={13} aria-hidden="true" />
+  if (category === 'Open Educational Resources') return <Unlock size={13} aria-hidden="true" />
+  return <Globe size={13} aria-hidden="true" />
+}
+
+// Searchable, categorized, alphabetical reference picker for the Director of Libraries comment card.
+const PlanReferencePicker = ({ references = [], value = '', onChange, disabled = false }) => {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [activeCategory, setActiveCategory] = useState('ALL')
+  const [pos, setPos] = useState({ left: 0, top: 0, width: 0, up: false })
+  const triggerRef = useRef(null)
+  const popoverRef = useRef(null)
+  const searchInputRef = useRef(null)
+
+  const selectedRef = useMemo(
+    () => references.find(r => String(r.id) === String(value)) || null,
+    [references, value]
+  )
+
+  const allGroups = useMemo(() => groupReferencesByCategory(references), [references])
+
+  const filteredGroups = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return allGroups
+      .filter(g => activeCategory === 'ALL' || g.category === activeCategory)
+      .map(g => ({
+        ...g,
+        items: g.items.filter(ref => {
+          if (!needle) return true
+          return (
+            String(ref.title || '').toLowerCase().includes(needle) ||
+            String(ref.authors || '').toLowerCase().includes(needle) ||
+            String(ref.year || '').toLowerCase().includes(needle) ||
+            g.category.toLowerCase().includes(needle)
+          )
+        })
+      }))
+      .filter(g => g.items.length > 0)
+  }, [allGroups, activeCategory, query])
+
+  const openPopover = () => {
+    if (disabled || !triggerRef.current) return
+    const rect = triggerRef.current.getBoundingClientRect()
+    const estimatedHeight = 360
+    const up = rect.bottom + 6 + estimatedHeight > window.innerHeight && rect.top > estimatedHeight + 12
+    setPos({
+      left: Math.max(12, Math.min(rect.left, window.innerWidth - rect.width - 12)),
+      top: up ? rect.top - 6 : rect.bottom + 6,
+      width: rect.width,
+      up
+    })
+    setQuery('')
+    setActiveCategory('ALL')
+    setOpen(true)
+  }
+
+  const closePopover = () => {
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!open) return undefined
+    const focusTimer = setTimeout(() => searchInputRef.current?.focus(), 0)
+    const onPointerDown = (e) => {
+      if (popoverRef.current?.contains(e.target) || triggerRef.current?.contains(e.target)) return
+      setOpen(false)
+    }
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        closePopover()
+      }
+    }
+    const onScrollOrResize = (e) => {
+      if (e?.type === 'scroll' && popoverRef.current?.contains(e.target)) return
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('scroll', onScrollOrResize, true)
+    return () => {
+      clearTimeout(focusTimer)
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScrollOrResize, true)
+    }
+  }, [open])
+
+  const handleSelect = (refId) => {
+    onChange?.(refId)
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
+
+  const selectedCategory = selectedRef ? normalizeRefCategory(selectedRef.type) : ''
+
+  return (
+    <div className={styles.planRefPickerWrap}>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        className={`${styles.planRefTrigger} ${open ? styles.planRefTriggerOpen : ''}`}
+        onClick={() => (open ? closePopover() : openPopover())}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        {selectedRef ? (
+          <span className={styles.planRefTriggerValue}>
+            <span className={styles.planRefTypeChip}>{REF_CATEGORY_SHORT[selectedCategory] || selectedCategory}</span>
+            <span className={styles.planRefTriggerTitle} title={selectedRef.title}>
+              {selectedRef.title}
+            </span>
+            {selectedRef.year && selectedRef.year !== '-' && (
+              <span className={styles.planRefTriggerYear}>({selectedRef.year})</span>
+            )}
+            {isDeprecated(selectedRef) && <span className={styles.refOld}>Outdated</span>}
+          </span>
+        ) : (
+          <span className={styles.planRefPlaceholder}>Select a reference in the plan</span>
+        )}
+        <span className={styles.planRefTriggerIcons}>
+          {selectedRef && !disabled && (
+            <span
+              role="button"
+              tabIndex={-1}
+              className={styles.planRefClearBtn}
+              title="Clear selected reference"
+              onClick={(e) => {
+                e.stopPropagation()
+                onChange?.('')
+              }}
+            >
+              <X size={14} aria-hidden="true" />
+            </span>
+          )}
+          <ChevronDown size={16} aria-hidden="true" className={styles.planRefChevron} />
+        </span>
+      </button>
+
+      {open && createPortal(
+        <div
+          ref={popoverRef}
+          className={styles.planRefPopover}
+          style={{
+            left: pos.left,
+            width: Math.max(pos.width, 320),
+            maxWidth: 'calc(100vw - 24px)',
+            ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top })
+          }}
+        >
+          <div className={styles.planRefPopoverHeader}>
+            <div className={styles.planRefSearchBox}>
+              <Search size={15} aria-hidden="true" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search references by title, author, or year..."
+                className={styles.planRefSearchInput}
+                aria-label="Search references in this plan"
+              />
+              {query && (
+                <button
+                  type="button"
+                  className={styles.planRefSearchClear}
+                  onClick={() => { setQuery(''); searchInputRef.current?.focus() }}
+                  aria-label="Clear search"
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {allGroups.length > 1 && (
+              <div className={styles.planRefCategoryBar} role="tablist" aria-label="Filter by reference type">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCategory === 'ALL'}
+                  className={`${styles.planRefCatPill} ${activeCategory === 'ALL' ? styles.planRefCatPillActive : ''}`}
+                  onClick={() => setActiveCategory('ALL')}
+                >
+                  All ({references.length})
+                </button>
+                {allGroups.map(g => (
+                  <button
+                    key={g.category}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeCategory === g.category}
+                    className={`${styles.planRefCatPill} ${activeCategory === g.category ? styles.planRefCatPillActive : ''}`}
+                    onClick={() => setActiveCategory(g.category)}
+                  >
+                    {categoryIcon(g.category)}
+                    <span>{g.shortLabel}</span>
+                    <span className={styles.planRefCatCount}>({g.items.length})</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className={styles.planRefPopoverList} role="listbox" aria-label="References in this plan">
+            {filteredGroups.length > 0 ? filteredGroups.map(group => (
+              <div key={group.category} className={styles.planRefGroup}>
+                <div className={styles.planRefGroupHeader}>
+                  <span className={styles.planRefGroupTitle}>
+                    {categoryIcon(group.category)}
+                    <span>{group.category}</span>
+                  </span>
+                  <span className={styles.planRefGroupBadge}>{group.items.length}</span>
+                </div>
+                {group.items.map(ref => {
+                  const selected = String(ref.id) === String(value)
+                  const outdated = isDeprecated(ref)
+                  const metaParts = [
+                    ref.authors && ref.authors !== 'N/A' ? ref.authors : null,
+                    ref.year && ref.year !== '-' ? ref.year : 'No year'
+                  ].filter(Boolean)
+                  return (
+                    <button
+                      key={ref.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      className={`${styles.planRefOption} ${selected ? styles.planRefOptionSelected : ''}`}
+                      onClick={() => handleSelect(String(ref.id))}
+                    >
+                      <span className={styles.planRefOptionBody}>
+                        <span className={styles.planRefOptionTitle}>{ref.title}</span>
+                        <span className={styles.planRefOptionMeta}>
+                          <span>{metaParts.join(' · ')}</span>
+                          {outdated && <span className={styles.refOld}>Outdated</span>}
+                        </span>
+                      </span>
+                      {selected && <Check size={15} aria-hidden="true" className={styles.planRefOptionCheck} />}
+                    </button>
+                  )
+                })}
+              </div>
+            )) : (
+              <div className={styles.planRefEmpty}>
+                No references match &ldquo;{query}&rdquo;.
+              </div>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  )
+}
 
 const hasCoverageDetail = (c) => Array.isArray(c.coverageDetail) ? c.coverageDetail.length > 0 : !!c.coverageDetail
 
@@ -46,10 +347,10 @@ const defaultComment = (mode) => ({
 })
 
 const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = [], ilos = [], approverRole = null, syllabusTopics = [], syllabusReferences = [], readOnly = false, previousComments: previousCommentsProp = [], coToIlosProp, iloLabels = {}, coverageEntries = [], mode = 'return' }) => {
-  // mode: 'return' sends the plan back to the instructor, 'comment' only adds comments (plan is already
-  // returned), 'suggest' is the Industry Consultant, whose notes never return the plan.
-  const verb = mode === 'return' ? 'Return with' : mode === 'suggest' ? 'Post' : 'Add'
-  const outcome = mode === 'return' ? 'to return the plan' : mode === 'suggest' ? 'to post it' : 'to add it'
+  // mode: 'return' saves comments and immediately returns the plan, 'comment' only adds comments
+  // (e.g. Dean return triage), 'suggest' is the Industry Consultant, whose notes never return the plan.
+  const verb = mode === 'return' ? 'Save & Return with' : mode === 'suggest' ? 'Post' : 'Add'
+  const outcome = mode === 'return' ? 'to save and return the plan' : mode === 'suggest' ? 'to post it' : 'to add it'
   const commentTypes = typesFor(mode)
   const dialogRef = useRef(null)
   useDialogFocus(dialogRef, show)
@@ -295,17 +596,23 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
 
   const CURRENT_YEAR = new Date().getFullYear()
 
-  // The type filter lists the types the library actually holds (a fixed list used to name types that do not exist).
-  const libraryTypes = [...new Set(libraryRefs.map(ref => ref.type).filter(Boolean))].sort()
-  // Current references first, newest first: the ones worth suggesting come before the deprecated ones.
-  const filteredLibraryRefs = libraryRefs.filter(ref => {
-    if (refTypeFilter && ref.type !== refTypeFilter) return false
-    if (!searchTerm) return true
-    const q = searchTerm.toLowerCase()
-    return ref.title?.toLowerCase().includes(q)
-      || ref.authors?.toLowerCase().includes(q)
-      || ref.type?.toLowerCase().includes(q)
-  }).sort((a, b) => (isDeprecated(a) - isDeprecated(b)) || ((Number(b.year) || 0) - (Number(a.year) || 0)))
+  // The type filter lists the canonical reference types present in the library.
+  const libraryTypes = groupReferencesByCategory(libraryRefs).map(g => g.category)
+
+  // Categorized by type and sorted alphabetically by title within each category.
+  const filteredLibraryGroups = (() => {
+    const q = searchTerm.trim().toLowerCase()
+    const matching = libraryRefs.filter(ref => {
+      const cat = normalizeRefCategory(ref.type)
+      if (refTypeFilter && cat !== refTypeFilter) return false
+      if (!q) return true
+      return ref.title?.toLowerCase().includes(q)
+        || ref.authors?.toLowerCase().includes(q)
+        || cat.toLowerCase().includes(q)
+        || String(ref.year || '').toLowerCase().includes(q)
+    })
+    return groupReferencesByCategory(matching)
+  })()
 
   const toggleRefSelection = (ref) => {
     setSelectedRefs(prev =>
@@ -316,7 +623,7 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
   }
 
 
-  // "Suggest from library": filter and search the library, tick the references the instructor should add.
+  // "Suggest from library": filter and search the library, grouped by type and sorted alphabetically.
   const renderRefBrowser = () => (
     <div className={styles.tabPanel}>
       <p className={styles.tabIntro}>Pick library references for the instructor to add to this plan.</p>
@@ -329,26 +636,44 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
           <Search size={16} aria-hidden="true" />
           <input type="text" placeholder="Search by title, author or type" value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)} className={styles.searchInput} aria-label="Search the library" />
+          {searchTerm && (
+            <button type="button" className={styles.planRefSearchClear} onClick={() => setSearchTerm('')} aria-label="Clear search">
+              <X size={13} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
       <div className={styles.refList}>
-        {filteredLibraryRefs.length > 0 ? filteredLibraryRefs.map(ref => {
-          const deprecated = isDeprecated(ref)
-          const isSelected = selectedRefs.some(r => r.id === ref.id)
-          return (
-            <label key={ref.id} className={`${styles.refCard} ${isSelected ? styles.refCardSelected : ''}`}>
-              <input type="checkbox" checked={isSelected} onChange={() => toggleRefSelection(ref)} className={styles.refCheck} />
-              <span className={styles.refInfo}>
-                <span className={styles.refTitle}>{ref.title}</span>
-                <span className={styles.refMeta}>{[ref.authors, ref.year].filter(Boolean).join(' · ') || 'No author or year'}</span>
-                <span className={styles.refTags}>
-                  <span className={styles.refType}>{ref.type}</span>
-                  {deprecated && <span className={styles.refOld}>Outdated</span>}
-                </span>
+        {filteredLibraryGroups.length > 0 ? filteredLibraryGroups.map(group => (
+          <div key={group.category} className={styles.libraryCategorySection}>
+            <div className={styles.libraryCategoryHeader}>
+              <span className={styles.planRefGroupTitle}>
+                {categoryIcon(group.category)}
+                <span>{group.category}</span>
               </span>
-            </label>
-          )
-        }) : (
+              <span className={styles.planRefGroupBadge}>{group.items.length}</span>
+            </div>
+            <div className={styles.libraryCategoryItems}>
+              {group.items.map(ref => {
+                const deprecated = isDeprecated(ref)
+                const isSelected = selectedRefs.some(r => r.id === ref.id)
+                return (
+                  <label key={ref.id} className={`${styles.refCard} ${isSelected ? styles.refCardSelected : ''}`}>
+                    <input type="checkbox" checked={isSelected} onChange={() => toggleRefSelection(ref)} className={styles.refCheck} />
+                    <span className={styles.refInfo}>
+                      <span className={styles.refTitle}>{ref.title}</span>
+                      <span className={styles.refMeta}>{[ref.authors, ref.year].filter(Boolean).join(' · ') || 'No author or year'}</span>
+                      <span className={styles.refTags}>
+                        <span className={styles.refType}>{group.category}</span>
+                        {deprecated && <span className={styles.refOld}>Outdated</span>}
+                      </span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </div>
+        )) : (
           <EmptyState icon={<Search size={22} strokeWidth={1.6} />}
             title={searchTerm ? 'No matching references' : 'The library is empty'}
             hint={searchTerm ? 'Try another word or type.' : 'Add references in the Reference Library first.'} />
@@ -362,8 +687,14 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
   // The page saves the comments; it answers true, or the reason they were not saved. On failure the window stays
   // open with the draft, so nothing typed is lost and nothing looks posted that is not.
   const submitComments = async (payload) => {
-    // A return sends the plan back to its instructor: asked first, as Approve is. Cancel keeps the draft open.
-    if (mode === 'return' && !(await confirmDialog('The plan goes back to its instructor with these comments, and waits for them to resubmit it.', { title: 'Return this learning plan?', confirmLabel: 'Return plan', cancelLabel: 'Keep reviewing', danger: true }))) return
+    const isDean = normalizeRoleKey(approverRole) === 'dean'
+    // A return sends the plan back immediately: confirm first so the reviewer knows they cannot add more comments once returned.
+    if (mode === 'return' && !(await confirmDialog(
+      isDean
+        ? 'Your comments will be saved and this learning plan will be returned to the Program Head immediately. You will not be able to add more comments until it is sent back.'
+        : 'Your comments will be saved and this learning plan will be returned to its instructor immediately. You will not be able to add more comments until the instructor resubmits it.',
+      { title: 'Return learning plan with comments?', confirmLabel: 'Yes, Return Plan', cancelLabel: 'Keep reviewing', danger: true }
+    ))) return
     const result = onSubmit ? await onSubmit(payload) : true
     if (result !== true) {
       alertDialog(typeof result === 'string' ? result : 'The comments were not saved. Try again.', { title: 'Comments not saved' })
@@ -371,7 +702,7 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
     }
     clearDraft()
     // The toast outlives the window, so the window closes at once.
-    toast('Comments submitted.')
+    toast(mode === 'return' ? 'Comments saved and learning plan returned.' : mode === 'comment' ? 'Comment added.' : 'Suggestions submitted.')
     onClose()
   }
 
@@ -424,6 +755,7 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
   const normalLabel = `${verb} ${normalParts.length > 0 ? normalParts.join(' and ') : (mode === 'suggest' ? 'suggestion' : 'comments')}`
   const dialogTitle = readOnly ? 'Previous comments'
     : mode === 'suggest' ? 'Add suggestion'
+    : mode === 'return' ? `Return with comments${isDirector ? ' & references' : ''}`
     : `${verb} comments${isDirector ? ' & references' : ''}`
 
   return (
@@ -503,12 +835,12 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
                             </div>
                             <div className={styles.field}>
                               <label className={styles.label}>Reference</label>
-                              <Select value={c.commentedRefId} onChange={(e) => updateComment(c.id, { commentedRefId: e.target.value })} block placeholder="Select a reference in the plan">
-                                <option value="">Select a reference in the plan</option>
-                                {syllabusReferences.map(ref => (
-                                  <option key={ref.id} value={ref.id}>{ref.title} ({ref.year || 'no year'}){isDeprecated(ref) ? ' · outdated' : ''}</option>
-                                ))}
-                              </Select>
+                              <PlanReferencePicker
+                                references={syllabusReferences}
+                                value={c.commentedRefId}
+                                onChange={(nextId) => updateComment(c.id, { commentedRefId: nextId })}
+                                disabled={readOnly}
+                              />
                             </div>
                             <div className={styles.field}>
                               <label className={styles.label}>Comment</label>

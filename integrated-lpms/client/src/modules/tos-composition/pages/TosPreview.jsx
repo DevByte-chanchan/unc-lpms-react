@@ -8,7 +8,26 @@ import { getAllowedCognitiveLevels } from "../utils/assessmentTool.js";
 import { trimBlankMcChoices } from "../utils/localAlignment.js";
 import { Send, X, CheckCircle, AlertTriangle, Loader, ChevronDown, ChevronUp } from 'react-feather';
 
-const TOSPreview = ({ isOpen, onClose, outcomeData = [], questions = [], attachments = [], courseName = "Table of Specifications", semester = "1st Semester", schoolYear, pcOfferingId, courseCode, assessmentName, examType = ACTIVE_PERIOD, isResubmission = false }) => {
+const TOSPreview = ({
+    isOpen,
+    onClose,
+    outcomeData = [],
+    questions = [],
+    attachments = [],
+    courseName = "Table of Specifications",
+    semester = "1st Semester",
+    schoolYear,
+    pcOfferingId,
+    courseCode,
+    assessmentName,
+    examType = ACTIVE_PERIOD,
+    assessmentFormat = 'written',
+    iloModes = {},
+    outputSpec = null,
+    isResubmission = false,
+    reviewerRoleLabel = 'Program Head',
+    parkedItemsCount = 0
+}) => {
     
     const [showConfirm, setShowConfirm] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,11 +77,11 @@ const TOSPreview = ({ isOpen, onClose, outcomeData = [], questions = [], attachm
                 ilo: ilo.id,
                 iloId: ilo.iloDbId || null,
                 iloDescription: ilo.description || '',
-                assessmentTool: ilo.assessmentTool || '',
-                allowedCognitiveLevels: getAllowedCognitiveLevels(ilo.id),
+                allowedCognitiveLevels: getAllowedCognitiveLevels(ilo),
                 targetPoints: Number(ilo.items) || 0,
                 items: iloItems.map(q => ({
                     source: q.source || 'file',
+                    modeBucket: q.modeBucket || 'written',
                     itemType: q.itemType || null,
                     instruction: q.instruction || q.question || '',
                     points: Number(q.points) || 0,
@@ -73,11 +92,19 @@ const TOSPreview = ({ isOpen, onClose, outcomeData = [], questions = [], attachm
             };
         }));
 
+        const outputAttachmentIds = [
+            outputSpec?.instructionAttachmentId,
+            outputSpec?.rubricAttachmentId
+        ].map(Number).filter(n => Number.isInteger(n) && n > 0);
+
         checkTosAlignment({
             pcOfferingId: pcOfferingId || courseCode,
             courseCode,
             courseName,
             examPeriod: examType || ACTIVE_PERIOD,
+            assessmentFormat,
+            outputSpec,
+            outputAttachmentIds,
             ilos: ilosPayload
         }).then(data => {
             if (cancelled) return;
@@ -128,7 +155,13 @@ const TOSPreview = ({ isOpen, onClose, outcomeData = [], questions = [], attachm
             await Promise.all([
                 saveOutcomes(scopeId, outcomesPayload, period),
                 saveItems(scopeId, period, cleanQuestions),
-                assessmentName ? updateCourse(scopeId, { assessmentName, examPeriod: period }) : Promise.resolve()
+                updateCourse(scopeId, {
+                    ...(assessmentName ? { assessmentName } : {}),
+                    examPeriod: period,
+                    assessmentFormat,
+                    iloModes,
+                    outputSpec,
+                })
             ]);
             await updateStatus(scopeId, period, 'pending');
             goToTable();
@@ -164,7 +197,7 @@ const TOSPreview = ({ isOpen, onClose, outcomeData = [], questions = [], attachm
         });
 
         questions.forEach(q => {
-            if (q.co && q.ilo && q.cognitiveLevel && q.points && data[q.co] && data[q.co][q.ilo]) {
+            if (q.co && q.ilo && q.cognitiveLevel && q.points && data[q.co] && data[q.co][q.ilo] && Array.isArray(data[q.co][q.ilo][q.cognitiveLevel])) {
                 data[q.co][q.ilo][q.cognitiveLevel].push({ span: q.span || 1, points: Number(q.points) });
             }
         });
@@ -365,6 +398,9 @@ const TOSPreview = ({ isOpen, onClose, outcomeData = [], questions = [], attachm
                         courseCode={courseCode}
                         courseName={courseName}
                         period={examType || ACTIVE_PERIOD}
+                        assessmentFormat={assessmentFormat}
+                        iloModes={iloModes}
+                        outputSpec={outputSpec}
                         allowDownload={false}
                     />
                 )}
@@ -384,7 +420,6 @@ const TOSPreview = ({ isOpen, onClose, outcomeData = [], questions = [], attachm
                         co: 'Course Outcome',
                         ilo: 'ILO',
                         topics: 'Topics',
-                        coaep: 'Assessment Format',
                         bloom: "Bloom's Level",
                         scoring: 'Scoring Rigor'
                     };
@@ -530,9 +565,15 @@ const TOSPreview = ({ isOpen, onClose, outcomeData = [], questions = [], attachm
                             </div>
                             <p style={{ margin: 0, fontSize: 13.5, color: '#4B5563', lineHeight: 1.5 }}>
                                 {isResubmission
-                                    ? 'Are you sure you want to resubmit this revised Table of Specifications for Program Head review? Once resubmitted, it will be locked for review.'
-                                    : 'Are you sure you want to submit this Table of Specifications for Program Head approval? Once submitted, it will be locked for review.'}
+                                    ? `Are you sure you want to resubmit this revised Table of Specifications for ${reviewerRoleLabel} review? Once resubmitted, it will be locked for review.`
+                                    : `Are you sure you want to submit this Table of Specifications for ${reviewerRoleLabel} approval? Once submitted, it will be locked for review.`}
                             </p>
+                            {parkedItemsCount > 0 && (
+                                <div style={{ padding: '8px 10px', borderRadius: 6, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+                                    <span>{parkedItemsCount} draft {parkedItemsCount === 1 ? 'item' : 'items'} saved in another Finals format will be cleared when you submit.</span>
+                                </div>
+                            )}
                             {flaggedCount > 0 && (
                                 <div style={{ padding: '8px 10px', borderRadius: 6, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                                     <AlertTriangle size={13} style={{ flexShrink: 0 }} />

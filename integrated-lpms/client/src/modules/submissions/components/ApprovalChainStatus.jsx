@@ -110,9 +110,10 @@ const ApprovalChainStatus = ({ workflow, compact = false, activeRole = null, onA
                     Submitted by {workflow.submittedBy}{workflow.submittedAt ? ` · ${shortDate(workflow.submittedAt)}` : ''}
                 </span>
             )}
-            {workflow?.lateReason && (
+            {/* A late submission is marked Overdue (it was still accepted). */}
+            {(workflow?.late || workflow?.lateReason) && (
                 <span className={styles.summary} style={{ whiteSpace: 'normal', color: 'var(--danger)' }}>
-                    Submitted late {workflow.lateReason}
+                    <strong>Overdue</strong> · submitted {workflow.late || workflow.lateReason}
                 </span>
             )}
         </div>

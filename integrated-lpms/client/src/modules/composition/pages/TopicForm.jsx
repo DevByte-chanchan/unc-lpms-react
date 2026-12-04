@@ -8,7 +8,7 @@ import TopicSelector from "../components/TopicSelector.jsx";
 import AiTopicSuggestModal from "../components/AiTopicSuggestModal.jsx";
 import ImportPreviousModal from "../components/ImportPreviousModal.jsx";
 import { checkSpelling, subscribeWhitelist } from "../utils/spellChecker.js";
-import { X, CheckCircle, MessageSquare, ChevronsRight, ChevronDown, Crosshair, Check, RotateCcw } from 'react-feather';
+import { X, CheckCircle, MessageSquare, ChevronsRight, ChevronDown, Crosshair, Check, RotateCcw, AlertCircle } from 'react-feather';
 import { fetchJson } from "../utils/api.js";
 import { resolveCommentType } from "../../../shared/comments/commentTypes.js";
 import { PinnedTags, CommentText, pinnedHostClass } from "../../../shared/comments/CommentTags.jsx";
@@ -213,8 +213,11 @@ const TopicSubForm = forwardRef(({
     const [reviewComments, setReviewComments] = useState([]);
     const [whitelistVersion, setWhitelistVersion] = useState(0);
     const [savedVersion, setSavedVersion] = useState(0);
+    const [clearSearchSignal, setClearSearchSignal] = useState(0);
     const initialTopicsStateRef = useRef(null);
     const initialCommentsStateRef = useRef(null);
+    const initialOpenCommentIdsRef = useRef(new Set());
+    const contentEditedWhileOpenRef = useRef(false);
 
     useEffect(() => {
         return subscribeWhitelist(() => {
@@ -235,6 +238,8 @@ const TopicSubForm = forwardRef(({
         setLoading(true);
         initialTopicsStateRef.current = null;
         initialCommentsStateRef.current = null;
+        initialOpenCommentIdsRef.current = new Set();
+        contentEditedWhileOpenRef.current = false;
 
         async function loadData() {
             try {
@@ -289,9 +294,15 @@ const TopicSubForm = forwardRef(({
                     }));
                     setReviewComments(mappedComments);
                     initialCommentsStateRef.current = serializeComments(mappedComments);
+                    initialOpenCommentIdsRef.current = new Set(
+                        mappedComments.filter(c => !c.resolved_status).map(c => Number(c.comment_id))
+                    );
+                    contentEditedWhileOpenRef.current = false;
                 } else {
                     setReviewComments([]);
                     initialCommentsStateRef.current = '[]';
+                    initialOpenCommentIdsRef.current = new Set();
+                    contentEditedWhileOpenRef.current = false;
                 }
             } catch (err) {
                 console.error("Failed to load initial topics configurations:", err);
@@ -516,10 +527,14 @@ const TopicSubForm = forwardRef(({
             tooltip: timeTooltip
         };
 
-        const isDirty = initialTopicsStateRef.current !== null && (
-            serializeTopics(selectedTopics) !== initialTopicsStateRef.current ||
-            serializeComments(reviewComments) !== initialCommentsStateRef.current
+        const isContentDirty = initialTopicsStateRef.current !== null && serializeTopics(selectedTopics) !== initialTopicsStateRef.current;
+        const isCommentsDirty = initialCommentsStateRef.current !== null && serializeComments(reviewComments) !== initialCommentsStateRef.current;
+        const isDirty = isContentDirty || isCommentsDirty;
+        const hasNewlyResolvedComments = status === 'returned' && reviewComments.some(
+            c => Boolean(c.resolved_status) && initialOpenCommentIdsRef.current.has(Number(c.comment_id))
         );
+        const hasOpenComments = status === 'returned' && reviewComments.some(c => !c.resolved_status);
+        const hasContentEditedForComments = isContentDirty || contentEditedWhileOpenRef.current;
 
         void savedVersion;
 
@@ -530,9 +545,14 @@ const TopicSubForm = forwardRef(({
             timeInfo,
             spellItems,
             isValid: contentIssues.length === 0 && timeInfo.isValid && spellItems.length === 0,
-            isDirty
+            isDirty,
+            isContentDirty,
+            isCommentsDirty,
+            hasNewlyResolvedComments,
+            hasOpenComments,
+            hasContentEditedForComments
         };
-    }, [selectedTopics, reviewComments, weeklyHours, whitelistVersion, savedVersion]);
+    }, [selectedTopics, reviewComments, weeklyHours, whitelistVersion, savedVersion, status]);
 
     useEffect(() => {
         if (!loading && onValidationStateChange) {
@@ -555,7 +575,18 @@ const TopicSubForm = forwardRef(({
             return topicsChanged || commentsChanged;
         },
         resetInitialState: () => {
-            initialTopicsStateRef.current = serializeTopics(selectedTopics);
+            const nextSerialized = serializeTopics(selectedTopics);
+            const hadContentChange = initialTopicsStateRef.current !== null && nextSerialized !== initialTopicsStateRef.current;
+            const stillHasOpen = reviewComments.some(c => !c.resolved_status);
+            if (stillHasOpen) {
+                if (hadContentChange) contentEditedWhileOpenRef.current = true;
+            } else {
+                contentEditedWhileOpenRef.current = false;
+            }
+            initialOpenCommentIdsRef.current = new Set(
+                reviewComments.filter(c => !c.resolved_status).map(c => Number(c.comment_id))
+            );
+            initialTopicsStateRef.current = nextSerialized;
             initialCommentsStateRef.current = serializeComments(reviewComments);
             setSavedVersion(v => v + 1);
         },
@@ -659,7 +690,18 @@ const TopicSubForm = forwardRef(({
                     topics: selectedTopics
                 })
             });
-            initialTopicsStateRef.current = serializeTopics(selectedTopics);
+            const nextSerialized = serializeTopics(selectedTopics);
+            const hadContentChange = initialTopicsStateRef.current !== null && nextSerialized !== initialTopicsStateRef.current;
+            const stillHasOpen = reviewComments.some(c => !c.resolved_status);
+            if (stillHasOpen) {
+                if (hadContentChange) contentEditedWhileOpenRef.current = true;
+            } else {
+                contentEditedWhileOpenRef.current = false;
+            }
+            initialOpenCommentIdsRef.current = new Set(
+                reviewComments.filter(c => !c.resolved_status).map(c => Number(c.comment_id))
+            );
+            initialTopicsStateRef.current = nextSerialized;
             initialCommentsStateRef.current = serializeComments(reviewComments);
             setSavedVersion(v => v + 1);
         },
@@ -676,7 +718,8 @@ const TopicSubForm = forwardRef(({
             }
             if (comment.target_title) return comment.target_title;
             return `Topic`;
-        }
+        },
+        clearSearch: () => setClearSearchSignal(s => s + 1)
     }));
 
     if (loading) return <div style={{padding: '20px 20px 100px 20px', color: '#666'}}>Loading Core Subjects Topology...</div>;
@@ -698,6 +741,7 @@ const TopicSubForm = forwardRef(({
                 onFixSpellField={onFixSpellField}
                 highlightedFieldId={highlightedFieldId}
                 onClearHighlight={onClearHighlight}
+                clearSearchSignal={clearSearchSignal}
             />
         </div>
     );
@@ -1031,7 +1075,22 @@ const TopicForm = () => {
         hasOtherWeekTopicChanges
     );
 
-    const isSaveDisabled = !allColumnsValid || !hasUnsavedChanges || isSaving;
+    const columnsMissingContentChanges = useMemo(() => {
+        if (status !== 'returned') return [];
+        const missing = [];
+        if (columnValidations.topics?.hasNewlyResolvedComments && !columnValidations.topics?.hasContentEditedForComments) {
+            missing.push('Topics');
+        }
+        if (columnValidations.tlas?.hasNewlyResolvedComments && !columnValidations.tlas?.hasContentEditedForComments) {
+            missing.push('Teaching & Learning Activities');
+        }
+        if (columnValidations.references?.hasNewlyResolvedComments && !columnValidations.references?.hasContentEditedForComments) {
+            missing.push('References');
+        }
+        return missing;
+    }, [status, columnValidations]);
+
+    const isSaveDisabled = !allColumnsValid || !hasUnsavedChanges || columnsMissingContentChanges.length > 0 || isSaving;
 
     const saveDisabledReason = useMemo(() => {
         if (isSaving) return 'Saving changes...';
@@ -1040,9 +1099,12 @@ const TopicForm = () => {
         if (!columnValidations.tlas?.isValid) pending.push('Teaching & Learning Activities');
         if (!columnValidations.references?.isValid) pending.push('References');
         if (pending.length > 0) return `Resolve validation issues in: ${pending.join(', ')}`;
+        if (columnsMissingContentChanges.length > 0) {
+            return `Make content changes in ${columnsMissingContentChanges.join(', ')} before saving resolved comment(s)`;
+        }
         if (!hasUnsavedChanges) return 'No unsaved changes';
         return 'Save weekly content changes';
-    }, [columnValidations, hasUnsavedChanges, isSaving]);
+    }, [columnValidations, columnsMissingContentChanges, hasUnsavedChanges, isSaving]);
 
     const [isInitialLoading, setIsInitialLoading] = useState(true);
     const [isWeekSwitching, setIsWeekSwitching] = useState(false);
@@ -1561,8 +1623,15 @@ const TopicForm = () => {
             return Array.from(column.querySelectorAll('[data-plan-title]')).filter(el => el.getAttribute('data-plan-title') === t);
         };
 
-        // A reference comment points at the week's reference row: find the reference and open its tab first.
-        const revealedRefId = stepIdx === 2 ? (refRef.current?.revealCommentTarget?.(comment) ?? null) : null;
+        // Ensure any active column search filter is cleared before locating and highlighting the target item.
+        if (stepIdx === 0) topicRef.current?.clearSearch?.();
+        if (stepIdx === 1) tlaRef.current?.clearSearch?.();
+
+        // A reference comment points at the week's reference row: find the reference(s) and open its tab first.
+        const revealedRaw = stepIdx === 2 ? (refRef.current?.revealCommentTarget?.(comment) ?? null) : null;
+        const revealedRefIds = Array.isArray(revealedRaw)
+            ? revealedRaw.filter(v => v != null).map(Number)
+            : (revealedRaw != null ? [Number(revealedRaw)] : []);
 
         requestAnimationFrame(() => {
             setTimeout(() => {
@@ -1584,9 +1653,19 @@ const TopicForm = () => {
                     targetIds.forEach(id => primary.push(...byAnchor(`tla:${id}`)));
                     if (primary.length === 0) primary = byTitle(column, comment.target_title);
                 } else {
-                    if (revealedRefId != null) primary.push(...byAnchor(`ref:${revealedRefId}`));
+                    const refIdsToFind = Array.from(new Set([
+                        ...revealedRefIds,
+                        ...(Array.isArray(comment.target_reference_ids) ? comment.target_reference_ids.map(Number) : [])
+                    ].filter(Boolean)));
+                    refIdsToFind.forEach(id => primary.push(...byAnchor(`ref:${id}`)));
                     if (primary.length === 0) targetIds.forEach(id => primary.push(...byAnchor(`ref:${id}`)));
-                    if (primary.length === 0) primary = byTitle(column, comment.target_title);
+                    if (primary.length === 0) {
+                        const titlesToFind = [
+                            ...(Array.isArray(comment.target_titles) ? comment.target_titles : []),
+                            ...(comment.target_title ? [comment.target_title] : [])
+                        ];
+                        titlesToFind.forEach(t => primary.push(...byTitle(column, t)));
+                    }
                 }
 
                 primary = Array.from(new Set(primary));
@@ -1603,11 +1682,13 @@ const TopicForm = () => {
                 });
                 if (primary.length === 0 && secondary.length === 0) {
                     flash([column], styles.planFlash);
+                } else if (stepIdx === 2) {
+                    flash(primary, styles.planFlashExact);
                 } else {
                     flash(primary, styles.planFlash);
                     flash(secondary, styles.planFlashExact);
                 }
-            }, 120);
+            }, 140);
         });
     };
 
@@ -1721,6 +1802,15 @@ const TopicForm = () => {
                         )}
                     </div>
                 </div>
+
+                {columnsMissingContentChanges.length > 0 && (
+                    <div className={styles.fbEditRequiredNotice} role="status">
+                        <AlertCircle size={14} aria-hidden="true" />
+                        <span>
+                            Update <strong>{columnsMissingContentChanges.join(', ')}</strong> before saving resolved comment(s).
+                        </span>
+                    </div>
+                )}
 
                 {emptyText ? (
                     <div className={styles.emptyChecklist}>

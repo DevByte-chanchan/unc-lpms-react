@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { fetchCourses } from '../services/api.js';
+import { fetchCourses, issueTosNte } from '../services/api.js';
 import { usePeriod } from '../../../shared/period.jsx';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
 import TosReviewListView from './TosReviewListView.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
-import { isDeadlineOverdue } from '../../../shared/deadlines.js';
+import { isTosOverdue } from '../../../shared/deadlines.js';
 
 const ProgramHeadTOSCoursesTable = () => {
     const { currentPeriod, isCurrentTermActive } = usePeriod();
@@ -69,6 +69,9 @@ const ProgramHeadTOSCoursesTable = () => {
         }
     }, [location.state, location.search]);
     const [examType, setExamType] = useState(location.state?.examType || 'Midterm');
+    useEffect(() => {
+        if (location.state?.examType) setExamType(location.state.examType);
+    }, [location.state?.examType]);
     const schoolYear = currentPeriod?.school_year || '';
     const semester = currentPeriod?.semester || '1st Semester';
     const [searchQuery, setSearchQuery] = useState('');
@@ -76,11 +79,29 @@ const ProgramHeadTOSCoursesTable = () => {
     const mappedCourses = courses
         .map(row => {
             const tos = examType === 'Midterm' ? row.midtermTos : row.finalsTos;
+            const lock = examType === 'Midterm' ? row.midtermLock : row.finalsLock;
             const deadline = examType === 'Midterm' ? row.midtermDeadline : row.finalsDeadline;
+            const overdueAt = examType === 'Midterm'
+                ? (row.midtermOverdueAt || tos?.overdueAt || row.midtermExamDate || tos?.examDate)
+                : (row.finalsOverdueAt || tos?.overdueAt || row.finalsExamDate || tos?.examDate);
             const openComments = examType === 'Midterm' ? (row.midtermOpenComments || 0) : (row.finalsOpenComments || 0);
             const returnCount = tos?.returnCount || 0;
             const status = tos ? tos.status : 'draft';
-            const isOverdue = isDeadlineOverdue(deadline, status);
+            const isOverdue = !lock?.locked && isTosOverdue(overdueAt, status);
+            const isSubmittedLate = Boolean(
+                (status === 'pending' || status === 'approved') &&
+                tos?.submittedAt &&
+                deadline &&
+                new Date(tos.submittedAt).getTime() > new Date(deadline).getTime()
+            );
+            const isOverdueUnsubmitted = status === 'draft' && isOverdue;
+            const isOverdueReturned = status === 'returned' && isOverdue;
+            const canIssueNte = Boolean(
+                isCurrentTermActive &&
+                !lock?.locked &&
+                !tos?.nteIssuedAt &&
+                (isOverdueUnsubmitted || isOverdueReturned || isSubmittedLate)
+            );
             const fmt = (ts) => {
                 if (!ts) return '';
                 const d = new Date(ts);
@@ -93,6 +114,10 @@ const ProgramHeadTOSCoursesTable = () => {
                 openComments,
                 returnCount,
                 isOverdue,
+                isSubmittedLate,
+                canIssueNte,
+                nteIssuedAt: tos?.nteIssuedAt || null,
+                nteIssuedByName: tos?.nteIssuedByName || null,
                 dateSubmitted: tos ? fmt(tos.submittedAt) : '',
                 dateStatus: tos ? fmt(tos.status === 'approved' ? tos.approvedAt : tos.returnedAt) : ''
             };
@@ -116,7 +141,7 @@ const ProgramHeadTOSCoursesTable = () => {
         const code = row ? row.code : rowOrCode;
         const name = row ? row.name : courseName;
         if (exportingRowId) return;
-        setExportingRowId(code || 'export');
+        setExportingRowId(row?.pcOfferingId || code || 'export');
         try {
             const file = await buildTosExportFiles({
                 row,
@@ -140,8 +165,27 @@ const ProgramHeadTOSCoursesTable = () => {
         }
     };
 
+    const handleIssueNte = async (row) => {
+        const res = await issueTosNte(row.pcOfferingId, examType);
+        const key = examType === 'Finals' ? 'finalsTos' : 'midtermTos';
+        setCourses(prev => prev.map(c => {
+            if (Number(c.pcOfferingId) !== Number(row.pcOfferingId)) return c;
+            return {
+                ...c,
+                [key]: {
+                    ...(c[key] || { status: row.status }),
+                    nteIssuedAt: res?.nteIssuedAt || new Date().toISOString(),
+                    nteIssuedByName: res?.nteIssuedByName || null,
+                    nteIssuedByRole: res?.nteIssuedByRole || 'Program Head',
+                }
+            };
+        }));
+        return res;
+    };
+
     const statusTabs = isCurrentTermActive
         ? [
+            { value: 'draft', label: 'Not Submitted' },
             { value: 'pending', label: 'Pending' },
             { value: 'returned', label: 'Returned' },
             { value: 'approved', label: 'Approved' }
@@ -172,6 +216,7 @@ const ProgramHeadTOSCoursesTable = () => {
                 semester={semester}
                 exportingRowId={exportingRowId}
                 onExport={handleExportDemoPdf}
+                onIssueNte={handleIssueNte}
             />
 
             {docFile && (

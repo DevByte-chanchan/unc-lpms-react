@@ -25,7 +25,7 @@ async function tosLockGuard(req, res, next) {
     }
     req.tosOfferingRecord = record;
 
-    const period = normalizeExamPeriod(req.params.period || req.body?.examPeriod || 'Midterm');
+    const period = normalizeExamPeriod(req.params.period || req.query?.period || req.body?.examPeriod || 'Midterm');
     req.tosExamPeriod = period;
 
     if (record.isPastTerm) {

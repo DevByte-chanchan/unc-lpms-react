@@ -6,7 +6,10 @@ import {
 import AutoResizeTextarea from './AutoResizeTextarea.jsx';
 import {
     OBJECTIVE_ITEM_TYPES,
+    WRITTEN_ITEM_TYPES,
     TASK_SCORING_METHODS,
+    isOpenEndedItemType,
+    isEssayItemType,
     sumRubricCriteriaPoints
 } from '../utils/assessmentTool.js';
 import {
@@ -16,7 +19,7 @@ import {
     resolveScaleHeaders
 } from '../utils/localAlignment.js';
 import { getNewTabUrl } from './AttachmentPreviewModal.jsx';
-import { GeminiStar } from './AiAlignmentPanel.jsx';
+import AiAlignmentPanel, { AlignmentStatusPill, GeminiStar } from './AiAlignmentPanel.jsx';
 import AiSuggestModal from './AiSuggestModal.jsx';
 import styles from '../styles/AssessmentBuilder.module.sass';
 import aiStyles from '../styles/AiAssistant.module.sass';
@@ -31,13 +34,70 @@ const DEFAULT_LEVELS = (scaleCount = 3) => normalizeCriteriaLevels([], scaleCoun
 
 function splitPointsEvenly(total, count) {
     const n = Math.max(1, count);
-    const t = Math.max(n, Math.round(total));
+    const t = Math.max(0, Math.round(Number(total) || 0));
+    if (t <= 0) return Array.from({ length: n }, () => 0);
+    if (t < n) {
+        return Array.from({ length: n }, (_, i) => (i < t ? 1 : 0));
+    }
     const base = Math.floor(t / n);
     let rem = t - base * n;
     return Array.from({ length: n }, () => {
         const extra = rem > 0 ? 1 : 0;
         if (rem > 0) rem -= 1;
         return base + extra;
+    });
+}
+
+function rescaleCriteriaToTotal(criteria = [], targetTotal) {
+    if (!Array.isArray(criteria) || criteria.length === 0) return [];
+    const target = Math.max(1, Math.round(Number(targetTotal) || 1));
+    const currentSum = sumRubricCriteriaPoints(criteria);
+    if (currentSum === target) return criteria;
+    const n = criteria.length;
+    if (target < n || currentSum <= 0) {
+        const even = splitPointsEvenly(target, n);
+        return criteria.map((c, idx) => ({ ...c, points: even[idx] }));
+    }
+    // Proportional rescale preserving relative weights and guaranteeing every criterion >= 1 and exact sum === target
+    const raw = criteria.map(c => (Math.max(1, Number(c.points) || 1) / currentSum) * target);
+    const floored = raw.map(v => Math.max(1, Math.floor(v)));
+    let diff = target - floored.reduce((s, v) => s + v, 0);
+    if (diff > 0) {
+        const order = raw.map((v, i) => ({ i, frac: v - Math.floor(v) })).sort((a, b) => b.frac - a.frac);
+        for (let k = 0; k < diff; k++) {
+            floored[order[k % n].i] += 1;
+        }
+    } else if (diff < 0) {
+        const order = raw.map((v, i) => ({ i, frac: v - Math.floor(v) })).sort((a, b) => a.frac - b.frac);
+        let remaining = -diff;
+        for (let pass = 0; pass < n * 2 && remaining > 0; pass++) {
+            const idx = order[pass % n].i;
+            if (floored[idx] > 1) {
+                floored[idx] -= 1;
+                remaining -= 1;
+            }
+        }
+    }
+    return criteria.map((c, idx) => ({ ...c, points: floored[idx] }));
+}
+
+function rescaleHolisticToMax(levels = [], targetMax, scaleCount = 3) {
+    const max = Math.max(1, Math.round(Number(targetMax) || 1));
+    if (!Array.isArray(levels) || levels.length === 0) {
+        return buildDefaultHolisticLevels(max, scaleCount);
+    }
+    const curMax = Math.max(...levels.map(l => Number(l.points) || 0), 0);
+    if (curMax === max) return levels;
+    const k = levels.length;
+    const defaults = buildDefaultHolisticLevels(max, k);
+    return levels.map((lv, idx) => {
+        if (idx === 0) return { ...lv, points: max };
+        if (curMax > 0 && Number.isFinite(Number(lv.points))) {
+            const scaled = Math.round((Number(lv.points) / curMax) * max);
+            const capped = Math.min(max - 1, Math.max(0, scaled));
+            return { ...lv, points: capped };
+        }
+        return { ...lv, points: defaults[idx]?.points ?? 0 };
     });
 }
 
@@ -64,11 +124,18 @@ const InlineFileAttach = ({
     uploading,
     placeholder,
     onUploadFile,
-    onRemoveFile
+    onRemoveFile,
+    alignmentState = null,
+    alignmentOpen = false,
+    onToggleAlignment,
+    onRecheckAlignment
 }) => {
     const inputRef = useRef(null);
+    const fileExt = attachment?.filename?.includes('.')
+        ? attachment.filename.split('.').pop().toUpperCase()
+        : '';
     return (
-        <div className={styles.inlineFileBox}>
+        <div className={`${styles.inlineFileBox} ${attachment ? styles.inlineFileBoxAttached : ''}`}>
             <input
                 ref={inputRef}
                 type="file"
@@ -81,46 +148,82 @@ const InlineFileAttach = ({
                 }}
             />
             {attachment ? (
-                <div className={styles.inlineFileAttached}>
-                    <FileText size={15} color="#4B5563" style={{ flexShrink: 0 }} />
-                    <span className={styles.inlineFileName} title={attachment.filename}>
-                        {attachment.filename}
-                    </span>
-                    {attachment.size > 0 && (
-                        <span className={styles.inlineFileSize}>{formatFileSize(attachment.size)}</span>
-                    )}
-                    <div className={styles.inlineFileActions}>
-                        <a
-                            href={getNewTabUrl(attachment, { allowDownload: false })}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={styles.inlineFileLink}
-                        >
-                            <ExternalLink size={12} /> Open
-                        </a>
-                        {!readOnly && (
-                            <>
-                                <button
-                                    type="button"
-                                    className={styles.inlineFileLink}
-                                    disabled={uploading}
-                                    onClick={() => inputRef.current?.click()}
-                                >
-                                    Replace
-                                </button>
-                                <button
-                                    type="button"
-                                    className={`${styles.inlineFileLink} ${styles.inlineFileDanger}`}
-                                    disabled={uploading}
-                                    onClick={onRemoveFile}
-                                    title="Remove attached file"
-                                >
-                                    <X size={12} />
-                                </button>
-                            </>
-                        )}
+                <>
+                    <div className={styles.inlineFileAttached}>
+                        <div className={styles.inlineFileIconBadge}>
+                            <FileText size={16} />
+                        </div>
+                        <div className={styles.inlineFileMeta}>
+                            <span className={styles.inlineFileName} title={attachment.filename}>
+                                {attachment.filename}
+                            </span>
+                            <span className={styles.inlineFileSubMeta}>
+                                {fileExt && <span className={styles.inlineFileExtTag}>{fileExt}</span>}
+                                {attachment.size > 0 && (
+                                    <span className={styles.inlineFileSize}>{formatFileSize(attachment.size)}</span>
+                                )}
+                            </span>
+                        </div>
+                        <div className={styles.inlineFileActions}>
+                            {onRecheckAlignment && (
+                                <AlignmentStatusPill
+                                    compact
+                                    state={alignmentState}
+                                    idleLabel="Scan file"
+                                    onClick={() => {
+                                        if (alignmentState?.result || alignmentState?.error) {
+                                            if (onToggleAlignment) onToggleAlignment(attachment.id);
+                                        } else {
+                                            onRecheckAlignment(attachment);
+                                        }
+                                    }}
+                                />
+                            )}
+                            <a
+                                href={getNewTabUrl(attachment, { allowDownload: false })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={styles.inlineFileLink}
+                            >
+                                <ExternalLink size={12} /> Open
+                            </a>
+                            {!readOnly && (
+                                <>
+                                    <button
+                                        type="button"
+                                        className={styles.inlineFileLink}
+                                        disabled={uploading}
+                                        onClick={() => inputRef.current?.click()}
+                                    >
+                                        Replace
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={`${styles.inlineFileLink} ${styles.inlineFileDanger}`}
+                                        disabled={uploading}
+                                        onClick={onRemoveFile}
+                                        title="Remove attached file"
+                                    >
+                                        <X size={12} />
+                                    </button>
+                                </>
+                            )}
+                        </div>
                     </div>
-                </div>
+                    {alignmentOpen && (alignmentState?.loading || alignmentState?.result || alignmentState?.error) && (
+                        <div style={{ marginTop: 8 }}>
+                            <AiAlignmentPanel
+                                embedded
+                                title={attachment.filename}
+                                result={alignmentState?.result || null}
+                                loading={Boolean(alignmentState?.loading)}
+                                error={alignmentState?.error || ''}
+                                onRecheck={onRecheckAlignment ? () => onRecheckAlignment(attachment) : undefined}
+                                onClose={onToggleAlignment ? () => onToggleAlignment(attachment.id) : undefined}
+                            />
+                        </div>
+                    )}
+                </>
             ) : (
                 <div className={styles.inlineFileEmpty}>
                     <span className={styles.inlineFileHint}>{placeholder}</span>
@@ -144,8 +247,6 @@ const AssessmentBuilder = ({
     coData,
     iloData,
     topicsList = [],
-    toolInfo,
-    sectionMode = null,
     allowedLevels = [],
     builderItems = [],
     tosRubricSources = [],
@@ -153,7 +254,6 @@ const AssessmentBuilder = ({
     iloTargetPoints = 0,
     itemIssuesById = {},
     attachmentsById = {},
-    isOffFormatSection = false,
     compactEmpty = false,
     courseCode,
     courseName,
@@ -165,6 +265,10 @@ const AssessmentBuilder = ({
     onDuplicateItem,
     onUploadTaskFile,
     onRemoveTaskFile,
+    fileAlignmentById = {},
+    fileAlignmentOpenById = {},
+    onToggleFileAlignment,
+    onRecheckFileAlignment,
     onUndoableAction
 }) => {
     const [showSuggestModal, setShowSuggestModal] = useState(false);
@@ -174,24 +278,17 @@ const AssessmentBuilder = ({
     const [chipDraftById, setChipDraftById] = useState({});
     const [distractorDraftById, setDistractorDraftById] = useState({});
 
-    const effectiveMode = sectionMode || (toolInfo?.mode === 'rubric' ? 'rubric' : 'objective');
-    const isRubric = effectiveMode === 'rubric';
     const remainingPoints = Math.max(0, iloTargetPoints - allIloAllocated);
 
-    // Effective toolInfo scoped to this section (so mixed-mode AI Suggest generates the right family)
-    const sectionToolInfo = {
-        ...toolInfo,
-        mode: effectiveMode
-    };
-
-    const handleAddBlank = (defaultObjType = 'multiple_choice') => {
+    const handleAddBlank = (defaultType = 'multiple_choice') => {
         if (readOnly || !coData || !iloData) return;
         const defaultLevel = allowedLevels[0] || 'Remembering';
 
-        if (isRubric) {
+        if (isOpenEndedItemType(defaultType)) {
+            const isEssayType = isEssayItemType(defaultType);
             const taskPts = remainingPoints > 0
                 ? remainingPoints
-                : Math.max(1, Math.min(iloTargetPoints || 6, 6));
+                : Math.max(1, Math.min(iloTargetPoints || 5, 5));
 
             onAddItems([{
                 id: makeBuilderUid(),
@@ -200,14 +297,15 @@ const AssessmentBuilder = ({
                 iloId: iloData.iloDbId,
                 attachmentId: null,
                 source: 'builder',
-                itemType: 'non_objective_task',
+                modeBucket: 'written',
+                itemType: isEssayType ? 'essay' : 'non_objective_task',
                 instruction: '',
                 points: String(taskPts),
                 cognitiveLevel: defaultLevel,
                 span: 1,
                 details: {
                     title: '',
-                    subtype: toolInfo?.defaultSubtype || 'Practical / Lab Task',
+                    subtype: isEssayType ? 'Essay' : 'Performance Task',
                     instructionMode: 'text',
                     instructionAttachmentId: null,
                     scoringMethod: 'points_guide',
@@ -223,7 +321,7 @@ const AssessmentBuilder = ({
             return;
         }
 
-        if (defaultObjType === 'matching') {
+        if (defaultType === 'matching') {
             onAddItems([{
                 id: makeBuilderUid(),
                 co: coData.co,
@@ -231,6 +329,7 @@ const AssessmentBuilder = ({
                 iloId: iloData.iloDbId,
                 attachmentId: null,
                 source: 'builder',
+                modeBucket: 'written',
                 itemType: 'matching',
                 instruction: 'Match each item in Column A with its correct description in Column B.',
                 points: '3',
@@ -249,7 +348,7 @@ const AssessmentBuilder = ({
             return;
         }
 
-        if (defaultObjType === 'enumeration') {
+        if (defaultType === 'enumeration') {
             onAddItems([{
                 id: makeBuilderUid(),
                 co: coData.co,
@@ -257,6 +356,7 @@ const AssessmentBuilder = ({
                 iloId: iloData.iloDbId,
                 attachmentId: null,
                 source: 'builder',
+                modeBucket: 'written',
                 itemType: 'enumeration',
                 instruction: '',
                 points: '3',
@@ -278,14 +378,15 @@ const AssessmentBuilder = ({
             iloId: iloData.iloDbId,
             attachmentId: null,
             source: 'builder',
-            itemType: defaultObjType,
+            modeBucket: 'written',
+            itemType: defaultType,
             instruction: '',
             points: '1',
             cognitiveLevel: defaultLevel,
             span: 1,
-            details: defaultObjType === 'true_false'
+            details: defaultType === 'true_false'
                 ? { choices: ['True', 'False'], answerKey: '', tfModified: false, correction: '', tfSplitPoints: false }
-                : defaultObjType === 'identification'
+                : defaultType === 'identification'
                     ? { choices: [], answerKey: '', acceptedAnswers: [] }
                     : { choices: ['', '', '', ''], answerKey: 'A' }
         }]);
@@ -295,22 +396,23 @@ const AssessmentBuilder = ({
         if (!coData || !iloData || !Array.isArray(importedList) || importedList.length === 0) return;
         const mapped = importedList.map(it => {
             const lvl = allowedLevels.includes(it.cognitiveLevel) ? it.cognitiveLevel : (allowedLevels[0] || 'Remembering');
-            if (isRubric || it.itemType === 'non_objective_task') {
+            const isEssay = isEssayItemType(it.itemType);
+            if (isOpenEndedItemType(it.itemType)) {
                 const scoringMethod = TASK_SCORING_METHODS.some(m => m.value === it.details?.scoringMethod)
                     ? it.details.scoringMethod
-                    : 'analytic';
+                    : (isEssay ? 'points_guide' : 'analytic');
                 const crits = Array.isArray(it.details?.criteria) && it.details.criteria.length > 0
                     ? it.details.criteria.map(c => ({
                         name: c.name || '',
                         description: c.description || '',
                         points: Number(c.points) || 1,
-                        levels: Array.isArray(c.levels) && c.levels.length > 0 ? c.levels : DEFAULT_LEVELS(3)
+                        levels: Array.isArray(c.levels) && c.levels.length > 0 ? c.levels : []
                     }))
-                    : [{ name: 'Criterion 1', description: '', points: Number(it.points) || 5, levels: DEFAULT_LEVELS(3) }];
+                    : [];
                 const holisticLevels = Array.isArray(it.details?.holisticLevels) && it.details.holisticLevels.length > 0
                     ? it.details.holisticLevels
                     : buildDefaultHolisticLevels(Number(it.points) || 6, 3);
-                const taskPoints = scoringMethod === 'analytic'
+                const taskPoints = scoringMethod === 'analytic' && crits.length > 0
                     ? sumRubricCriteriaPoints(crits)
                     : scoringMethod === 'holistic'
                         ? Math.max(...holisticLevels.map(l => Number(l.points) || 0), 1)
@@ -322,17 +424,19 @@ const AssessmentBuilder = ({
                     iloId: iloData.iloDbId,
                     attachmentId: null,
                     source: 'builder',
-                    itemType: 'non_objective_task',
+                    modeBucket: 'written',
+                    itemType: isEssay ? 'essay' : 'non_objective_task',
                     instruction: it.instruction || '',
                     points: String(taskPoints),
                     cognitiveLevel: lvl,
                     span: 1,
                     details: {
                         title: it.details?.title || '',
-                        subtype: it.details?.subtype || toolInfo?.defaultSubtype || 'Practical / Lab Task',
+                        subtype: isEssay ? 'Essay' : (it.details?.subtype || 'Task / Output'),
                         instructionMode: 'text',
                         instructionAttachmentId: null,
                         scoringMethod,
+                        showAnswerGuide: scoringMethod === 'points_guide' && Boolean(it.details?.answerGuide),
                         scaleLevels: [3, 4, 5].includes(crits[0]?.levels?.length) ? crits[0].levels.length : 3,
                         rubricRef: null,
                         criteria: crits,
@@ -356,6 +460,7 @@ const AssessmentBuilder = ({
                     iloId: iloData.iloDbId,
                     attachmentId: null,
                     source: 'builder',
+                    modeBucket: 'written',
                     itemType: 'matching',
                     instruction: it.instruction || 'Match each item in Column A with its correct match in Column B.',
                     points: String(pairs.length * perPair),
@@ -381,6 +486,7 @@ const AssessmentBuilder = ({
                     iloId: iloData.iloDbId,
                     attachmentId: null,
                     source: 'builder',
+                    modeBucket: 'written',
                     itemType: 'enumeration',
                     instruction: it.instruction || '',
                     points: String(answers.length * perAns),
@@ -405,6 +511,7 @@ const AssessmentBuilder = ({
                 iloId: iloData.iloDbId,
                 attachmentId: null,
                 source: 'builder',
+                modeBucket: 'written',
                 itemType: safeType,
                 instruction: it.instruction || '',
                 points: String(clampedPts),
@@ -447,8 +554,9 @@ const AssessmentBuilder = ({
         onUpdateItem(item.id, 'details', { ...(item.details || {}), ...patch });
     };
 
-    const handleObjTypeChange = (item, nextType) => {
+    const handleItemTypeChange = (item, nextType) => {
         const prevType = item.itemType || 'multiple_choice';
+        if (prevType === nextType) return;
         const curDetails = item.details || {};
         const nextDetails = { ...curDetails };
 
@@ -457,6 +565,27 @@ const AssessmentBuilder = ({
                 choices: Array.isArray(curDetails.choices) ? [...curDetails.choices] : ['', '', '', ''],
                 answerKey: curDetails.answerKey || 'A'
             };
+        }
+
+        if (isOpenEndedItemType(nextType)) {
+            const targetIsEssay = isEssayItemType(nextType);
+            nextDetails.title = curDetails.title || '';
+            nextDetails.subtype = targetIsEssay ? 'Essay' : 'Task / Output';
+            nextDetails.instructionMode = targetIsEssay ? 'text' : (curDetails.instructionMode === 'file' ? 'file' : 'text');
+            nextDetails.scoringMethod = TASK_SCORING_METHODS.some(m => m.value === curDetails.scoringMethod)
+                ? curDetails.scoringMethod
+                : 'points_guide';
+            nextDetails.scaleLevels = curDetails.scaleLevels || 3;
+            nextDetails.criteria = Array.isArray(curDetails.criteria) ? curDetails.criteria : [];
+            nextDetails.holisticLevels = Array.isArray(curDetails.holisticLevels) ? curDetails.holisticLevels : [];
+            nextDetails.answerGuide = curDetails.answerGuide || '';
+            const curPts = Number(item.points) || 0;
+            if (curPts <= 1 && remainingPoints > 1) {
+                onUpdateItem(item.id, 'points', String(Math.min(remainingPoints + curPts, 10)));
+            }
+            onUpdateItem(item.id, 'itemType', targetIsEssay ? 'essay' : 'non_objective_task');
+            onUpdateItem(item.id, 'details', nextDetails);
+            return;
         }
 
         if (nextType === 'multiple_choice') {
@@ -681,12 +810,7 @@ const AssessmentBuilder = ({
             >
                 <div className={styles.itemCardHeader}>
                     <span className={styles.itemNumberWrap}>
-                        <span className={styles.itemNumber}>Q{idx + 1}</span>
-                        {isOffFormatSection && (
-                            <span className={styles.offFormatPill} title="Does not match the ILO's COAEP format">
-                                Off-COAEP
-                            </span>
-                        )}
+                        <span className={styles.itemNumber}>Item {idx + 1}</span>
                         {isAiItem && (
                             <span className={styles.aiItemBadge} title="Generated with AI — you can edit freely">
                                 <GeminiStar size={10} /> AI-assisted
@@ -724,10 +848,10 @@ const AssessmentBuilder = ({
                             className={styles.inlineSelect}
                             value={itemType}
                             disabled={readOnly}
-                            aria-label="Question type"
-                            onChange={e => handleObjTypeChange(item, e.target.value)}
+                            aria-label="Item type"
+                            onChange={e => handleItemTypeChange(item, e.target.value)}
                         >
-                            {OBJECTIVE_ITEM_TYPES.map(t => (
+                            {WRITTEN_ITEM_TYPES.map(t => (
                                 <option key={t.value} value={t.value}>{t.label}</option>
                             ))}
                         </select>
@@ -745,7 +869,7 @@ const AssessmentBuilder = ({
                             ))}
                         </select>
 
-                        {renderCardActionButtons(item, idx, builderItems.length, `Q${idx + 1}`)}
+                        {renderCardActionButtons(item, idx, builderItems.length, `Item ${idx + 1}`)}
                     </div>
                 </div>
 
@@ -873,9 +997,10 @@ const AssessmentBuilder = ({
                             {details.tfModified && details.answerKey === 'False' && (
                                 <div className={styles.modifiedCorrectionRow}>
                                     <span className={styles.answerLabel}>Correction:</span>
-                                    <input
-                                        type="text"
-                                        className={styles.textInput}
+                                    <AutoResizeTextarea
+                                        rows={1}
+                                        className={`${styles.textarea} ${styles.compactTextarea}`}
+                                        style={{ flex: 1, minWidth: 0 }}
                                         readOnly={readOnly}
                                         value={details.correction || ''}
                                         placeholder="Word or phrase that makes the statement true"
@@ -1300,10 +1425,10 @@ const AssessmentBuilder = ({
         const handleScoringMethodChange = (nextMethod) => {
             if (readOnly) return;
             const patch = { scoringMethod: nextMethod, rubricRef: null };
+            const taskPts = Math.max(1, Number(item.points) || 6);
             if (nextMethod === 'analytic') {
-                const taskPts = Math.max(1, Number(item.points) || 6);
                 let curCrits = Array.isArray(details.criteria) && details.criteria.length > 0
-                    ? details.criteria
+                    ? rescaleCriteriaToTotal(details.criteria, taskPts)
                     : null;
                 if (!curCrits) {
                     const critCount = taskPts >= 3 ? 3 : taskPts === 2 ? 2 : 1;
@@ -1313,7 +1438,7 @@ const AssessmentBuilder = ({
                         name: defaultNames[i] || `Criterion ${i + 1}`,
                         description: '',
                         points: p,
-                        levels: DEFAULT_LEVELS(scaleCount)
+                        levels: []
                     }));
                 }
                 patch.criteria = curCrits;
@@ -1321,8 +1446,8 @@ const AssessmentBuilder = ({
                 onUpdateItem(item.id, 'points', String(sumRubricCriteriaPoints(curCrits)));
             } else if (nextMethod === 'holistic') {
                 const curHol = Array.isArray(details.holisticLevels) && details.holisticLevels.length > 0
-                    ? details.holisticLevels
-                    : buildDefaultHolisticLevels(Number(item.points) || 6, scaleCount);
+                    ? rescaleHolisticToMax(details.holisticLevels, taskPts, scaleCount)
+                    : buildDefaultHolisticLevels(taskPts, scaleCount);
                 patch.holisticLevels = curHol;
                 onUpdateItem(item.id, 'details', { ...details, ...patch });
                 onUpdateItem(item.id, 'points', String(Math.max(...curHol.map(l => Number(l.points) || 0), 1)));
@@ -1450,15 +1575,10 @@ const AssessmentBuilder = ({
             >
                 <div className={styles.itemCardHeader}>
                     <span className={styles.itemNumberWrap}>
-                        <span className={styles.itemNumber}>Task {idx + 1}</span>
+                        <span className={styles.itemNumber}>Item {idx + 1}</span>
                         {!directPtsEditable && (
                             <span className={styles.ptsAutoPill} title={refTask ? 'Synced with shared rubric' : 'Auto-summed from rubric'}>
                                 {Number(item.points) || 0} {Number(item.points) === 1 ? 'point' : 'points'}
-                            </span>
-                        )}
-                        {isOffFormatSection && (
-                            <span className={styles.offFormatPill} title="Does not match the ILO's COAEP format">
-                                Off-COAEP
                             </span>
                         )}
                         {isAiItem && (
@@ -1483,18 +1603,30 @@ const AssessmentBuilder = ({
                                     className={styles.ptsInput}
                                     readOnly={readOnly}
                                     value={item.points}
-                                    aria-label="Task total points"
+                                    aria-label="Item total points"
                                     onChange={e => handleTaskDirectPtsChange(item, e.target.value)}
-                                    placeholder="6"
+                                    placeholder="5"
                                 />
                             </label>
                         )}
 
                         <select
                             className={styles.inlineSelect}
+                            value={isEssayItemType(item.itemType) ? 'essay' : 'non_objective_task'}
+                            disabled={readOnly}
+                            aria-label="Item type"
+                            onChange={e => handleItemTypeChange(item, e.target.value)}
+                        >
+                            {WRITTEN_ITEM_TYPES.map(t => (
+                                <option key={t.value} value={t.value}>{t.label}</option>
+                            ))}
+                        </select>
+
+                        <select
+                            className={styles.inlineSelect}
                             value={item.cognitiveLevel || ''}
                             disabled={readOnly}
-                            aria-label="Task cognitive level"
+                            aria-label="Cognitive level"
                             onChange={e => onUpdateItem(item.id, 'cognitiveLevel', e.target.value)}
                         >
                             <option value="">Select level…</option>
@@ -1503,81 +1635,92 @@ const AssessmentBuilder = ({
                             ))}
                         </select>
 
-                        {renderCardActionButtons(item, idx, builderItems.length, `Task ${idx + 1}`)}
+                        {renderCardActionButtons(item, idx, builderItems.length, `Item ${idx + 1}`)}
                     </div>
                 </div>
 
                 <div className={styles.itemCardBody}>
-                    {/* 1. Title */}
-                    <input
-                        type="text"
-                        className={styles.titleInput}
-                        readOnly={readOnly}
-                        value={details.title || ''}
-                        placeholder="Task title (optional)"
-                        onChange={e => updateDetails(item, { title: e.target.value })}
-                    />
-
-                    {/* 2. Instructions: Write here OR Attach file */}
-                    <div className={styles.taskSubBlock}>
-                        <div className={styles.subBlockHeader}>
-                            <span className={styles.subBlockLabel}>Instructions</span>
-                            {!readOnly && (
-                                <div className={styles.miniSeg} role="group" aria-label="Instruction input mode">
-                                    <button
-                                        type="button"
-                                        className={`${styles.miniSegBtn} ${instructionMode === 'text' ? styles.miniSegBtnActive : ''}`}
-                                        onClick={() => updateDetails(item, { instructionMode: 'text' })}
-                                    >
-                                        Write here
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={`${styles.miniSegBtn} ${instructionMode === 'file' ? styles.miniSegBtnActive : ''}`}
-                                        onClick={() => updateDetails(item, { instructionMode: 'file' })}
-                                    >
-                                        Attach file
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-
-                        {instructionMode === 'file' ? (
+                    {(() => {
+                        const isEssayCard = isEssayItemType(item.itemType);
+                        return (
                             <>
-                                <InlineFileAttach
-                                    attachment={instructionAtt}
-                                    readOnly={readOnly}
-                                    uploading={uploadingKey === `${item.id}_task_instructions`}
-                                    placeholder="Attach lab manual, case PDF, or task sheet"
-                                    onUploadFile={f => handleUploadForTask(f, 'task_instructions')}
-                                    onRemoveFile={() => handleRemoveTaskAttachment('task_instructions')}
-                                />
-                                <AutoResizeTextarea
-                                    className={styles.textarea}
-                                    rows={1}
-                                    readOnly={readOnly}
-                                    value={promptValue}
-                                    onChange={e => onUpdateItem(item.id, 'instruction', e.target.value)}
-                                    placeholder="Optional short summary or note for students…"
-                                />
+                                {(!isEssayCard || Boolean(details.title)) && (
+                                    <AutoResizeTextarea
+                                        rows={1}
+                                        className={styles.titleInput}
+                                        readOnly={readOnly}
+                                        value={details.title || ''}
+                                        placeholder={isEssayCard ? 'Essay title (optional)' : 'Task / output title (optional)'}
+                                        onChange={e => updateDetails(item, { title: e.target.value })}
+                                    />
+                                )}
+
+                                <div className={styles.taskSubBlock}>
+                                    <div className={styles.subBlockHeader}>
+                                        <span className={styles.subBlockLabel}>{isEssayCard ? 'Essay prompt' : 'Instructions'}</span>
+                                        {!readOnly && !isEssayCard && (
+                                            <div className={styles.miniSeg} role="group" aria-label="Instruction input mode">
+                                                <button
+                                                    type="button"
+                                                    className={`${styles.miniSegBtn} ${instructionMode === 'text' ? styles.miniSegBtnActive : ''}`}
+                                                    onClick={() => updateDetails(item, { instructionMode: 'text' })}
+                                                >
+                                                    Write here
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`${styles.miniSegBtn} ${instructionMode === 'file' ? styles.miniSegBtnActive : ''}`}
+                                                    onClick={() => updateDetails(item, { instructionMode: 'file' })}
+                                                >
+                                                    Attach file
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {!isEssayCard && instructionMode === 'file' ? (
+                                        <>
+                                            <InlineFileAttach
+                                                attachment={instructionAtt}
+                                                readOnly={readOnly}
+                                                uploading={uploadingKey === `${item.id}_task_instructions`}
+                                                placeholder="Attach lab manual, case PDF, or task sheet"
+                                                onUploadFile={f => handleUploadForTask(f, 'task_instructions')}
+                                                onRemoveFile={() => handleRemoveTaskAttachment('task_instructions')}
+                                                alignmentState={instructionAtt ? fileAlignmentById[instructionAtt.id] : null}
+                                                alignmentOpen={Boolean(instructionAtt && fileAlignmentOpenById[instructionAtt.id])}
+                                                onToggleAlignment={onToggleFileAlignment}
+                                                onRecheckAlignment={onRecheckFileAlignment}
+                                            />
+                                            <AutoResizeTextarea
+                                                className={styles.textarea}
+                                                rows={1}
+                                                readOnly={readOnly}
+                                                value={promptValue}
+                                                onChange={e => onUpdateItem(item.id, 'instruction', e.target.value)}
+                                                placeholder="Optional short summary or note for students…"
+                                            />
+                                        </>
+                                    ) : (
+                                        <AutoResizeTextarea
+                                            className={styles.textarea}
+                                            rows={2}
+                                            readOnly={readOnly}
+                                            value={promptValue}
+                                            onChange={e => {
+                                                if (isLegacyCriterion) {
+                                                    onUpdateItem(item.id, 'itemType', isEssayCard ? 'essay' : 'non_objective_task');
+                                                    onUpdateItem(item.id, 'details', { ...details, criteria });
+                                                }
+                                                onUpdateItem(item.id, 'instruction', e.target.value);
+                                            }}
+                                            placeholder={isEssayCard ? 'Write the essay prompt or question for students…' : 'Describe what students should do or submit…'}
+                                        />
+                                    )}
+                                </div>
                             </>
-                        ) : (
-                            <AutoResizeTextarea
-                                className={styles.textarea}
-                                rows={2}
-                                readOnly={readOnly}
-                                value={promptValue}
-                                onChange={e => {
-                                    if (isLegacyCriterion) {
-                                        onUpdateItem(item.id, 'itemType', 'non_objective_task');
-                                        onUpdateItem(item.id, 'details', { ...details, criteria });
-                                    }
-                                    onUpdateItem(item.id, 'instruction', e.target.value);
-                                }}
-                                placeholder="Write clear instructions for what students need to produce…"
-                            />
-                        )}
-                    </div>
+                        );
+                    })()}
 
                     {/* 3. Optional Rubric / Scoring section (starts uncluttered until user adds a rubric or guide) */}
                     {(() => {
@@ -1936,7 +2079,7 @@ const AssessmentBuilder = ({
                                                     className={styles.quietLinkBtn}
                                                     onClick={() => setExpandedLevelsByTask(prev => ({ ...prev, [item.id]: !prev[item.id] }))}
                                                 >
-                                                    <Sliders size={12} /> {showMatrix ? 'Compact view' : `Rubric matrix (${scaleCount} levels)`}
+                                                    <Sliders size={12} /> {showMatrix ? 'Hide performance scale' : `Add performance scale (${scaleCount} levels · optional)`}
                                                 </button>
                                             </div>
                                         </div>
@@ -2026,6 +2169,10 @@ const AssessmentBuilder = ({
                                         placeholder="Attach an existing rubric PDF, DOCX, or spreadsheet"
                                         onUploadFile={f => handleUploadForTask(f, 'task_rubric')}
                                         onRemoveFile={() => handleRemoveTaskAttachment('task_rubric')}
+                                        alignmentState={rubricAtt ? fileAlignmentById[rubricAtt.id] : null}
+                                        alignmentOpen={Boolean(rubricAtt && fileAlignmentOpenById[rubricAtt.id])}
+                                        onToggleAlignment={onToggleFileAlignment}
+                                        onRecheckAlignment={onRecheckFileAlignment}
                                     />
                                 )}
 
@@ -2037,7 +2184,7 @@ const AssessmentBuilder = ({
                                         readOnly={readOnly}
                                         value={details.answerGuide || ''}
                                         onChange={e => updateDetails(item, { answerGuide: e.target.value })}
-                                        placeholder="Optional expected solution, key points, or grading checklist…"
+                                        placeholder="Expected solution, key points, or grading checklist…"
                                     />
                                 )}
                             </>
@@ -2058,14 +2205,13 @@ const AssessmentBuilder = ({
                 compactEmpty ? (
                     <div className={styles.altModeBar} style={{ marginTop: 0 }}>
                         <span className={styles.altModeText}>
-                            {isRubric ? <Clipboard size={15} color="#6B7280" /> : <CheckSquare size={15} color="#6B7280" />}
-                            <span>Want to author {isRubric ? 'tasks' : 'questions'} directly here too?</span>
+                            <CheckSquare size={15} color="#6B7280" />
+                            <span>Want to author items directly here too?</span>
                         </span>
                         {!readOnly && (
                             <div className={styles.altModeActions}>
                                 <button type="button" className={styles.sectionActionBtn} onClick={() => handleAddBlank('multiple_choice')}>
-                                    <Plus size={13} />
-                                    {isRubric ? 'Add Task' : 'Add Question'}
+                                    <Plus size={13} /> Add Item
                                 </button>
                                 <button type="button" className={aiStyles.aiBtn} onClick={() => setShowSuggestModal(true)}>
                                     <span className={aiStyles.geminiSparkleIcon}>
@@ -2077,38 +2223,36 @@ const AssessmentBuilder = ({
                         )}
                     </div>
                 ) : (
-                <div className={styles.emptyCard}>
-                    {isRubric ? <Clipboard size={20} color="#9CA3AF" /> : <CheckSquare size={20} color="#9CA3AF" />}
-                    <div className={styles.emptyTitle}>
-                        {isRubric ? 'No tasks created yet' : 'No questions written yet'}
+                    <div className={styles.emptyCard}>
+                        <CheckSquare size={20} color="#9CA3AF" />
+                        <div className={styles.emptyTitle}>No assessment items created yet</div>
+                        {!readOnly && (
+                            <div className={styles.emptyActions}>
+                                <button type="button" className={styles.addPrimaryBtn} onClick={() => handleAddBlank('multiple_choice')}>
+                                    <Plus size={14} /> Add Item
+                                </button>
+                                <button type="button" className={aiStyles.aiBtn} onClick={() => setShowSuggestModal(true)}>
+                                    <span className={aiStyles.geminiSparkleIcon}>
+                                        <GeminiStar size={13} />
+                                    </span>
+                                    Suggest with AI
+                                </button>
+                            </div>
+                        )}
                     </div>
-                    {!readOnly && (
-                        <div className={styles.emptyActions}>
-                            <button type="button" className={styles.addPrimaryBtn} onClick={() => handleAddBlank('multiple_choice')}>
-                                <Plus size={14} />
-                                {isRubric ? 'Add Task' : 'Add Question'}
-                            </button>
-                            <button type="button" className={aiStyles.aiBtn} onClick={() => setShowSuggestModal(true)}>
-                                <span className={aiStyles.geminiSparkleIcon}>
-                                    <GeminiStar size={13} />
-                                </span>
-                                Suggest with AI
-                            </button>
-                        </div>
-                    )}
-                </div>
                 )
             ) : (
                 <>
-                    {isRubric
-                        ? builderItems.map((item, idx) => renderTaskCard(item, idx))
-                        : renderObjectiveList()}
+                    {builderItems.map((item, idx) =>
+                        isOpenEndedItemType(item.itemType)
+                            ? renderTaskCard(item, idx)
+                            : renderObjectiveCard(item, idx)
+                    )}
 
                     {!readOnly && (
                         <div className={styles.builderFooterBar}>
                             <button type="button" className={styles.addPrimaryBtn} onClick={() => handleAddBlank('multiple_choice')}>
-                                <Plus size={14} />
-                                {isRubric ? 'Add Task' : 'Add Question'}
+                                <Plus size={14} /> Add Item
                             </button>
                             <button type="button" className={aiStyles.aiBtn} onClick={() => setShowSuggestModal(true)}>
                                 <span className={aiStyles.geminiSparkleIcon}>
@@ -2132,8 +2276,8 @@ const AssessmentBuilder = ({
                 ilo={iloData?.id}
                 iloId={iloData?.iloDbId}
                 iloDescription={iloData?.description}
+                bloomLevel={iloData?.bloomLevel || ''}
                 topics={topicsList}
-                toolInfo={sectionToolInfo}
                 allowedLevels={allowedLevels}
                 remainingPoints={remainingPoints}
                 allocatedPoints={allIloAllocated}

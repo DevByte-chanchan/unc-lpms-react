@@ -100,3 +100,51 @@
     border-color: #e2e8f0
     box-shadow: none
     cursor: not-allowed
+
+.validationBanner
+  display: flex
+  align-items: flex-start
+  gap: 8px
+  margin: 0 0 12px 0
+  padding: 10px 14px
+  border-radius: 8px
+  background: #fef2f2
+  border: 1px solid #fecaca
+  color: #991b1b
+  font-size: 12.5px
+  line-height: 1.45
+
+  ul
+    margin: 4px 0 0 18px
+    padding: 0
+
+  li
+    margin: 2px 0
+
+.fieldCounter
+  margin-top: 6px
+  font-size: 11.5px
+  font-weight: 500
+  color: #059669
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+
+.fieldCounterError
+  color: #dc2626
+
+.inputInvalid
+  border-color: #ef4444 !important
+  background-color: #fef2f2 !important
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25)
+
+.rowInvalid
+  td:first-child
+    box-shadow: inset 3px 0 0 #ef4444
+
+.totalValid
+  color: #047857
+
+.totalInvalid
+  color: #dc2626

@@ -70,18 +70,21 @@ test('3. lists and ranges', () => {
   assert.deepEqual(first1.rows.find((r) => r.dateText === 'Nov 26-Dec 7').dates, { first: '2026-11-26', last: '2026-12-07' });
 });
 
-test('4. two finals: Undergrad by default, Graduating offered', () => {
+test('4. two finals: Graduating by default (earlier date for TOS), Undergrad offered', () => {
   const r = fieldsFor(parsed, '2', { schoolYear: '2026-2027' });
-  assert.equal(r.fields.final_exam, '2027-04-21');
-  assert.match(r.sources.final_exam.text, /Undergrad/);
+  assert.equal(r.fields.final_exam, '2027-04-12');
+  assert.match(r.sources.final_exam.text, /Graduating/);
   const alts = r.alternatives.final_exam;
-  assert.deepEqual(alts.map((a) => [a.label, a.value]), [['Undergrad', '2027-04-21'], ['Graduating', '2027-04-12']]);
-  // The order no longer matters: Undergrad listed first in the file still wins.
+  assert.deepEqual(alts.map((a) => [a.label, a.value]), [['Graduating', '2027-04-12'], ['Undergrad', '2027-04-21']]);
+  // Order in the calendar doesn't matter: Graduating listed second still wins.
   const swapped = clone(CALENDAR_2026_ROWS);
   const rows = swapped.blocks[1].rows;
   const g = rows.findIndex((x) => /Graduating\)$/.test(x.event) && /Final/.test(x.event));
   rows.push(rows.splice(g, 1)[0]);
-  assert.equal(fieldsFor(parseTranscript(swapped), '2').fields.final_exam, '2027-04-21');
+  assert.equal(fieldsFor(parseTranscript(swapped), '2').fields.final_exam, '2027-04-12');
+  // "Graduating Exam" wording without the word "Final" also matches.
+  assert.equal(fieldOfEvent('Graduating Exam'), 'final_exam');
+  assert.equal(fieldOfEvent('Graduating Examinations'), 'final_exam');
 });
 
 test('5. Summer: no prelim or semi-final, and no warning about it', () => {

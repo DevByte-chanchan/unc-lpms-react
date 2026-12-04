@@ -1,9 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { X, RefreshCw, Plus, Loader, Sliders, AlertCircle } from 'react-feather';
-// The Anti-Hallucination Notice uses the Learning Plan AI suggestion styles, so both look the same.
 import lpAi from '../../composition/styles/AiTopicSuggestModal.module.sass';
 import { suggestAssessmentItems } from '../services/api.js';
-import { OBJECTIVE_ITEM_TYPES } from '../utils/assessmentTool.js';
+import {
+    WRITTEN_ITEM_TYPES,
+    OBJECTIVE_ITEM_TYPES,
+    isOpenEndedItemType,
+    isEssayItemType,
+    recommendTypesForIlo
+} from '../utils/assessmentTool.js';
 import { formatReferenceSource } from '../utils/referenceSource.js';
 import { getRubricPointBands, getScaleLabels, normalizeCriteriaLevels } from '../utils/localAlignment.js';
 import { GeminiStar } from './AiAlignmentPanel.jsx';
@@ -11,20 +16,16 @@ import AutoResizeTextarea from './AutoResizeTextarea.jsx';
 import styles from '../styles/AiAssistant.module.sass';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-const TYPE_LABEL_MAP = Object.fromEntries(OBJECTIVE_ITEM_TYPES.map(t => [t.value, t.label]));
+const TYPE_LABEL_MAP = Object.fromEntries(WRITTEN_ITEM_TYPES.map(t => [t.value, t.label]));
 const fmtPts = (n) => `${n} ${Number(n) === 1 ? 'pt' : 'pts'}`;
 
-const AI_TASK_SCORING_OPTIONS = [
+const AI_OPEN_ENDED_SCORING_OPTIONS = [
+    { value: 'points_guide', label: 'Points + answer guide' },
     { value: 'analytic', label: 'Analytic rubric' },
-    { value: 'holistic', label: 'Holistic rubric' },
-    { value: 'points_guide', label: 'Points + guide' }
+    { value: 'holistic', label: 'Holistic rubric' }
 ];
 
-// The last AI result per ILO and section. Same inputs show it again instead of asking the AI anew;
-// Regenerate asks for new suggestions. An ILO's context (its items, points, outcome text) changing
-// makes it stale. Kept in localStorage so it survives a page refresh; per signed-in account, and only
-// the most recent entries are kept.
-const STORAGE_KEY = 'lpms.tos_ai_suggestions.v1';
+const STORAGE_KEY = 'lpms.tos_ai_suggestions.v2';
 const MAX_ENTRIES = 40;
 const keyOf = (value) => JSON.stringify(value);
 const accountId = () => {
@@ -45,11 +46,10 @@ const lastSuggestions = {
         try {
             const store = readStore();
             store[`${accountId()}|${cacheId}`] = { ...entry, savedAt: Date.now() };
-            // Drop the oldest entries beyond the cap.
             const keys = Object.keys(store).sort((a, b) => (store[b].savedAt || 0) - (store[a].savedAt || 0));
             for (const k of keys.slice(MAX_ENTRIES)) delete store[k];
             localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-        } catch { /* storage full or unavailable: the AI is simply asked again next time */ }
+        } catch { /* ignore */ }
     },
 };
 
@@ -64,30 +64,36 @@ const AiSuggestModal = ({
     ilo,
     iloId = null,
     iloDescription,
+    bloomLevel = '',
     topics = [],
-    toolInfo,
     allowedLevels = [],
     remainingPoints = 0,
     allocatedPoints = 0,
     targetPoints = 0,
     existingItems = []
 }) => {
-    const isRubric = toolInfo?.mode === 'rubric';
+    const iloRec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '');
     const allocNum = Number(allocatedPoints) || 0;
     const targetNum = Number(targetPoints) || 0;
     const remNum = Math.max(0, Number(remainingPoints) || 0);
 
+    // Unified item type selection (either 1+ objective types, OR 'essay', OR 'non_objective_task')
+    const [selectedTypes, setSelectedTypes] = useState(['multiple_choice']);
+    const isOpenEnded = selectedTypes.length === 1 && isOpenEndedItemType(selectedTypes[0]);
+    const openEndedType = isOpenEnded ? selectedTypes[0] : 'non_objective_task';
+    const isEssay = isOpenEnded && isEssayItemType(openEndedType);
+
     // Objective controls
     const [objCount, setObjCount] = useState(3);
     const [ptsPerItem, setPtsPerItem] = useState(1);
-    const [selectedObjTypes, setSelectedObjTypes] = useState(['multiple_choice']);
     const [tfModified, setTfModified] = useState(false);
 
-    // Non-Objective controls
+    // Open-ended (Essay / Task) controls
     const [taskCount, setTaskCount] = useState(1);
     const [taskTotalPts, setTaskTotalPts] = useState(6);
-    const [scoringMethod, setScoringMethod] = useState('analytic');
+    const [scoringMethod, setScoringMethod] = useState('points_guide');
     const [criteriaPerTask, setCriteriaPerTask] = useState(3);
+    const [includeScale, setIncludeScale] = useState(false);
     const [scaleLevels, setScaleLevels] = useState(3);
 
     // Shared controls
@@ -103,24 +109,24 @@ const AiSuggestModal = ({
     const [showLevelsIdx, setShowLevelsIdx] = useState({});
     const [fromCache, setFromCache] = useState(false);
 
-    const cacheId = `${iloId || ilo}|${co}|${isRubric ? 'rubric' : 'objective'}`;
+    const cacheId = `${iloId || ilo}|${co}`;
     const existingTextsBase = existingItems.map(q => q.instruction || q.question || '').filter(Boolean);
     const contextKey = keyOf({
         courseCode, co, coDescription, ilo, iloId, iloDescription, topics,
-        tool: toolInfo?.toolName || '', isRubric, allowedLevels, remNum, targetNum, existing: existingTextsBase,
+        bloomLevel, allowedLevels, remNum, targetNum, existing: existingTextsBase,
     });
 
-    // Show a cached result: its form settings and suggestions, without calling the AI.
     const restoreCached = (cached) => {
         const s = cached.settings;
+        setSelectedTypes(s.selectedTypes || ['multiple_choice']);
         setObjCount(s.objCount);
         setPtsPerItem(s.ptsPerItem);
-        setSelectedObjTypes(s.selectedObjTypes);
         setTfModified(s.tfModified);
         setTaskCount(s.taskCount);
         setTaskTotalPts(s.taskTotalPts);
         setScoringMethod(s.scoringMethod);
         setCriteriaPerTask(s.criteriaPerTask);
+        setIncludeScale(Boolean(s.includeScale));
         setScaleLevels(s.scaleLevels);
         setBloomFocus(s.bloomFocus);
         setFocusNote(s.focusNote);
@@ -136,26 +142,30 @@ const AiSuggestModal = ({
 
     useEffect(() => {
         if (!isOpen) return;
-        // Reopened with nothing changed for this ILO: show the last suggestions again.
         const cached = lastSuggestions.get(cacheId);
         if (cached && cached.contextKey === contextKey) {
             restoreCached(cached);
             return;
         }
         setFromCache(false);
-        const budget = remNum > 0 ? remNum : Math.max(1, targetNum || (isRubric ? 6 : 3));
-        const initPtsPer = !isRubric && budget > 12 ? 2 : 1;
-        const initCount = !isRubric
-            ? Math.max(1, Math.min(15, Math.floor(budget / initPtsPer)))
-            : 1;
+        const rec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '');
+        const initTypes = Array.isArray(rec.defaultTypes) && rec.defaultTypes.length > 0 ? rec.defaultTypes : ['multiple_choice'];
+        // If rec mixed an objective + essay, start with the primary recommendation cleanly
+        const cleanInitTypes = initTypes.some(t => isOpenEndedItemType(t)) ? [initTypes[0]] : initTypes;
+        const initIsOpen = cleanInitTypes.length === 1 && isOpenEndedItemType(cleanInitTypes[0]);
+        const budget = remNum > 0 ? remNum : Math.max(1, targetNum || (initIsOpen ? 5 : 3));
+        const initPtsPer = !initIsOpen && budget > 12 ? 2 : 1;
+        const initCount = !initIsOpen ? Math.max(1, Math.min(15, Math.floor(budget / initPtsPer))) : 1;
+
+        setSelectedTypes(cleanInitTypes);
         setPtsPerItem(initPtsPer);
         setObjCount(initCount);
-        setSelectedObjTypes(['multiple_choice']);
         setTfModified(false);
         setTaskCount(1);
         setTaskTotalPts(Math.max(1, Math.min(100, budget)));
-        setScoringMethod('analytic');
+        setScoringMethod(cleanInitTypes[0] === 'essay' ? 'points_guide' : 'analytic');
         setCriteriaPerTask(budget >= 10 ? 4 : budget >= 4 ? 3 : 2);
+        setIncludeScale(false);
         setScaleLevels(3);
         setBloomFocus('balanced');
         setFocusNote('');
@@ -165,26 +175,40 @@ const AiSuggestModal = ({
         setConfigCollapsed(false);
         setShowLevelsIdx({});
         setError('');
-    }, [isOpen, ilo, co, isRubric, remNum, targetNum]);
+    }, [isOpen, ilo, co, iloDescription, bloomLevel, remNum, targetNum]);
 
     if (!isOpen) return null;
 
-    const hasBlockObjType = selectedObjTypes.includes('matching') || selectedObjTypes.includes('enumeration');
-    const effectiveObjTotal = Math.max(1, objCount) * Math.max(1, Math.min(5, ptsPerItem));
-    const effectiveTargetPts = isRubric ? Math.max(1, Number(taskTotalPts) || 1) : effectiveObjTotal;
-
-    const toggleObjType = (val) => {
-        setSelectedObjTypes(prev => {
-            if (prev.includes(val)) {
-                return prev.length > 1 ? prev.filter(x => x !== val) : prev;
+    const handleToggleItemType = (val) => {
+        if (loading) return;
+        const clickedOpen = isOpenEndedItemType(val);
+        if (clickedOpen) {
+            setSelectedTypes([val]);
+            setScoringMethod(val === 'essay' ? 'points_guide' : 'analytic');
+            const budget = remNum > 0 ? remNum : Math.max(1, targetNum || 5);
+            setTaskTotalPts(Math.max(1, Math.min(100, budget)));
+            return;
+        }
+        // Clicked an objective type
+        setSelectedTypes(prev => {
+            const objOnly = prev.filter(t => !isOpenEndedItemType(t));
+            if (objOnly.includes(val)) {
+                return objOnly.length > 1 ? objOnly.filter(x => x !== val) : objOnly;
             }
-            return [...prev, val];
+            return [...objOnly, val];
         });
     };
 
-    // force: Regenerate (always ask the AI). Otherwise identical inputs reuse the last result.
+    const hasBlockObjType = !isOpenEnded && (selectedTypes.includes('matching') || selectedTypes.includes('enumeration'));
+    const effectiveObjTotal = Math.max(1, objCount) * Math.max(1, Math.min(5, ptsPerItem));
+    const effectiveTargetPts = isOpenEnded ? Math.max(1, Number(taskTotalPts) || 1) : effectiveObjTotal;
+
     const handleGenerate = async (force = false) => {
-        const settings = { objCount, ptsPerItem, selectedObjTypes, tfModified, taskCount, taskTotalPts, scoringMethod, criteriaPerTask, scaleLevels, bloomFocus, focusNote };
+        const settings = {
+            selectedTypes, objCount, ptsPerItem, tfModified,
+            taskCount, taskTotalPts, scoringMethod, criteriaPerTask,
+            includeScale, scaleLevels, bloomFocus, focusNote
+        };
         const requestKey = keyOf({ contextKey, settings });
         const cached = lastSuggestions.get(cacheId);
         if (!force && cached && cached.requestKey === requestKey) {
@@ -209,19 +233,20 @@ const AiSuggestModal = ({
                 iloId,
                 iloDescription,
                 topics,
-                assessmentTool: toolInfo?.toolName || '',
-                sectionMode: isRubric ? 'rubric' : 'objective',
+                sectionMode: isOpenEnded ? 'rubric' : 'objective',
+                openEndedType: isOpenEnded ? openEndedType : 'non_objective_task',
                 allowedCognitiveLevels: allowedLevels,
                 bloomFocus,
-                allowedTypes: selectedObjTypes,
-                tfModified: selectedObjTypes.includes('true_false') ? tfModified : false,
-                scoringMethod: isRubric ? scoringMethod : 'analytic',
+                allowedTypes: selectedTypes,
+                tfModified: !isOpenEnded && selectedTypes.includes('true_false') ? tfModified : false,
+                scoringMethod: isOpenEnded ? scoringMethod : 'analytic',
+                includeScale: isOpenEnded ? (scoringMethod === 'holistic' || includeScale) : false,
                 remainingPoints: remNum,
                 targetPoints: effectiveTargetPts,
-                pointsPerItem: isRubric ? 0 : Math.max(1, Math.min(5, Number(ptsPerItem) || 1)),
-                desiredCount: isRubric ? Math.max(1, Math.min(5, Number(taskCount) || 1)) : Math.max(1, Math.min(15, Number(objCount) || 1)),
-                criteriaPerTask: isRubric && scoringMethod === 'analytic' ? Math.max(2, Math.min(5, Number(criteriaPerTask) || 3)) : 0,
-                scaleLevels: isRubric ? scaleLevels : 3,
+                pointsPerItem: isOpenEnded ? 0 : Math.max(1, Math.min(5, Number(ptsPerItem) || 1)),
+                desiredCount: isOpenEnded ? Math.max(1, Math.min(5, Number(taskCount) || 1)) : Math.max(1, Math.min(15, Number(objCount) || 1)),
+                criteriaPerTask: isOpenEnded && scoringMethod === 'analytic' ? Math.max(2, Math.min(5, Number(criteriaPerTask) || 3)) : 0,
+                scaleLevels: isOpenEnded ? scaleLevels : 3,
                 focusNote,
                 existingItems: existingTexts
             });
@@ -267,15 +292,12 @@ const AiSuggestModal = ({
     const updateSuggestedPrompt = (idx, nextText) => {
         setSuggestions(prev => {
             const next = prev.map((it, i) => i === idx ? { ...it, instruction: nextText } : it);
-            // Keep edits when the same result is shown again later.
             const cached = lastSuggestions.get(cacheId);
             if (cached && cached.contextKey === contextKey) lastSuggestions.set(cacheId, { ...cached, items: next });
             return next;
         });
     };
 
-    // Same notice as the Learning Plan AI topic suggestions: references whose table of contents could
-    // not be verified are left out so chapters are never made up.
     const excludedRefs = referencesInfo?.used && Array.isArray(referencesInfo.excluded) ? referencesInfo.excluded : [];
     const unverifiedTextbooks = excludedRefs.filter(r => r.isTextbook);
     const unverifiedSupporting = excludedRefs.filter(r => !r.isTextbook);
@@ -292,14 +314,11 @@ const AiSuggestModal = ({
         onClose();
     };
 
-    const itemNoun = (n) => isRubric
-        ? (n === 1 ? 'task' : 'tasks')
-        : (n === 1 ? 'question' : 'questions');
-
-    const scoringLabel = AI_TASK_SCORING_OPTIONS.find(o => o.value === scoringMethod)?.label || 'Analytic rubric';
-    const configSummaryText = isRubric
-        ? `${taskCount} ${itemNoun(taskCount)} · ${fmtPts(taskTotalPts)} · ${scoringLabel}${scoringMethod === 'analytic' ? ` (${criteriaPerTask} criteria, ${scaleLevels} levels)` : scoringMethod === 'holistic' ? ` (${scaleLevels} levels)` : ''} · ${bloomFocus === 'balanced' ? 'Balanced' : bloomFocus}`
-        : `${objCount} ${selectedObjTypes.map(t => TYPE_LABEL_MAP[t] || t).join(' / ')} ${itemNoun(objCount)} · ${fmtPts(ptsPerItem)} each · ${bloomFocus === 'balanced' ? 'Balanced' : bloomFocus}`;
+    const itemNoun = (n) => (n === 1 ? 'item' : 'items');
+    const scoringLabel = AI_OPEN_ENDED_SCORING_OPTIONS.find(o => o.value === scoringMethod)?.label || 'Points + answer guide';
+    const configSummaryText = isOpenEnded
+        ? `${taskCount} ${TYPE_LABEL_MAP[openEndedType] || 'Item'} · ${fmtPts(taskTotalPts)} · ${scoringLabel}${scoringMethod === 'analytic' ? ` (${criteriaPerTask} criteria${includeScale ? `, ${scaleLevels}-level scale` : ''})` : scoringMethod === 'holistic' ? ` (${scaleLevels} levels)` : ''} · ${bloomFocus === 'balanced' ? 'Balanced' : bloomFocus}`
+        : `${objCount} ${selectedTypes.map(t => TYPE_LABEL_MAP[t] || t).join(' / ')} ${itemNoun(objCount)} · ${fmtPts(ptsPerItem)} each · ${bloomFocus === 'balanced' ? 'Balanced' : bloomFocus}`;
 
     const footerBudgetText = (() => {
         if (selectedItems.length === 0) return 'Select items to add';
@@ -321,13 +340,16 @@ const AiSuggestModal = ({
                         </div>
                         <div>
                             <h3 className={styles.modalTitle}>
-                                <span className={styles.sparkleText}>
-                                    {isRubric ? 'AI Task Suggestions' : 'AI Question Suggestions'}
-                                </span>
+                                <span className={styles.sparkleText}>AI Assessment Suggestions</span>
                                 <span className={styles.headerContextPill}>{co} · {ilo}</span>
+                                {bloomLevel && (
+                                    <span className={styles.headerContextPill} style={{ background: '#EEF2FF', color: '#4338CA', borderColor: '#C7D2FE' }}>
+                                        {bloomLevel}
+                                    </span>
+                                )}
                             </h3>
                             <div className={styles.metaLine}>
-                                <span>{toolInfo?.toolName}</span>
+                                <span>{iloDescription || 'Aligned to this learning outcome and course topics'}</span>
                             </div>
                         </div>
                     </div>
@@ -341,38 +363,67 @@ const AiSuggestModal = ({
                         <div className={styles.configCollapsedBar}>
                             <span className={styles.configCollapsedSummary}>{configSummaryText}</span>
                             <div className={styles.configCollapsedActions}>
-                                <button
-                                    type="button"
-                                    className={styles.textActionBtn}
-                                    onClick={toggleAll}
-                                >
+                                <button type="button" className={styles.textActionBtn} onClick={toggleAll}>
                                     {allSelected ? 'Deselect all' : 'Select all'}
                                 </button>
-                                <button
-                                    type="button"
-                                    className={styles.textActionBtn}
-                                    onClick={() => setConfigCollapsed(false)}
-                                >
+                                <button type="button" className={styles.textActionBtn} onClick={() => setConfigCollapsed(false)}>
                                     <Sliders size={12} /> Edit
                                 </button>
-                                <button
-                                    type="button"
-                                    className={styles.primaryBtnSm}
-                                    onClick={() => handleGenerate(true)}
-                                    disabled={loading}
-                                >
+                                <button type="button" className={styles.primaryBtnSm} onClick={() => handleGenerate(true)} disabled={loading}>
                                     <RefreshCw size={12} /> Regenerate
                                 </button>
                             </div>
                         </div>
                     ) : (
                         <div className={styles.configGrid}>
-                            {isRubric ? (
+                            {/* Unified Item Type Selector (clean wrapping pills, zero text clipping) */}
+                            <div className={styles.stackedField}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                                    <span className={styles.stackedLabel}>Item types</span>
+                                    {targetNum > 0 && (
+                                        <span style={{ fontSize: 11.5, color: '#64748B', fontWeight: 500 }}>
+                                            {remNum > 0 ? `${fmtPts(remNum)} remaining of ${fmtPts(targetNum)} target` : `Target: ${fmtPts(targetNum)} (allocated)`}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className={styles.itemTypePillWrap}>
+                                    {WRITTEN_ITEM_TYPES.map(t => {
+                                        const active = selectedTypes.includes(t.value);
+                                        return (
+                                            <button
+                                                key={t.value}
+                                                type="button"
+                                                disabled={loading}
+                                                className={`${styles.optionPill} ${active ? styles.optionPillActive : ''}`}
+                                                onClick={() => handleToggleItemType(t.value)}
+                                            >
+                                                {t.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {iloRec.reason && (
+                                    <span style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{iloRec.reason}</span>
+                                )}
+                                {!isOpenEnded && selectedTypes.includes('true_false') && (
+                                    <label className={styles.inlineCheckRow}>
+                                        <input
+                                            type="checkbox"
+                                            checked={tfModified}
+                                            disabled={loading}
+                                            onChange={e => setTfModified(e.target.checked)}
+                                        />
+                                        <span>Use Modified True / False (student corrects False statements)</span>
+                                    </label>
+                                )}
+                            </div>
+
+                            {isOpenEnded ? (
                                 <>
                                     <div className={styles.stackedField}>
-                                        <span className={styles.stackedLabel}>Scoring method</span>
+                                        <span className={styles.stackedLabel}>Scoring format</span>
                                         <div className={styles.equalPillGrid}>
-                                            {AI_TASK_SCORING_OPTIONS.map(opt => (
+                                            {AI_OPEN_ENDED_SCORING_OPTIONS.map(opt => (
                                                 <button
                                                     key={opt.value}
                                                     type="button"
@@ -386,9 +437,9 @@ const AiSuggestModal = ({
                                         </div>
                                     </div>
 
-                                    <div className={scoringMethod === 'analytic' ? styles.configNumGrid4 : styles.configNumGrid3}>
+                                    <div className={scoringMethod === 'analytic' ? styles.configNumGrid3 : styles.configNumGrid3}>
                                         <label className={styles.stackedField}>
-                                            <span className={styles.stackedLabel}>Tasks</span>
+                                            <span className={styles.stackedLabel}>{isEssay ? 'Essays' : 'Tasks'}</span>
                                             <input
                                                 type="number"
                                                 min={1}
@@ -396,7 +447,6 @@ const AiSuggestModal = ({
                                                 className={styles.fullNumInput}
                                                 value={taskCount}
                                                 disabled={loading}
-                                                aria-label="Number of tasks"
                                                 onChange={e => setTaskCount(Math.max(1, Math.min(5, parseInt(e.target.value, 10) || 1)))}
                                             />
                                         </label>
@@ -409,13 +459,12 @@ const AiSuggestModal = ({
                                                 className={styles.fullNumInput}
                                                 value={taskTotalPts}
                                                 disabled={loading}
-                                                aria-label="Total points"
                                                 onChange={e => setTaskTotalPts(Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1)))}
                                             />
                                         </label>
-                                        {scoringMethod === 'analytic' && (
+                                        {scoringMethod === 'analytic' ? (
                                             <label className={styles.stackedField}>
-                                                <span className={styles.stackedLabel}>Criteria per task</span>
+                                                <span className={styles.stackedLabel}>Criteria per item</span>
                                                 <input
                                                     type="number"
                                                     min={2}
@@ -423,15 +472,13 @@ const AiSuggestModal = ({
                                                     className={styles.fullNumInput}
                                                     value={criteriaPerTask}
                                                     disabled={loading}
-                                                    aria-label="Criteria per task"
                                                     onChange={e => setCriteriaPerTask(Math.max(2, Math.min(5, parseInt(e.target.value, 10) || 2)))}
                                                 />
                                             </label>
-                                        )}
-                                        {scoringMethod !== 'points_guide' && (
+                                        ) : scoringMethod === 'holistic' ? (
                                             <div className={styles.stackedField}>
-                                                <span className={styles.stackedLabel}>Rubric scale</span>
-                                                <div className={styles.scaleSegGroup} role="group" aria-label="Rubric performance scale">
+                                                <span className={styles.stackedLabel}>Scale levels</span>
+                                                <div className={styles.scaleSegGroup}>
                                                     {[3, 4, 5].map(n => (
                                                         <button
                                                             key={n}
@@ -439,92 +486,84 @@ const AiSuggestModal = ({
                                                             disabled={loading}
                                                             className={`${styles.scaleSegBtn} ${scaleLevels === n ? styles.scaleSegBtnActive : ''}`}
                                                             onClick={() => setScaleLevels(n)}
-                                                            title={`${n} fixed performance levels`}
                                                         >
-                                                            {n} levels
+                                                            {n}
                                                         </button>
                                                     ))}
                                                 </div>
                                             </div>
-                                        )}
-                                        {scoringMethod === 'points_guide' && (
+                                        ) : (
                                             <div className={styles.stackedField}>
                                                 <span className={styles.stackedLabel}>Rubric</span>
                                                 <div className={styles.totalReadout}>Not required</div>
                                             </div>
                                         )}
                                     </div>
-                                </>
-                            ) : (
-                                <>
-                                    <div className={styles.configNumGrid3}>
-                                        <label className={styles.stackedField}>
-                                            <span className={styles.stackedLabel}>Questions</span>
-                                            <input
-                                                type="number"
-                                                min={1}
-                                                max={15}
-                                                className={styles.fullNumInput}
-                                                value={objCount}
-                                                disabled={loading}
-                                                aria-label="Number of questions"
-                                                onChange={e => setObjCount(Math.max(1, Math.min(15, parseInt(e.target.value, 10) || 1)))}
-                                            />
-                                        </label>
-                                        <label className={styles.stackedField}>
-                                            <span className={styles.stackedLabel}>
-                                                {hasBlockObjType ? 'Points per item/pair' : 'Points each (max 5)'}
-                                            </span>
-                                            <input
-                                                type="number"
-                                                min={1}
-                                                max={5}
-                                                className={styles.fullNumInput}
-                                                value={ptsPerItem}
-                                                disabled={loading}
-                                                aria-label="Points per question (max 5)"
-                                                onChange={e => setPtsPerItem(Math.max(1, Math.min(5, parseInt(e.target.value, 10) || 1)))}
-                                            />
-                                        </label>
-                                        <div className={styles.stackedField}>
-                                            <span className={styles.stackedLabel}>Total</span>
-                                            <div className={styles.totalReadout}>
-                                                {hasBlockObjType ? (remNum > 0 ? fmtPts(remNum) : 'Auto by items') : fmtPts(effectiveObjTotal)}
-                                            </div>
-                                        </div>
-                                    </div>
 
-                                    <div className={styles.stackedField}>
-                                        <span className={styles.stackedLabel}>Question types</span>
-                                        <div className={styles.equalPillGrid}>
-                                            {OBJECTIVE_ITEM_TYPES.map(t => {
-                                                const active = selectedObjTypes.includes(t.value);
-                                                return (
-                                                    <button
-                                                        key={t.value}
-                                                        type="button"
-                                                        disabled={loading}
-                                                        className={`${styles.optionPill} ${active ? styles.optionPillActive : ''}`}
-                                                        onClick={() => toggleObjType(t.value)}
-                                                    >
-                                                        {t.label}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                        {selectedObjTypes.includes('true_false') && (
-                                            <label className={styles.inlineCheckRow}>
+                                    {scoringMethod === 'analytic' && (
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                                            <label className={styles.inlineCheckRow} style={{ margin: 0 }}>
                                                 <input
                                                     type="checkbox"
-                                                    checked={tfModified}
+                                                    checked={includeScale}
                                                     disabled={loading}
-                                                    onChange={e => setTfModified(e.target.checked)}
+                                                    onChange={e => setIncludeScale(e.target.checked)}
                                                 />
-                                                <span>Use Modified True / False (include correction for False items)</span>
+                                                <span>Include performance scale levels (optional)</span>
                                             </label>
-                                        )}
-                                    </div>
+                                            {includeScale && (
+                                                <div className={styles.scaleSegGroup}>
+                                                    {[3, 4, 5].map(n => (
+                                                        <button
+                                                            key={n}
+                                                            type="button"
+                                                            disabled={loading}
+                                                            className={`${styles.scaleSegBtn} ${scaleLevels === n ? styles.scaleSegBtnActive : ''}`}
+                                                            onClick={() => setScaleLevels(n)}
+                                                        >
+                                                            {n} levels
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
                                 </>
+                            ) : (
+                                <div className={styles.configNumGrid3}>
+                                    <label className={styles.stackedField}>
+                                        <span className={styles.stackedLabel}>Number of items</span>
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            max={15}
+                                            className={styles.fullNumInput}
+                                            value={objCount}
+                                            disabled={loading}
+                                            onChange={e => setObjCount(Math.max(1, Math.min(15, parseInt(e.target.value, 10) || 1)))}
+                                        />
+                                    </label>
+                                    <label className={styles.stackedField}>
+                                        <span className={styles.stackedLabel}>
+                                            {hasBlockObjType ? 'Points per item/pair' : 'Points each (max 5)'}
+                                        </span>
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            max={5}
+                                            className={styles.fullNumInput}
+                                            value={ptsPerItem}
+                                            disabled={loading}
+                                            onChange={e => setPtsPerItem(Math.max(1, Math.min(5, parseInt(e.target.value, 10) || 1)))}
+                                        />
+                                    </label>
+                                    <div className={styles.stackedField}>
+                                        <span className={styles.stackedLabel}>Total</span>
+                                        <div className={styles.totalReadout}>
+                                            {hasBlockObjType ? (remNum > 0 ? fmtPts(remNum) : 'Auto by items') : fmtPts(effectiveObjTotal)}
+                                        </div>
+                                    </div>
+                                </div>
                             )}
 
                             <div className={styles.stackedField}>
@@ -576,9 +615,7 @@ const AiSuggestModal = ({
                     )}
 
                     {error && (
-                        <div className={`${styles.coaepRow} ${styles.coaepBad}`}>
-                            {error}
-                        </div>
+                        <div className={`${styles.coaepRow} ${styles.coaepBad}`}>{error}</div>
                     )}
 
                     {loading && (
@@ -598,7 +635,7 @@ const AiSuggestModal = ({
                                 <GeminiStar size={20} className={styles.m3LoaderCenterStar} />
                             </div>
                             <div style={{ fontSize: 13.5, fontWeight: 600, color: '#1E293B' }}>
-                                Generating aligned {isRubric ? 'tasks' : 'questions'}…
+                                Generating aligned assessment items…
                             </div>
                         </div>
                     )}
@@ -608,11 +645,7 @@ const AiSuggestModal = ({
                             {!configCollapsed && (
                                 <div className={styles.resultsToolbar}>
                                     <span />
-                                    <button
-                                        type="button"
-                                        className={styles.textActionBtn}
-                                        onClick={toggleAll}
-                                    >
+                                    <button type="button" className={styles.textActionBtn} onClick={toggleAll}>
                                         {allSelected ? 'Deselect all' : 'Select all'}
                                     </button>
                                 </div>
@@ -634,7 +667,7 @@ const AiSuggestModal = ({
                                                 {unverifiedSupporting.length} supporting resource{unverifiedSupporting.length === 1 ? '' : 's'}
                                             </span>
                                         )}{' '}
-                                        could not be verified online and {excludedRefs.length === 1 ? 'is' : 'are'} excluded from AI generation so chapters are never fabricated.
+                                        could not be verified online and {excludedRefs.length === 1 ? 'is' : 'are'} excluded so chapters are never fabricated.
                                     </div>
                                 </div>
                             )}
@@ -642,7 +675,7 @@ const AiSuggestModal = ({
                             <div className={styles.suggestList}>
                                 {suggestions.map((item, idx) => {
                                     const checked = selectedIdx.has(idx);
-                                    const isTask = item.itemType === 'non_objective_task';
+                                    const isTask = isOpenEndedItemType(item.itemType);
                                     const d = item.details || {};
                                     const choices = Array.isArray(d.choices) ? d.choices : [];
                                     const criteria = Array.isArray(d.criteria) ? d.criteria : [];
@@ -652,18 +685,14 @@ const AiSuggestModal = ({
                                     const enumAnswers = Array.isArray(d.answers) ? d.answers : [];
                                     const acceptedAnswers = Array.isArray(d.acceptedAnswers) ? d.acceptedAnswers : [];
                                     const typeLabel = TYPE_LABEL_MAP[item.itemType] || 'Multiple Choice';
+                                    const hasMatrix = criteria.some(c => Array.isArray(c.levels) && c.levels.some(l => String(l?.desc || '').trim()));
                                     const showMatrix = Boolean(showLevelsIdx[idx]);
-                                    const itemScaleCount = [3, 4, 5].includes(criteria[0]?.levels?.length)
-                                        ? criteria[0].levels.length
-                                        : (Number(d.scaleCount) || scaleLevels);
+                                    const itemScaleCount = [3, 4, 5].includes(criteria[0]?.levels?.length) ? criteria[0].levels.length : (Number(d.scaleCount) || scaleLevels);
                                     const levelHeaders = getScaleLabels(itemScaleCount);
                                     const taskMethod = d.scoringMethod || 'analytic';
 
                                     return (
-                                        <div
-                                            key={idx}
-                                            className={`${styles.suggestCard} ${checked ? styles.suggestCardSelected : ''}`}
-                                        >
+                                        <div key={idx} className={`${styles.suggestCard} ${checked ? styles.suggestCardSelected : ''}`}>
                                             <input
                                                 type="checkbox"
                                                 className={styles.checkboxInput}
@@ -675,20 +704,11 @@ const AiSuggestModal = ({
                                                 <div className={styles.suggestMeta}>
                                                     <span className={`${styles.metaPill} ${styles.metaPillBloom}`}>{item.cognitiveLevel}</span>
                                                     <span className={`${styles.metaPill} ${styles.metaPillPts}`}>{fmtPts(item.points)}</span>
-                                                    {isTask ? (
-                                                        <span className={styles.metaPill}>
-                                                            {taskMethod === 'holistic' ? 'Holistic rubric' : taskMethod === 'points_guide' ? 'Points + guide' : 'Analytic rubric'}
-                                                        </span>
-                                                    ) : (
-                                                        <span className={styles.metaPill}>
-                                                            {typeLabel}{item.itemType === 'true_false' && d.tfModified ? ' (Modified)' : ''}
-                                                        </span>
-                                                    )}
+                                                    <span className={styles.metaPill}>
+                                                        {typeLabel}{item.itemType === 'true_false' && d.tfModified ? ' (Modified)' : ''}
+                                                    </span>
                                                     {d.referenceSource && (
-                                                        <span
-                                                            className={`${styles.metaPill} ${styles.metaPillSource}`}
-                                                            title={`Source: ${formatReferenceSource(d.referenceSource)}`}
-                                                        >
+                                                        <span className={`${styles.metaPill} ${styles.metaPillSource}`} title={`Source: ${formatReferenceSource(d.referenceSource)}`}>
                                                             {formatReferenceSource(d.referenceSource)}
                                                         </span>
                                                     )}
@@ -697,24 +717,21 @@ const AiSuggestModal = ({
                                                 {isTask ? (
                                                     <>
                                                         {d.title && (
-                                                            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#111827' }}>
-                                                                {d.title}
-                                                            </div>
+                                                            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#111827' }}>{d.title}</div>
                                                         )}
                                                         <div className={styles.promptEditWrap}>
-                                                            <label className={styles.promptEditLabel}>Student instructions</label>
+                                                            <label className={styles.promptEditLabel}>{isEssayItemType(item.itemType) ? 'Essay prompt' : 'Student instructions'}</label>
                                                             <AutoResizeTextarea
                                                                 rows={2}
                                                                 value={item.instruction || ''}
                                                                 onChange={e => updateSuggestedPrompt(idx, e.target.value)}
                                                                 className={styles.promptEditArea}
-                                                                aria-label="Edit task prompt before importing"
                                                             />
                                                         </div>
 
                                                         {taskMethod === 'analytic' && criteria.length > 0 && (
                                                             <div className={styles.suggestRubricGrid}>
-                                                                {!showMatrix ? (
+                                                                {!showMatrix || !hasMatrix ? (
                                                                     <>
                                                                         <div className={styles.suggestRubricHead}>
                                                                             <span>Criterion</span>
@@ -731,33 +748,22 @@ const AiSuggestModal = ({
                                                                     </>
                                                                 ) : (
                                                                     <div className={styles.matrixScroll}>
-                                                                        <div
-                                                                            className={styles.matrixHead}
-                                                                            style={{ gridTemplateColumns: `minmax(120px, 1.1fr) repeat(${levelHeaders.length}, minmax(115px, 1fr))` }}
-                                                                        >
+                                                                        <div className={styles.matrixHead} style={{ gridTemplateColumns: `minmax(120px, 1.1fr) repeat(${levelHeaders.length}, minmax(115px, 1fr))` }}>
                                                                             <span>Criterion</span>
-                                                                            {levelHeaders.map(lbl => (
-                                                                                <span key={lbl}>{lbl}</span>
-                                                                            ))}
+                                                                            {levelHeaders.map(lbl => <span key={lbl}>{lbl}</span>)}
                                                                         </div>
                                                                         {criteria.map((c, ci) => {
                                                                             const lvls = normalizeCriteriaLevels(c.levels, itemScaleCount);
                                                                             const bands = getRubricPointBands(c.points, itemScaleCount);
                                                                             return (
-                                                                                <div
-                                                                                    key={ci}
-                                                                                    className={styles.matrixRow}
-                                                                                    style={{ gridTemplateColumns: `minmax(120px, 1.1fr) repeat(${levelHeaders.length}, minmax(115px, 1fr))` }}
-                                                                                >
+                                                                                <div key={ci} className={styles.matrixRow} style={{ gridTemplateColumns: `minmax(120px, 1.1fr) repeat(${levelHeaders.length}, minmax(115px, 1fr))` }}>
                                                                                     <div className={styles.matrixCritCell}>
                                                                                         <span className={styles.suggestRubricName}>{c.name}</span>
                                                                                         <span className={styles.matrixPtsTag}>{fmtPts(c.points)}</span>
                                                                                     </div>
                                                                                     {lvls.map((lv, li) => (
                                                                                         <div key={li} className={styles.matrixLevelCell}>
-                                                                                            {bands[lv.label] && (
-                                                                                                <span className={styles.matrixBandTag}>{bands[lv.label]}</span>
-                                                                                            )}
+                                                                                            {bands[lv.label] && <span className={styles.matrixBandTag}>{bands[lv.label]}</span>}
                                                                                             <span>{lv.desc || '—'}</span>
                                                                                         </div>
                                                                                     ))}
@@ -766,16 +772,18 @@ const AiSuggestModal = ({
                                                                         })}
                                                                     </div>
                                                                 )}
-                                                                <div className={styles.suggestRubricFoot}>
-                                                                    <button
-                                                                        type="button"
-                                                                        className={styles.textActionBtn}
-                                                                        onClick={() => setShowLevelsIdx(p => ({ ...p, [idx]: !p[idx] }))}
-                                                                    >
-                                                                        <Sliders size={11} />
-                                                                        {showMatrix ? 'Compact view' : `Rubric matrix (${itemScaleCount} levels)`}
-                                                                    </button>
-                                                                </div>
+                                                                {hasMatrix && (
+                                                                    <div className={styles.suggestRubricFoot}>
+                                                                        <button
+                                                                            type="button"
+                                                                            className={styles.textActionBtn}
+                                                                            onClick={() => setShowLevelsIdx(p => ({ ...p, [idx]: !p[idx] }))}
+                                                                        >
+                                                                            <Sliders size={11} />
+                                                                            {showMatrix ? 'Hide performance scale' : `View performance scale (${itemScaleCount} levels)`}
+                                                                        </button>
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                         )}
 
@@ -798,16 +806,14 @@ const AiSuggestModal = ({
 
                                                         {taskMethod === 'points_guide' && d.answerGuide && (
                                                             <div className={styles.suggestSubBox}>
-                                                                <strong style={{ fontSize: 11, textTransform: 'uppercase', color: '#64748B' }}>Expected Answer Guide</strong>
+                                                                <strong style={{ fontSize: 11, textTransform: 'uppercase', color: '#64748B' }}>Answer Guide</strong>
                                                                 <span>{d.answerGuide}</span>
                                                             </div>
                                                         )}
                                                     </>
                                                 ) : (
                                                     <>
-                                                        {item.instruction && (
-                                                            <p className={styles.suggestText}>{item.instruction}</p>
-                                                        )}
+                                                        {item.instruction && <p className={styles.suggestText}>{item.instruction}</p>}
 
                                                         {item.itemType === 'multiple_choice' && choices.length > 0 && (
                                                             <ul className={styles.suggestChoices}>
@@ -868,7 +874,7 @@ const AiSuggestModal = ({
                             </div>
 
                             {fromCache && (
-                                <p className={styles.demoNote}>Showing your last suggestions for this ILO (nothing has changed since). Click Regenerate for new ones.</p>
+                                <p className={styles.demoNote}>Showing your last suggestions for this outcome. Click Regenerate for new ones.</p>
                             )}
                             {referencesInfo && !referencesInfo.used && referencesInfo.note && (
                                 <p className={styles.demoNote}>{referencesInfo.note}</p>
@@ -889,9 +895,7 @@ const AiSuggestModal = ({
                         )}
                     </div>
                     <div className={styles.footerBtns}>
-                        <button type="button" className={styles.secondaryBtn} onClick={onClose}>
-                            Cancel
-                        </button>
+                        <button type="button" className={styles.secondaryBtn} onClick={onClose}>Cancel</button>
                         <button
                             type="button"
                             className={styles.primaryBtn}
@@ -902,7 +906,7 @@ const AiSuggestModal = ({
                             <span>
                                 {selectedItems.length > 0
                                     ? `Add ${selectedItems.length} ${itemNoun(selectedItems.length)}`
-                                    : `Add ${isRubric ? 'tasks' : 'questions'}`}
+                                    : 'Add items'}
                             </span>
                         </button>
                     </div>

@@ -54,7 +54,7 @@ $accent-indigo: #4f46e5
   overflow-y: auto
   background: $bg-canvas
   border-right: 1px solid $border-subtle
-  padding: 24px 28px
+  padding: 0 28px 24px
 
   @media (max-width: 1024px)
     height: auto
@@ -62,12 +62,21 @@ $accent-indigo: #4f46e5
     border-right: none
     border-bottom: 1px solid $border-subtle
 
+.leftStickyTop
+  position: sticky
+  top: 0
+  z-index: 20
+  flex-shrink: 0
+  background: $bg-canvas
+  margin: 0 -28px 16px
+  padding: 24px 28px 14px
+
 .leftHeader
   display: flex
   align-items: center
   justify-content: space-between
   gap: 12px
-  margin-bottom: 16px
+  margin-bottom: 18px
 
 .titleGroup
   display: flex
@@ -104,7 +113,7 @@ $accent-indigo: #4f46e5
 
 // Section selector: a white card around whatever dropdown the page uses.
 .sectionSelector
-  margin-bottom: 18px
+  margin-bottom: 0
   position: relative
 
   > div, > div > div

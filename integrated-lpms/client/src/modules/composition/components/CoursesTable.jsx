@@ -214,11 +214,16 @@ const CoursesTable = () => {
         return 'Pending';
     };
 
+    const REVIEW_DECISION_ACTIONS = new Set(['ACCEPTED', 'APPROVED', 'RETURNED', 'SUGGEST']);
+
     const buildApproverStatus = (row, isApprovedOverride) => {
         const logs = row.logs || row.workflowLogs || [];
 
         const getLatestActionForRole = (role) => {
-            const roleLogs = logs.filter((l) => l.actor_role === role);
+            // Ignore non-decision logs (ASSIGNED, FORWARDED, COUNTERED) so standing approvals keep their dates.
+            const roleLogs = logs.filter(
+                (l) => l.actor_role === role && REVIEW_DECISION_ACTIONS.has(String(l.action_type || '').toUpperCase())
+            );
             if (roleLogs.length === 0) return null;
             return roleLogs.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
         };
@@ -439,7 +444,7 @@ const CoursesTable = () => {
             if (overallStatus === 'Returned') {
                 actionElement = (
                     <Link className={styles.gridActionBtn}
-                          to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
+                          to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/returned?section=${encodeURIComponent('Intended Learning Outcomes')}`}
                     >
                         Update <Edit size={16} />
                     </Link>
@@ -703,7 +708,7 @@ const CoursesTable = () => {
                                             <div className={dt.rowActions}>
                                                 {overallStatus === 'Returned' ? (
                                                     <Link className={`${dt.btn} ${dt.btnSolid}`} style={{ textDecoration: 'none' }}
-                                                          to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
+                                                          to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/returned?section=${encodeURIComponent('Intended Learning Outcomes')}`}
                                                     >
                                                         <Edit size={14} aria-hidden="true" /> Update
                                                     </Link>

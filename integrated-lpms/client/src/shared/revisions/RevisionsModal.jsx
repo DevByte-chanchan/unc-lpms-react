@@ -52,13 +52,15 @@ export function RevisionsModalShell({
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className={s.left}>
-                    <div className={s.leftHeader}>
-                        <div className={s.titleGroup}>
-                            <h2 id={titleId} className={s.title}>{title}</h2>
-                            {activeLabel ? <span className={s.activePill}>{activeLabel}</span> : null}
+                    <div className={s.leftStickyTop}>
+                        <div className={s.leftHeader}>
+                            <div className={s.titleGroup}>
+                                <h2 id={titleId} className={s.title}>{title}</h2>
+                                {activeLabel ? <span className={s.activePill}>{activeLabel}</span> : null}
+                            </div>
                         </div>
+                        {sectionSelector ? <div className={s.sectionSelector}>{sectionSelector}</div> : null}
                     </div>
-                    {sectionSelector ? <div className={s.sectionSelector}>{sectionSelector}</div> : null}
                     <div className={s.contentMount}>{children}</div>
                 </div>
 

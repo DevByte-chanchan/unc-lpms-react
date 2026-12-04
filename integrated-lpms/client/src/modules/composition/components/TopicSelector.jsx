@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import styles from '../styles/TopicSelector.module.sass';
-import { BookOpen, Plus, Trash2, Copy, X, ChevronDown, Edit2, CornerDownRight, Lock, PlusCircle, Clock } from 'react-feather';
+import { BookOpen, Plus, Trash2, Copy, X, ChevronDown, Edit2, CornerDownRight, Lock, PlusCircle, Clock, Search } from 'react-feather';
 import { GeminiStar } from './AiTopicSuggestModal.jsx';
 import SpellCheckInput from './SpellCheckInput.jsx';
 import ColumnValidationBar from './ColumnValidationBar.jsx';
@@ -30,12 +30,25 @@ const TopicSelector = ({
     validationState = null,
     onFixSpellField,
     highlightedFieldId = null,
-    onClearHighlight
+    onClearHighlight,
+    clearSearchSignal = 0
 }) => {
     const [isContinueOpen, setIsContinueOpen] = useState(false);
     const [lastAddedId, setLastAddedId] = useState(null);
+    const [searchQuery, setSearchQuery] = useState('');
     const wrapperRef = useRef(null);
     const scrollContainerRef = useRef(null);
+
+    // Clear search automatically when switching weeks, jumping to a spell fix, or jumping via "Show in plan"
+    useEffect(() => {
+        setSearchQuery('');
+    }, [weekNumber, isOrientation, clearSearchSignal]);
+
+    useEffect(() => {
+        if (highlightedFieldId && (String(highlightedFieldId).startsWith('topic-') || String(highlightedFieldId).startsWith('subtopic-'))) {
+            setSearchQuery('');
+        }
+    }, [highlightedFieldId]);
 
     // Topics can only be continued starting from the 2nd week within the same Course Outcome (weekIndexInCo >= 1).
     // Instructors cannot continue topics across different Course Outcomes.
@@ -101,6 +114,7 @@ const TopicSelector = ({
             }],
             isManual: true
         };
+        setSearchQuery('');
         onChange([...value, manualTopic]);
         triggerAnimation(tempId);
         scrollCardIntoViewIfNeeded(tempId);
@@ -143,6 +157,7 @@ const TopicSelector = ({
                 String(t.title).trim().toLowerCase() !== String(prevTopic.title).trim().toLowerCase()
         );
 
+        setSearchQuery('');
         onChange([continuedTopicEntry, ...remainingTopics]);
         setIsContinueOpen(false);
         triggerAnimation(prevTopic.topic_id || tempId);
@@ -259,7 +274,18 @@ const TopicSelector = ({
         scrollToSubtopicsBottom(getTopicKey(topicTarget));
     };
 
-    const emptySpots = Math.max(2, value.length) - value.length;
+    const trimmedSearch = searchQuery.trim().toLowerCase();
+    const visibleTopics = useMemo(() => {
+        if (!trimmedSearch) return value;
+        return value.filter((topic) => {
+            if (String(topic.title || '').toLowerCase().includes(trimmedSearch)) return true;
+            return (topic.subtopics || []).some((sub) =>
+                String(sub.title || '').toLowerCase().includes(trimmedSearch)
+            );
+        });
+    }, [value, trimmedSearch]);
+
+    const emptySpots = trimmedSearch ? 0 : (Math.max(2, value.length) - value.length);
     const placeholderCards = Array.from({ length: emptySpots }).map((_, i) => {
         if (value.length === 0 && i === 0) {
             return (
@@ -396,7 +422,50 @@ const TopicSelector = ({
 
                 <div className={styles.scrollContainer} ref={scrollContainerRef}>
                     <div className={`${styles.configArea} ${isSingleColumn ? styles.configAreaTwoCol : ''}`}>
-                        {value.map((topic) => {
+                        <div className={styles.stickySearchSlot}>
+                            <div className={styles.stickySearchCard}>
+                                <Search size={14} className={styles.stickySearchIcon} aria-hidden="true" />
+                                <input
+                                    type="text"
+                                    className={styles.stickySearchInput}
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="Search topics or subtopics..."
+                                    aria-label="Search topics or subtopics"
+                                />
+                                {trimmedSearch && (
+                                    <>
+                                        <span className={styles.stickySearchCount}>
+                                            {visibleTopics.length} / {value.length}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className={styles.stickySearchClear}
+                                            onClick={() => setSearchQuery('')}
+                                            title="Clear search"
+                                            aria-label="Clear topics search"
+                                        >
+                                            <X size={13} aria-hidden="true" />
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+
+                        {trimmedSearch && visibleTopics.length === 0 && (
+                            <div className={styles.searchNoMatchesCard}>
+                                <span>No topics or subtopics match &ldquo;{searchQuery.trim()}&rdquo;.</span>
+                                <button
+                                    type="button"
+                                    className={styles.searchNoMatchesResetBtn}
+                                    onClick={() => setSearchQuery('')}
+                                >
+                                    Clear search
+                                </button>
+                            </div>
+                        )}
+
+                        {visibleTopics.map((topic) => {
                             const topicKey = getTopicKey(topic);
                             const isNewlyAdded = topicKey === lastAddedId;
                             const isLockedContinuation = Boolean(topic.isContinuation);

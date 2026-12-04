@@ -15,7 +15,7 @@ process.env.DB_NAME = TEST_DB;
 process.env.MAIL_MODE = 'off';
 process.env.LPMS_REMINDERS = '0';
 
-const { isWritableTerm, hasEnded, manilaToday } = require('../../services/termGuard');
+const { isWritableTerm, hasEnded, coversDate, manilaToday } = require('../../services/termGuard');
 
 test('writable terms: the current and the upcoming one', () => {
   assert.equal(isWritableTerm({ is_active: true, status: 'Active' }), true);
@@ -29,6 +29,17 @@ test('a term has ended the day after its end date (Manila)', () => {
   assert.equal(hasEnded({ end_date: '2026-12-03' }, '2026-12-03'), false);
   assert.equal(hasEnded({ end_date: null }, '2026-12-03'), false);
   assert.equal(manilaToday(new Date('2026-12-02T17:00:00Z')), '2026-12-03');
+});
+
+test('coversDate checks whether today falls within a term date scope', () => {
+  assert.equal(coversDate({ start_date: '2026-07-20', end_date: '2027-01-01' }, '2026-12-04'), true);
+  assert.equal(coversDate({ start_date: '2026-07-20', end_date: '2026-12-04' }, '2026-12-04'), true);
+  assert.equal(coversDate({ start_date: '2026-12-04', end_date: '2027-01-01' }, '2026-12-04'), true);
+  assert.equal(coversDate({ start_date: '2026-07-20', end_date: '2026-12-03' }, '2026-12-04'), false);
+  assert.equal(coversDate({ start_date: '2026-12-09', end_date: '2027-04-24' }, '2026-12-04'), false);
+  assert.equal(coversDate({ start_date: null, end_date: '2027-01-01' }, '2026-12-04'), true);
+  assert.equal(coversDate({ start_date: '2026-07-20', end_date: null }, '2026-12-04'), false);
+  assert.equal(coversDate(null, '2026-12-04'), false);
 });
 
 const SERVER = path.resolve(__dirname, '..', '..');
@@ -102,4 +113,23 @@ test('open the next term early; it becomes current at the end date', { skip: ski
   assert.equal(r.body.status, 'Active');
   await next.reload();
   assert.equal(next.status, 'Closed');
+
+  // Extending a closed past term whose end_date is still in the past keeps it Closed.
+  const { updatePeriod } = require('../../controllers/courseAssignment/academicPeriodController');
+  let u = await call(updatePeriod, { ...vpaa, params: { id: next.academic_period_id }, body: { start_date: plus(-30), end_date: plus(-1) } });
+  assert.equal(u.status, 200);
+  assert.equal(u.body.status, 'Closed');
+  assert.equal(u.body.is_active, false);
+
+  // Extending a closed past term so today falls within [start_date, end_date] reopens it
+  // as the Current Term, and moves the newer active term back to Upcoming.
+  u = await call(updatePeriod, { ...vpaa, params: { id: next.academic_period_id }, body: { start_date: plus(-30), end_date: plus(20) } });
+  assert.equal(u.status, 200);
+  assert.equal(u.body.status, 'Active');
+  assert.equal(u.body.is_active, true);
+  assert.equal(u.body.reopened, true);
+  assert.equal((await currentTerm()).academic_period_id, next.academic_period_id);
+  const movedNext = await db.AcademicPeriod.findByPk(r.body.academic_period_id);
+  assert.equal(movedNext.status, 'Upcoming');
+  assert.equal(movedNext.is_active, false);
 });
