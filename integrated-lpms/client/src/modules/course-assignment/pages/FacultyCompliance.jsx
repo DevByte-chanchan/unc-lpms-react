@@ -51,27 +51,26 @@ const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
   const overdueTitle = isPlan && cell.overdue_date
     ? `Overdue — classes started ${fmt(cell.overdue_date)}${cell.due_date ? ` (submission due ${fmt(cell.due_date)})` : ''}`
     : (cell.due_date ? `Overdue — due ${fmt(cell.due_date)}` : 'Overdue');
-  // One status pill; the deadline line under it turns red with a warning icon when overdue; then the NTE
-  // (issued date, or the Issue NTE button). No second Overdue pill: the red line says it once.
+  // Three lines, one look: the status pill; a deadline line (red with a warning icon when overdue); the NTE line,
+  // either "NTE issued · date" in the same small text as the deadline, or the app's danger-outline button.
+  const line = { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, lineHeight: '18px' };
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
-      <span style={{ background: tone.bg, color: tone.fg, borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 600 }}>{cell.label}</span>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
+      <span style={{ background: tone.bg, color: tone.fg, borderRadius: 9999, padding: '3px 12px', fontSize: 12, fontWeight: 600 }}>{cell.label}</span>
       {cell.due_date && (
-        <span title={cell.overdue ? overdueTitle : undefined}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: cell.overdue ? 600 : 400, color: cell.overdue ? '#DC2626' : SLATE500 }}>
-          {cell.overdue && <AlertTriangle size={12} aria-hidden="true" />}
-          {cell.overdue ? 'Overdue · due' : 'Due'} {fmt(cell.due_date)}
+        <span title={cell.overdue ? overdueTitle : undefined} style={{ ...line, color: cell.overdue ? '#DC2626' : SLATE500 }}>
+          {cell.overdue && <AlertTriangle size={13} aria-hidden="true" />}
+          {cell.overdue ? 'Overdue since' : 'Due'} {fmt(cell.due_date)}
         </span>
       )}
       {cell.nte ? (
-        <span title={'Issued by ' + (cell.nte.issued_by || '')}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 6, background: '#F1F5F9', fontSize: 11.5, fontWeight: 600, color: SLATE700 }}>
-          <Check size={12} aria-hidden="true" /> NTE issued {fmt(cell.nte.issued_at)}
+        <span title={'Issued by ' + (cell.nte.issued_by || '')} style={{ ...line, color: SLATE700 }}>
+          <Check size={13} aria-hidden="true" color="#047857" /> NTE issued {fmt(cell.nte.issued_at)}
         </span>
       ) : (cell.overdue && canIssue && (
-        <button type="button" onClick={onIssue} disabled={busy}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 26, padding: '0 10px', borderRadius: 6, border: '1px solid #FECACA', background: '#FEF2F2', color: RED, fontSize: 12, fontWeight: 600, cursor: busy ? 'wait' : 'pointer' }}>
-          <Send size={12} aria-hidden="true" /> Issue NTE
+        <button type="button" className="btn btn-sm btn-danger-outline" onClick={onIssue} disabled={busy}
+          style={{ height: 30, padding: '0 12px', fontSize: 12.5, gap: 6, marginTop: 2 }}>
+          <Send size={13} aria-hidden="true" /> Issue NTE
         </button>
       ))}
     </div>
@@ -190,11 +189,11 @@ const FacultyCompliance = () => {
         <div role="table" aria-label="Faculty compliance" style={{ border: '1px solid ' + SLATE200, borderRadius: 12, overflowX: 'auto' }}>
           <div style={{ minWidth: 860 }}>
             <div role="row" style={{ display: 'grid', gridTemplateColumns: COLS, background: '#F8FAFC', fontSize: 12, fontWeight: 600, color: SLATE500, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              {['Faculty', 'Course', ...ITEMS.map((i) => i.label)].map((h) => <div key={h} role="columnheader" style={{ padding: '10px 16px' }}>{h}</div>)}
+              {['Faculty', 'Course', ...ITEMS.map((i) => i.label)].map((h) => <div key={h} role="columnheader" style={{ padding: '12px 20px' }}>{h}</div>)}
             </div>
             {rows.map((f) => (
               <div key={f.key} role="rowgroup" style={{ display: 'grid', gridTemplateColumns: FACULTY_COL + ' 1fr', borderTop: '1px solid ' + SLATE200 }}>
-                <div role="rowheader" style={{ padding: '14px 16px', display: 'flex', gap: 10, alignItems: 'flex-start', borderRight: '1px solid ' + SLATE200 }}>
+                <div role="rowheader" style={{ padding: '18px 20px', display: 'flex', gap: 10, alignItems: 'flex-start', borderRight: '1px solid ' + SLATE200 }}>
                   <span aria-hidden="true" style={{ flex: 'none', width: 32, height: 32, borderRadius: 9999, background: '#F1F5F9', color: SLATE700, fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>
                     {f.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
                   </span>
@@ -208,12 +207,12 @@ const FacultyCompliance = () => {
                 <div>
                   {f.courses.map((c, idx) => (
                     <div key={c.pc_offering_id} role="row" style={{ display: 'grid', gridTemplateColumns: COURSE_COLS, borderTop: idx ? '1px solid ' + SLATE200 : 'none' }}>
-                      <div role="cell" style={{ padding: '14px 16px' }}>
+                      <div role="cell" style={{ padding: '18px 20px' }}>
                         <div style={{ fontWeight: 600, color: SLATE900 }}>{c.course_no}</div>
                         <div style={{ fontSize: 12, color: SLATE500 }}>{c.course_title}</div>
                       </div>
                       {ITEMS.map((i) => (
-                        <div key={i.key} role="cell" style={{ padding: '14px 16px' }}>
+                        <div key={i.key} role="cell" style={{ padding: '18px 20px' }}>
                           <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte} busy={busy}
                             onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
                         </div>
