@@ -108,6 +108,9 @@ export const workflowFromLogs = (logs = [], courseCode = '') => {
     // Why the first submission was late: the server writes "Submitted late (N days after DATE): reason" on its note.
     lateReason: (history.find(log => log.actor_role === 'INSTRUCTOR' && log.action_type === 'SUBMITTED' && /^Submitted late \(/.test(log.note || ''))?.note || '')
       .replace(/^Submitted late \(([^)]*)\):\s*/, '($1) ') || null,
+    // How late the plan was submitted ("3 days after Nov 20, 2026"), from the submission's note; null when on time.
+    late: (history.find(log => log.actor_role === 'INSTRUCTOR' && log.action_type === 'SUBMITTED' && /^Submitted late \(/.test(log.note || ''))?.note || '')
+      .match(/^Submitted late \(([^)]*)\)/)?.[1] || null,
     // Which roles returned the plan and have not yet decided again (account role keys).
     returnedBy: withProgramHead ? ['dean'] : [...returned].map(role => ROLE_KEY[role]),
     // A Dean return waiting on the Program Head, and the Program Head's reason when they last sent one back.

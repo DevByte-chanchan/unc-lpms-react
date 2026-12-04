@@ -102,10 +102,10 @@ const lateReasonProblem = (late, reason) => {
 const checkSubmission = async (offeringId, reason, now = new Date()) => {
   const blockers = await planSubmissionBlockers(offeringId);
   if (blockers.length) return { refusal: { error: blockers.join(' '), message: blockers.join(' '), blockers } };
+  // A late plan is still submitted, with no explanation asked here: it is marked late, and the Program Head may issue
+  // a Notice to Explain (Faculty Compliance page, services/complianceService.js issueNte; team decision, Dec 2026).
   const late = await lateSubmission(offeringId, now);
-  const problem = lateReasonProblem(late, reason);
-  if (problem) return { refusal: { ...problem, message: problem.error } };
-  return { late, note: late.late ? cleanReason(reason) : null };
+  return { late, note: null };
 };
 
 module.exports = {

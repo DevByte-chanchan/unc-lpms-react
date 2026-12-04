@@ -687,7 +687,10 @@ exports.getReviewRecord = async (req, res, next) => {
         const role = String(l.actor_role || '').toUpperCase();
         const action = normalizeAction(l.action_type);
         return { date: l.createdAt, action: RR_ACTION[action] || action, name: l.actor_name || null, roleLabel: RR_ROLE[role] || l.actor_role, note: l.note || null, inChain: role !== 'INDUSTRY_CONSULTANT' };
-      }),
+      }).concat(db.NteRecord ? (await db.NteRecord.findAll({ where: { pc_offering_id: pcId }, raw: true })).map((n) => ({
+        date: n.nte_issued_at, action: 'Notice to Explain issued', name: n.issued_by_name || null, roleLabel: RR_ROLE.PROGRAM_HEAD,
+        note: `To ${n.faculty_name} for late ${n.item}${n.due_date ? ` (due ${n.due_date})` : ''}.`, inChain: false,
+      })) : []).sort((a, b) => new Date(a.date) - new Date(b.date)),
       comments: (assignment?.comments || []).map(plain).sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt)).map((c) => {
         const role = String(c.commenter_role || '').toUpperCase();
         return {
@@ -871,7 +874,7 @@ exports.performWorkflowAction = async (req, res, next) => {
       const submission = await checkSubmission(offering.pc_offering_id, req.body?.late_reason);
       if (submission.refusal) return res.status(400).json(submission.refusal);
       if (submission.late.late) {
-        submittedNote = `Submitted late (${submission.late.daysLate} day${submission.late.daysLate === 1 ? '' : 's'} after ${submission.late.dueDate}): ${submission.note}`;
+        submittedNote = `Submitted late (${submission.late.daysLate} day${submission.late.daysLate === 1 ? '' : 's'} after ${submission.late.dueDate}).`;
       }
     }
 

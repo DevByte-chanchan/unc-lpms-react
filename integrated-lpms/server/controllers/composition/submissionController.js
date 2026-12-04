@@ -88,7 +88,7 @@ async function submitLearningPlan(req, res, next) {
         actor_role: 'INSTRUCTOR',
         action_type: 'SUBMITTED',
         note: submission.late.late
-          ? `Submitted late (${submission.late.daysLate} day${submission.late.daysLate === 1 ? '' : 's'} after ${submission.late.dueDate}): ${submission.note}`
+          ? `Submitted late (${submission.late.daysLate} day${submission.late.daysLate === 1 ? '' : 's'} after ${submission.late.dueDate}).`
           : (wf.stage === 'returned' ? 'Addressed review comments and resubmitted learning plan.' : 'Submitted learning plan for review.'),
         is_viewed: true,
         createdAt: now,

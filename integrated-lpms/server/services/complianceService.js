@@ -249,6 +249,17 @@ async function issueNte({ periodId, pcOfferingId, item, actor, renderPdf, send, 
       sentByAccountId: actor.user_id,
     });
   }
+  // The Dean of the department is told too (team decision, Dec 2026): the NTE goes on the faculty member's record.
+  const { notifyResponsible } = require('./notifyService');
+  await notifyResponsible('Dean', offering, {
+    type: 'nte',
+    title: `Notice to Explain issued: ${course.course_no}`,
+    message: `${actor.name} issued a Notice to Explain to ${person.name} for ${course.course_no} — ${it.label}${dueText}.`,
+    link: '/dean/faculty-compliance',
+    offeringId: pcOfferingId,
+    actorRole: 'PROGRAM_HEAD',
+    sentByAccountId: actor.user_id,
+  });
   return { record: record.toJSON(), mail };
 }
 
