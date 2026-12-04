@@ -35,10 +35,27 @@ export function InlineModal({ isOpen, title, onClose, children, actions }) {
 }
 
 // Serialization helpers for deep change detection
+const normalizeRefYear = (raw) => {
+    if (!raw) return '';
+    const str = String(raw).trim();
+    const match = str.match(/^(\d{4})/);
+    return match ? match[1] : str;
+};
+
 const serializeRefs = (items) => {
     if (!Array.isArray(items)) return '[]';
-    const ids = items.map(r => String(r.reference_id || r._temp_id || r.title)).sort();
-    return JSON.stringify(ids);
+    const entries = items
+        .map(r => ({
+            key: String(r.reference_id ?? r._temp_id ?? (r.title || '').trim().toLowerCase()),
+            title: String(r.title || '').trim(),
+            type: String(r.type || r.Type || '').trim().toLowerCase(),
+            author: String(r.author || r.authors || '').trim(),
+            isbn: String(r.isbn || '').trim(),
+            link: String(r.link || '').trim(),
+            year: normalizeRefYear(r.publication_year || r.year)
+        }))
+        .sort((a, b) => a.key.localeCompare(b.key) || a.title.localeCompare(b.title));
+    return JSON.stringify(entries);
 };
 
 const serializeComments = (comments) => {
@@ -161,6 +178,8 @@ const ReferenceForm = forwardRef(({
     const [savedVersion, setSavedVersion] = useState(0);
     const initialRefsRef = useRef(null);
     const initialCommentsRef = useRef(null);
+    const initialOpenCommentIdsRef = useRef(new Set());
+    const contentEditedWhileOpenRef = useRef(false);
     // Comments target a week's reference row (weekly_reference_id); map it to the reference.
     const weeklyRefToRefIdRef = useRef(new Map());
     const [revealRequest, setRevealRequest] = useState(null);
@@ -192,6 +211,8 @@ const ReferenceForm = forwardRef(({
         setLoading(true);
         initialRefsRef.current = null;
         initialCommentsRef.current = null;
+        initialOpenCommentIdsRef.current = new Set();
+        contentEditedWhileOpenRef.current = false;
 
         async function load() {
             try {
@@ -254,6 +275,10 @@ const ReferenceForm = forwardRef(({
                 setSelectedRefs(assignedRefObjects);
                 initialRefsRef.current = serializeRefs(assignedRefObjects);
                 initialCommentsRef.current = serializeComments(initialComments);
+                initialOpenCommentIdsRef.current = new Set(
+                    initialComments.filter(c => !c.resolved_status).map(c => Number(c.comment_id))
+                );
+                contentEditedWhileOpenRef.current = false;
             } catch (err) {
                 console.error('Load initial targets failure: ', err);
             } finally {
@@ -296,19 +321,28 @@ const ReferenceForm = forwardRef(({
             ? `${totalSelected} references selected (${textbookCount} ${textbookCount === 1 ? 'Textbook' : 'Textbooks'}, ${supportingCount} supporting).`
             : `${textbookCount} Textbook ${textbookCount === 1 ? 'reference' : 'references'} selected.`;
 
-        const isDirty = initialRefsRef.current !== null && (
-            serializeRefs(selectedRefs) !== initialRefsRef.current ||
-            serializeComments(reviewComments) !== initialCommentsRef.current
+        const isContentDirty = initialRefsRef.current !== null && serializeRefs(selectedRefs) !== initialRefsRef.current;
+        const isCommentsDirty = initialCommentsRef.current !== null && serializeComments(reviewComments) !== initialCommentsRef.current;
+        const isDirty = isContentDirty || isCommentsDirty;
+        const hasNewlyResolvedComments = status === 'returned' && reviewComments.some(
+            c => Boolean(c.resolved_status) && initialOpenCommentIdsRef.current.has(Number(c.comment_id))
         );
+        const hasOpenComments = status === 'returned' && reviewComments.some(c => !c.resolved_status);
+        const hasContentEditedForComments = isContentDirty || contentEditedWhileOpenRef.current;
 
         return {
             contentIssues,
             validItemCount: totalSelected,
             validSummaryText,
             isValid: contentIssues.length === 0,
-            isDirty
+            isDirty,
+            isContentDirty,
+            isCommentsDirty,
+            hasNewlyResolvedComments,
+            hasOpenComments,
+            hasContentEditedForComments
         };
-    }, [selectedRefs, reviewComments, savedVersion]);
+    }, [selectedRefs, reviewComments, savedVersion, status]);
 
     useEffect(() => {
         if (!loading && onValidationStateChange) {
@@ -677,7 +711,18 @@ const ReferenceForm = forwardRef(({
             return refsChanged || commentsChanged;
         },
         resetInitialState: () => {
-            initialRefsRef.current = serializeRefs(selectedRefs);
+            const nextSerialized = serializeRefs(selectedRefs);
+            const hadContentChange = initialRefsRef.current !== null && nextSerialized !== initialRefsRef.current;
+            const stillHasOpen = reviewComments.some(c => !c.resolved_status);
+            if (stillHasOpen) {
+                if (hadContentChange) contentEditedWhileOpenRef.current = true;
+            } else {
+                contentEditedWhileOpenRef.current = false;
+            }
+            initialOpenCommentIdsRef.current = new Set(
+                reviewComments.filter(c => !c.resolved_status).map(c => Number(c.comment_id))
+            );
+            initialRefsRef.current = nextSerialized;
             initialCommentsRef.current = serializeComments(reviewComments);
             setSavedVersion(v => v + 1);
         },
@@ -747,7 +792,18 @@ const ReferenceForm = forwardRef(({
                     reference_ids
                 })
             });
-            initialRefsRef.current = serializeRefs(nextSelectedRefs);
+            const nextSerialized = serializeRefs(nextSelectedRefs);
+            const hadContentChange = initialRefsRef.current !== null && nextSerialized !== initialRefsRef.current;
+            const stillHasOpen = reviewComments.some(c => !c.resolved_status);
+            if (stillHasOpen) {
+                if (hadContentChange) contentEditedWhileOpenRef.current = true;
+            } else {
+                contentEditedWhileOpenRef.current = false;
+            }
+            initialOpenCommentIdsRef.current = new Set(
+                reviewComments.filter(c => !c.resolved_status).map(c => Number(c.comment_id))
+            );
+            initialRefsRef.current = nextSerialized;
             initialCommentsRef.current = serializeComments(reviewComments);
             setSavedVersion(v => v + 1);
         },
@@ -756,23 +812,83 @@ const ReferenceForm = forwardRef(({
             const match = allReferences.find(r => Number(r.reference_id) === Number(comment.target_id));
             return match ? match.title : `Reference Element ID: ${comment.target_id}`;
         },
-        // "Show in plan": switch the picker to the reference's tab; returns its reference_id.
+        // "Show in plan": switch the picker to the reference's tab and highlight it; returns matched reference_id(s).
         revealCommentTarget: (comment) => {
+            const pool = [...selectedRefs, ...allReferences];
+            const seenKeys = new Set();
+            const matched = [];
+            const addMatch = (item) => {
+                if (!item) return;
+                const key = item.reference_id != null
+                    ? `id:${Number(item.reference_id)}`
+                    : `title:${String(item.title || '').trim().toLowerCase()}`;
+                if (seenKeys.has(key)) return;
+                seenKeys.add(key);
+                matched.push(item);
+            };
+
+            const explicitRefIds = (Array.isArray(comment.target_reference_ids) ? comment.target_reference_ids : [])
+                .filter(v => v != null)
+                .map(Number);
+            for (const refId of explicitRefIds) {
+                const found = pool.find(r => r.reference_id != null && Number(r.reference_id) === refId);
+                if (found) addMatch(found);
+            }
+
             const ids = (Array.isArray(comment.target_ids) && comment.target_ids.length > 0 ? comment.target_ids : [comment.target_id])
-                .filter(v => v != null).map(Number);
-            let ref = null;
+                .filter(v => v != null)
+                .map(Number);
             for (const id of ids) {
-                const refId = weeklyRefToRefIdRef.current.get(id) ?? id;
-                ref = allReferences.find(r => Number(r.reference_id) === Number(refId));
-                if (ref) break;
+                const mappedId = weeklyRefToRefIdRef.current.get(id);
+                const candidates = mappedId != null ? [mappedId, id] : [id];
+                for (const cand of candidates) {
+                    const found = pool.find(r => r.reference_id != null && Number(r.reference_id) === Number(cand));
+                    if (found) {
+                        addMatch(found);
+                        break;
+                    }
+                }
             }
-            if (!ref && comment.target_title) {
-                const t = String(comment.target_title).trim().toLowerCase();
-                ref = allReferences.find(r => String(r.title || '').trim().toLowerCase() === t) || null;
+
+            if (matched.length === 0) {
+                const titles = [
+                    ...(Array.isArray(comment.target_titles) ? comment.target_titles : []),
+                    ...(comment.target_title ? [comment.target_title] : [])
+                ]
+                    .map(t => String(t || '').trim().toLowerCase())
+                    .filter(Boolean);
+                for (const t of titles) {
+                    const found = pool.find(r => String(r.title || '').trim().toLowerCase() === t);
+                    if (found) addMatch(found);
+                }
             }
-            if (!ref) return null;
-            setRevealRequest({ referenceId: ref.reference_id, type: ref.type, at: Date.now() });
-            return ref.reference_id;
+
+            if (matched.length === 0) {
+                const fallbackType = Array.isArray(comment.target_reference_types) ? comment.target_reference_types[0] : null;
+                if (fallbackType) {
+                    setRevealRequest({ referenceId: null, referenceIds: [], titles: [], type: fallbackType, at: Date.now() });
+                }
+                return null;
+            }
+
+            const matchedIds = matched
+                .map(r => (r.reference_id != null ? Number(r.reference_id) : null))
+                .filter(v => v != null);
+            const matchedTitles = matched
+                .map(r => String(r.title || '').trim().toLowerCase())
+                .filter(Boolean);
+            const primary = matched[0];
+            const resolvedType = primary.type
+                || (Array.isArray(comment.target_reference_types) ? comment.target_reference_types[0] : null);
+
+            setRevealRequest({
+                referenceId: primary.reference_id != null ? Number(primary.reference_id) : null,
+                referenceIds: matchedIds,
+                titles: matchedTitles,
+                type: resolvedType,
+                at: Date.now()
+            });
+            return matchedIds.length > 0 ? matchedIds : (primary.reference_id ?? null);
         }
     }));
 

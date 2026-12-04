@@ -36,28 +36,90 @@ function computeWorkflowState(rawLogs = [], offering = null) {
     (l) => String(l.actor_role || '').toUpperCase() !== 'INDUSTRY_CONSULTANT' && normalizeAction(l.action_type) !== 'SUGGEST'
   );
 
-  // Determine the latest submission boundary
-  let lastSubmitIdx = -1;
-  for (let i = logs.length - 1; i >= 0; i--) {
-    if (normalizeAction(logs[i].action_type) === 'SUBMITTED') {
-      lastSubmitIdx = i;
-      break;
-    }
-  }
-
-  // Check if Dean has approved at any point after the latest submit (or offering.approved_at is set)
-  const postSubmitLogs = lastSubmitIdx >= 0 ? logs.slice(lastSubmitIdx + 1) : [];
-
   let libraryStatus = 'Pending';
   let programHeadStatus = 'Pending';
   let deanStatus = 'Pending';
   let stage = 'draft';
+  let submitted = false;
   let returnedBy = null;
+  let withProgramHead = false;
   let counterNote = null;
   let approvedAt = offering?.approved_at || null;
-  let lastSubmittedAt = lastSubmitIdx >= 0 ? (logs[lastSubmitIdx].createdAt || logs[lastSubmitIdx].created_at || null) : null;
+  let lastSubmittedAt = null;
 
-  if (lastSubmitIdx === -1) {
+  for (const log of logs) {
+    const role = String(log.actor_role || '').toUpperCase();
+    const action = normalizeAction(log.action_type);
+
+    if (role === 'INSTRUCTOR' && action === 'SUBMITTED') {
+      submitted = true;
+      lastSubmittedAt = log.createdAt || log.created_at || null;
+      withProgramHead = false;
+      counterNote = null;
+      returnedBy = null;
+      // Only clear roles that returned the plan; reviewers who already approved keep their approval.
+      if (libraryStatus === 'Returned') libraryStatus = 'Pending';
+      if (programHeadStatus === 'Returned') programHeadStatus = 'Pending';
+      if (deanStatus === 'Returned') deanStatus = 'Pending';
+      stage = (libraryStatus === 'Approved' && programHeadStatus === 'Approved')
+        ? 'dean_review'
+        : 'parallel_review';
+      continue;
+    }
+
+    if (!submitted) continue;
+
+    if (role === 'LIBRARY_DIRECTOR') {
+      if (action === 'ACCEPTED') {
+        if (stage === 'returned' || withProgramHead) continue;
+        libraryStatus = 'Approved';
+      } else if (action === 'RETURNED') {
+        libraryStatus = 'Returned';
+        stage = 'returned';
+        returnedBy = 'LIBRARY_DIRECTOR';
+      }
+    } else if (role === 'PROGRAM_HEAD') {
+      if (action === 'ACCEPTED') {
+        if (stage === 'returned' || withProgramHead) continue;
+        programHeadStatus = 'Approved';
+      } else if (action === 'RETURNED') {
+        programHeadStatus = 'Returned';
+        stage = 'returned';
+        returnedBy = 'PROGRAM_HEAD';
+      } else if (action === 'FORWARDED') {
+        withProgramHead = false;
+        deanStatus = 'Returned';
+        stage = 'returned';
+        returnedBy = 'PROGRAM_HEAD';
+      } else if (action === 'COUNTERED') {
+        withProgramHead = false;
+        counterNote = log.note || null;
+        deanStatus = 'Pending';
+        stage = 'dean_review';
+      }
+    } else if (role === 'DEAN') {
+      if (action === 'ACCEPTED') {
+        if (stage === 'returned' || withProgramHead) continue;
+        deanStatus = 'Approved';
+        libraryStatus = 'Approved';
+        programHeadStatus = 'Approved';
+        stage = 'approved';
+        approvedAt = approvedAt || log.createdAt || log.created_at || new Date();
+      } else if (action === 'RETURNED') {
+        deanStatus = 'Returned';
+        withProgramHead = true;
+        stage = 'with_program_head';
+        returnedBy = 'DEAN';
+      }
+    }
+
+    // Advance from parallel_review to dean_review once BOTH LD and PH have ACCEPTED
+    if (stage === 'parallel_review' && libraryStatus === 'Approved' && programHeadStatus === 'Approved') {
+      stage = 'dean_review';
+    }
+  }
+
+  if (!submitted) {
     if (offering?.approved_at) {
       return {
         stage: 'approved',
@@ -88,56 +150,6 @@ function computeWorkflowState(rawLogs = [], offering = null) {
       approvedAt: null,
       lastSubmittedAt: null,
     };
-  }
-
-  // Replay logs strictly after the latest SUBMITTED event
-  stage = 'parallel_review';
-  for (const log of postSubmitLogs) {
-    const role = String(log.actor_role || '').toUpperCase();
-    const action = normalizeAction(log.action_type);
-
-    if (role === 'LIBRARY_DIRECTOR') {
-      if (action === 'ACCEPTED') {
-        libraryStatus = 'Approved';
-      } else if (action === 'RETURNED') {
-        libraryStatus = 'Returned';
-        stage = 'returned';
-        returnedBy = 'LIBRARY_DIRECTOR';
-      }
-    } else if (role === 'PROGRAM_HEAD') {
-      if (action === 'ACCEPTED') {
-        programHeadStatus = 'Approved';
-      } else if (action === 'RETURNED') {
-        programHeadStatus = 'Returned';
-        stage = 'returned';
-        returnedBy = 'PROGRAM_HEAD';
-      } else if (action === 'FORWARDED') {
-        programHeadStatus = 'Returned';
-        stage = 'returned';
-        returnedBy = 'PROGRAM_HEAD';
-      } else if (action === 'COUNTERED') {
-        counterNote = log.note || null;
-        deanStatus = 'Pending';
-        stage = 'dean_review';
-      }
-    } else if (role === 'DEAN') {
-      if (action === 'ACCEPTED') {
-        deanStatus = 'Approved';
-        libraryStatus = 'Approved';
-        programHeadStatus = 'Approved';
-        stage = 'approved';
-        approvedAt = approvedAt || log.createdAt || log.created_at || new Date();
-      } else if (action === 'RETURNED') {
-        deanStatus = 'Returned';
-        stage = 'with_program_head';
-        returnedBy = 'DEAN';
-      }
-    }
-
-    // Advance from parallel_review to dean_review once BOTH LD and PH have ACCEPTED
-    if (stage === 'parallel_review' && libraryStatus === 'Approved' && programHeadStatus === 'Approved') {
-      stage = 'dean_review';
-    }
   }
 
   // If offering.approved_at is explicitly stamped, force approved
@@ -171,6 +183,47 @@ function computeWorkflowState(rawLogs = [], offering = null) {
     approvedAt,
     lastSubmittedAt,
   };
+}
+
+/**
+ * Collect the latest standing ACCEPTED log per deciding role (LIBRARY_DIRECTOR, PROGRAM_HEAD, DEAN)
+ * and the latest INSTRUCTOR SUBMITTED log, matching computeWorkflowState's parallel-persistence rule.
+ */
+function collectStandingApprovals(rawLogs = []) {
+  const logs = sortLogsChronologically(rawLogs);
+  const accepted = new Map();
+  let lastSubmit = null;
+  let returned = false;
+  let withProgramHead = false;
+  for (const log of logs) {
+    const role = String(log.actor_role || '').toUpperCase();
+    const action = normalizeAction(log.action_type);
+    if (role === 'INSTRUCTOR' && action === 'SUBMITTED') {
+      lastSubmit = log;
+      returned = false;
+      withProgramHead = false;
+      continue;
+    }
+    if (!lastSubmit) continue;
+    if (['LIBRARY_DIRECTOR', 'PROGRAM_HEAD', 'DEAN'].includes(role)) {
+      if (action === 'ACCEPTED') {
+        if (returned || withProgramHead) continue;
+        accepted.set(role, log);
+      } else if (action === 'RETURNED') {
+        accepted.delete(role);
+        if (role === 'DEAN') withProgramHead = true;
+        else returned = true;
+      } else if (role === 'PROGRAM_HEAD' && action === 'FORWARDED') {
+        withProgramHead = false;
+        returned = true;
+        accepted.delete('DEAN');
+      } else if (role === 'PROGRAM_HEAD' && action === 'COUNTERED') {
+        withProgramHead = false;
+        accepted.delete('DEAN');
+      }
+    }
+  }
+  return { lastSubmit, accepted };
 }
 
 function validateWorkflowTransition({ stage, actorWorkflowRole, actionType, note }) {
@@ -241,5 +294,6 @@ module.exports = {
   sortLogsChronologically,
   normalizeAction,
   computeWorkflowState,
+  collectStandingApprovals,
   validateWorkflowTransition,
 };

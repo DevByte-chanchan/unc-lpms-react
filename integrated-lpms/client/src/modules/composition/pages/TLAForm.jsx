@@ -5,7 +5,7 @@ import TextArea from "../components/TextArea.jsx";
 import SpellCheckInput from "../components/SpellCheckInput.jsx";
 import ColumnValidationBar from "../components/ColumnValidationBar.jsx";
 import { checkSpelling, subscribeWhitelist } from "../utils/spellChecker.js";
-import { Activity, Plus, Award, X, Edit2, PlusCircle } from "react-feather";
+import { Activity, Plus, Award, X, Edit2, PlusCircle, Search } from "react-feather";
 import { fetchJson } from "../utils/api.js";
 import styles from "../styles/Form.module.sass";
 import tStyles from "../styles/TopicSelector.module.sass";
@@ -62,6 +62,7 @@ const TLAForm = forwardRef(({
     const [isLoading, setIsLoading] = useState(true);
     const [errors, setErrors] = useState({});
     const [tlas, setTlas] = useState([]);
+    const [searchQuery, setSearchQuery] = useState('');
     const [newestCardId, setNewestCardId] = useState(null);
     const [whitelistVersion, setWhitelistVersion] = useState(0);
     const scrollContainerRef = useRef(null);
@@ -70,6 +71,8 @@ const TLAForm = forwardRef(({
     const [savedVersion, setSavedVersion] = useState(0);
     const initialTlasRef = useRef(null);
     const initialCommentsRef = useRef(null);
+    const initialOpenCommentIdsRef = useRef(new Set());
+    const contentEditedWhileOpenRef = useRef(false);
 
     // Phase-set consistency: first phased TLA locks the week's phase family
     // to either [Pre-class, In-class, Post-class] or [Asynchronous, Synchronous].
@@ -134,9 +137,12 @@ const TLAForm = forwardRef(({
         if (!iloId) return;
         let mounted = true;
         setIsLoading(true);
+        setSearchQuery('');
         setErrors({});
         initialTlasRef.current = null;
         initialCommentsRef.current = null;
+        initialOpenCommentIdsRef.current = new Set();
+        contentEditedWhileOpenRef.current = false;
 
         const fetchTlaData = async () => {
             try {
@@ -170,6 +176,10 @@ const TLAForm = forwardRef(({
                     initialTlasRef.current = serializeTlas([]);
                 }
                 initialCommentsRef.current = serializeComments(initialComments);
+                initialOpenCommentIdsRef.current = new Set(
+                    initialComments.filter(c => !c.resolved_status).map(c => Number(c.comment_id))
+                );
+                contentEditedWhileOpenRef.current = false;
             } catch (error) {
                 console.error("Error fetching TLA data components:", error);
             } finally {
@@ -294,10 +304,14 @@ const TLAForm = forwardRef(({
                 : 'Assign at least 1 assessment (Name required; Detail is optional) across your TLAs.'
         };
 
-        const isDirty = initialTlasRef.current !== null && (
-            serializeTlas(tlas) !== initialTlasRef.current ||
-            serializeComments(reviewComments) !== initialCommentsRef.current
+        const isContentDirty = initialTlasRef.current !== null && serializeTlas(tlas) !== initialTlasRef.current;
+        const isCommentsDirty = initialCommentsRef.current !== null && serializeComments(reviewComments) !== initialCommentsRef.current;
+        const isDirty = isContentDirty || isCommentsDirty;
+        const hasNewlyResolvedComments = status === 'returned' && reviewComments.some(
+            c => Boolean(c.resolved_status) && initialOpenCommentIdsRef.current.has(Number(c.comment_id))
         );
+        const hasOpenComments = status === 'returned' && reviewComments.some(c => !c.resolved_status);
+        const hasContentEditedForComments = isContentDirty || contentEditedWhileOpenRef.current;
 
         void savedVersion;
 
@@ -310,9 +324,14 @@ const TLAForm = forwardRef(({
             assessmentInfo,
             spellItems,
             isValid: contentIssues.length === 0 && assessmentInfo.isValid && spellItems.length === 0,
-            isDirty
+            isDirty,
+            isContentDirty,
+            isCommentsDirty,
+            hasNewlyResolvedComments,
+            hasOpenComments,
+            hasContentEditedForComments
         };
-    }, [tlas, reviewComments, whitelistVersion, savedVersion, activePhaseGroup]);
+    }, [tlas, reviewComments, whitelistVersion, savedVersion, activePhaseGroup, status]);
 
     useEffect(() => {
         if (!isLoading && onValidationStateChange) {
@@ -361,9 +380,16 @@ const TLAForm = forwardRef(({
         };
     };
 
+    useEffect(() => {
+        if (highlightedFieldId && String(highlightedFieldId).startsWith('tla-')) {
+            setSearchQuery('');
+        }
+    }, [highlightedFieldId]);
+
     const handleTlaAdd = (initialName = '') => {
         const nameStr = typeof initialName === 'string' ? initialName.trim() : '';
         const generatedId = Date.now() + Math.random();
+        setSearchQuery('');
         setNewestCardId(generatedId);
         setTlas(prev => [...prev, {
             id: generatedId, classPhase: '', performedBy: '',
@@ -452,7 +478,18 @@ const TLAForm = forwardRef(({
             return tlasChanged || commentsChanged;
         },
         resetInitialState: () => {
-            initialTlasRef.current = serializeTlas(tlas);
+            const nextSerialized = serializeTlas(tlas);
+            const hadContentChange = initialTlasRef.current !== null && nextSerialized !== initialTlasRef.current;
+            const stillHasOpen = reviewComments.some(c => !c.resolved_status);
+            if (stillHasOpen) {
+                if (hadContentChange) contentEditedWhileOpenRef.current = true;
+            } else {
+                contentEditedWhileOpenRef.current = false;
+            }
+            initialOpenCommentIdsRef.current = new Set(
+                reviewComments.filter(c => !c.resolved_status).map(c => Number(c.comment_id))
+            );
+            initialTlasRef.current = nextSerialized;
             initialCommentsRef.current = serializeComments(reviewComments);
             setSavedVersion(v => v + 1);
         },
@@ -487,7 +524,18 @@ const TLAForm = forwardRef(({
                     tlas: payloadTlas
                 })
             });
-            initialTlasRef.current = serializeTlas(tlas);
+            const nextSerialized = serializeTlas(tlas);
+            const hadContentChange = initialTlasRef.current !== null && nextSerialized !== initialTlasRef.current;
+            const stillHasOpen = reviewComments.some(c => !c.resolved_status);
+            if (stillHasOpen) {
+                if (hadContentChange) contentEditedWhileOpenRef.current = true;
+            } else {
+                contentEditedWhileOpenRef.current = false;
+            }
+            initialOpenCommentIdsRef.current = new Set(
+                reviewComments.filter(c => !c.resolved_status).map(c => Number(c.comment_id))
+            );
+            initialTlasRef.current = nextSerialized;
             initialCommentsRef.current = serializeComments(reviewComments);
             setSavedVersion(v => v + 1);
         },
@@ -495,12 +543,27 @@ const TLAForm = forwardRef(({
             if (comment.target_title) return comment.target_title;
             const match = tlas.find(t => Number(t.id) === Number(comment.target_id) || Number(t.tla_id) === Number(comment.target_id));
             return match ? (match.tlaName || match.tla_name) : `TLA Element ID: ${comment.target_id}`;
-        }
+        },
+        clearSearch: () => setSearchQuery('')
     }));
+
+    const trimmedSearch = searchQuery.trim().toLowerCase();
+    const visibleTlas = trimmedSearch
+        ? tlas.filter((item) =>
+            [
+                item.tlaName,
+                item.tlaDescription,
+                item.classPhase,
+                item.performedBy,
+                item.assessmentType,
+                item.assessmentDetail
+            ].some((field) => String(field || '').toLowerCase().includes(trimmedSearch))
+        )
+        : tlas;
 
     if (isLoading) return <div className={styles.emptyChecklist}>Loading TLA Configurations...</div>;
 
-    const emptySpots = Math.max(2, tlas.length) - tlas.length;
+    const emptySpots = trimmedSearch ? 0 : (Math.max(2, tlas.length) - tlas.length);
     const placeholderCards = Array.from({ length: emptySpots }).map((_, i) => {
         if (tlas.length === 0 && i === 0) {
             return (
@@ -572,7 +635,50 @@ const TLAForm = forwardRef(({
 
                 <div className={tStyles.scrollContainer} ref={scrollContainerRef}>
                     <div className={`${tStyles.configArea} ${isSingleColumn ? tStyles.configAreaTwoCol : ''}`}>
-                        {tlas.map((item) => {
+                        <div className={tStyles.stickySearchSlot}>
+                            <div className={tStyles.stickySearchCard}>
+                                <Search size={14} className={tStyles.stickySearchIcon} aria-hidden="true" />
+                                <input
+                                    type="text"
+                                    className={tStyles.stickySearchInput}
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="Search TLAs, phase, or assessment..."
+                                    aria-label="Search Teaching and Learning Activities"
+                                />
+                                {trimmedSearch && (
+                                    <>
+                                        <span className={tStyles.stickySearchCount}>
+                                            {visibleTlas.length} / {tlas.length}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className={tStyles.stickySearchClear}
+                                            onClick={() => setSearchQuery('')}
+                                            title="Clear search"
+                                            aria-label="Clear TLA search"
+                                        >
+                                            <X size={13} aria-hidden="true" />
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+
+                        {trimmedSearch && visibleTlas.length === 0 && (
+                            <div className={tStyles.searchNoMatchesCard}>
+                                <span>No activities match &ldquo;{searchQuery.trim()}&rdquo;.</span>
+                                <button
+                                    type="button"
+                                    className={tStyles.searchNoMatchesResetBtn}
+                                    onClick={() => setSearchQuery('')}
+                                >
+                                    Clear search
+                                </button>
+                            </div>
+                        )}
+
+                        {visibleTlas.map((item) => {
                             const isNewlyAdded = item.id === newestCardId;
                             const hasAssessmentData = Boolean(item.assessmentType || item.assessmentDetail);
                             const nameFieldId = `tla-${item.id}-tlaName`;

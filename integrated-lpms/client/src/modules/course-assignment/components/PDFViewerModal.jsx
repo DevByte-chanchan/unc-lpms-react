@@ -338,27 +338,17 @@ const PDFViewerModal = ({ file, kind, onClose, eyebrow, details, actions, initia
     }
   }, [active, downloadName, src]);
 
-  const print = React.useCallback(() => {
+  // A PDF in a hidden iframe does not print in Chrome's PDF viewer; the pages are printed as pictures instead
+  // (submissions/utils/printPdf.js, the Learning Plan viewer's Print). Falls back to opening the file.
+  const print = React.useCallback(async () => {
     const blob = bytesRef.current;
     if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const frame = document.createElement('iframe');
-    frame.setAttribute('aria-hidden', 'true');
-    frame.tabIndex = -1;
-    frame.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
-    const cleanup = () => { frame.remove(); URL.revokeObjectURL(url); };
-    frame.onload = () => {
-      try {
-        frame.contentWindow.focus();
-        frame.contentWindow.print();
-        setTimeout(cleanup, 60000);
-      } catch {
-        cleanup();
-        window.open(URL.createObjectURL(blob), '_blank', 'noopener');
-      }
-    };
-    frame.src = url;
-    document.body.appendChild(frame);
+    try {
+      const { printPdf } = await import('../../submissions/utils/printPdf.js');
+      await printPdf(blob);
+    } catch {
+      window.open(URL.createObjectURL(blob), '_blank', 'noopener');
+    }
   }, []);
 
   // ── keyboard ──

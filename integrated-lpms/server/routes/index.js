@@ -439,9 +439,9 @@ router.put('/form-settings/:formKey', requireAuth, requireRole('VPAA', 'Dean', '
 
 // Term Deadlines, Missing Submissions & Reminders
 router.get('/term-deadlines', requireAuth, deadlineConsultCtrl.listTermDeadlines);
-router.post('/term-deadlines', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.saveTermDeadline);
-router.put('/term-deadlines', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.saveTermDeadline);
-router.delete('/term-deadlines/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), deadlineConsultCtrl.deleteTermDeadline);
+router.post('/term-deadlines', requireAuth, requireRole('VPAA'), deadlineConsultCtrl.saveTermDeadline);
+router.put('/term-deadlines', requireAuth, requireRole('VPAA'), deadlineConsultCtrl.saveTermDeadline);
+router.delete('/term-deadlines/:id', requireAuth, requireRole('VPAA'), deadlineConsultCtrl.deleteTermDeadline);
 router.get('/missing-submissions', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), deadlineConsultCtrl.listMissingSubmissions);
 router.post('/reminders/:pcId/toggle-pause', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), requireOfferingAccess, deadlineConsultCtrl.toggleReminderPause);
 router.post('/reminders/:pcId/send-now', requireAuth, requireRole('Program Head', 'Dean', 'VPAA'), requireOfferingAccess, deadlineConsultCtrl.sendReminderNow);

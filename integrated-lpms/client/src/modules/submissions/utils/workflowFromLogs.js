@@ -54,7 +54,6 @@ export const workflowFromLogs = (logs = [], courseCode = '') => {
       withProgramHead = false
       if (log.action_type === 'FORWARDED') {
         returned.add('DEAN')
-        accepted.clear()
       } else {
         counterNote = log.note || ''
       }
@@ -65,16 +64,17 @@ export const workflowFromLogs = (logs = [], courseCode = '') => {
         accepted.set(log.actor_role, log)
         returned.delete(log.actor_role)
       } else if (log.action_type === 'RETURNED') {
-        // Same rule as the server: a Dean return goes to the Program Head first and keeps the reviewers'
-        // acceptances; a reviewer's return clears every acceptance.
+        // A Dean return goes to the Program Head first and keeps the reviewers' acceptances;
+        // a parallel reviewer's return clears only that returning reviewer's own acceptance so the
+        // other parallel reviewer's existing approval stays intact across resubmission.
         if (log.actor_role === 'DEAN') {
           accepted.delete('DEAN')
           withProgramHead = true
           counterNote = null
           continue
         }
+        accepted.delete(log.actor_role)
         returned.add(log.actor_role)
-        accepted.clear()
       }
     }
   }
@@ -108,6 +108,9 @@ export const workflowFromLogs = (logs = [], courseCode = '') => {
     // Why the first submission was late: the server writes "Submitted late (N days after DATE): reason" on its note.
     lateReason: (history.find(log => log.actor_role === 'INSTRUCTOR' && log.action_type === 'SUBMITTED' && /^Submitted late \(/.test(log.note || ''))?.note || '')
       .replace(/^Submitted late \(([^)]*)\):\s*/, '($1) ') || null,
+    // How late the plan was submitted ("3 days after Nov 20, 2026"), from the submission's note; null when on time.
+    late: (history.find(log => log.actor_role === 'INSTRUCTOR' && log.action_type === 'SUBMITTED' && /^Submitted late \(/.test(log.note || ''))?.note || '')
+      .match(/^Submitted late \(([^)]*)\)/)?.[1] || null,
     // Which roles returned the plan and have not yet decided again (account role keys).
     returnedBy: withProgramHead ? ['dean'] : [...returned].map(role => ROLE_KEY[role]),
     // A Dean return waiting on the Program Head, and the Program Head's reason when they last sent one back.

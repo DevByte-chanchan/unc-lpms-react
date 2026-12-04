@@ -11,11 +11,16 @@ const formatDate = (dateString) => {
     return d.toISOString().split('T')[0];
 };
 
+const REVIEW_DECISION_ACTIONS = new Set(['ACCEPTED', 'APPROVED', 'RETURNED', 'SUGGEST']);
+
 const buildApproverStatus = (row, isApproved) => {
     const logs = row.logs || row.workflowLogs || [];
 
     const getLatestActionForRole = (role) => {
-        const roleLogs = logs.filter((l) => l.actor_role === role);
+        // Ignore non-decision logs (ASSIGNED, FORWARDED, COUNTERED) so standing approvals keep their dates.
+        const roleLogs = logs.filter(
+            (l) => l.actor_role === role && REVIEW_DECISION_ACTIONS.has(String(l.action_type || '').toUpperCase())
+        );
         if (roleLogs.length === 0) return null;
         return roleLogs.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
     };

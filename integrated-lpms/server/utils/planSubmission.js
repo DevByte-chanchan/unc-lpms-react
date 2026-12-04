@@ -67,7 +67,7 @@ const lateSubmission = async (offeringId, now = new Date()) => {
             td.syllabus_due AS due, ap.classes_start AS classesStart
        FROM ProgramCourseOfferings pco
        LEFT JOIN TermDeadlines td ON td.program_id = pco.program_id AND td.school_year = pco.school_year AND td.semester = pco.semester
-       LEFT JOIN AcademicPeriods ap ON ap.academic_period_id = pco.academic_period_id
+       LEFT JOIN academic_periods ap ON ap.academic_period_id = pco.academic_period_id
          OR (pco.academic_period_id IS NULL AND ap.school_year = pco.school_year AND ap.semester = pco.semester)
       WHERE pco.pc_offering_id = ?
       LIMIT 1`, [offeringId]);
@@ -102,10 +102,10 @@ const lateReasonProblem = (late, reason) => {
 const checkSubmission = async (offeringId, reason, now = new Date()) => {
   const blockers = await planSubmissionBlockers(offeringId);
   if (blockers.length) return { refusal: { error: blockers.join(' '), message: blockers.join(' '), blockers } };
+  // A late plan is still submitted, with no explanation asked here: it is marked late, and the Program Head may issue
+  // a Notice to Explain (Faculty Compliance page, services/complianceService.js issueNte; team decision, Dec 2026).
   const late = await lateSubmission(offeringId, now);
-  const problem = lateReasonProblem(late, reason);
-  if (problem) return { refusal: { ...problem, message: problem.error } };
-  return { late, note: late.late ? cleanReason(reason) : null };
+  return { late, note: null };
 };
 
 module.exports = {

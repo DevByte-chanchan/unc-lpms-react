@@ -411,9 +411,21 @@ exports.getCommentsByWeekAndType = async (req, res, next) => {
       const targetTitles = targetIds
         .map((tid) => resolveTargetLabel(tid, c.comment_for, struct))
         .filter(Boolean);
-      const topicGroups = String(c.comment_for || '').toLowerCase().includes('topic')
+      const commentForLower = String(c.comment_for || '').toLowerCase();
+      const topicGroups = commentForLower.includes('topic')
         ? buildTopicGroupsForTargets(targetIds, struct)
         : [];
+      const targetRefObjs = commentForLower.includes('ref')
+        ? targetIds
+            .map((tid) => weeklyRefById.get(tid)?.reference || refById.get(tid) || null)
+            .filter(Boolean)
+        : [];
+      const targetReferenceIds = Array.from(
+        new Set(targetRefObjs.map((r) => Number(r.reference_id)).filter(Boolean))
+      );
+      const targetReferenceTypes = Array.from(
+        new Set(targetRefObjs.map((r) => r.type).filter(Boolean))
+      );
       const roundInfo = computeReviewRoundForComment(new Date(c.createdAt || 0).getTime(), sortedLogs);
 
       return {
@@ -422,6 +434,8 @@ exports.getCommentsByWeekAndType = async (req, res, next) => {
         target_id: targetIds[0] || null,
         target_title: targetTitles[0] || null,
         target_titles: targetTitles,
+        target_reference_ids: targetReferenceIds,
+        target_reference_types: targetReferenceTypes,
         topic_groups: topicGroups,
         return_number: roundInfo.return_number,
         return_date: roundInfo.return_date || c.createdAt,
@@ -573,6 +587,14 @@ exports.createComment = async (req, res, next) => {
     }
     if (reviewOffering?.approved_at) {
       return res.status(409).json({ error: 'This learning plan is approved; it takes no new review comments.' });
+    }
+    const currentLogs = assignment.logs
+      || await db.AssignmentWorkflowLog.findAll({ where: { co_assign_id: assignment.co_assign_id } });
+    const currentWf = computeWorkflowState(currentLogs, reviewOffering);
+    if (currentWf.stage === 'returned') {
+      return res.status(409).json({
+        error: 'This learning plan has already been returned to the instructor. No additional comments can be added until it is resubmitted.',
+      });
     }
     const rawFor = String(req.body?.comment_for || req.body?.section || 'general').trim().toLowerCase();
     const commentFor = rawFor.includes('topic')

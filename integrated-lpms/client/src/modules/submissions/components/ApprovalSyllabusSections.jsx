@@ -44,7 +44,6 @@ import { buildSyllabusHtml } from "../utils/syllabusPdfHtml.js"
 import unclogo from '../assets/unclogo.png'
 import CourseCoverage from './CourseCoverage'
 import ReferenceSummary from './ReferenceSummary'
-import PlanChecks from './PlanChecks.jsx'
 import VersionHistory from './VersionHistory.jsx'
 import EarlierConsultantNotes from './EarlierConsultantNotes'
 import OutcomeAlignment from './OutcomeAlignment'
@@ -622,12 +621,25 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
     return false
   }
 
-  // What the comment box does for this reviewer right now: a required reviewer's comments return the plan
-  // (handleSubmitComment), unless it is already returned; the consultant's are suggestions only.
-  // After their own approval a reviewer may still add comments, but no longer return the plan (the server refuses it).
-  const commentMode = roleKey === 'industry-consultant' ? 'suggest' : (['returned', 'with_program_head'].includes(workflowState.currentStage) || hasRoleApproved()) ? 'comment' : 'return'
   // A Dean return waiting on this Program Head: they forward it to the instructor or send it back to the Dean.
   const deanReturnWithMe = roleKey === 'program-head' && workflowState.currentStage === 'with_program_head'
+  // An approved plan takes no new comments (the server refuses them); changes go into a new revision.
+  const planClosed = workflowState.currentStage === 'approved'
+  // Whether this approver can return the plan with comments at its current stage.
+  // Once the plan is returned (or approved, or still draft, or not this role's turn), approvers can no longer add comments.
+  // Note: during parallel_review, Program Head can still return with comments even if their own plan auto-passed PH approval.
+  const canReturnNow = (() => {
+    if (planClosed) return false
+    const stage = workflowState.currentStage || 'submitted'
+    if (['draft', 'returned', 'approved', 'with_program_head'].includes(stage)) return false
+    if (roleKey === 'director-of-libraries') return stage === 'submitted' || stage === 'parallel_review'
+    if (roleKey === 'program-head') return stage === 'submitted' || stage === 'parallel_review'
+    if (roleKey === 'dean') return stage === 'dean' || stage === 'dean_review'
+    return false
+  })()
+  // What the comment box does: for approvers in active review, saving comments automatically returns the plan;
+  // for Program Head triaging a Dean return, it adds a comment; for Industry Consultant, it posts a suggestion.
+  const commentMode = roleKey === 'industry-consultant' ? 'suggest' : deanReturnWithMe ? 'comment' : 'return'
   useEffect(() => {
     setPlanChanges(null)
     if (!validPcId || ['draft', 'returned', 'approved', ''].includes(workflowState.currentStage || '')) return undefined
@@ -642,12 +654,16 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
   const sendBackToDean = (note) => recordWorkflowAction('COUNTERED', note)
     .then(() => { reloadWorkflow(); setRefreshKey(k => k + 1); showToastMsg('Sent back to the Dean.'); return true })
     .catch(e => apiErrorMessage(e, 'The plan could not be sent back.'))
-  // An approved plan takes no new comments (the server refuses them); changes go into a new revision.
-  const planClosed = workflowState.currentStage === 'approved'
-  // The Industry Consultant suggests on Dean-approved plans only (the basis for the next revision); the reviewers
-  // comment only before the approval. The server holds the same rule (commentController.createCourseComment).
-  const canComment = roleKey === 'industry-consultant' ? planClosed : !planClosed && (isRoleActive() || hasRoleApproved())
-  const commentButtonLabel = commentMode === 'return' ? 'Return with comments' : commentMode === 'suggest' ? 'Suggest' : 'Add comment'
+  // The Industry Consultant suggests on Dean-approved plans only; approvers comment & return only while the plan is
+  // actively at their review stage (never once already returned or approved).
+  const canComment = roleKey === 'industry-consultant' ? planClosed : deanReturnWithMe ? true : canReturnNow
+  const commentButtonLabel = workflowState.currentStage === 'returned'
+    ? 'Returned'
+    : commentMode === 'return'
+      ? 'Return with comments'
+      : commentMode === 'suggest'
+        ? 'Suggest'
+        : 'Add comment'
 
   // The consultant's "reviewed" sign-off on an approved plan (server: courseConsultantController.signOff). It records
   // the review only and never changes the approval. Everyone who opens the plan sees who signed it.
@@ -1070,15 +1086,13 @@ ${suggestionLine}` : text,
                   const commentBlocked = !reviewRecordAvailable || !canComment
                   const approveBlocked = !reviewRecordAvailable || !canAcceptOnStage(roleKey, workflowState) || hasRoleApproved()
                   return (<>
-                    {/* The plan is with its instructor (not submitted, or returned): the Program Head can remind them. */}
                     <button type="button" className={`${styles.btnGhost} ${commentBlocked ? styles.btnDisabled : ''}`} aria-disabled={commentBlocked} onClick={() => {
                       if (!reviewRecordAvailable) { showToastMsg('This course revision could not be loaded, so it cannot be reviewed.', 'warning'); return }
                       if (planClosed) { showToastMsg('This plan is already approved, so it no longer takes comments.', 'warning'); return }
-                      // Approvers can always ADD comments while the plan is in review —
-                      // including in the returned stage or after their own approval.
+                      if (workflowState.currentStage === 'returned') { showToastMsg('This learning plan has already been returned to the instructor. You can add comments again once it is resubmitted.', 'warning'); return }
                       if (canComment) { setReadOnlyCommentModal(false); openComment() }
                       else if (roleKey === 'dean' && workflowState.currentStage !== 'returned' && workflowState.currentStage !== 'draft') showToastMsg('Waiting for previous approvers to complete their review.', 'warning')
-                      else showToastMsg(notYourTurnMessage('comment'), 'warning')
+                      else showToastMsg(notYourTurnMessage('return with comments'), 'warning')
                     }}><MessageSquare size={14} strokeWidth={1.85} /> {commentButtonLabel}</button>
                     {roleKey !== 'industry-consultant' && (<button type="button" className={`${styles.btnSubmit} ${approveBlocked ? styles.btnDisabled : ''}`} aria-disabled={approveBlocked} onClick={() => {
                       if (!reviewRecordAvailable) { showToastMsg('This course revision could not be loaded, so it cannot be approved.', 'warning'); return }
@@ -1185,7 +1199,6 @@ ${suggestionLine}` : text,
               <Spinner label="Loading learning plan…" minHeight={320} />
             ) : (
             <>
-            {roleKey === 'program-head' && <PlanChecks pcId={validPcId} />}
             {roleKey !== 'instructor' && <VersionHistory pcId={validPcId} />}
             {signedLine}
             {reviewOpen && <ConsultantReview pcId={validPcId} signedAt={mySignoff?.signedAt}
