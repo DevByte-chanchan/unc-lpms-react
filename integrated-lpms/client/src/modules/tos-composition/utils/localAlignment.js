@@ -651,7 +651,8 @@ export function validateOutputAssessment({
 
     const rawOutScale = Number(outputSpec?.scaleLevels) || (criteria[0]?.details?.levels?.length) || 3;
     const outScaleCount = [3, 4, 5].includes(rawOutScale) ? rawOutScale : 3;
-    const anyOutMatrix = (criteria || []).some(c =>
+    const scaleExplicitlyOff = outputSpec?.scaleEnabled === false;
+    const anyOutMatrix = !scaleExplicitlyOff && (criteria || []).some(c =>
         Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim())
     );
     const outHeaders = anyOutMatrix

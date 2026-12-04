@@ -118,6 +118,8 @@ const TosSections = ({role = 'instructor'}) => {
     const [semesterState, setSemesterState] = useState(fromSemester);
     const [schoolYearState, setSchoolYearState] = useState(fromSchoolYear);
     const [assessmentName, setAssessmentName] = useState('');
+    const assessmentNameRef = useRef(assessmentName);
+    assessmentNameRef.current = assessmentName;
     const [assessmentFormat, setAssessmentFormat] = useState('written');
     const [iloModes, setIloModes] = useState({});
     const [outputSpec, setOutputSpec] = useState({});
@@ -132,8 +134,13 @@ const TosSections = ({role = 'instructor'}) => {
         : 'written';
     const [selectedIlo, setSelectedIlo] = useState(null);
     const [draftSaveState, setDraftSaveState] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+    const [autoSaveTick, setAutoSaveTick] = useState(0);
     const draftSaveTimerRef = useRef(null);
+    const inFlightSaveRef = useRef(null);
+    const mountedRef = useRef(true);
     const [isDirty, setIsDirty] = useState(false);
+    const isDirtyRef = useRef(false);
+    isDirtyRef.current = isDirty;
     const initialLoadSettledRef = useRef(false);
     const outcomesLoadedRef = useRef(false);
     const itemsLoadedRef = useRef(false);
@@ -146,6 +153,8 @@ const TosSections = ({role = 'instructor'}) => {
     rowsRef.current = rows;
     const [tosTotalPoints, setTosTotalPoints] = useState('');
     const [tosTotalError, setTosTotalError] = useState('');
+    const tosTotalErrorRef = useRef('');
+    tosTotalErrorRef.current = tosTotalError;
     const [dataLoaded, setDataLoaded] = useState(false);
     const [outcomesLoaded, setOutcomesLoaded] = useState(false);
     const [initialLoadSettled, setInitialLoadSettled] = useState(false);
@@ -156,6 +165,10 @@ const TosSections = ({role = 'instructor'}) => {
     useEffect(() => {
         const key = `${pcOfferingId || ''}|${fromExamType || ''}`;
         if (loadedScopeRef.current && loadedScopeRef.current !== key) {
+            if (draftSaveTimerRef.current) {
+                clearTimeout(draftSaveTimerRef.current);
+                draftSaveTimerRef.current = null;
+            }
             setDataLoaded(false);
             setOutcomesLoaded(false);
             setInitialLoadSettled(false);
@@ -174,6 +187,8 @@ const TosSections = ({role = 'instructor'}) => {
             setOverdueAt(null);
             setSelectedIlo(null);
             setIsDirty(false);
+            setDraftSaveState('idle');
+            setAutoSaveTick(0);
             setTosTotalError('');
             setActionError('');
             setCourseCodeState(fromCourseCode || '');
@@ -360,17 +375,32 @@ const TosSections = ({role = 'instructor'}) => {
         }).catch(() => {});
         const pComments = fetchComments(pcOfferingId, fromExamType).then(data => {
             if (data && data.length) {
-                setComments(data.map(c => ({
-                    id: c.id,
-                    scope: { co: c.co, ilo: c.ilo, cognitiveLevel: c.cognitiveLevel, filename: (!BLOOM_LEVELS.includes(c.cognitiveLevel) && c.cognitiveLevel !== 'Points' && c.cognitiveLevel !== 'Number of Items') ? c.cognitiveLevel : '', itemNumber: c.itemNumber, courseOutcomeId: c.courseOutcomeId, assessmentItemId: c.assessmentItemId, returnNumber: c.returnNumber || 0 },
-                    type: c.type,
-                    body: c.body,
-                    resolved: c.resolved || false,
-                    authorName: c.authorName || '',
-                    authorRole: c.authorRole || '',
-                    createdAt: c.created_at || c.createdAt || null,
-                    timestamp: new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + new Date(c.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-                })));
+                setComments(data.map(c => {
+                    const outputSection = c.cognitiveLevel === 'Output Instructions'
+                        ? 'instructions'
+                        : (c.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '');
+                    return {
+                        id: c.id,
+                        scope: {
+                            co: c.co,
+                            ilo: c.ilo,
+                            cognitiveLevel: c.cognitiveLevel,
+                            outputSection,
+                            filename: (!outputSection && !BLOOM_LEVELS.includes(c.cognitiveLevel) && c.cognitiveLevel !== 'Points' && c.cognitiveLevel !== 'Number of Items') ? c.cognitiveLevel : '',
+                            itemNumber: c.itemNumber,
+                            courseOutcomeId: c.courseOutcomeId,
+                            assessmentItemId: c.assessmentItemId,
+                            returnNumber: c.returnNumber || 0
+                        },
+                        type: c.type,
+                        body: c.body,
+                        resolved: c.resolved || false,
+                        authorName: c.authorName || '',
+                        authorRole: c.authorRole || '',
+                        createdAt: c.created_at || c.createdAt || null,
+                        timestamp: new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + new Date(c.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+                    };
+                }));
             }
         }).catch(() => {});
         const pStatus = fetchStatus(pcOfferingId, fromExamType).then(s => {
@@ -416,11 +446,23 @@ const TosSections = ({role = 'instructor'}) => {
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
     }, [readOnly, isProgramHead, isDirty]);
 
-    const setQuestionsTracked = useCallback((updater) => {
+    const markDraftDirty = useCallback(() => {
         editSeqRef.current += 1;
-        if (initialLoadSettledRef.current) setIsDirty(true);
-        setQuestions(updater);
+        if (initialLoadSettledRef.current) {
+            setIsDirty(true);
+            setAutoSaveTick(n => n + 1);
+        }
     }, []);
+
+    const setQuestionsTracked = useCallback((updater) => {
+        markDraftDirty();
+        setQuestions(updater);
+    }, [markDraftDirty]);
+
+    const handleAssessmentNameChange = useCallback((value) => {
+        setAssessmentName(value);
+        markDraftDirty();
+    }, [markDraftDirty]);
 
     // re-derive item co/ilo when outcomes load after items
     useEffect(() => {
@@ -496,7 +538,7 @@ const TosSections = ({role = 'instructor'}) => {
 
         const totalTos = cleaned === "" ? 0 : Number(cleaned);
         setTosTotalPoints(cleaned === "" ? "" : totalTos);
-        if (initialLoadSettledRef.current) setIsDirty(true);
+        markDraftDirty();
 
         setRows(prev => {
             const splits = distributeCoPointsByHours(totalTos, prev.map(co => co.totalHours || 0));
@@ -522,39 +564,36 @@ const TosSections = ({role = 'instructor'}) => {
                 setIloModes(buildPresetIloModes('preset2', rows));
             }
         }
-        if (initialLoadSettledRef.current) setIsDirty(true);
+        markDraftDirty();
     };
 
     const handleApplyMixedPreset = (presetKey) => {
         if (readOnly) return;
         setIloModes(buildPresetIloModes(presetKey, rows));
-        if (initialLoadSettledRef.current) setIsDirty(true);
+        markDraftDirty();
     };
 
     const handleToggleIloMode = (iloDbId) => {
         if (readOnly || !iloDbId) return;
-        let changed = false;
-        setIloModes(prev => {
-            const allIlos = (rows || []).flatMap(co => co.ilos || []);
-            const key = String(iloDbId);
-            const cur = prev?.[key] === 'output' ? 'output' : 'written';
-            const nextVal = cur === 'output' ? 'written' : 'output';
-            const nextMap = { ...(prev || {}), [key]: nextVal };
-            const writtenCount = allIlos.filter(ilo => getIloEffectiveMode('mixed', nextMap, ilo) === 'written').length;
-            const outputCount = allIlos.filter(ilo => getIloEffectiveMode('mixed', nextMap, ilo) === 'output').length;
-            // Mixed format always keeps at least 1 Written ILO and 1 Output ILO
-            if (allIlos.length >= 2 && (writtenCount === 0 || outputCount === 0)) {
-                return prev;
-            }
-            changed = true;
-            return nextMap;
-        });
-        if (changed && initialLoadSettledRef.current) setIsDirty(true);
+        const prev = iloModesRef.current || {};
+        const allIlos = (rowsRef.current || []).flatMap(co => co.ilos || []);
+        const key = String(iloDbId);
+        const cur = prev?.[key] === 'output' ? 'output' : 'written';
+        const nextVal = cur === 'output' ? 'written' : 'output';
+        const nextMap = { ...prev, [key]: nextVal };
+        const writtenCount = allIlos.filter(ilo => getIloEffectiveMode('mixed', nextMap, ilo) === 'written').length;
+        const outputCount = allIlos.filter(ilo => getIloEffectiveMode('mixed', nextMap, ilo) === 'output').length;
+        // Mixed format always keeps at least 1 Written ILO and 1 Output ILO
+        if (allIlos.length >= 2 && (writtenCount === 0 || outputCount === 0)) {
+            return;
+        }
+        setIloModes(nextMap);
+        markDraftDirty();
     };
 
     const handleOutputSpecChange = (nextSpec) => {
         setOutputSpec(nextSpec);
-        if (initialLoadSettledRef.current) setIsDirty(true);
+        markDraftDirty();
     };
 
     const handleConfirmFinalsFormat = ({ format, nextIloModes = null }) => {
@@ -573,15 +612,7 @@ const TosSections = ({role = 'instructor'}) => {
         setAssessmentFormat(safeFormat);
         setIloModes(finalModes);
         setOutputSpec(nextSpec);
-        if (initialLoadSettledRef.current) setIsDirty(true);
-        if (pcOfferingId) {
-            updateCourse(pcOfferingId, {
-                examPeriod: fromExamType,
-                assessmentFormat: safeFormat,
-                iloModes: finalModes,
-                outputSpec: nextSpec
-            }).catch(() => {});
-        }
+        markDraftDirty();
     };
 
     // Active-mode filtered items (parked items from inactive Finals modes stay in `questions` safely during draft)
@@ -896,9 +927,20 @@ const TosSections = ({role = 'instructor'}) => {
     const defaultResolvedReturn = resolvedReturnNumbers.length > 0 ? String(Math.max(...resolvedReturnNumbers)) : 'all';
     const resolvedCurrentReturn = comments.filter(c => c.resolved && c.scope.returnNumber === returnCount);
     const openCommentsByIlo = comments.reduce((acc, c) => {
-        if (!c.resolved && c.scope?.co && c.scope?.ilo && c.scope.ilo !== '\u2014') {
-            const k = `${c.scope.co}|${c.scope.ilo}`;
-            acc[k] = (acc[k] || 0) + 1;
+        if (!c.resolved) {
+            const outSec = c.scope?.outputSection || (
+                c.scope?.cognitiveLevel === 'Output Instructions'
+                    ? 'instructions'
+                    : (c.scope?.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+            );
+            if (outSec === 'instructions') {
+                acc.__output_instructions = (acc.__output_instructions || 0) + 1;
+            } else if (outSec === 'rubric') {
+                acc.__output_rubric = (acc.__output_rubric || 0) + 1;
+            } else if (c.scope?.co && c.scope?.ilo && c.scope.ilo !== '\u2014') {
+                const k = `${c.scope.co}|${c.scope.ilo}`;
+                acc[k] = (acc[k] || 0) + 1;
+            }
         }
         return acc;
     }, {});
@@ -1015,6 +1057,17 @@ const TosSections = ({role = 'instructor'}) => {
 
     const parseCommentScope = (s) => {
         if (!s) return { location: '', target: '', level: '' };
+        const outputSection = s.outputSection || (
+            s.cognitiveLevel === 'Output Instructions'
+                ? 'instructions'
+                : (s.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+        );
+        if (outputSection === 'instructions') {
+            return { location: 'Performance / Output', target: 'Output Instructions', level: '' };
+        }
+        if (outputSection === 'rubric') {
+            return { location: 'Performance / Output', target: 'Scoring Rubric', level: '' };
+        }
         const coPart = s.co || '';
         const hasIlo = s.ilo && s.ilo !== '—' && s.ilo !== '-';
         const location = hasIlo ? `${coPart} · ${s.ilo}` : coPart;
@@ -1225,6 +1278,24 @@ const TosSections = ({role = 'instructor'}) => {
             rowId: row.id,
             courseOutcomeId: co.dbId || null,
             assessmentItemId: Number.isInteger(row.id) ? row.id : null
+        });
+        setCommentType('');
+        setCommentBody('');
+    };
+
+    const handleOutputSectionClick = (sectionKind) => {
+        if (!addingComment || (sectionKind !== 'instructions' && sectionKind !== 'rubric')) return;
+        const label = sectionKind === 'instructions' ? 'Output Instructions' : 'Scoring Rubric';
+        setActiveScope({
+            co: 'Performance / Output',
+            ilo: '\u2014',
+            cognitiveLevel: label,
+            outputSection: sectionKind,
+            filename: '',
+            fileId: null,
+            itemNumber: '',
+            courseOutcomeId: null,
+            assessmentItemId: null
         });
         setCommentType('');
         setCommentBody('');
@@ -1507,92 +1578,183 @@ const TosSections = ({role = 'instructor'}) => {
         }
     };
 
-    const persistDraftToDb = async () => {
+    const persistDraftToDb = async ({ silent = false } = {}) => {
         if (!pcOfferingId) return true;
-        await flushActiveInputAndWait();
-        const saveStartSeq = editSeqRef.current;
-        const latestRows = rowsRef.current;
-        const latestQuestions = (questionsRef.current || []).map(trimBlankMcChoices);
-        const canSaveOutcomes = outcomesLoadedRef.current && !tosTotalError && latestRows.every(r => r.dbId && Number(r.totalPoints) > 0 && (r.ilos || []).every(ilo => Number(ilo.items) > 0));
-        const outcomesPayload = latestRows.map(r => ({
-            id: r.dbId,
-            co: r.co,
-            description: r.description || '',
-            totalItems: r.totalPoints || 0,
-            ilos: (r.ilos || []).map(ilo => ({
-                iloDbId: ilo.iloDbId,
-                description: ilo.description || '',
-                hours: ilo.hours || 0,
-                percentage: ilo.percentage || 0,
-                items: ilo.items || 0
-            }))
-        }));
-        const ops = [];
-        let saveItemsIdx = -1;
-        if (canSaveOutcomes) {
-            ops.push({ label: 'outcomes', promise: saveOutcomes(pcOfferingId, outcomesPayload, fromExamType) });
-        }
-        if (itemsLoadedRef.current) {
-            saveItemsIdx = ops.length;
-            ops.push({ label: 'items', promise: saveItems(pcOfferingId, fromExamType, latestQuestions) });
-        }
-        ops.push({
-            label: 'course',
-            promise: updateCourse(pcOfferingId, {
-                ...(assessmentName ? { assessmentName } : {}),
-                examPeriod: fromExamType,
-                assessmentFormat: fromExamType === 'Finals' ? assessmentFormatRef.current : 'written',
-                iloModes: fromExamType === 'Finals' ? iloModesRef.current : {},
-                outputSpec: fromExamType === 'Finals' ? outputSpecRef.current : null,
-            })
-        });
-        if (ops.length === 0) return true;
-        const results = await Promise.allSettled(ops.map(o => o.promise));
-        const failed = results.find(r => r.status === 'rejected');
-        if (failed) {
-            throw failed.reason || new Error('Failed to save draft changes');
-        }
-        if (saveItemsIdx >= 0 && editSeqRef.current === saveStartSeq) {
-            const savedData = results[saveItemsIdx]?.value;
-            if (Array.isArray(savedData)) {
-                const lookup = iloLookupRef.current;
-                setQuestions(savedData.map(q => {
-                    const info = lookup[q.iloId] || {};
-                    return { ...q, co: info.co || q.iloItem?.courseOutcome?.co || q.iloItem?.outcome?.co || '', ilo: info.iloLabel || '' };
-                }));
+        // Strictly serialize DB writes so overlapping saves never duplicate newly added items
+        if (inFlightSaveRef.current) {
+            try {
+                await inFlightSaveRef.current;
+            } catch {
+                // Previous save failed; continue with the latest state
             }
         }
-        if (editSeqRef.current === saveStartSeq) {
-            setIsDirty(false);
+
+        const run = async () => {
+            if (!silent) {
+                await flushActiveInputAndWait();
+            }
+            const saveStartSeq = editSeqRef.current;
+            const latestRows = rowsRef.current;
+            const rawQuestions = questionsRef.current || [];
+            // Keep blank MC choices intact during background auto-save so a newly added empty choice isn't stripped while editing;
+            // trim trailing blank choices on explicit flush (Back / Submit).
+            const latestQuestions = silent ? rawQuestions : rawQuestions.map(trimBlankMcChoices);
+            const canSaveOutcomes = outcomesLoadedRef.current && !tosTotalErrorRef.current && latestRows.every(r => r.dbId && Number(r.totalPoints) > 0 && (r.ilos || []).every(ilo => Number(ilo.items) > 0));
+            const outcomesPayload = latestRows.map(r => ({
+                id: r.dbId,
+                co: r.co,
+                description: r.description || '',
+                totalItems: r.totalPoints || 0,
+                ilos: (r.ilos || []).map(ilo => ({
+                    iloDbId: ilo.iloDbId,
+                    description: ilo.description || '',
+                    hours: ilo.hours || 0,
+                    percentage: ilo.percentage || 0,
+                    items: ilo.items || 0
+                }))
+            }));
+            const ops = [];
+            let saveItemsIdx = -1;
+            if (canSaveOutcomes) {
+                ops.push({ label: 'outcomes', promise: saveOutcomes(pcOfferingId, outcomesPayload, fromExamType) });
+            }
+            if (itemsLoadedRef.current) {
+                saveItemsIdx = ops.length;
+                ops.push({ label: 'items', promise: saveItems(pcOfferingId, fromExamType, latestQuestions) });
+            }
+            const curAssessmentName = assessmentNameRef.current;
+            ops.push({
+                label: 'course',
+                promise: updateCourse(pcOfferingId, {
+                    ...(curAssessmentName ? { assessmentName: curAssessmentName } : {}),
+                    examPeriod: fromExamType,
+                    assessmentFormat: fromExamType === 'Finals' ? assessmentFormatRef.current : 'written',
+                    iloModes: fromExamType === 'Finals' ? iloModesRef.current : {},
+                    outputSpec: fromExamType === 'Finals' ? outputSpecRef.current : null,
+                })
+            });
+            if (ops.length === 0) return true;
+            const results = await Promise.allSettled(ops.map(o => o.promise));
+            const failed = results.find(r => r.status === 'rejected');
+            if (failed) {
+                throw failed.reason || new Error('Failed to save draft changes');
+            }
+            if (saveItemsIdx >= 0) {
+                const savedData = results[saveItemsIdx]?.value;
+                if (Array.isArray(savedData)) {
+                    const lookup = iloLookupRef.current;
+                    if (editSeqRef.current === saveStartSeq) {
+                        // No newer edits occurred during the save: sync DB IDs while preserving stable _clientKey and cleared points input
+                        setQuestions(savedData.map((q, idx) => {
+                            const sent = latestQuestions[idx];
+                            const info = lookup[q.iloId] || {};
+                            const clientKey = sent?._clientKey || String(sent?.id ?? q.id);
+                            const preservedPoints = (sent && sent.points === '' && Number(q.points) === 0) ? '' : q.points;
+                            return {
+                                ...q,
+                                points: preservedPoints,
+                                _clientKey: clientKey,
+                                co: info.co || q.iloItem?.courseOutcome?.co || q.iloItem?.outcome?.co || sent?.co || '',
+                                ilo: info.iloLabel || sent?.ilo || ''
+                            };
+                        }));
+                    } else {
+                        // User kept editing while save was in flight: never overwrite newer text.
+                        // Backfill newly assigned DB IDs onto matching temporary-ID items so the next save updates them in place.
+                        const tempIdToRealId = new Map();
+                        latestQuestions.forEach((sent, idx) => {
+                            const saved = savedData[idx];
+                            if (sent && saved && String(sent.id) !== String(saved.id)) {
+                                tempIdToRealId.set(String(sent.id), saved.id);
+                            }
+                        });
+                        if (tempIdToRealId.size > 0) {
+                            setQuestions(prev => prev.map(q => {
+                                const mappedId = tempIdToRealId.get(String(q.id));
+                                if (mappedId == null) return q;
+                                return {
+                                    ...q,
+                                    id: mappedId,
+                                    _clientKey: q._clientKey || String(q.id)
+                                };
+                            }));
+                        }
+                    }
+                }
+            }
+            if (editSeqRef.current === saveStartSeq) {
+                setIsDirty(false);
+            }
+            if (!silent) {
+                setActionError('');
+            }
+            return true;
+        };
+
+        const promise = run();
+        inFlightSaveRef.current = promise;
+        try {
+            return await promise;
+        } finally {
+            if (inFlightSaveRef.current === promise) {
+                inFlightSaveRef.current = null;
+            }
         }
-        setActionError('');
-        return true;
     };
 
-    const handleSaveDraftInPlace = async () => {
-        if (draftSaveState === 'saving' || readOnly) return;
-        setDraftSaveState('saving');
-        if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
+    const runAutoSave = async ({ silent = true } = {}) => {
+        if (!pcOfferingId || readOnly || isProgramHead) return;
+        if (draftSaveTimerRef.current) {
+            clearTimeout(draftSaveTimerRef.current);
+            draftSaveTimerRef.current = null;
+        }
+        if (mountedRef.current) setDraftSaveState('saving');
         try {
-            await persistDraftToDb();
-            setDraftSaveState('saved');
-            draftSaveTimerRef.current = setTimeout(() => {
-                setDraftSaveState('idle');
-            }, 2500);
+            await persistDraftToDb({ silent });
+            if (!mountedRef.current) return;
+            if (isDirtyRef.current) {
+                // Newer edits arrived while saving; ensure a follow-up save is scheduled
+                if (!draftSaveTimerRef.current) {
+                    draftSaveTimerRef.current = setTimeout(() => {
+                        draftSaveTimerRef.current = null;
+                        runAutoSave({ silent: true });
+                    }, 1000);
+                }
+            } else {
+                setDraftSaveState('saved');
+            }
         } catch (err) {
-            console.error('Save draft failed:', err);
-            setDraftSaveState('error');
-            draftSaveTimerRef.current = setTimeout(() => {
-                setDraftSaveState('idle');
-            }, 3000);
+            console.error('Auto-save draft failed:', err);
+            if (mountedRef.current) setDraftSaveState('error');
         }
     };
+
+    // Debounced auto-save (~1.5s after editing stops)
+    useEffect(() => {
+        if (!pcOfferingId || readOnly || isProgramHead || !initialLoadSettled || autoSaveTick === 0) return;
+        setDraftSaveState(prev => (prev === 'error' ? 'idle' : prev));
+        if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
+        draftSaveTimerRef.current = setTimeout(() => {
+            draftSaveTimerRef.current = null;
+            runAutoSave({ silent: true });
+        }, 1500);
+        return () => {
+            if (draftSaveTimerRef.current) {
+                clearTimeout(draftSaveTimerRef.current);
+                draftSaveTimerRef.current = null;
+            }
+        };
+    }, [autoSaveTick, pcOfferingId, readOnly, isProgramHead, initialLoadSettled]);
 
     const handleNavigateBack = async () => {
         setNavigating(true);
-        if (pcOfferingId && !readOnly && isDirty) {
+        if (draftSaveTimerRef.current) {
+            clearTimeout(draftSaveTimerRef.current);
+            draftSaveTimerRef.current = null;
+        }
+        if (pcOfferingId && !readOnly && (isDirtyRef.current || inFlightSaveRef.current)) {
             try {
-                await persistDraftToDb();
+                await persistDraftToDb({ silent: false });
             } catch (err) {
                 console.error('Save failed:', err);
             }
@@ -1641,7 +1803,9 @@ const TosSections = ({role = 'instructor'}) => {
     };
 
     useEffect(() => {
+        mountedRef.current = true;
         return () => {
+            mountedRef.current = false;
             if (resolveTimerRef.current) clearTimeout(resolveTimerRef.current);
             if (navScrollTimerRef.current) clearInterval(navScrollTimerRef.current);
             if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
@@ -1650,7 +1814,12 @@ const TosSections = ({role = 'instructor'}) => {
 
     const handleCommentNavigation = (c) => {
         setActiveCommentId(c.id);
-        const isFile = !!(c.scope.filename || c.scope.fileId || (c.scope.cognitiveLevel && !BLOOM_LEVELS.includes(c.scope.cognitiveLevel) && c.scope.cognitiveLevel !== 'Points' && c.scope.cognitiveLevel !== 'Number of Items'));
+        const outputSection = c.scope.outputSection || (
+            c.scope.cognitiveLevel === 'Output Instructions'
+                ? 'instructions'
+                : (c.scope.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+        );
+        const isFile = !outputSection && !!(c.scope.filename || c.scope.fileId || (c.scope.cognitiveLevel && !BLOOM_LEVELS.includes(c.scope.cognitiveLevel) && c.scope.cognitiveLevel !== 'Points' && c.scope.cognitiveLevel !== 'Number of Items'));
         if (isProgramHead && phSection !== 'Assessments') setPhSection('Assessments');
         else if (!isProgramHead && selectedSection !== 'Assessments') {
             const nextParams = new URLSearchParams(searchParams);
@@ -1663,7 +1832,7 @@ const TosSections = ({role = 'instructor'}) => {
         const iloSet = c.scope.ilo && c.scope.ilo !== '\u2014' ? new Set([`${c.scope.co}|${c.scope.ilo}`]) : new Set();
         setExpandedCOs(coSet);
         setExpandedILOs(iloSet);
-        setNavTargetScope({ co: c.scope.co, ilo: c.scope.ilo, cognitiveLevel: c.scope.cognitiveLevel, itemId: c.scope.assessmentItemId || null, _ts: Date.now() });
+        setNavTargetScope({ co: c.scope.co, ilo: c.scope.ilo, cognitiveLevel: c.scope.cognitiveLevel, outputSection, itemId: c.scope.assessmentItemId || null, _ts: Date.now() });
         if (navScrollTimerRef.current) clearInterval(navScrollTimerRef.current);
         let attempts = 0;
         const maxAttempts = 30;
@@ -1677,7 +1846,14 @@ const TosSections = ({role = 'instructor'}) => {
             let scrollEl = null;
             let highlightEls = [];
 
-            if (itemId) {
+            if (outputSection) {
+                const secEl = document.querySelector(`[data-output-section="${outputSection}"]`);
+                if (secEl) {
+                    scrollEl = secEl;
+                    highlightEls = [secEl];
+                }
+            }
+            if (!scrollEl && itemId) {
                 const rowEl = document.querySelector(`[data-item-id="${itemId}"]`);
                 if (rowEl) {
                     scrollEl = rowEl;
@@ -1787,24 +1963,6 @@ const TosSections = ({role = 'instructor'}) => {
                                         {displayCourseName && <span className={nav.crumbTitle}>{displayCourseName}</span>}
                                         <span className={nav.crumbSep}>/</span>
                                         <span className={tosNav.crumbPeriod}>{fromExamType}</span>
-                                        {fromExamType === 'Finals' && isFinalsFormatConfirmed && (
-                                            <span
-                                                style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    padding: '2px 8px',
-                                                    borderRadius: 999,
-                                                    fontSize: 11,
-                                                    fontWeight: 600,
-                                                    background: effectiveFormat === 'written' ? '#F3F4F6' : '#EEF2FF',
-                                                    color: effectiveFormat === 'written' ? '#4B5563' : '#4338CA',
-                                                    border: `1px solid ${effectiveFormat === 'written' ? '#E5E7EB' : '#C7D2FE'}`,
-                                                    whiteSpace: 'nowrap'
-                                                }}
-                                            >
-                                                {effectiveFormat === 'output' ? 'Performance / Output' : effectiveFormat === 'mixed' ? 'Mixed (Written + Output)' : 'Written Exam'}
-                                            </span>
-                                        )}
                                         {STATUS_PILL_LABELS[effectiveStatus] && (
                                             <span
                                                 className={`${nav.statusPill} ${nav[`statusPill_${effectiveStatus}`] || ''}`}
@@ -1944,22 +2102,29 @@ const TosSections = ({role = 'instructor'}) => {
                                 )}
                             </button>
                         )}
-                        <button
-                            type="button"
-                            className={`${nav.btnGhost} ${draftSaveState === 'saved' ? tosNav.btnSaved : draftSaveState === 'error' ? tosNav.btnFailed : ''}`}
-                            disabled={draftSaveState === 'saving'}
-                            onClick={handleSaveDraftInPlace}
-                        >
-                            {draftSaveState === 'saving' ? (
-                                <><Loader size={14} className={layout.spinner} /> Saving…</>
-                            ) : draftSaveState === 'saved' ? (
-                                <><Check size={14} strokeWidth={1.85} /> {isInstructorReturned ? 'Changes Saved' : 'Draft Saved'}</>
-                            ) : draftSaveState === 'error' ? (
-                                <><AlertTriangle size={14} strokeWidth={1.85} /> Save Failed</>
-                            ) : (
-                                <><CheckCircle size={14} strokeWidth={1.85} /> {isInstructorReturned ? 'Save Changes' : 'Save as Draft'}</>
-                            )}
-                        </button>
+                        {draftSaveState === 'error' ? (
+                            <button
+                                type="button"
+                                className={tosNav.autoSaveError}
+                                onClick={() => runAutoSave({ silent: true })}
+                                title="Auto-save could not reach the server. Click to retry."
+                            >
+                                <AlertTriangle size={13} strokeWidth={2} /> Save failed · Retry
+                            </button>
+                        ) : (draftSaveState === 'saving' || isDirty) ? (
+                            <span className={`${tosNav.autoSaveStatus} ${tosNav.autoSaveSaving}`} role="status" aria-live="polite">
+                                <Loader size={13} className={layout.spinner} /> Saving…
+                            </span>
+                        ) : initialLoadSettled ? (
+                            <span
+                                className={`${tosNav.autoSaveStatus} ${tosNav.autoSaveSaved}`}
+                                role="status"
+                                aria-live="polite"
+                                title="All changes are saved automatically"
+                            >
+                                <Check size={13} strokeWidth={2.2} /> Saved
+                            </span>
+                        ) : null}
 
                         <div className={nav.submitWrapper} style={{ flexShrink: 0 }} title={!canSubmit ? getSubmitTooltipText() : undefined}>
                             <button
@@ -1979,10 +2144,15 @@ const TosSections = ({role = 'instructor'}) => {
                                             setExportErrors(errors);
                                             setShowExportErrorModal(true);
                                         } else if (courseCode) {
+                                            if (draftSaveTimerRef.current) {
+                                                clearTimeout(draftSaveTimerRef.current);
+                                                draftSaveTimerRef.current = null;
+                                            }
                                             setSubmitLoading(true);
                                             setActionError('');
                                             try {
-                                                await persistDraftToDb();
+                                                await persistDraftToDb({ silent: false });
+                                                if (mountedRef.current) setDraftSaveState('saved');
                                                 setIsPreviewOpen(true);
                                             } catch (err) {
                                                 console.error('Pre-submit save failed:', err);
@@ -2212,6 +2382,7 @@ const TosSections = ({role = 'instructor'}) => {
                                         activeScope={activeScope}
                                         onFileClick={handleAssessmentFileClick}
                                         onRowClick={handleAssessmentRowClick}
+                                        onOutputSectionClick={handleOutputSectionClick}
                                         attachments={attachments}
                                         enableAiCheck={effectiveStatus === 'pending'}
                                         allowDownload={effectiveStatus === 'pending'}
@@ -2300,7 +2471,7 @@ const TosSections = ({role = 'instructor'}) => {
                                     ) : addingComment && !showResolvedPH ? (
                                         <div className={layout.commentFormCard}>
                                             <div className={layout.selectionCard} style={{ marginBottom: 0 }}>
-                                                <div className={layout.selectionPrompt}>{phSection === 'Assessments' ? 'Select a question, task, file, or point row to comment on...' : 'Select a cell to comment on...'}</div>
+                                                <div className={layout.selectionPrompt}>{phSection === 'Assessments' ? (effectiveFormat !== 'written' ? 'Select an item, output instructions, rubric, criterion, or file to comment on...' : 'Select a question, task, file, or point row to comment on...') : 'Select a cell to comment on...'}</div>
                                                 <button className={layout.selectionCancel} onClick={handleCancelComment}>Cancel</button>
                                             </div>
                                         </div>
@@ -2522,7 +2693,7 @@ const TosSections = ({role = 'instructor'}) => {
                                             courseCode={courseCode}
                                             courseName={courseNameState || courseName}
                                             assessmentName={assessmentName}
-                                            onAssessmentNameChange={setAssessmentName}
+                                            onAssessmentNameChange={handleAssessmentNameChange}
                                             readOnly={readOnly}
                                             targetScope={navTargetScope}
                                             showComments
@@ -3072,7 +3243,7 @@ const TosSections = ({role = 'instructor'}) => {
                                         courseCode={courseCode}
                                         courseName={courseNameState || courseName}
                                         assessmentName={assessmentName}
-                                        onAssessmentNameChange={setAssessmentName}
+                                        onAssessmentNameChange={handleAssessmentNameChange}
                                         readOnly={readOnly}
                                         targetScope={navTargetScope}
                                         onAttachmentsChange={setAttachments}

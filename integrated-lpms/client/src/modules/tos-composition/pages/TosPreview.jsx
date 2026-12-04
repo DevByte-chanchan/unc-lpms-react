@@ -433,20 +433,20 @@ const TOSPreview = ({
                         fontSize: 12.5
                     }}>
                         <div
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: hasFlagged ? 'pointer' : 'default' }}
+                            style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, cursor: hasFlagged ? 'pointer' : 'default' }}
                             onClick={() => hasFlagged && setPreCheckExpanded(p => !p)}
                         >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: '#1F2937', fontWeight: 500 }}>
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 7, color: '#1F2937', fontWeight: 500, lineHeight: 1.45 }}>
                                 {preCheck.loading ? (
-                                    <Loader size={13} color="#4F46E5" style={{ animation: 'spin 1s linear infinite' }} />
+                                    <Loader size={13} color="#4F46E5" style={{ flexShrink: 0, marginTop: 2.5, animation: 'spin 1s linear infinite' }} />
                                 ) : preCheck.error ? (
-                                    <AlertTriangle size={14} color="#6B7280" />
+                                    <AlertTriangle size={14} color="#6B7280" style={{ flexShrink: 0, marginTop: 2 }} />
                                 ) : !hasFlagged ? (
-                                    <CheckCircle size={14} color="#15803D" />
+                                    <CheckCircle size={14} color="#15803D" style={{ flexShrink: 0, marginTop: 2 }} />
                                 ) : (
-                                    <AlertTriangle size={14} color={bannerStatus === 'mismatch' ? '#B91C1C' : '#B45309'} />
+                                    <AlertTriangle size={14} color={bannerStatus === 'mismatch' ? '#B91C1C' : '#B45309'} style={{ flexShrink: 0, marginTop: 2 }} />
                                 )}
-                                <GeminiStar size={12} style={{ color: '#4F46E5' }} />
+                                <GeminiStar size={12} style={{ color: '#4F46E5', flexShrink: 0, marginTop: 3 }} />
                                 <span>
                                     {preCheck.loading
                                         ? 'Running automatic pre-submit alignment check…'
@@ -458,7 +458,7 @@ const TOSPreview = ({
                                 </span>
                             </div>
                             {hasFlagged && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#4B5563', flexShrink: 0 }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#4B5563', flexShrink: 0, marginTop: 1 }}>
                                     <span>{preCheckExpanded ? 'Hide' : 'Details'}</span>
                                     {preCheckExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                                 </span>
@@ -502,8 +502,8 @@ const TOSPreview = ({
                 })()}
 
                 {submitError && (
-                    <div style={{ margin: '6px 0 2px', padding: '8px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                    <div style={{ margin: '6px 0 2px', padding: '8px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: 12.5, lineHeight: 1.45, display: 'flex', alignItems: 'flex-start', gap: 7 }}>
+                        <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
                         <span>{submitError}</span>
                     </div>
                 )}
@@ -569,14 +569,14 @@ const TOSPreview = ({
                                     : `Are you sure you want to submit this Table of Specifications for ${reviewerRoleLabel} approval? Once submitted, it will be locked for review.`}
                             </p>
                             {parkedItemsCount > 0 && (
-                                <div style={{ padding: '8px 10px', borderRadius: 6, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+                                <div style={{ padding: '8px 10px', borderRadius: 6, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 12, lineHeight: 1.45, display: 'flex', alignItems: 'flex-start', gap: 7 }}>
+                                    <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 2 }} />
                                     <span>{parkedItemsCount} draft {parkedItemsCount === 1 ? 'item' : 'items'} saved in another Finals format will be cleared when you submit.</span>
                                 </div>
                             )}
                             {flaggedCount > 0 && (
-                                <div style={{ padding: '8px 10px', borderRadius: 6, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+                                <div style={{ padding: '8px 10px', borderRadius: 6, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 12, lineHeight: 1.45, display: 'flex', alignItems: 'flex-start', gap: 7 }}>
+                                    <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 2 }} />
                                     <span>{flaggedCount} {flaggedCount === 1 ? 'ILO has' : 'ILOs have'} advisory alignment notes. You may still proceed.</span>
                                 </div>
                             )}
