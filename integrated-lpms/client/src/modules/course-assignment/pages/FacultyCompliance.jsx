@@ -8,18 +8,18 @@
  * VPAA: one department at a time, read-only.
  */
 import React from 'react';
-import { Search, AlertTriangle, Send, Check } from 'react-feather';
+import { AlertTriangle, Send, Check } from 'react-feather';
 import TermBar from '../../../shared/TermBar.jsx';
 import ConfirmModal from '../components/ConfirmModal.jsx';
 import { ComplianceAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
-import { shortDate } from '../../../shared/table/DataTable.jsx';
+import dt, { shortDate, TwoLine, RowButton, TableToolbar, SearchBox, EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
+import tableStyles from '../styles/CoursesTable.module.sass';
 
 const SLATE900 = '#0F172A';
 const SLATE700 = '#334155';
 const SLATE500 = '#64748B';
-const SLATE200 = '#E2E8F0';
 const RED = '#B91C1C';
 
 const ITEMS = [
@@ -38,9 +38,6 @@ const STATE_TONE = {
 // the inlineOverduePill colours): one look for a deadline everywhere.
 const fmt = (d) => (d ? shortDate(String(d).slice(0, 10)) : '');
 const FILTERS = [['all', 'All'], ['overdue', 'Overdue'], ['compliant', 'Compliant']];
-const FACULTY_COL = '220px';
-const COURSE_COLS = 'minmax(220px, 1.4fr) repeat(3, minmax(160px, 1fr))';
-const COLS = FACULTY_COL + ' ' + COURSE_COLS;
 
 const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
   if (!cell || !cell.state) return <span style={{ color: SLATE500 }} title="The TOS data could not be read.">—</span>;
@@ -55,8 +52,8 @@ const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
   // either "NTE issued · date" in the same small text as the deadline, or the app's danger-outline button.
   const line = { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, lineHeight: '18px' };
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
-      <span style={{ background: tone.bg, color: tone.fg, borderRadius: 9999, padding: '3px 12px', fontSize: 12, fontWeight: 600 }}>{cell.label}</span>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+      <span style={{ background: tone.bg, color: tone.fg, borderRadius: 4, padding: '4px 10px', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{cell.label}</span>
       {cell.due_date && (
         <span title={cell.overdue ? overdueTitle : undefined} style={{ ...line, color: cell.overdue ? '#DC2626' : SLATE500 }}>
           {cell.overdue && <AlertTriangle size={13} aria-hidden="true" />}
@@ -68,10 +65,7 @@ const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
           <Check size={13} aria-hidden="true" color="#047857" /> NTE issued {fmt(cell.nte.issued_at)}
         </span>
       ) : (cell.overdue && canIssue && (
-        <button type="button" className="btn btn-sm btn-danger-outline" onClick={onIssue} disabled={busy}
-          style={{ height: 30, padding: '0 12px', fontSize: 12.5, gap: 6, marginTop: 2 }}>
-          <Send size={13} aria-hidden="true" /> Issue NTE
-        </button>
+        <RowButton icon={<Send size={14} aria-hidden="true" />} onClick={onIssue} disabled={busy}>Issue NTE</RowButton>
       ))}
     </div>
   );
@@ -89,6 +83,7 @@ const FacultyCompliance = () => {
   const [ask, setAsk] = React.useState(null);      // { faculty, course, item }
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState(null);
+  const fit = useTableFit();
 
   const load = React.useCallback(() => {
     if (!periodId) return;
@@ -139,12 +134,8 @@ const FacultyCompliance = () => {
       </div>
       <TermBar compact />
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', margin: '12px 0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #D1D5DB', borderRadius: 8, padding: '0 10px', height: 36, minWidth: 240, background: '#FFFFFF' }}>
-          <Search size={15} color={SLATE500} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name" aria-label="Search by name"
-            style={{ border: 0, outline: 'none', width: '100%', fontSize: 14, background: 'transparent' }} />
-        </div>
+      <TableToolbar>
+        <SearchBox value={query} onChange={setQuery} placeholder="Search by name" />
         <div role="tablist" aria-label="Filter" style={{ display: 'inline-flex', gap: 4, background: '#F1F5F9', borderRadius: 10, padding: 3 }}>
           {FILTERS.map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}
@@ -167,7 +158,7 @@ const FacultyCompliance = () => {
             {programs.map((p) => <option key={p.program_id} value={p.program_id}>{p.code}</option>)}
           </select>
         )}
-      </div>
+      </TableToolbar>
 
       {notice && (
         <div role="status" style={{ marginBottom: 10, padding: '8px 12px', borderRadius: 8, fontSize: 13, background: notice.tone === 'ok' ? '#ECFDF5' : notice.tone === 'warn' ? '#FFFBEB' : '#FEF2F2', color: notice.tone === 'ok' ? '#047857' : notice.tone === 'warn' ? '#92400E' : RED }}>
@@ -184,50 +175,41 @@ const FacultyCompliance = () => {
         </div>
       )}
 
-      {/* A grid, not a <table>: the app shell styles tables for its own lists. */}
       {data && (
-        <div role="table" aria-label="Faculty compliance" style={{ border: '1px solid ' + SLATE200, borderRadius: 12, overflowX: 'auto' }}>
-          <div style={{ minWidth: 860 }}>
-            <div role="row" style={{ display: 'grid', gridTemplateColumns: COLS, background: '#F8FAFC', fontSize: 12, fontWeight: 600, color: SLATE500, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              {['Faculty', 'Course', ...ITEMS.map((i) => i.label)].map((h) => <div key={h} role="columnheader" style={{ padding: '12px 20px' }}>{h}</div>)}
-            </div>
-            {rows.map((f) => (
-              <div key={f.key} role="rowgroup" style={{ display: 'grid', gridTemplateColumns: FACULTY_COL + ' 1fr', borderTop: '1px solid ' + SLATE200 }}>
-                <div role="rowheader" style={{ padding: '18px 20px', display: 'flex', gap: 10, alignItems: 'flex-start', borderRight: '1px solid ' + SLATE200 }}>
-                  <span aria-hidden="true" style={{ flex: 'none', width: 32, height: 32, borderRadius: 9999, background: '#F1F5F9', color: SLATE700, fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>
-                    {f.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, color: SLATE900 }}>{f.name}</div>
-                    <span style={{ display: 'inline-block', marginTop: 4, padding: '1px 8px', borderRadius: 9999, fontSize: 11.5, fontWeight: 600, background: f.overdue ? '#FEF2F2' : '#ECFDF5', color: f.overdue ? RED : '#047857' }}>
-                      {f.overdue ? `${f.overdue} overdue` : 'Compliant'}
-                    </span>
-                  </div>
-                </div>
-                <div>
-                  {f.courses.map((c, idx) => (
-                    <div key={c.pc_offering_id} role="row" style={{ display: 'grid', gridTemplateColumns: COURSE_COLS, borderTop: idx ? '1px solid ' + SLATE200 : 'none' }}>
-                      <div role="cell" style={{ padding: '18px 20px' }}>
-                        <div style={{ fontWeight: 600, color: SLATE900 }}>{c.course_no}</div>
-                        <div style={{ fontSize: 12, color: SLATE500 }}>{c.course_title}</div>
-                      </div>
-                      {ITEMS.map((i) => (
-                        <div key={i.key} role="cell" style={{ padding: '18px 20px' }}>
-                          <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte} busy={busy}
-                            onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
-                        </div>
-                      ))}
-                    </div>
+        <div className={`${tableStyles['table-container']} ${dt.card}`}>
+          <table ref={fit} className={dt.table} aria-label="Faculty compliance">
+            <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
+              <tr>
+                <th className={dt.cHead}>NAME</th>
+                <th className={dt.cMain}>COURSE</th>
+                {ITEMS.map((i) => <th key={i.key}>{i.label.toUpperCase()}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.flatMap((f) => f.courses.map((c, idx) => (
+                <tr key={f.key + '-' + c.pc_offering_id}>
+                  {idx === 0 && (
+                    <td className={dt.cHead} rowSpan={f.courses.length} style={{ verticalAlign: 'middle' }}>
+                      {f.name}
+                      <div style={{ fontSize: 12, marginTop: 2, color: f.overdue ? RED : '#047857' }}>{f.overdue ? `${f.overdue} overdue` : 'Compliant'}</div>
+                    </td>
+                  )}
+                  <td className={dt.cMain} style={{ paddingLeft: 16 }}><TwoLine primary={c.course_no} secondary={c.course_title} /></td>
+                  {ITEMS.map((i) => (
+                    <td key={i.key} style={{ verticalAlign: 'top' }}>
+                      <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte} busy={busy}
+                        onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
+                    </td>
                   ))}
-                </div>
-              </div>
-            ))}
-            {!rows.length && (
-              <div style={{ padding: 16, color: SLATE500, borderTop: '1px solid ' + SLATE200, fontSize: 14 }}>
-                {data.faculty.length ? 'Nobody matches this filter.' : (data.departments && !deptId ? 'Choose a department.' : 'No faculty are assigned in this term yet. Course Assignment assigns them.')}
-              </div>
-            )}
-          </div>
+                </tr>
+              )))}
+              {!rows.length && (
+                <EmptyTable colSpan={5}>
+                  {data.faculty.length ? 'Nobody matches this filter.' : (data.departments && !deptId ? 'Choose a department.' : 'No faculty are assigned in this term yet. Course Assignment assigns them.')}
+                </EmptyTable>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
 
