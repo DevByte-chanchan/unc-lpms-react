@@ -1,7 +1,7 @@
 import React from 'react'
 import { Eye, Edit3, Archive, FileText } from 'react-feather'
 import styles from '../styles/CoursesTable.module.sass'
-import { statusPillStyle } from '../services/statusPolicy.js'
+import { statusPillStyle, defaultArchiveStatus } from '../services/statusPolicy.js'
 import { sortRows, statusRank, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
 import SortableTh from './SortableTh.jsx'
