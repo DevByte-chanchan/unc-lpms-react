@@ -12,7 +12,9 @@ import { escapeHtml, escapeMultiline } from './sanitize.js';
 import { DEFAULT_FORM_INFO } from './formInfo.js';
 import { pageHeader, pageFooter, docHead, docFoot, FORM_HEADERS } from './docPageHtml.js';
 import { aggregateTos, COGNITIVE_LEVELS, blankIfZero } from './tosMath.js';
-import { classifyAssessmentTool, OBJECTIVE_ITEM_TYPES, isObjectiveItemType } from './assessmentTool.js';
+import { OBJECTIVE_ITEM_TYPES, isOpenEndedItemType } from './assessmentTool.js';
+import { getIloEffectiveMode } from './bloomUtils.js';
+import { resolveScaleHeaders, normalizeCriteriaLevels, getRubricPointBandList } from './localAlignment.js';
 
 const text = (v) => escapeHtml(String(blankIfZero(v)));
 
@@ -201,43 +203,156 @@ export function buildTosReportHtml(tos, logoDataUrl, { formInfo } = {}) {
     + docFoot;
 }
 
-// ─────────────────────── Assessment Instrument (TQ & Rubrics) ───────────────────────
+// ─────────────────────── Assessment Compilation (Clean Printable) ───────────────────────
 
-const INSTRUMENT_COLS = [1400, 9555, 1900, 3000];
 const INSTRUMENT_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
 
-const INSTRUMENT_CSS = REPORT_CSS + `
-  table.inst-table { font-size: 9pt; }
-  table.inst-table td { padding: 0.5mm 1.2mm; line-height: 1.22; }
-  table.inst-table tr { page-break-inside: avoid; break-inside: avoid; }
-  table.inst-table tr.ilo-band td { background: #F3F6FA; font-weight: bold; }
-  table.inst-table tr.part-band td { background: #FAFAFC; }
-  .part-title { font-weight: bold; font-size: 9.5pt; }
-  .part-dir { font-style: italic; font-size: 9pt; color: #222; margin-top: 1px; }
-  .inst-prompt { margin-top: 2px; font-weight: normal; font-style: italic; }
-  .inst-choices { margin: 2px 0 0 12px; padding: 0; list-style: none; }
-  .inst-choices li { margin: 1px 0; }
-  .inst-meta { color: #333; font-size: 8.5pt; margin-top: 2px; }
-  .match-grid { width: 100%; border-collapse: collapse; margin-top: 3px; font-size: 8.5pt; page-break-inside: avoid; break-inside: avoid; }
-  .match-grid th, .match-grid td { border: 1px solid #999; padding: 1.5px 4px; vertical-align: top; }
-  .match-grid th { background: #F3F4F6; font-weight: bold; text-align: left; }
-  .sub-rubric { width: 100%; border-collapse: collapse; margin-top: 3px; font-size: 8pt; line-height: 1.18; page-break-inside: avoid; break-inside: avoid; }
-  .sub-rubric tr { page-break-inside: avoid; break-inside: avoid; }
-  .sub-rubric th, .sub-rubric td { border: 1px solid #888; padding: 1.5px 4px; vertical-align: top; }
-  .sub-rubric th { background: #F3F4F6; font-weight: bold; text-align: left; }
-  .answer-key-box { margin-top: 4mm; page-break-inside: avoid; break-inside: avoid; }
-  .answer-key-title { font-weight: bold; font-size: 9.5pt; margin-bottom: 1.5mm; text-transform: uppercase; border-bottom: 1px solid #000; padding-bottom: 1mm; }
-  .answer-key-list { margin: 0; padding-left: 16px; font-size: 8.5pt; line-height: 1.35; }
+const COMPILATION_CSS = `
+  @page { size: letter portrait; margin: 16mm 18mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16mm 18mm;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10pt;
+    color: #111;
+    line-height: 1.45;
+    background: #fff;
+  }
+  @media print {
+    body { padding: 0; }
+  }
+  .comp-header {
+    border-bottom: 1.5px solid #111;
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+  }
+  .comp-title {
+    font-size: 13pt;
+    font-weight: 700;
+    margin: 0 0 3px;
+    color: #111;
+  }
+  .comp-sub {
+    font-size: 9.5pt;
+    color: #333;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+  }
+  .part-heading {
+    font-size: 11pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin: 16px 0 8px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid #333;
+  }
+  .co-heading {
+    font-size: 10.5pt;
+    font-weight: 700;
+    margin: 14px 0 4px;
+    color: #111;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  .ilo-heading {
+    font-size: 9.8pt;
+    font-weight: 700;
+    margin: 10px 0 6px;
+    padding: 3px 8px;
+    background: #F3F4F6;
+    border-left: 3px solid #19282C;
+    display: flex;
+    justify-content: space-between;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  .q-block {
+    margin: 0 0 10px;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .q-stem {
+    margin: 0 0 4px;
+  }
+  .q-pts {
+    color: #444;
+    font-size: 8.8pt;
+    font-weight: 600;
+    margin-left: 4px;
+  }
+  .q-choices {
+    margin: 3px 0 0 18px;
+    padding: 0;
+    list-style: none;
+  }
+  .q-choices li {
+    margin: 1.5px 0;
+  }
+  .q-meta {
+    font-size: 8.8pt;
+    color: #444;
+    margin: 2px 0 0 18px;
+  }
+  .q-task-title {
+    font-weight: 700;
+    margin-bottom: 3px;
+  }
+  .q-instructions {
+    white-space: pre-wrap;
+    margin: 4px 0 8px;
+  }
+  table.comp-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0 10px;
+    font-size: 8.8pt;
+    line-height: 1.3;
+  }
+  table.comp-table th, table.comp-table td {
+    border: 1px solid #888;
+    padding: 4px 6px;
+    vertical-align: top;
+    text-align: left;
+  }
+  table.comp-table th {
+    background: #F3F4F6;
+    font-weight: 700;
+  }
+  table.comp-table td.c, table.comp-table th.c {
+    text-align: center;
+  }
+  table.comp-table tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .answer-key {
+    margin-top: 18px;
+    padding-top: 10px;
+    border-top: 1.5px solid #111;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .answer-key-title {
+    font-size: 10pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin: 0 0 6px;
+  }
+  .answer-key-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 9pt;
+    line-height: 1.4;
+  }
+  .answer-key-list li {
+    margin: 2px 0;
+  }
 `;
 
-export function buildAssessmentInstrumentHtml(tos, logoDataUrl, { formInfo } = {}) {
-  const baseForm = formFor(formInfo);
-  const form = {
-    ...baseForm,
-    lines: (baseForm.lines || []).map((line, idx) =>
-      idx === 1 ? { ...line, text: 'ASSESSMENT INSTRUMENT (TEST QUESTIONNAIRE & RUBRICS)' } : line
-    ),
-  };
+export function buildAssessmentInstrumentHtml(tos) {
   const outcomes = Array.isArray(tos.outcomes) ? tos.outcomes : [];
   const allItems = Array.isArray(tos.questions || tos.items) ? (tos.questions || tos.items) : [];
   const builderItems = allItems.filter((q) => q && q.source === 'builder');
@@ -246,196 +361,266 @@ export function buildAssessmentInstrumentHtml(tos, logoDataUrl, { formInfo } = {
     if (a?.id) attById[Number(a.id)] = a;
   });
 
-  const thead = `<thead>
-    <tr>
-      <th class="bold">Item / #</th>
-      <th class="bold">Question / Task &amp; Scoring Details</th>
-      <th class="bold">Points</th>
-      <th class="bold">Bloom&apos;s Level</th>
-    </tr>
-  </thead>`;
+  const period = String(tos.examPeriod || 'Midterm').trim();
+  const effectiveFormat = (period === 'Finals' && ['written', 'output', 'mixed'].includes(tos.assessmentFormat))
+    ? tos.assessmentFormat
+    : 'written';
+  const iloModes = tos.iloModes && typeof tos.iloModes === 'object' ? tos.iloModes : {};
+  const outputSpec = tos.outputSpec && typeof tos.outputSpec === 'object' ? tos.outputSpec : {};
+  const { semester, schoolYear } = splitTerm(tos);
 
-  let body = '';
-  let grandTotal = 0;
+  const writtenItemsAll = builderItems.filter((q) => (q.modeBucket || 'written') !== 'output' && q.itemType !== 'output_criterion');
+  const outputCriteria = builderItems.filter((q) => q.modeBucket === 'output' || q.itemType === 'output_criterion');
+
+  const grandTotal = builderItems.reduce((s, q) => s + (Number(q.points) || 0), 0);
   const answerKeyEntries = [];
+  let qCounter = 0;
 
-  for (const co of outcomes) {
-    const coItems = builderItems.filter((q) => q.co === co.co);
-    if (coItems.length === 0) continue;
+  let writtenHtml = '';
+  if (effectiveFormat !== 'output') {
+    for (const co of outcomes) {
+      const coIlos = (co.ilos || []).filter((ilo) => getIloEffectiveMode(effectiveFormat, iloModes, ilo) === 'written');
+      let coBodyHtml = '';
 
-    body += `<tr class="co-row keep-next">
-      <td colspan="4" class="b">${escapeHtml(co.co)}${co.description ? ' &mdash; ' + escapeHtml(co.description) : ''}</td>
-    </tr>`;
+      for (const ilo of coIlos) {
+        const iloItems = writtenItemsAll.filter((q) =>
+          (q.co === co.co && q.ilo === ilo.id) ||
+          (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId))
+        );
+        if (iloItems.length === 0) continue;
 
-    for (const ilo of (co.ilos || [])) {
-      const iloItems = builderItems.filter((q) =>
-        (q.co === co.co && q.ilo === ilo.id) ||
-        (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId))
-      );
-      if (iloItems.length === 0) continue;
+        const iloPts = iloItems.reduce((s, q) => s + (Number(q.points) || 0), 0);
+        coBodyHtml += `<div class="ilo-heading"><span>${escapeHtml(ilo.id)}</span><span>${text(iloPts)} ${iloPts === 1 ? 'pt' : 'pts'}</span></div>`;
 
-      const toolInfo = classifyAssessmentTool(ilo.assessmentTool, ilo.id);
-      const iloPts = iloItems.reduce((s, q) => s + (Number(q.points) || 0), 0);
-      grandTotal += iloPts;
+        const taskList = iloItems.filter((q) => isOpenEndedItemType(q.itemType));
 
-      const modeBadge = toolInfo.mode === 'mixed'
-        ? 'Mixed Format'
-        : toolInfo.mode === 'rubric'
-          ? 'Task / Rubric'
-          : 'Objective';
+        iloItems.forEach((item) => {
+          qCounter += 1;
+          const d = item.details || {};
+          const ptsNum = Number(item.points) || 0;
+          const ptsTag = `<span class="q-pts">(${ptsNum} ${ptsNum === 1 ? 'pt' : 'pts'})</span>`;
+          const keyLabel = `${qCounter}. (${co.co} ${ilo.id})`;
 
-      body += `<tr class="ilo-band keep-next">
-        <td colspan="2">
-          ${escapeHtml(ilo.id)}: ${escapeHtml(ilo.description || '')} &nbsp; [${escapeHtml(toolInfo.toolName)}]
-        </td>
-        <td class="c b">${text(iloPts)}</td>
-        <td class="c">${escapeHtml(modeBadge)}</td>
-      </tr>`;
+          if (isOpenEndedItemType(item.itemType)) {
+            const scoringMethod = d.scoringMethod || 'analytic';
+            const criteria = Array.isArray(d.criteria) ? d.criteria : [];
+            const holisticLevels = Array.isArray(d.holisticLevels) ? d.holisticLevels : [];
+            const instAtt = d.instructionAttachmentId ? attById[Number(d.instructionAttachmentId)] : null;
+            const rubricAtt = d.rubricAttachmentId ? attById[Number(d.rubricAttachmentId)] : null;
+            const refTaskIdx = d.rubricRef ? taskList.findIndex((t) => String(t.id) === String(d.rubricRef)) : -1;
 
-      const objItems = iloItems.filter((q) => isObjectiveItemType(q.itemType));
-      const taskItems = iloItems.filter((q) => !isObjectiveItemType(q.itemType));
+            let block = `<div class="q-block">`;
+            block += `<div class="q-stem"><b>${qCounter}.</b> ${d.title ? `<b>${escapeHtml(d.title)}</b> ` : ''}${ptsTag}</div>`;
+            if (d.instructionMode === 'file') {
+              block += `<div class="q-meta"><b>Instructions File:</b> ${escapeHtml(instAtt?.filename || 'Attached file')}</div>`;
+              if (item.instruction) block += `<div class="q-instructions">${escapeMultiline(item.instruction)}</div>`;
+            } else if (item.instruction) {
+              block += `<div class="q-instructions">${escapeMultiline(item.instruction)}</div>`;
+            }
 
-      objItems.forEach((item, idx) => {
-        const iType = OBJECTIVE_ITEM_TYPES.some((t) => t.value === item.itemType) ? item.itemType : 'multiple_choice';
-        const num = idx + 1;
-        const d = item.details || {};
-        const keyLabel = `${co.co} ${ilo.id} · Q${num}`;
-        let contentHtml = '';
-
-        if (iType === 'multiple_choice') {
-          const choices = Array.isArray(d.choices) ? d.choices.filter(Boolean) : [];
-          contentHtml += `<div>${escapeMultiline(item.instruction || '')}</div>`;
-          if (choices.length > 0) {
-            contentHtml += `<ul class="inst-choices">${choices.map((c, ci) => `<li><b>${INSTRUMENT_LETTERS[ci] || (ci + 1)}.</b> ${escapeHtml(c)}</li>`).join('')}</ul>`;
+            if (refTaskIdx >= 0) {
+              block += `<div class="q-meta"><i>Scoring Rubric: Same as Task ${refTaskIdx + 1}</i></div>`;
+            } else if (scoringMethod === 'analytic' && criteria.length > 0) {
+              const hasDescriptors = criteria.some((c) => Array.isArray(c.levels) && c.levels.some((l) => (l?.desc || '').trim()));
+              if (hasDescriptors) {
+                const rawSc = Number(d.scaleLevels) || Number(d.scaleCount) || criteria.find((c) => Array.isArray(c.levels) && c.levels.length)?.levels.length || 3;
+                const sc = [3, 4, 5].includes(rawSc) ? rawSc : 3;
+                const headers = resolveScaleHeaders(criteria, sc, d.scaleHeaderLabels);
+                block += `<table class="comp-table"><thead><tr><th>Criterion</th><th class="c">Pts</th>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>`;
+                criteria.forEach((c) => {
+                  const lvls = normalizeCriteriaLevels(c.levels, sc, headers);
+                  const bands = getRubricPointBandList(c.points, sc);
+                  block += `<tr><td><b>${escapeHtml(c.name || '')}</b>${c.description ? `<br/>${escapeHtml(c.description)}` : ''}</td><td class="c">${text(c.points)}</td>${lvls.map((lv, hi) => `<td>${bands[hi] ? `<div><b>${escapeHtml(bands[hi])}</b></div>` : ''}${escapeHtml(lv?.desc || '')}</td>`).join('')}</tr>`;
+                });
+                block += `</tbody></table>`;
+              } else {
+                block += `<table class="comp-table"><thead><tr><th style="width:30%">Criterion</th><th>Description</th><th class="c" style="width:12%">Pts</th></tr></thead><tbody>`;
+                criteria.forEach((c) => {
+                  block += `<tr><td><b>${escapeHtml(c.name || '')}</b></td><td>${escapeHtml(c.description || '')}</td><td class="c">${text(c.points)}</td></tr>`;
+                });
+                block += `</tbody></table>`;
+              }
+            } else if (scoringMethod === 'holistic' && holisticLevels.length > 0) {
+              block += `<table class="comp-table"><thead><tr><th style="width:22%">Level</th><th class="c" style="width:12%">Pts</th><th>Description</th></tr></thead><tbody>`;
+              holisticLevels.forEach((lv) => {
+                block += `<tr><td><b>${escapeHtml(lv.label || '')}</b></td><td class="c">${text(lv.points)}</td><td>${escapeHtml(lv.desc || '')}</td></tr>`;
+              });
+              block += `</tbody></table>`;
+            } else if (scoringMethod === 'rubric_file') {
+              block += `<div class="q-meta"><b>Rubric File:</b> ${escapeHtml(rubricAtt?.filename || 'Attached rubric file')}</div>`;
+            } else if (scoringMethod === 'points_guide' && d.answerGuide) {
+              answerKeyEntries.push(`<b>${escapeHtml(keyLabel)} Guide:</b> ${escapeMultiline(d.answerGuide)}`);
+            }
+            block += `</div>`;
+            coBodyHtml += block;
+            return;
           }
-          if (d.answerKey) answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(d.answerKey)}`);
-        } else if (iType === 'true_false') {
-          contentHtml += `<div>________ ${escapeMultiline(item.instruction || '')}</div>`;
-          if (d.answerKey) {
-            const corr = d.tfModified && d.answerKey === 'False' && d.correction ? ` (Correction: ${escapeHtml(d.correction)})` : '';
-            answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(d.answerKey)}${corr}`);
-          }
-        } else if (iType === 'identification') {
-          contentHtml += `<div>${escapeMultiline(item.instruction || '')}</div>`;
-          const acc = Array.isArray(d.acceptedAnswers) ? d.acceptedAnswers.filter(Boolean) : [];
-          const ansTxt = acc.length > 0 ? acc.join(' / ') : (d.answerKey || '');
-          if (ansTxt) answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(ansTxt)}`);
-        } else if (iType === 'matching') {
-          const pairs = Array.isArray(d.pairs) ? d.pairs.filter((p) => p?.prompt || p?.answer) : [];
-          const distractors = Array.isArray(d.distractors) ? d.distractors.filter(Boolean) : [];
-          const colB = [...pairs.map((p) => p.answer), ...distractors];
-          if (item.instruction) contentHtml += `<div>${escapeMultiline(item.instruction)}</div>`;
-          const maxRows = Math.max(pairs.length, colB.length);
-          contentHtml += `<table class="match-grid"><thead><tr><th style="width:50%">Column A</th><th style="width:50%">Column B</th></tr></thead><tbody>`;
-          for (let r = 0; r < maxRows; r++) {
-            const left = pairs[r] ? `${r + 1}. ${escapeHtml(pairs[r].prompt || '')}` : '';
-            const right = colB[r] ? `${INSTRUMENT_LETTERS[r] || r + 1}. ${escapeHtml(colB[r])}` : '';
-            contentHtml += `<tr><td>${left}</td><td>${right}</td></tr>`;
-          }
-          contentHtml += `</tbody></table>`;
-          if (pairs.length > 0) {
-            const mapStr = pairs.map((_, pi) => `${pi + 1}-${INSTRUMENT_LETTERS[pi] || pi + 1}`).join(', ');
-            answerKeyEntries.push(`<b>${escapeHtml(keyLabel)} (Matching):</b> ${escapeHtml(mapStr)}`);
-          }
-        } else if (iType === 'enumeration') {
-          const answers = Array.isArray(d.answers) ? d.answers.filter(Boolean) : [];
-          contentHtml += `<div>${escapeMultiline(item.instruction || '')}</div>`;
-          contentHtml += `<div class="inst-meta">(${answers.length} required ${d.anyOrder !== false ? '· any order' : '· in order'} · ${text(d.pointsPerAnswer || 1)} pt each)</div>`;
-          if (answers.length > 0) {
-            answerKeyEntries.push(`<b>${escapeHtml(keyLabel)} (Enumeration):</b> ${escapeHtml(answers.join('; '))}`);
-          }
-        }
 
-        body += `<tr>
-          <td class="c">${num}</td>
-          <td>${contentHtml}</td>
-          <td class="c">${text(item.points)}</td>
-          <td class="c">${escapeHtml(item.cognitiveLevel || '')}</td>
-        </tr>`;
-      });
+          const iType = OBJECTIVE_ITEM_TYPES.some((t) => t.value === item.itemType) ? item.itemType : 'multiple_choice';
+          let block = `<div class="q-block">`;
 
-      // Non-Objective Tasks
-      taskItems.forEach((item, tIdx) => {
-        const d = item.details || {};
-        const scoringMethod = d.scoringMethod || 'analytic';
-        const criteria = Array.isArray(d.criteria) ? d.criteria : [];
-        const holisticLevels = Array.isArray(d.holisticLevels) ? d.holisticLevels : [];
-        const instAtt = d.instructionAttachmentId ? attById[Number(d.instructionAttachmentId)] : null;
-        const rubricAtt = d.rubricAttachmentId ? attById[Number(d.rubricAttachmentId)] : null;
-        const refTaskIdx = d.rubricRef ? taskItems.findIndex((t) => String(t.id) === String(d.rubricRef)) : -1;
-
-        let contentHtml = '';
-        if (d.title) contentHtml += `<div><b>${escapeHtml(d.title)}</b></div>`;
-
-        if (d.instructionMode === 'file') {
-          contentHtml += `<div class="inst-meta"><b>Instructions File:</b> ${escapeHtml(instAtt?.filename || 'Attached file')}</div>`;
-          if (item.instruction) contentHtml += `<div>${escapeMultiline(item.instruction)}</div>`;
-        } else {
-          contentHtml += `<div>${escapeMultiline(item.instruction || '')}</div>`;
-        }
-
-        if (refTaskIdx >= 0) {
-          contentHtml += `<div class="inst-meta"><b>Scoring Rubric:</b> Shared with Task ${refTaskIdx + 1}</div>`;
-        } else if (scoringMethod === 'analytic' && criteria.length > 0) {
-          const hasDescriptors = criteria.some((c) => Array.isArray(c.levels) && c.levels.some((l) => (l?.desc || '').trim()));
-          if (hasDescriptors && Array.isArray(criteria[0]?.levels) && criteria[0].levels.length > 0) {
-            const headers = criteria[0].levels.map((l) => l.label);
-            contentHtml += `<table class="sub-rubric"><thead><tr><th>Criterion</th><th>Pts</th>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>`;
-            criteria.forEach((c) => {
-              const lvls = Array.isArray(c.levels) ? c.levels : [];
-              contentHtml += `<tr><td><b>${escapeHtml(c.name || '')}</b>${c.description ? `<br/><span>${escapeHtml(c.description)}</span>` : ''}</td><td class="c">${text(c.points)}</td>${headers.map((h, hi) => `<td>${escapeHtml(lvls[hi]?.desc || '')}</td>`).join('')}</tr>`;
-            });
-            contentHtml += `</tbody></table>`;
-          } else {
-            contentHtml += `<table class="sub-rubric"><thead><tr><th style="width:32%">Criterion</th><th>What is assessed</th><th style="width:12%">Pts</th></tr></thead><tbody>`;
-            criteria.forEach((c) => {
-              contentHtml += `<tr><td><b>${escapeHtml(c.name || '')}</b></td><td>${escapeHtml(c.description || '')}</td><td class="c">${text(c.points)}</td></tr>`;
-            });
-            contentHtml += `</tbody></table>`;
+          if (iType === 'multiple_choice') {
+            const choices = Array.isArray(d.choices) ? d.choices.filter(Boolean) : [];
+            block += `<div class="q-stem"><b>${qCounter}.</b> ${escapeMultiline(item.instruction || '')} ${ptsTag}</div>`;
+            if (choices.length > 0) {
+              block += `<ul class="q-choices">${choices.map((c, ci) => `<li><b>${INSTRUMENT_LETTERS[ci] || (ci + 1)}.</b> ${escapeHtml(c)}</li>`).join('')}</ul>`;
+            }
+            if (d.answerKey) answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(d.answerKey)}`);
+          } else if (iType === 'true_false') {
+            block += `<div class="q-stem"><b>${qCounter}.</b> ________ ${escapeMultiline(item.instruction || '')} ${ptsTag}</div>`;
+            if (d.answerKey) {
+              const corr = d.tfModified && d.answerKey === 'False' && d.correction ? ` (Correction: ${escapeHtml(d.correction)})` : '';
+              answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(d.answerKey)}${corr}`);
+            }
+          } else if (iType === 'identification') {
+            block += `<div class="q-stem"><b>${qCounter}.</b> ${escapeMultiline(item.instruction || '')} ${ptsTag}</div>`;
+            const acc = Array.isArray(d.acceptedAnswers) ? d.acceptedAnswers.filter(Boolean) : [];
+            const ansTxt = acc.length > 0 ? acc.join(' / ') : (d.answerKey || '');
+            if (ansTxt) answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(ansTxt)}`);
+          } else if (iType === 'matching') {
+            const pairs = Array.isArray(d.pairs) ? d.pairs.filter((p) => p?.prompt || p?.answer) : [];
+            const distractors = Array.isArray(d.distractors) ? d.distractors.filter(Boolean) : [];
+            const taggedColB = [
+              ...pairs.map((p, idx) => ({ text: p.answer || '', pairIdx: idx })),
+              ...distractors.map((txt) => ({ text: txt, pairIdx: -1 }))
+            ];
+            // Deterministically shuffle Column B so printable exams aren't trivially 1-A, 2-B, 3-C...
+            if (taggedColB.length >= 2) {
+              let seed = 2166136261;
+              const seedStr = `${item.id || ''}|${item.instruction || ''}|${taggedColB.map((x) => x.text).join('|')}`;
+              for (let si = 0; si < seedStr.length; si++) {
+                seed ^= seedStr.charCodeAt(si);
+                seed = Math.imul(seed, 16777619);
+              }
+              for (let si = taggedColB.length - 1; si > 0; si--) {
+                seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+                const sj = seed % (si + 1);
+                const tmp = taggedColB[si];
+                taggedColB[si] = taggedColB[sj];
+                taggedColB[sj] = tmp;
+              }
+              // Guarantee it isn't left in exact identity order when >= 2 pairs exist
+              const stillIdentity = pairs.length >= 2 && pairs.every((_, pi) => taggedColB[pi]?.pairIdx === pi);
+              if (stillIdentity) {
+                const first = taggedColB.shift();
+                taggedColB.push(first);
+              }
+            }
+            block += `<div class="q-stem"><b>${qCounter}.</b> ${escapeMultiline(item.instruction || 'Match Column A with Column B.')} ${ptsTag}</div>`;
+            const maxRows = Math.max(pairs.length, taggedColB.length);
+            block += `<table class="comp-table"><thead><tr><th style="width:50%">Column A</th><th style="width:50%">Column B</th></tr></thead><tbody>`;
+            for (let r = 0; r < maxRows; r++) {
+              const left = pairs[r] ? `${r + 1}. ${escapeHtml(pairs[r].prompt || '')}` : '';
+              const right = taggedColB[r] ? `${INSTRUMENT_LETTERS[r] || r + 1}. ${escapeHtml(taggedColB[r].text)}` : '';
+              block += `<tr><td>${left}</td><td>${right}</td></tr>`;
+            }
+            block += `</tbody></table>`;
+            if (pairs.length > 0) {
+              const mapStr = pairs.map((_, pi) => {
+                const foundIdx = taggedColB.findIndex((b) => b.pairIdx === pi);
+                const letter = foundIdx >= 0 ? (INSTRUMENT_LETTERS[foundIdx] || (foundIdx + 1)) : '?';
+                return `${pi + 1}-${letter}`;
+              }).join(', ');
+              answerKeyEntries.push(`<b>${escapeHtml(keyLabel)} (Matching):</b> ${escapeHtml(mapStr)}`);
+            }
+          } else if (iType === 'enumeration') {
+            const answers = Array.isArray(d.answers) ? d.answers.filter(Boolean) : [];
+            block += `<div class="q-stem"><b>${qCounter}.</b> ${escapeMultiline(item.instruction || '')} ${ptsTag}</div>`;
+            block += `<div class="q-meta">(${answers.length} required${d.anyOrder !== false ? ' · any order' : ' · in order'})</div>`;
+            if (answers.length > 0) {
+              answerKeyEntries.push(`<b>${escapeHtml(keyLabel)} (Enumeration):</b> ${escapeHtml(answers.join('; '))}`);
+            }
           }
-        } else if (scoringMethod === 'holistic' && holisticLevels.length > 0) {
-          contentHtml += `<table class="sub-rubric"><thead><tr><th style="width:22%">Level</th><th style="width:12%">Pts</th><th>Performance Description</th></tr></thead><tbody>`;
-          holisticLevels.forEach((lv) => {
-            contentHtml += `<tr><td><b>${escapeHtml(lv.label || '')}</b></td><td class="c">${text(lv.points)}</td><td>${escapeHtml(lv.desc || '')}</td></tr>`;
-          });
-          contentHtml += `</tbody></table>`;
-        } else if (scoringMethod === 'rubric_file') {
-          contentHtml += `<div class="inst-meta"><b>Scoring Rubric File:</b> ${escapeHtml(rubricAtt?.filename || 'Attached rubric file')}</div>`;
-        } else if (scoringMethod === 'points_guide') {
-          contentHtml += `<div class="inst-meta"><b>Scoring:</b> ${text(item.points)} pts (Points + Answer Guide)</div>`;
-          if (d.answerGuide) {
-            answerKeyEntries.push(`<b>${escapeHtml(`${co.co} ${ilo.id} · Task ${tIdx + 1}`)} (Guide):</b><br/>${escapeMultiline(d.answerGuide)}`);
-          }
-        }
 
-        body += `<tr>
-          <td class="c">Task ${tIdx + 1}</td>
-          <td>${contentHtml}</td>
-          <td class="c">${text(item.points)}</td>
-          <td class="c">${escapeHtml(item.cognitiveLevel || '')}</td>
-        </tr>`;
-      });
+          block += `</div>`;
+          coBodyHtml += block;
+        });
+      }
+
+      if (coBodyHtml) {
+        writtenHtml += `<div class="co-heading">${escapeHtml(co.co)}</div>${coBodyHtml}`;
+      }
     }
   }
 
-  body += `<tr class="total-row">
-    <td colspan="2" class="r b">Total In-App Assessment Points</td>
-    <td class="c b">${text(grandTotal)}</td>
-    <td></td>
-  </tr>`;
+  let outputHtml = '';
+  if (effectiveFormat !== 'written' && outputCriteria.length > 0) {
+    const outTotal = outputCriteria.reduce((s, c) => s + (Number(c.points) || 0), 0);
+    const instAtt = outputSpec.instructionAttachmentId ? attById[Number(outputSpec.instructionAttachmentId)] : null;
+    const rubricAtt = outputSpec.rubricAttachmentId ? attById[Number(outputSpec.rubricAttachmentId)] : null;
+    const hasMatrix = outputCriteria.some((c) => Array.isArray(c.details?.levels) && c.details.levels.some((l) => (l?.desc || '').trim()));
+
+    outputHtml += `<div class="part-heading">${effectiveFormat === 'mixed' ? 'Part II: Performance / Output' : 'Performance / Output'} (${text(outTotal)} pts)</div>`;
+    if (outputSpec.title) {
+      outputHtml += `<div class="q-task-title">${escapeHtml(outputSpec.title)}</div>`;
+    }
+    if (outputSpec.instructionMode === 'file') {
+      outputHtml += `<div class="q-meta" style="margin-left:0"><b>Instructions File:</b> ${escapeHtml(instAtt?.filename || 'Attached file')}</div>`;
+      if (outputSpec.instructions) outputHtml += `<div class="q-instructions">${escapeMultiline(outputSpec.instructions)}</div>`;
+    } else if (outputSpec.instructions) {
+      outputHtml += `<div class="q-instructions">${escapeMultiline(outputSpec.instructions)}</div>`;
+    }
+    if (rubricAtt) {
+      outputHtml += `<div class="q-meta" style="margin-left:0"><b>Scoring Rubric File:</b> ${escapeHtml(rubricAtt.filename || 'Attached rubric file')}</div>`;
+    }
+
+    if (hasMatrix) {
+      const rawOutSc = Number(outputSpec.scaleLevels) || outputCriteria.find((c) => Array.isArray(c.details?.levels) && c.details.levels.length)?.details.levels.length || 3;
+      const outSc = [3, 4, 5].includes(rawOutSc) ? rawOutSc : 3;
+      const headers = resolveScaleHeaders(outputCriteria.map((c) => c.details || {}), outSc, outputSpec.scaleHeaderLabels);
+      outputHtml += `<table class="comp-table"><thead><tr><th>Criterion</th><th class="c">CO · ILO</th><th class="c">Pts</th>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>`;
+      outputCriteria.forEach((c) => {
+        const d = c.details || {};
+        const lvls = normalizeCriteriaLevels(d.levels, outSc, headers);
+        const bands = getRubricPointBandList(c.points, outSc);
+        outputHtml += `<tr><td><b>${escapeHtml(d.criterionName || c.instruction || '')}</b>${d.description ? `<br/>${escapeHtml(d.description)}` : ''}</td><td class="c">${escapeHtml(c.co || '')} ${escapeHtml(c.ilo || '')}</td><td class="c">${text(c.points)}</td>${lvls.map((lv, hi) => `<td>${bands[hi] ? `<div><b>${escapeHtml(bands[hi])}</b></div>` : ''}${escapeHtml(lv?.desc || '')}</td>`).join('')}</tr>`;
+      });
+      outputHtml += `</tbody></table>`;
+    } else {
+      outputHtml += `<table class="comp-table"><thead><tr><th style="width:28%">Criterion</th><th>What is Assessed</th><th class="c" style="width:14%">CO · ILO</th><th class="c" style="width:10%">Pts</th></tr></thead><tbody>`;
+      outputCriteria.forEach((c) => {
+        const d = c.details || {};
+        outputHtml += `<tr><td><b>${escapeHtml(d.criterionName || c.instruction || '')}</b></td><td>${escapeHtml(d.description || '')}</td><td class="c">${escapeHtml(c.co || '')} ${escapeHtml(c.ilo || '')}</td><td class="c">${text(c.points)}</td></tr>`;
+      });
+      outputHtml += `</tbody></table>`;
+    }
+  }
+
+  const partsBody = effectiveFormat === 'mixed' && writtenHtml
+    ? `<div class="part-heading">Part I: Written Exam</div>${writtenHtml}${outputHtml}`
+    : `${writtenHtml}${outputHtml}`;
 
   const answerKeyHtml = answerKeyEntries.length > 0
-    ? `<div class="answer-key-box">
-        <div class="answer-key-title">Answer Key &amp; Grading Guide (Instructor Reference)</div>
-        <ol class="answer-key-list">${answerKeyEntries.map((entry) => `<li>${entry}</li>`).join('')}</ol>
+    ? `<div class="answer-key">
+        <div class="answer-key-title">Answer Key &amp; Grading Guide</div>
+        <ul class="answer-key-list" style="list-style:none;padding-left:0">${answerKeyEntries.map((entry) => `<li>${entry}</li>`).join('')}</ul>
       </div>`
     : '';
 
-  return docHead(docTitle(tos, 'Assessment Instrument'), INSTRUMENT_CSS)
-    + flowPage(logoDataUrl, form, {
-      firstOnly: detailsLines(tos),
-      table: `<table class="flow-table form-table inst-table">${colgroup(INSTRUMENT_COLS)}${thead}<tbody>${body}</tbody></table>`,
-      tail: answerKeyHtml + signatureBlock(tos.signatories),
-    })
-    + docFoot;
+  const courseLine = [tos.courseCode, tos.courseName].filter(Boolean).join(' — ');
+  const metaParts = [
+    `${period} Assessment Compilation`,
+    semester,
+    schoolYear ? `SY ${schoolYear}` : '',
+    `Total: ${grandTotal} pts`
+  ].filter(Boolean);
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(docTitle(tos, 'Assessment Compilation'))}</title>
+  <style>${COMPILATION_CSS}</style>
+</head>
+<body data-paginated="1">
+  <div class="comp-root">
+    <div class="comp-header">
+      <h1 class="comp-title">${escapeHtml(courseLine || 'Assessment Compilation')}</h1>
+      <div class="comp-sub">${metaParts.map((m) => `<span>${escapeHtml(m)}</span>`).join('<span>&middot;</span>')}</div>
+    </div>
+    ${partsBody || '<p>No in-app assessment items available.</p>'}
+    ${answerKeyHtml}
+  </div>
+</body>
+</html>`;
 }

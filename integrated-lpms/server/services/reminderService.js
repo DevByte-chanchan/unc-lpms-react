@@ -20,7 +20,7 @@ const { computeWorkflowState } = require('../utils/workflowRules');
 const { createNotification } = require('./notifyService');
 const { sendMail, currentMode } = require('./mailer');
 const { yearsRule, healthCounts, healthText } = require('../utils/referenceHealth');
-const { deriveLearningPlanDeadline } = require('../utils/deadlineHelper');
+const { deriveLearningPlanDeadline, deriveTosDeadline } = require('../utils/deadlineHelper');
 
 const BEFORE_DUE = [7, 3, 1, 0];
 const OVERDUE_EVERY_DAYS = 3;
@@ -120,6 +120,62 @@ const buildSubmissionDueUnsubmittedNotice = ({ courseCode, classesStartDate, sub
     emailText,
   };
 };
+
+/**
+ * Calendar-driven TOS reminder triggers anchored on `midterm_exam` / `final_exam`:
+ * - 2 weeks ahead (14 days before exam): remind instructor to create & submit TOS by (exam - 7 days)
+ * - 1 week ahead (7 days before exam): notify instructor if still not submitted
+ */
+const tosReminderWindow = (examDateRaw, today, examPeriod = 'Midterm') => {
+  const isFinals = String(examPeriod || 'Midterm').trim().toLowerCase().startsWith('final');
+  const periodMock = isFinals ? { final_exam: examDateRaw } : { midterm_exam: examDateRaw };
+  const tos = deriveTosDeadline(periodMock, isFinals ? 'Finals' : 'Midterm');
+  if (!tos.examDate || !today) {
+    return {
+      examDate: null,
+      submissionDueDate: null,
+      advanceReminderDate: null,
+      daysToExam: null,
+      sendTwoWeeksAhead: false,
+      sendSubmissionDueUnsubmitted: false,
+    };
+  }
+  const daysToExam = daysUntil(tos.examDate, today);
+  return {
+    examDate: tos.examDate,
+    submissionDueDate: tos.submissionDueDate,
+    advanceReminderDate: tos.advanceReminderDate,
+    daysToExam,
+    sendTwoWeeksAhead: daysToExam <= 14 && daysToExam > 7,
+    sendSubmissionDueUnsubmitted: daysToExam <= 7,
+  };
+};
+
+const buildTosTwoWeeksAheadNotice = ({ courseCode, examPeriod = 'Midterm', examDate, submissionDueDate, termLabel = '' }) => {
+  const duePretty = formatCalendarDay(submissionDueDate);
+  const examPretty = formatCalendarDay(examDate);
+  const periodName = String(examPeriod || 'Midterm').trim().toLowerCase().startsWith('final') ? 'Final' : 'Midterm';
+  const termPhrase = termLabel ? ` (${termLabel})` : '';
+  const emailText = `${periodName} exams${termPhrase} begin on ${examPretty}; please create and submit your ${periodName} Table of Specifications by ${duePretty} (1 week before the exam) so your Program Head or Dean has 1 week for approval`;
+  return {
+    title: `${courseCode}: Prepare ${periodName} TOS`,
+    message: `${courseCode} — ${periodName} exams${termPhrase} start on ${examPretty}. Please create and submit your ${periodName} TOS by ${duePretty} (1 week before the exam) to leave 1 week for approval.`,
+    emailText,
+  };
+};
+
+const buildTosSubmissionDueUnsubmittedNotice = ({ courseCode, examPeriod = 'Midterm', examDate, submissionDueDate, termLabel = '' }) => {
+  const duePretty = formatCalendarDay(submissionDueDate);
+  const examPretty = formatCalendarDay(examDate);
+  const periodName = String(examPeriod || 'Midterm').trim().toLowerCase().startsWith('final') ? 'Final' : 'Midterm';
+  const termPhrase = termLabel ? ` (${termLabel})` : '';
+  const emailText = `your ${periodName} Table of Specifications${termPhrase} has not yet been submitted as of the ${duePretty} deadline (1 week before the exam on ${examPretty}); submit now so it can be approved before exam day`;
+  return {
+    title: `${courseCode}: ${periodName} TOS Not Yet Submitted`,
+    message: `${courseCode} — Your ${periodName} TOS${termPhrase} has not been submitted yet as of the ${duePretty} deadline (1 week before the exam on ${examPretty}). Submit immediately so it can be approved before exam day.`,
+    emailText,
+  };
+};
 const someCodes = (codes, shown = 3) => codes.slice(0, shown).join(', ') + (codes.length > shown ? ` +${codes.length - shown} more` : '');
 const everyMultiple = (n, limit) => Number.isInteger(n) && n >= limit && n % limit === 0;
 const plural = (n, word = 'learning plan') => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -195,6 +251,9 @@ const loadPlans = async () => {
       termLabel: period?.label || (off.semester && off.school_year ? `${off.semester} SY ${off.school_year}` : ''),
       periodStatus: period?.status || null,
       classesStartDate: lp.classesStartDate,
+      midtermExamDate: dayOf(period?.midterm_exam),
+      finalExamDate: dayOf(period?.final_exam),
+      learningPlanApproved: Boolean(off.approved_at),
       submissionDueDate: lp.submissionDueDate || dayOf(deadline?.syllabus_due),
       advanceReminderDate: lp.advanceReminderDate,
       headId: Number(off.program?.program_head_id || off.program?.stakeholder_id) || null,
@@ -226,6 +285,8 @@ const runReminders = async ({ now = new Date(), env = process.env, log = () => {
     day: clock.day,
     twoWeeksAheadNotices: 0,
     submissionDueNotices: 0,
+    tosTwoWeeksAheadNotices: 0,
+    tosSubmissionDueNotices: 0,
     startNotices: 0,
     sent: 0,
     quiet: 0,
@@ -422,6 +483,59 @@ const runReminders = async ({ now = new Date(), env = process.env, log = () => {
       `${plural(e.count)} ${e.count === 1 ? 'is' : 'are'} waiting for your review`, e.link);
     result.approverReminders += 1;
   }
+
+  // 7. TOS calendar reminders (2 weeks before exam: remind instructor to create TOS;
+  //    1 week before exam: notify instructor if still not submitted)
+  const lpApprovedPlans = plans.filter((p) => p.learningPlanApproved && !p.carried && p.periodStatus !== 'Closed' && p.instructorId && p.instructorActive);
+  if (lpApprovedPlans.length > 0 && db.TosStatus) {
+    const offIds = lpApprovedPlans.map((p) => p.offeringId);
+    const tosRows = await db.TosStatus.findAll({ where: { pc_offering_id: { [Op.in]: offIds } }, raw: true }).catch(() => []);
+    const tosByKey = new Map(tosRows.map((r) => [`${r.pc_offering_id}:${r.exam_period}`, r]));
+    for (const p of lpApprovedPlans) {
+      if (paused.has(p.offeringId)) continue;
+      const midRow = tosByKey.get(`${p.offeringId}:Midterm`) || null;
+      const finRow = tosByKey.get(`${p.offeringId}:Finals`) || null;
+      const periodsToCheck = [
+        { examPeriod: 'Midterm', examDate: p.midtermExamDate, row: midRow, unlocked: true },
+        { examPeriod: 'Finals', examDate: p.finalExamDate, row: finRow, unlocked: Boolean(midRow && midRow.status === 'approved') },
+      ];
+      for (const item of periodsToCheck) {
+        if (!item.unlocked || !item.examDate) continue;
+        const st = String(item.row?.status || 'draft').toLowerCase();
+        if (st === 'pending' || st === 'approved') continue;
+        const win = tosReminderWindow(item.examDate, clock.day, item.examPeriod);
+        const tosLink = `/instructor/tos/${p.offeringId}?period=${encodeURIComponent(item.examPeriod)}`;
+        if (win.sendTwoWeeksAhead) {
+          if (await claim(`tos:${p.offeringId}:${item.examPeriod}`, 'tos-two-weeks-ahead', win.advanceReminderDate)) {
+            const notice = buildTosTwoWeeksAheadNotice({
+              courseCode: p.courseCode,
+              examPeriod: item.examPeriod,
+              examDate: win.examDate,
+              submissionDueDate: win.submissionDueDate,
+              termLabel: p.termLabel,
+            });
+            await notify(p.instructorId, 'Instructor', 'reminder', notice.title, notice.message, tosLink, p.offeringId, p.academicPeriodId);
+            if (mailOn() && p.instructorEmail) await email(p.instructorEmail, p.courseCode, notice.emailText);
+            result.tosTwoWeeksAheadNotices += 1;
+          }
+        } else if (win.sendSubmissionDueUnsubmitted) {
+          if (await claim(`tos:${p.offeringId}:${item.examPeriod}`, 'tos-submission-due-unsubmitted', win.submissionDueDate)) {
+            const notice = buildTosSubmissionDueUnsubmittedNotice({
+              courseCode: p.courseCode,
+              examPeriod: item.examPeriod,
+              examDate: win.examDate,
+              submissionDueDate: win.submissionDueDate,
+              termLabel: p.termLabel,
+            });
+            await notify(p.instructorId, 'Instructor', 'reminder', notice.title, notice.message, tosLink, p.offeringId, p.academicPeriodId);
+            if (mailOn() && p.instructorEmail) await email(p.instructorEmail, p.courseCode, notice.emailText);
+            result.tosSubmissionDueNotices += 1;
+          }
+        }
+      }
+    }
+  }
+
   return result;
 };
 
@@ -461,4 +575,7 @@ module.exports = {
   learningPlanReminderWindow,
   buildTwoWeeksAheadNotice,
   buildSubmissionDueUnsubmittedNotice,
+  tosReminderWindow,
+  buildTosTwoWeeksAheadNotice,
+  buildTosSubmissionDueUnsubmittedNotice,
 };

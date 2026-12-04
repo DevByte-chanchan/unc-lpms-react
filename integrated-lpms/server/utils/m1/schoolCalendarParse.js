@@ -29,8 +29,9 @@
  *    "May to Jun" (no day) is kept as text only.
  *  - Exam fields take the FIRST day.
  *  - A field that isn't found stays empty. Nothing is guessed.
- *  - Two final exams (Graduating / Undergrad): Undergrad by default, the other
- *    offered as an alternative.
+ *  - Two final exams (Graduating / Undergrad): Graduating by default (earlier
+ *    date, since TOS is needed before graduating exams), with Undergrad offered
+ *    as an alternative.
  */
 const { calendarOrderError } = require('./schoolCalendar.js');
 
@@ -377,6 +378,7 @@ const FIELD_PATTERNS = {
   final_exam: [
     new RegExp(W + '(?<!semi-? ?)final exam(ination)?s?' + E),
     new RegExp(W + '(?<!semi-? ?)finals' + E),
+    new RegExp(W + 'graduating exam(ination)?s?' + E),
   ],
   last_day: [
     new RegExp(W + 'last day of class(es)?' + E),
@@ -390,7 +392,7 @@ const FUZZY_PHRASES = {
   prelim_exam: [['prelim', 'examination'], ['preliminary', 'examination'], ['prelim', 'exam']],
   midterm_exam: [['midterm', 'examination'], ['midterm', 'exam']],
   semifinal_exam: [['semi-final', 'examination'], ['semifinal', 'examination'], ['semi', 'final', 'examination']],
-  final_exam: [['final', 'examination'], ['final', 'exam']],
+  final_exam: [['final', 'examination'], ['final', 'exam'], ['graduating', 'examination'], ['graduating', 'exam']],
   last_day: [['last', 'day', 'of', 'classes']],
 };
 const allow = (w) => (w.length <= 3 ? 0 : w.length <= 6 ? 1 : 2);
@@ -429,7 +431,7 @@ function fieldOfEvent(event, { lenient = false } = {}) {
 function finalAudience(event) {
   const t = norm(event);
   if (/under\s*-?\s*grad/.test(t)) return 'Undergrad';
-  if (/graduating|graduate/.test(t)) return 'Graduating';
+  if (/graduat/.test(t)) return 'Graduating';
   return null;
 }
 
@@ -523,7 +525,10 @@ function fieldsFor(parsed, semester, { schoolYear = null, purpose = 'create', so
     if (!list.length) continue;
     let pick = list[0];
     if (f === 'final_exam' && list.length > 1) {
-      pick = list.find((c) => c.audience === 'Undergrad') || list.find((c) => c.audience !== 'Graduating') || list[0];
+      // Prefer the Graduating final exam (or the earlier date if unlabeled),
+      // because TOS is needed before graduating students take their final exams.
+      pick = list.find((c) => c.audience === 'Graduating')
+        || list.slice().sort((a, b) => a.day.localeCompare(b.day))[0];
     }
     set(f, pick.day, pick.text);
     const others = list.filter((c) => c !== pick && c.day !== pick.day);

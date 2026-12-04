@@ -32,10 +32,10 @@ test('the same dates as deadlineHelper: learning plan and TOS 7 days before thei
   assert.deepEqual(settings, { learning_plan: 7, tos: 7, questionnaire: 7, program_head_review: 7 });
   assert.deepEqual(items.map((i) => [i.item, i.anchor, i.due_date, i.overdue_date]), [
     ['learning_plan', 'start_of_classes', '2026-08-03', '2026-08-10'],
-    ['tos_midterm', 'midterm', '2026-09-28', '2026-09-29'],
-    ['tos_final', 'final', '2026-11-30', '2026-12-01'],
-    ['questionnaire_midterm', 'midterm', '2026-09-28', '2026-09-29'],
-    ['questionnaire_final', 'final', '2026-11-30', '2026-12-01'],
+    ['tos_midterm', 'midterm', '2026-09-28', '2026-10-05'],
+    ['tos_final', 'final', '2026-11-30', '2026-12-07'],
+    ['questionnaire_midterm', 'midterm', '2026-09-28', '2026-10-05'],
+    ['questionnaire_final', 'final', '2026-11-30', '2026-12-07'],
   ]);
   assert.equal(items[0].due_date, deriveLearningPlanDeadline(CALENDAR).deadlineDate);
   assert.equal(items[0].overdue_date, deriveLearningPlanDeadline(CALENDAR).overdueDate);

@@ -10,6 +10,7 @@ const {
   computeTermDeadlines,
   isDeadlineOverdue,
   isLearningPlanOverdue,
+  isTosOverdue,
 } = require('../../utils/deadlineHelper');
 
 test('Learning Plan schedule: 2wk advance reminder, 1wk submission deadline, classes_start overdue threshold', () => {
@@ -46,7 +47,7 @@ test('Missing classes_start / exam dates return null deadlines and are never ove
   assert.equal(isDeadlineOverdue(empty.midtermTos.deadline, 'Draft'), false);
 });
 
-test('TOS deadlines are 7 days before midterm_exam and final_exam, respecting deadline_override', () => {
+test('TOS schedule: 2wk advance reminder, 1wk submission deadline, exam-day overdue threshold, respecting deadline_override', () => {
   const period = {
     classes_start: '2026-08-10',
     midterm_exam: '2026-10-05',
@@ -54,8 +55,17 @@ test('TOS deadlines are 7 days before midterm_exam and final_exam, respecting de
   };
   const mid = deriveTosDeadline(period, 'Midterm');
   const fin = deriveTosDeadline(period, 'Finals');
+  assert.equal(mid.advanceReminderDate, '2026-09-21');
   assert.equal(mid.deadlineDate, '2026-09-28');
+  assert.equal(mid.submissionDueDate, '2026-09-28');
+  assert.equal(mid.examDate, '2026-10-05');
+  assert.equal(mid.overdueDate, '2026-10-05');
+  assert.equal(mid.overdueAt, new Date('2026-10-05T00:00:00+08:00').toISOString());
+
+  assert.equal(fin.advanceReminderDate, '2026-11-23');
   assert.equal(fin.deadlineDate, '2026-11-30');
+  assert.equal(fin.examDate, '2026-12-07');
+  assert.equal(fin.overdueDate, '2026-12-07');
 
   const override = deriveTosDeadline(period, 'Midterm', {
     deadline_override: '2026-10-01T23:59:59+08:00',
@@ -90,16 +100,29 @@ test('Learning Plan overdue rule: 1-week approval window before classes_start is
   assert.equal(isLearningPlanOverdue(lp, true, atClassesStart), false);
 });
 
-test('TOS overdue rule: Asia/Manila end-of-day boundary (approved up to TOS deadline day)', () => {
-  const { deadline } = deriveTosDeadline({ midterm_exam: '2026-10-05' }, 'Midterm'); // due 2026-09-28
+test('TOS overdue rule: 1-week approval window before exam is NOT overdue; reaching exam day IS overdue whether with instructor or PH/Dean unless approved', () => {
+  const tos = deriveTosDeadline({ midterm_exam: '2026-10-05' }, 'Midterm'); // 2wk=Sep 21, submit by Sep 28, exam=Oct 5
 
-  assert.equal(isDeadlineOverdue(deadline, 'Draft', new Date('2026-09-28T23:59:59+08:00')), false);
-  assert.equal(isDeadlineOverdue(deadline, 'Pending', new Date('2026-09-28T23:59:59+08:00')), false);
+  const onSubmitDue = new Date('2026-09-28T23:59:59+08:00');
+  const midApprovalWeek = new Date('2026-10-01T12:00:00+08:00');
+  const nightBeforeExam = new Date('2026-10-04T23:59:59+08:00');
+  for (const t of [onSubmitDue, midApprovalWeek, nightBeforeExam]) {
+    assert.equal(isTosOverdue(tos, 'draft', t), false);
+    assert.equal(isTosOverdue(tos, 'pending', t), false);
+    assert.equal(isTosOverdue(tos, 'returned', t), false);
+  }
 
-  const nextDay = new Date('2026-09-29T00:00:00+08:00');
-  assert.equal(isDeadlineOverdue(deadline, 'Draft', nextDay), true);
-  assert.equal(isDeadlineOverdue(deadline, 'Pending', nextDay), true);
-  assert.equal(isDeadlineOverdue(deadline, 'Returned', nextDay), true);
-  assert.equal(isDeadlineOverdue(deadline, 'Approved', nextDay), false);
-  assert.equal(isDeadlineOverdue(deadline, true, nextDay), false);
+  // Reached exam day (2026-10-05 00:00:00+08:00) -> OVERDUE if still on instructor (draft/returned) OR with PH/Dean (pending)
+  const atExamDay = new Date('2026-10-05T00:00:00+08:00');
+  assert.equal(isTosOverdue(tos, 'draft', atExamDay), true);
+  assert.equal(isTosOverdue(tos, 'pending', atExamDay), true);
+  assert.equal(isTosOverdue(tos, 'returned', atExamDay), true);
+  assert.equal(isTosOverdue('2026-10-05', 'pending', atExamDay), true);
+
+  // Approved TOS -> NEVER overdue
+  assert.equal(isTosOverdue(tos, 'approved', atExamDay), false);
+  assert.equal(isTosOverdue(tos, true, new Date('2026-10-12T10:00:00+08:00')), false);
+
+  // Legacy isDeadlineOverdue helper still works for explicit date checks
+  assert.equal(isDeadlineOverdue(tos.deadline, 'draft', new Date('2026-09-29T00:00:00+08:00')), true);
 });

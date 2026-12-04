@@ -5,8 +5,10 @@ const db = require('../../models');
 const {
   normalizeExamPeriod,
   loadOfferingTosRecord,
+  buildPeriodOutcomes,
   canUserAccessOfferingTos,
 } = require('../../services/tos/tosService');
+const { getAllowedCognitiveLevels } = require('../../utils/tos/bloomUtils');
 
 function sortItemsByStoredOrder(rows) {
   return [...rows].sort((a, b) => {
@@ -32,6 +34,7 @@ function serializeItem(row) {
     examPeriod: plain.exam_period,
     iloId: plain.ilo_id ? Number(plain.ilo_id) : null,
     iloItem: plain.iloItem || null,
+    modeBucket: plain.mode_bucket === 'output' ? 'output' : 'written',
     attachmentId: plain.attachment_id ? Number(plain.attachment_id) : null,
     source: plain.source === 'builder' ? 'builder' : 'file',
     itemType: plain.item_type || null,
@@ -88,23 +91,28 @@ async function saveItems(req, res, next) {
 
   const items = Array.isArray(req.body) ? req.body : [];
 
-  // Pre-flight Bloom's & points validation
+  // Pre-flight Bloom's & points validation (uses COAEP extracted Bloom's + 1 level below per ILO)
+  const periodOutcomes = await buildPeriodOutcomes(pcOfferingId, period);
+  const allowedByIloId = new Map();
+  for (const co of periodOutcomes) {
+    for (const iloObj of (co.ilos || [])) {
+      allowedByIloId.set(Number(iloObj.id), iloObj.allowedCognitiveLevels || getAllowedCognitiveLevels(iloObj));
+    }
+  }
+
   for (const item of items) {
-    const ilo = item.ilo;
-    if (item.points !== undefined && item.points !== null) {
+    if (item.points !== undefined && item.points !== null && item.points !== '') {
       const pts = Number(item.points);
       if (!Number.isInteger(pts) || pts < 0) {
         return res.status(400).json({ error: `Invalid points value: ${item.points}` });
       }
     }
-    if (ilo === 'ILO1' && !['Remembering', 'Understanding'].includes(item.cognitiveLevel)) {
-      return res.status(400).json({ error: `Invalid cognitive level for ILO1: ${item.cognitiveLevel}` });
-    }
-    if (ilo === 'ILO2' && !['Applying', 'Analyzing'].includes(item.cognitiveLevel)) {
-      return res.status(400).json({ error: `Invalid cognitive level for ILO2: ${item.cognitiveLevel}` });
-    }
-    if (ilo === 'ILO3' && !['Evaluating', 'Creating'].includes(item.cognitiveLevel)) {
-      return res.status(400).json({ error: `Invalid cognitive level for ILO3: ${item.cognitiveLevel}` });
+    const allowedLevels = (item.iloId && allowedByIloId.get(Number(item.iloId)))
+      || (item.ilo ? getAllowedCognitiveLevels(item.ilo) : null);
+    if (allowedLevels && item.cognitiveLevel && !allowedLevels.includes(item.cognitiveLevel)) {
+      return res.status(400).json({
+        error: `Invalid cognitive level "${item.cognitiveLevel}" for this ILO (allowed: ${allowedLevels.join(', ')})`,
+      });
     }
   }
 
@@ -138,8 +146,14 @@ async function saveItems(req, res, next) {
           return res.status(400).json({ error: `Assessment item ${item.id} does not belong to this scope` });
         }
         if (item.iloId && existing.ilo_id && Number(existing.ilo_id) !== Number(item.iloId)) {
-          await t.rollback();
-          return res.status(400).json({ error: `Assessment item ${item.id} does not match existing ILO scope` });
+          const isOutputCriterion =
+            period === 'Finals'
+            && (existing.mode_bucket === 'output' || item.modeBucket === 'output' || item.itemType === 'output_criterion')
+            && allowedByIloId.has(Number(item.iloId));
+          if (!isOutputCriterion) {
+            await t.rollback();
+            return res.status(400).json({ error: `Assessment item ${item.id} does not match existing ILO scope` });
+          }
         }
         incomingIds.push(item.id);
       }
@@ -174,8 +188,11 @@ async function saveItems(req, res, next) {
         ? item.detailsJson
         : (item.details && typeof item.details === 'object' ? JSON.stringify(item.details) : null);
 
+      const normalizedModeBucket = (period === 'Finals' && item.modeBucket === 'output') ? 'output' : 'written';
+      const defaultCog = (item.iloId && allowedByIloId.get(Number(item.iloId))?.[0]) || 'Remembering';
       const recordPayload = {
         ilo_id: item.iloId ? Number(item.iloId) : null,
+        mode_bucket: normalizedModeBucket,
         source: normalizedSource,
         attachment_id: normalizedAttachmentId ? Number(normalizedAttachmentId) : null,
         item_type: item.itemType || null,
@@ -183,7 +200,7 @@ async function saveItems(req, res, next) {
         instruction: item.instruction || item.question || '',
         points: parseInt(item.points, 10) || 0,
         span: parseInt(item.span, 10) || 1,
-        cognitive_level: item.cognitiveLevel || 'Remembering',
+        cognitive_level: item.cognitiveLevel || defaultCog,
       };
 
       let savedId;

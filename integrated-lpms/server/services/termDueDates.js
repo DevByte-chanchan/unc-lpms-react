@@ -68,8 +68,9 @@ function computeDeadlines(period) {
       due = lp.deadlineDate;
       overdue = lp.overdueDate;
     } else {
-      due = deriveTosDeadline(period, it.anchor === 'final' ? 'Finals' : 'Midterm').deadlineDate;
-      overdue = due ? dueDateFrom(due, -1) : null;
+      const tosInfo = deriveTosDeadline(period, it.anchor === 'final' ? 'Finals' : 'Midterm');
+      due = tosInfo.deadlineDate;
+      overdue = tosInfo.overdueDate;
     }
     return {
       item: it.item,

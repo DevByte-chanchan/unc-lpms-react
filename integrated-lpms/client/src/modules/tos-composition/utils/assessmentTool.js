@@ -1,15 +1,15 @@
 /**
- * Classifies a COAEP assessment tool name into its primary authoring mode:
- *  - 'objective': Closed-ended Objective Test Questionnaire (MC, True/False, Identification, Matching, Enumeration)
- *  - 'rubric':    Open-ended / Performance Non-Objective Assessment (Task + Analytic/Holistic/File Rubric or Points + Guide)
- *  - 'mixed':     Explicitly combines both Objective and Non-Objective components (e.g., "Written Exam: Objective & Essay")
+ * Unified Written Exam & Finals Output item types and helpers.
+ * COAEP assessment_tool classification has been removed from TOS per Dean guidelines.
  */
 
-const OBJECTIVE_EXPLICIT = /\b(objective[\s-]*type|multiple[\s-]*choice|identification|true[\s/]*false|matching[\s-]*type|enumeration|quiz)\b/i;
+import {
+    BLOOM_ORDER,
+    extractBloomTag,
+    getAllowedCognitiveLevels as getAllowedCognitiveLevelsFromBloom
+} from './bloomUtils.js';
 
-const RUBRIC_KEYWORDS = /\b(rubric|essay|practical|practicum|lab|laboratory|diagram|prototype|wirefram\w*|project|report|defense|case[\s-]*study|presentation|simulation|portfolio|demo|demonstration|coding|configur\w*|troubleshoot\w*|design|modeling|modelling|document\w*|plan|review|tuning|dashboard|pipeline|playbook|task|persona|empathy|card[\s-]*sorting|heuristic|exercise|proof|workflow|architecture|analysis|system|module|application|integration|implementation|script|solution|deliverable|artifact|benchmark|framework|proposal|package|crud|software|code|refactor\w*|audit|evaluation|critique|capstone|activity)\b/i;
-
-const OBJECTIVE_SECONDARY = /\b(written|exam|test|worksheet|problem[\s-]*set|query[\s-]*exam|assessment)\b/i;
+export { BLOOM_ORDER, extractBloomTag };
 
 export const OBJECTIVE_ITEM_TYPES = [
     { value: 'multiple_choice', label: 'Multiple Choice' },
@@ -19,7 +19,24 @@ export const OBJECTIVE_ITEM_TYPES = [
     { value: 'enumeration', label: 'Enumeration' }
 ];
 
+export const ESSAY_ITEM_TYPE = {
+    value: 'essay',
+    label: 'Essay'
+};
+
+export const TASK_OUTPUT_ITEM_TYPE = {
+    value: 'non_objective_task',
+    label: 'Task / Output'
+};
+
+export const WRITTEN_ITEM_TYPES = [
+    ...OBJECTIVE_ITEM_TYPES,
+    ESSAY_ITEM_TYPE,
+    TASK_OUTPUT_ITEM_TYPE
+];
+
 export const ALL_OBJECTIVE_TYPES = new Set(OBJECTIVE_ITEM_TYPES.map(t => t.value));
+export const OPEN_ENDED_TYPES = new Set(['essay', 'non_objective_task', 'rubric_criterion', 'essay_open_ended', 'task_output']);
 
 export const TASK_SCORING_METHODS = [
     { value: 'analytic', label: 'Analytic rubric' },
@@ -37,104 +54,21 @@ export const DEFAULT_PART_DIRECTIONS = {
     enumeration: 'List the required answers for each item.'
 };
 
-export const NON_OBJECTIVE_SUBTYPES = [
-    'Essay',
-    'Practical / Lab Task',
-    'Diagram / Design',
-    'Case Study / Report',
-    'Project / Performance'
-];
-
-export function inferNonObjectiveSubtype(toolName = '') {
-    const t = String(toolName || '').toLowerCase();
-    if (/\bessay\b/.test(t)) return 'Essay';
-    if (/\b(diagram|wirefram|prototype|design|model|persona|empathy|card[\s-]*sorting|flowchart|architecture)\b/.test(t)) return 'Diagram / Design';
-    if (/\b(practical|practicum|lab|laboratory|coding|code|configur|troubleshoot|tuning|deployment|simulation|exercise|implementation|script|refactor)\b/.test(t)) return 'Practical / Lab Task';
-    if (/\b(case[\s-]*study|report|heuristic|review|document|specification|plan|audit|evaluation|analysis|critique|benchmark|proposal)\b/.test(t)) return 'Case Study / Report';
-    return 'Project / Performance';
-}
-
-export function classifyAssessmentTool(toolName = '', iloLabel = '') {
-    const clean = String(toolName || '').trim();
-    const iloNorm = String(iloLabel || '').trim().toUpperCase();
-    const isHigherOrderIlo = iloNorm === 'ILO2' || iloNorm === 'ILO3';
-
-    if (!clean) {
-        if (isHigherOrderIlo) {
-            return {
-                mode: 'rubric',
-                toolName: 'Performance / Rubric-Based Assessment',
-                shortLabel: 'Non-Objective',
-                badgeLabel: 'Non-Objective · Project / Performance',
-                defaultSubtype: 'Project / Performance',
-                expectedHint: 'Task prompt(s) with rubric or scoring guide aligned to the ILO.'
-            };
+export function getAllowedCognitiveLevels(iloOrLabel, rawDescription = '') {
+    if (iloOrLabel && typeof iloOrLabel === 'object') {
+        if (Array.isArray(iloOrLabel.allowedCognitiveLevels) && iloOrLabel.allowedCognitiveLevels.length > 0) {
+            return iloOrLabel.allowedCognitiveLevels;
         }
-        return {
-            mode: 'objective',
-            toolName: 'Objective-Type Assessment',
-            shortLabel: 'Objective',
-            badgeLabel: 'Objective · Test Questions',
-            defaultSubtype: null,
-            expectedHint: 'Closed-ended objective questions (Multiple Choice, True/False, Identification, Matching, Enumeration).'
-        };
+        return getAllowedCognitiveLevelsFromBloom({
+            bloomLevel: iloOrLabel.bloomLevel || iloOrLabel.bloom_level || null,
+            description: iloOrLabel.rawDescription || iloOrLabel.description || '',
+            id: iloOrLabel.id || iloOrLabel.iloLabel || ''
+        });
     }
-
-    const hasExplicitObj = OBJECTIVE_EXPLICIT.test(clean);
-    const hasRubric = RUBRIC_KEYWORDS.test(clean);
-    const hasSecondaryObj = OBJECTIVE_SECONDARY.test(clean);
-    const hasMixedJoiner = /(\+|&|\band\b|\bwith\b|\/)/i.test(clean);
-
-    let mode = isHigherOrderIlo ? 'rubric' : 'objective';
-    if (hasExplicitObj && hasRubric && hasMixedJoiner) {
-        mode = 'mixed';
-    } else if (hasExplicitObj) {
-        mode = 'objective';
-    } else if (hasRubric) {
-        mode = 'rubric';
-    } else if (hasSecondaryObj) {
-        mode = 'objective';
-    }
-
-    if (mode === 'mixed') {
-        const subtype = inferNonObjectiveSubtype(clean);
-        return {
-            mode: 'mixed',
-            toolName: clean,
-            shortLabel: 'Mixed',
-            badgeLabel: 'Mixed · Questions & Tasks',
-            defaultSubtype: subtype,
-            expectedHint: `Combines objective questions and non-objective tasks aligned to "${clean}".`
-        };
-    }
-
-    if (mode === 'rubric') {
-        const subtype = inferNonObjectiveSubtype(clean);
-        return {
-            mode: 'rubric',
-            toolName: clean,
-            shortLabel: 'Non-Objective',
-            badgeLabel: `Non-Objective · ${subtype}`,
-            defaultSubtype: subtype,
-            expectedHint: `Task prompt(s) with rubric or scoring guide aligned to "${clean}".`
-        };
-    }
-
-    return {
-        mode: 'objective',
-        toolName: clean,
-        shortLabel: 'Objective',
-        badgeLabel: 'Objective · Test Questions',
-        defaultSubtype: null,
-        expectedHint: `Closed-ended objective items aligned to "${clean}".`
-    };
-}
-
-export function getAllowedCognitiveLevels(iloId) {
-    if (iloId === 'ILO1') return ['Remembering', 'Understanding'];
-    if (iloId === 'ILO2') return ['Applying', 'Analyzing'];
-    if (iloId === 'ILO3') return ['Evaluating', 'Creating'];
-    return ['Remembering', 'Understanding', 'Applying', 'Analyzing', 'Evaluating', 'Creating'];
+    return getAllowedCognitiveLevelsFromBloom({
+        description: rawDescription || '',
+        id: typeof iloOrLabel === 'string' ? iloOrLabel : ''
+    });
 }
 
 export function sumRubricCriteriaPoints(criteria = []) {
@@ -143,5 +77,67 @@ export function sumRubricCriteriaPoints(criteria = []) {
 }
 
 export function isObjectiveItemType(itemType) {
-    return OBJECTIVE_ITEM_TYPES.some(t => t.value === itemType);
+    return ALL_OBJECTIVE_TYPES.has(itemType);
+}
+
+export function isOpenEndedItemType(itemType) {
+    return OPEN_ENDED_TYPES.has(itemType);
+}
+
+export function isEssayItemType(itemType) {
+    return itemType === 'essay' || itemType === 'essay_open_ended';
+}
+
+export function getItemTypeLabel(itemType) {
+    if (itemType === 'output_criterion') return 'Output Rubric Criterion';
+    if (isEssayItemType(itemType)) return ESSAY_ITEM_TYPE.label;
+    if (OPEN_ENDED_TYPES.has(itemType)) return TASK_OUTPUT_ITEM_TYPE.label;
+    const found = OBJECTIVE_ITEM_TYPES.find(t => t.value === itemType);
+    return found ? found.label : 'Multiple Choice';
+}
+
+/**
+ * Recommends default AI Suggest item type(s) grounded to what the ILO
+ * statement actually asks students to do and its Bloom's level.
+ */
+export function recommendTypesForIlo(iloDescription = '', bloomLevel = '') {
+    const text = String(iloDescription || '').toLowerCase();
+    const level = String(bloomLevel || '').toLowerCase();
+
+    const taskOutputVerb = /\b(develop|build|create|design|construct|implement|produce|code|program|prototype|model|architect|integrate|demonstrate|present|perform|simulate|configure)\b/i.test(text);
+    const essayVerb = /\b(explain|discuss|compare|contrast|evaluate|justify|defend|critique|analyze|analyse|diagnose|interpret|argue|reflect|propose)\b/i.test(text);
+    const recallVerb = /\b(define|list|enumerate|identify|name|state|recall|label|match|recognize|distinguish|describe)\b/i.test(text);
+
+    if (taskOutputVerb || level === 'creating') {
+        return {
+            defaultTypes: ['non_objective_task'],
+            reason: 'This outcome asks students to create or apply a hands-on output — Task / Output fits well, or choose any format you prefer.'
+        };
+    }
+
+    if (essayVerb && ['analyzing', 'evaluating'].includes(level)) {
+        return {
+            defaultTypes: ['essay'],
+            reason: 'This outcome asks students to analyze or evaluate — Essay fits well, or pick any other item type.'
+        };
+    }
+
+    if (essayVerb) {
+        return {
+            defaultTypes: ['multiple_choice', 'essay'],
+            reason: 'This outcome asks students to explain or compare ideas — Multiple Choice or Essay both work well.'
+        };
+    }
+
+    if (recallVerb) {
+        return {
+            defaultTypes: ['multiple_choice', 'identification'],
+            reason: 'This outcome focuses on identifying or describing key concepts — select any item type(s) you want.'
+        };
+    }
+
+    return {
+        defaultTypes: ['multiple_choice'],
+        reason: 'Select one or more item types below to match how you want to assess this outcome.'
+    };
 }

@@ -111,21 +111,16 @@ function parseDetailsJson(raw) {
   }
 }
 
-export async function fetchItems(pcOfferingId, period = ACTIVE_PERIOD) {
-  const res = await fetch(`${BASE}/${encodeURIComponent(pcOfferingId)}/${encodeURIComponent(period)}/items`, {
-    credentials: 'include',
-    headers: authHeaders(),
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.map((item) => ({
+function normalizeItemFromServer(item) {
+  return {
     id: item.id,
     iloId: item.iloId,
     iloItem: item.iloItem || null,
     attachmentId: item.attachmentId ?? null,
     source: item.source === 'builder' ? 'builder' : 'file',
+    modeBucket: item.modeBucket || (item.itemType === 'output_criterion' ? 'output' : 'written'),
     itemType: item.itemType || null,
-    details: parseDetailsJson(item.detailsJson),
+    details: parseDetailsJson(item.detailsJson ?? item.details),
     instruction: item.instruction || '',
     question: item.instruction || '',
     rubricItem: '',
@@ -133,7 +128,17 @@ export async function fetchItems(pcOfferingId, period = ACTIVE_PERIOD) {
     span: item.span || 1,
     cognitiveLevel: cogToFrontend(item.cognitiveLevel) || '',
     rubricRows: [],
-  }));
+  };
+}
+
+export async function fetchItems(pcOfferingId, period = ACTIVE_PERIOD) {
+  const res = await fetch(`${BASE}/${encodeURIComponent(pcOfferingId)}/${encodeURIComponent(period)}/items`, {
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return Array.isArray(data) ? data.map(normalizeItemFromServer) : [];
 }
 
 export async function saveItems(pcOfferingId, period, items) {
@@ -150,6 +155,7 @@ export async function saveItems(pcOfferingId, period, items) {
       ilo: item.ilo || null,
       attachmentId: isBuilder ? null : (item.attachmentId ?? null),
       source: isBuilder ? 'builder' : 'file',
+      modeBucket: item.modeBucket || (item.itemType === 'output_criterion' ? 'output' : 'written'),
       itemType: item.itemType || null,
       detailsJson: JSON.stringify(mergedDetails),
       instruction: item.instruction || item.question || '',
@@ -165,7 +171,8 @@ export async function saveItems(pcOfferingId, period, items) {
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`saveItems failed: ${res.status}`);
-  return await res.json();
+  const saved = await res.json();
+  return Array.isArray(saved) ? saved.map(normalizeItemFromServer) : [];
 }
 
 export async function fetchStatus(pcOfferingId, period = ACTIVE_PERIOD) {
@@ -241,11 +248,14 @@ export async function resolveComment(pcOfferingId, period, id, resolved) {
   return await res.json();
 }
 
-export const uploadAttachment = async (pcOfferingId, period, iloId, file, role = 'assessment') => {
+export const uploadAttachment = async (pcOfferingId, period, iloId, file, role = 'assessment', modeBucket = null) => {
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('iloId', iloId);
+  if (iloId !== null && iloId !== undefined && iloId !== '') {
+    formData.append('iloId', iloId);
+  }
   if (role) formData.append('role', role);
+  if (modeBucket) formData.append('modeBucket', modeBucket);
 
   const res = await fetch(`${BASE}/${encodeURIComponent(pcOfferingId)}/${encodeURIComponent(period)}/attachments`, {
     method: 'POST',
@@ -358,6 +368,41 @@ export async function checkTosAlignment(payload) {
   });
   if (!res.ok) {
     let errMsg = 'Failed to run pre-submit alignment check';
+    try {
+      const errData = await res.json();
+      if (errData?.error) errMsg = errData.error;
+    } catch { /* ignore */ }
+    throw new Error(errMsg);
+  }
+  return await res.json();
+}
+
+export async function suggestOutputRubric(payload) {
+  const res = await fetch(`${AI_BASE}/suggest-output-rubric`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    let errMsg = 'Failed to generate AI output rubric suggestions';
+    try {
+      const errData = await res.json();
+      if (errData?.error) errMsg = errData.error;
+    } catch { /* ignore */ }
+    throw new Error(errMsg);
+  }
+  return await res.json();
+}
+
+export async function issueTosNte(pcOfferingId, period) {
+  const res = await fetch(`${BASE}/${encodeURIComponent(pcOfferingId)}/${encodeURIComponent(period)}/issue-nte`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    let errMsg = 'Failed to issue Notice to Explain';
     try {
       const errData = await res.json();
       if (errData?.error) errMsg = errData.error;

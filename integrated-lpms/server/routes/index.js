@@ -479,6 +479,7 @@ router.get('/tos/attachments/download/:filename', requireAuth, tosAttachmentsCtr
 
 router.get('/tos/courses/:pcOfferingId/:period/status', requireAuth, tosWorkflowCtrl.getStatus);
 router.put('/tos/courses/:pcOfferingId/:period/status', requireAuth, tosLockGuard, tosWorkflowCtrl.updateStatus);
+router.post('/tos/courses/:pcOfferingId/:period/issue-nte', requireAuth, tosWorkflowCtrl.issueNte);
 
 router.get('/tos/courses/:pcOfferingId/:period/comments', requireAuth, tosWorkflowCtrl.listComments);
 router.post('/tos/courses/:pcOfferingId/:period/comments', requireAuth, tosLockGuard, tosWorkflowCtrl.createComment);

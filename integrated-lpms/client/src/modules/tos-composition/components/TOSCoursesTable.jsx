@@ -11,7 +11,7 @@ import { usePeriod } from '../../../shared/period.jsx';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
 import { TosRowBadges, LockedNote } from './TosStatusBadges.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
-import { isDeadlineOverdue } from '../../../shared/deadlines.js';
+import { isTosOverdue } from '../../../shared/deadlines.js';
 
 const TOSCoursesTable = () => {
     const fit = useTableFit();
@@ -77,6 +77,9 @@ const TOSCoursesTable = () => {
         }
     }, [location.state, location.search]);
     const [examType, setExamType] = useState(location.state?.examType || 'Midterm');
+    useEffect(() => {
+        if (location.state?.examType) setExamType(location.state.examType);
+    }, [location.state?.examType]);
     const schoolYear = currentPeriod?.school_year || '';
     const semester = currentPeriod?.semester || '1st Semester';
     const [searchQuery, setSearchQuery] = useState('');
@@ -87,11 +90,21 @@ const TOSCoursesTable = () => {
 
     const mappedCourses = courses.map(c => {
         const tos = examType === 'Midterm' ? c.midtermTos : c.finalsTos;
+        const lock = examType === 'Midterm' ? c.midtermLock : c.finalsLock;
         const deadline = examType === 'Midterm' ? c.midtermDeadline : c.finalsDeadline;
+        const overdueAt = examType === 'Midterm'
+            ? (c.midtermOverdueAt || tos?.overdueAt || c.midtermExamDate || tos?.examDate)
+            : (c.finalsOverdueAt || tos?.overdueAt || c.finalsExamDate || tos?.examDate);
         const openComments = examType === 'Midterm' ? (c.midtermOpenComments || 0) : (c.finalsOpenComments || 0);
         const returnCount = tos?.returnCount || 0;
         const status = tos ? tos.status : 'draft';
-        const isOverdue = isDeadlineOverdue(deadline, status);
+        const isOverdue = !lock?.locked && isTosOverdue(overdueAt, status);
+        const isSubmittedLate = Boolean(
+            (status === 'pending' || status === 'approved') &&
+            tos?.submittedAt &&
+            deadline &&
+            new Date(tos.submittedAt).getTime() > new Date(deadline).getTime()
+        );
         const fmt = (ts) => {
             if (!ts) return '';
             const d = new Date(ts);
@@ -104,6 +117,9 @@ const TOSCoursesTable = () => {
             openComments,
             returnCount,
             isOverdue,
+            isSubmittedLate,
+            nteIssuedAt: tos?.nteIssuedAt || null,
+            nteIssuedByName: tos?.nteIssuedByName || null,
             dateAssigned: fmt(c.dateAssigned || c.created_at) || '',
             update: fmt(c.updatedAt || c.updated_at) || '',
             dateSubmitted: tos ? fmt(tos.submittedAt) : '',
@@ -133,7 +149,7 @@ const TOSCoursesTable = () => {
         const code = row ? row.code : rowOrCode;
         const name = row ? row.name : courseName;
         if (exportingRowId) return;
-        setExportingRowId(code || 'export');
+        setExportingRowId(row?.pcOfferingId || code || 'export');
         try {
             const file = await buildTosExportFiles({
                 row,
@@ -181,7 +197,7 @@ const TOSCoursesTable = () => {
     const lockFor = (row) => (examType === 'Midterm' ? row.midtermLock : row.finalsLock);
     const reviewerOf = (row) => row.reviewerName || (row.reviewerRole === 'dean' ? row.deanName : row.programHeadName) || 'Reviewer';
     const actionLabel = (row) => (row.status === 'draft' ? 'Compose' : row.status === 'returned' ? 'Revise' : 'View');
-    const exportLabel = (row) => (exportingRowId && exportingRowId === row.code ? 'Exporting…' : 'Export');
+    const exportLabel = (row) => (exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code) ? 'Exporting…' : 'Export');
 
     // Row actions in the Learning Plan list's button style: the main action solid, View outlined.
     const rowActions = (row) => {
@@ -284,7 +300,7 @@ const TOSCoursesTable = () => {
                         </thead>
                         <tbody>
                         {!errorMsg && filteredCourses.map((row, index) => (
-                            <tr key={index}>
+                            <tr key={row.pcOfferingId || index}>
                                 <td className={dt.cDate}>{shortDate(nonDraft ? row.dateSubmitted : row.dateAssigned)}</td>
                                 <td className={dt.cMain} title={`${row.code} — ${row.name}`}>
                                     <TwoLine primary={renderCourseCodeWithOverdue(row)} secondary={row.name} />
@@ -316,7 +332,7 @@ const TOSCoursesTable = () => {
                         const lock = lockFor(row);
                         const link = tosLink(row);
                         return (
-                            <div key={index} className={styles.gridCard}>
+                            <div key={row.pcOfferingId || index} className={styles.gridCard}>
                                 <div className={styles.cardMain}>
                                     <div className={styles.cardHeader}>
                                         {renderCourseCodeWithOverdue(row)}
@@ -328,7 +344,7 @@ const TOSCoursesTable = () => {
                                     {showReviewer && (
                                         <div className={tos.cardMeta}>{selectedStatus === 'returned' ? 'Returned by' : 'Approved by'} {reviewerOf(row)}</div>
                                     )}
-                                    {(selectedStatus === 'returned' || (selectedStatus === 'pending' && row.returnCount >= 1)) && (
+                                    {(selectedStatus === 'returned' || (selectedStatus === 'pending' && row.returnCount >= 1) || row.isSubmittedLate || Boolean(row.nteIssuedAt)) && (
                                         <div className={tos.cardBadges}><TosRowBadges row={row} selectedStatus={selectedStatus} long includeOverdue={false} /></div>
                                     )}
                                     <div className={styles.cardFooter}>

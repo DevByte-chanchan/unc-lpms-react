@@ -6,7 +6,6 @@ const ALIGNMENT_CATEGORIES = [
     { key: 'co', label: 'CO', fullName: 'Course Outcome' },
     { key: 'ilo', label: 'ILO', fullName: 'Intended Learning Outcome' },
     { key: 'topics', label: 'Topics', fullName: 'Syllabus Topics' },
-    { key: 'coaep', label: 'COAEP', fullName: 'Assessment Format' },
     { key: 'bloom', label: "Bloom's", fullName: 'Cognitive Level' },
     { key: 'scoring', label: 'Scoring', fullName: 'Scoring Rigor & Fairness' }
 ];
@@ -92,7 +91,7 @@ export const AlignmentStatusPill = ({
                 type="button"
                 className={`${styles.statusTrigger} ${cls} ${compact ? styles.statusTriggerCompact : ''}`}
                 onClick={onClick}
-                title="Toggle 6-category alignment scorecard"
+                title="Toggle 5-category alignment scorecard"
             >
                 {overall === 'aligned'
                     ? <CheckCircle size={12} />
@@ -167,7 +166,7 @@ const AiAlignmentPanel = ({
             <div className={styles.aiCompactStrip} style={{ borderColor: '#E5E7EB', background: '#F9FAFB', color: '#4B5563' }}>
                 <div className={styles.aiCompactLeft}>
                     <Loader size={13} className={styles.spin} style={{ color: '#4F46E5' }} />
-                    <span>Checking alignment with outcomes, topics, format, and points…</span>
+                    <span>Checking alignment with outcomes, topics, Bloom&apos;s, and points…</span>
                 </div>
             </div>
         );
@@ -202,13 +201,12 @@ const AiAlignmentPanel = ({
         co: 'aligned',
         ilo: 'aligned',
         topics: 'aligned',
-        coaep: result.coaepCheck?.status === 'mismatch' ? 'mismatch' : 'aligned',
         bloom: 'aligned',
         scoring: 'aligned'
     };
     const categoryNotes = result.categoryNotes || {};
 
-    const allAligned = !isOutdated && overall === 'aligned' && findings.length === 0 && Object.values(categories).every(v => v === 'aligned');
+    const allAligned = !isOutdated && overall === 'aligned' && findings.length === 0 && ALIGNMENT_CATEGORIES.every(c => (categories[c.key] || 'aligned') === 'aligned');
     const selectedNote = activeCat
         ? (categoryNotes[activeCat] || findings.find(f => f.category === activeCat)?.message || `${CATEGORY_FULL[activeCat]}: ${categories[activeCat] || 'aligned'}.`)
         : '';

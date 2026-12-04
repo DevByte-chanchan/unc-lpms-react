@@ -45,14 +45,28 @@ function handleTosUpload(req, res, next) {
   });
 }
 
+function decodeUploadFilename(raw) {
+  const s = String(raw || '');
+  if (!s) return s;
+  // Multer decodes multipart headers as Latin-1; repair UTF-8 mojibake (e.g. "CAÃ\x91ESO" -> "CAÑESO")
+  if (/[ÃÂâ]/.test(s)) {
+    try {
+      const fixed = Buffer.from(s, 'latin1').toString('utf8');
+      if (fixed && !fixed.includes('\uFFFD')) return fixed;
+    } catch { /* keep original */ }
+  }
+  return s;
+}
+
 function serializeAttachment(row) {
   const plain = typeof row.toJSON === 'function' ? row.toJSON() : row;
   return {
     id: Number(plain.id),
     pcOfferingId: Number(plain.pc_offering_id),
     examPeriod: plain.exam_period,
-    iloId: Number(plain.ilo_id),
-    filename: plain.filename,
+    iloId: plain.ilo_id ? Number(plain.ilo_id) : null,
+    modeBucket: plain.mode_bucket === 'output' ? 'output' : 'written',
+    filename: decodeUploadFilename(plain.filename),
     filepath: plain.filepath,
     type: plain.type,
     role: plain.role || 'assessment',
@@ -109,13 +123,26 @@ async function uploadAttachment(req, res, next) {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
-    const { iloId, type, role } = req.body;
-    const safeRole = ['assessment', 'task_instructions', 'task_rubric'].includes(role) ? role : 'assessment';
+    const { iloId, type, role, modeBucket } = req.body;
+    const safeRole = [
+      'assessment',
+      'task_instructions',
+      'task_rubric',
+      'output_instructions',
+      'output_rubric',
+    ].includes(role) ? role : 'assessment';
+    const parsedIloId = iloId != null && String(iloId).trim() !== '' && Number.isInteger(Number(iloId)) && Number(iloId) > 0
+      ? Number(iloId)
+      : null;
+    const safeModeBucket = (period === 'Finals' && (modeBucket === 'output' || safeRole.startsWith('output_')))
+      ? 'output'
+      : 'written';
     const attachment = await db.TosIloAttachment.create({
       pc_offering_id: pcOfferingId,
       exam_period: period,
-      ilo_id: parseInt(iloId, 10),
-      filename: req.file.originalname,
+      ilo_id: parsedIloId,
+      mode_bucket: safeModeBucket,
+      filename: decodeUploadFilename(req.file.originalname),
       filepath: req.file.filename,
       type: type === 'non-objective' ? 'non-objective' : 'objective',
       role: safeRole,
@@ -172,7 +199,7 @@ async function replaceAttachment(req, res, next) {
     }
 
     const oldFilepath = attachment.filepath;
-    attachment.filename = req.file.originalname;
+    attachment.filename = decodeUploadFilename(req.file.originalname);
     attachment.filepath = req.file.filename;
     attachment.size = req.file.size;
     await attachment.save();

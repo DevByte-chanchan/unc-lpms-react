@@ -38,6 +38,7 @@ import {
   calendarChecks, calendarRows, manilaToday, nextCalendarDate, progressText, termProgress, termWeeks,
 } from '../services/termCalendar.js';
 import SchoolCalendarFill, { SchoolCalendarLink } from '../components/SchoolCalendarFill.jsx';
+import ConfirmModal from '../components/ConfirmModal.jsx';
 import { deptColor, tint } from '../../../shared/deptColors.js';
 import PlannedTermNote from '../components/PlannedTermNote.jsx';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
@@ -800,6 +801,7 @@ const AcademicTerms = () => {
   const [pastEditBuf, setPastEditBuf] = React.useState({ semester: '1', ...BLANK_TERM_DATES });
   const [saving, setSaving] = React.useState(false);
   const [error,  setError]  = React.useState(null);
+  const [confirmPastSave, setConfirmPastSave] = React.useState(null);
   // Dates filled from the uploaded school calendar ("from calendar" tags), per form.
   const [editFromCal,   setEditFromCal]   = React.useState(() => new Set());
   const [updateFromCal, setUpdateFromCal] = React.useState(() => new Set());
@@ -1014,30 +1016,61 @@ const AcademicTerms = () => {
   };
 
   // ── Past term: Edit (most recent only) / View ────────────────────
+  const willReopenPastTerm = (p, buf) => {
+    if (!p || p.status !== 'Closed' || p.is_active) return false;
+    const end = buf.end_date ? String(buf.end_date).slice(0, 10) : '';
+    const start = buf.start_date ? String(buf.start_date).slice(0, 10) : '';
+    if (!end || today > end) return false;
+    if (start && today < start) return false;
+    return true;
+  };
   const startPastEdit = (p) => {
     setPastEditBuf({ semester: p.semester || '1', ...termDatesOf(p) });
+    setConfirmPastSave(null);
     setError(null);
     setFocus('past-edit-' + p.id);
   };
-  const savePastEdit = async (p) => {
+  const requestPastSave = (p) => {
+    if (pastEditBuf.start_date && pastEditBuf.end_date && pastEditBuf.end_date < pastEditBuf.start_date) {
+      setError('End date must be on or after start date.'); return;
+    }
     if (pastChecks.orderIssue) { setError(pastChecks.orderIssue.message); return; }
+    // Require confirmation when saving edits to a past term (especially if extended).
+    if (p.status !== 'Upcoming') {
+      setConfirmPastSave(p);
+      return;
+    }
+    savePastEdit(p);
+  };
+  const savePastEdit = async (p) => {
+    if (pastEditBuf.start_date && pastEditBuf.end_date && pastEditBuf.end_date < pastEditBuf.start_date) {
+      setConfirmPastSave(null);
+      setError('End date must be on or after start date.'); return;
+    }
+    if (pastChecks.orderIssue) { setConfirmPastSave(null); setError(pastChecks.orderIssue.message); return; }
     setSaving(true); setError(null);
     try {
       const newSem   = pastEditBuf.semester || p.semester;
       const newLabel = formatPeriodLabel({ school_year: p.school_year, semester: newSem });
-      await PeriodsAPI.update(p.id, {
+      const updated = await PeriodsAPI.update(p.id, {
         semester:         newSem,
         label:            newLabel,
         ...termDatesPayload(pastEditBuf),
       });
       await refreshPeriods();
+      if (updated && (updated.is_active || updated.reopened)) {
+        setCurrentPeriodId(p.id);
+      }
+      setConfirmPastSave(null);
       setFocus(null);
-    } catch (err) { setError(err.message || 'Save failed'); }
-    finally { setSaving(false); }
+    } catch (err) {
+      setConfirmPastSave(null);
+      setError(err.message || 'Save failed');
+    } finally { setSaving(false); }
   };
   const startPastView = (p) => { setFocus('past-view-' + p.id); };
 
-  const cancelFocus = () => { setFocus(null); setError(null); };
+  const cancelFocus = () => { setFocus(null); setConfirmPastSave(null); setError(null); };
 
   // Dim helpers per panel.
   const dimCurrent = anyFocus && !(isFocused('current-edit') || isFocused('current-update'));
@@ -1614,11 +1647,12 @@ const AcademicTerms = () => {
             const editingId = Number(focus.slice('past-edit-'.length));
             const p = pastTerms.find((x) => x.id === editingId);
             if (!p) return null;
+            const reopens = willReopenPastTerm(p, pastEditBuf);
             return (
               <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div className={vd.thinScroll} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16, paddingRight: 4 }}>
                   <div>
-                    <div style={{ ...eyebrow(SLATE_500), textAlign: 'left' }}>Edit Past Term</div>
+                    <div style={{ ...eyebrow(SLATE_500), textAlign: 'left' }}>{p.status === 'Upcoming' ? 'Edit Upcoming Term' : 'Edit Past Term'}</div>
                     <div style={{ marginTop: 6, fontSize: 20, fontWeight: 700, color: SLATE_900, letterSpacing: '-0.01em' }}>
                       {p.school_year}
                     </div>
@@ -1656,6 +1690,24 @@ const AcademicTerms = () => {
                   <TermCalendarFields buf={pastEditBuf} setBuf={setPastEditBuf} checks={pastChecks}
                     disabled={saving} />
 
+                  {reopens && (
+                    <div role="note" style={{
+                      fontSize: 12.5, lineHeight: 1.45, color: '#92400E',
+                      background: '#FFFBEB', border: '1px solid #FDE68A',
+                      borderRadius: 10, padding: '9px 12px', display: 'flex', gap: 8, alignItems: 'flex-start',
+                    }}>
+                      <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                      <span>
+                        Today ({fmtDate(today)}) falls within this date range. Saving will reopen this term as the <strong>Current Term</strong>
+                        {currentTerm && currentTerm.id !== p.id
+                          ? (rank(currentTerm) > rank(p) && !upcomingTerm
+                            ? ` and move ${formatPeriodLabel(currentTerm)} to Upcoming.`
+                            : ` and replace ${formatPeriodLabel(currentTerm)} as the active term.`)
+                          : '.'}
+                      </span>
+                    </div>
+                  )}
+
                   {error && (
                     <div style={{ fontSize: 12, color: ACCENT, background: '#F9FAFB', border: '1px solid #E5E7EB', padding: '10px 12px', borderRadius: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       <AlertTriangle size={12} /> {error}
@@ -1663,10 +1715,7 @@ const AcademicTerms = () => {
                   )}
                 </div>
 
-                {/* Spacer pushes Cancel + Save to the bottom of the card */}
-                <div style={{ flex: 1, minHeight: 16 }} />
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 18, paddingTop: 16, borderTop: '1px solid ' + SLATE_100 }}>
+                <div style={{ flexShrink: 0, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 18, marginTop: 12, paddingTop: 16, borderTop: '1px solid ' + SLATE_100 }}>
                   <button
                     onClick={cancelFocus} disabled={saving}
                     style={{
@@ -1680,7 +1729,7 @@ const AcademicTerms = () => {
                     Cancel
                   </button>
                   <button
-                    onClick={() => savePastEdit(p)} disabled={saving || !pastEditValid}
+                    onClick={() => requestPastSave(p)} disabled={saving || !pastEditValid}
                     style={{
                       background: (saving || !pastEditValid) ? '#9CA3AF' : ACCENT,
                       color: '#FFFFFF', border: 'none', cursor: (saving || !pastEditValid) ? 'not-allowed' : 'pointer',
@@ -1876,6 +1925,41 @@ const AcademicTerms = () => {
           {dimCharts && <DimOverlay onClick={detailsOpen ? () => toggleTermDetails(false) : undefined} />}
         </div>
       </div>
+
+      {(() => {
+        const p = confirmPastSave;
+        const reopening = Boolean(p && willReopenPastTerm(p, pastEditBuf));
+        const extended = Boolean(p && pastEditBuf.end_date && p.end_date && pastEditBuf.end_date > String(p.end_date).slice(0, 10));
+        const termLabel = p ? formatPeriodLabel({ school_year: p.school_year, semester: pastEditBuf.semester || p.semester }) : '';
+        const rangeStr = `${fmtDate(pastEditBuf.start_date)} — ${fmtDate(pastEditBuf.end_date)}`;
+        const otherActiveNote = reopening && currentTerm && p && currentTerm.id !== p.id
+          ? (rank(currentTerm) > rank(p) && !upcomingTerm
+            ? ` ${formatPeriodLabel(currentTerm)} will move to Upcoming until this term ends.`
+            : ` ${formatPeriodLabel(currentTerm)} will no longer be the current term.`)
+          : '';
+        return (
+          <ConfirmModal
+            open={!!p}
+            title={
+              reopening
+                ? 'Reopen past term as Current Term?'
+                : extended
+                  ? 'Save extended dates for past term?'
+                  : 'Save changes to past term?'
+            }
+            message={
+              reopening
+                ? `You updated ${termLabel} to ${rangeStr}. Because today (${fmtDate(today)}) falls within this date range, saving will reopen it as the Current Term and make it editable again.${otherActiveNote} Are you sure you want to proceed?`
+                : `You are about to save changes to ${termLabel} (${rangeStr}). It will remain closed in Past Academic Terms. Are you sure you want to save?`
+            }
+            confirmLabel={reopening ? 'Yes, Reopen Term' : 'Save Changes'}
+            busyLabel="Saving…"
+            busy={saving}
+            onConfirm={() => p && savePastEdit(p)}
+            onCancel={() => { if (!saving) setConfirmPastSave(null); }}
+          />
+        );
+      })()}
 
     </div>
   );

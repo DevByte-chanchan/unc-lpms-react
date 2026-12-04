@@ -2,13 +2,15 @@ import React, { useState, useEffect, useMemo } from "react";
 import { ExternalLink, Download, ChevronDown, ChevronRight, FileText, Link2, Sliders, Loader } from "react-feather";
 import layout from "../styles/TosPreview.module.sass";
 import { fetchAttachments, fetchAlignmentResults, ACTIVE_PERIOD } from "../services/api.js";
-import { downloadIloInAppPdf } from "../utils/exportTos.js";
+import { downloadIloInAppPdf, downloadFullAssessmentPdf } from "../utils/exportTos.js";
 import AttachmentPreviewModal, { canPreviewFile, getNewTabUrl } from "./AttachmentPreviewModal.jsx";
 import AiAlignmentPanel, { AlignmentStatusPill } from "./AiAlignmentPanel.jsx";
 import {
-    classifyAssessmentTool,
-    isObjectiveItemType
+    isObjectiveItemType,
+    isOpenEndedItemType,
+    isEssayItemType
 } from "../utils/assessmentTool.js";
+import { getIloEffectiveMode } from "../utils/bloomUtils.js";
 import { getScaleLabels, normalizeCriteriaLevels, getRubricPointBandList, resolveScaleHeaders } from "../utils/localAlignment.js";
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -34,34 +36,130 @@ const formatItemType = (t, details = {}) => {
 const InlineAttChip = ({ att, label, allowDownload = false }) => {
     if (!att) return null;
     const canPreview = canPreviewFile(att.filename || att.filepath);
+    const isRubric = /rubric/i.test(label || '') || /rubric/i.test(att.role || '');
+    const ext = att.filename?.includes('.') ? att.filename.split('.').pop().toUpperCase() : '';
+    const sizeText = formatFileSize(att.size);
     return (
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 9px', borderRadius: 6, background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: 12, color: '#334155', marginTop: 2, flexWrap: 'wrap', alignSelf: 'flex-start' }}>
-            <FileText size={13} color="#475569" />
-            {label && <span style={{ fontWeight: 600, color: '#64748B' }}>{label}:</span>}
-            <span style={{ fontWeight: 500, color: '#1E293B' }}>{att.filename}</span>
-            {canPreview && (
-                <a
-                    href={getNewTabUrl(att, { allowDownload })}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={e => e.stopPropagation()}
-                    style={{ color: '#2563EB', textDecoration: 'none', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+        <div
+            style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '9px 12px',
+                borderRadius: 10,
+                background: '#FFFFFF',
+                border: '1px solid #E2E8F0',
+                boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+                marginTop: 6,
+                flexWrap: 'wrap',
+                width: '100%',
+                boxSizing: 'border-box'
+            }}
+        >
+            <div
+                style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 8,
+                    background: isRubric ? '#F5F3FF' : '#EFF6FF',
+                    border: `1px solid ${isRubric ? '#DDD6FE' : '#DBEAFE'}`,
+                    color: isRubric ? '#6D28D9' : '#2563EB',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                }}
+            >
+                <FileText size={16} />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: '1 1 200px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {label && (
+                        <span
+                            style={{
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.04em',
+                                color: isRubric ? '#6D28D9' : '#1D4ED8',
+                                background: isRubric ? '#F5F3FF' : '#EFF6FF',
+                                padding: '1px 6px',
+                                borderRadius: 4
+                            }}
+                        >
+                            {label}
+                        </span>
+                    )}
+                    {ext && (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, color: '#475569', background: '#F1F5F9', padding: '1px 6px', borderRadius: 4 }}>
+                            {ext}
+                        </span>
+                    )}
+                    {sizeText && <span style={{ fontSize: 11, color: '#64748B' }}>{sizeText}</span>}
+                </div>
+                <span
+                    title={att.filename}
+                    style={{
+                        fontSize: 13,
+                        fontWeight: 600,
+                        color: '#0F172A',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                    }}
                 >
-                    <ExternalLink size={11} /> Open
-                </a>
-            )}
-            {allowDownload && (
-                <a
-                    href={`/api/tos/attachments/download/${encodeURIComponent(att.filepath)}?name=${encodeURIComponent(att.filename)}`}
-                    download={att.filename}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={e => e.stopPropagation()}
-                    style={{ color: '#475569', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                >
-                    <Download size={11} /> Download
-                </a>
-            )}
+                    {att.filename}
+                </span>
+            </div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto', flexShrink: 0 }}>
+                {canPreview && (
+                    <a
+                        href={getNewTabUrl(att, { allowDownload })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={e => e.stopPropagation()}
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            padding: '5px 11px',
+                            borderRadius: 6,
+                            border: '1px solid #CBD5E1',
+                            background: '#FFFFFF',
+                            color: '#1E293B',
+                            textDecoration: 'none',
+                            fontSize: 12,
+                            fontWeight: 600
+                        }}
+                    >
+                        <ExternalLink size={12} /> Open
+                    </a>
+                )}
+                {allowDownload && (
+                    <a
+                        href={`/api/tos/attachments/download/${encodeURIComponent(att.filepath)}?name=${encodeURIComponent(att.filename)}`}
+                        download={att.filename}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={e => e.stopPropagation()}
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            padding: '5px 11px',
+                            borderRadius: 6,
+                            border: '1px solid #E2E8F0',
+                            background: '#F8FAFC',
+                            color: '#334155',
+                            textDecoration: 'none',
+                            fontSize: 12,
+                            fontWeight: 500
+                        }}
+                    >
+                        <Download size={12} /> Download
+                    </a>
+                )}
+            </div>
         </div>
     );
 };
@@ -74,6 +172,9 @@ export default function AssessmentOutput({
     courseName = '',
     period = ACTIVE_PERIOD,
     examType,
+    assessmentFormat = 'written',
+    iloModes = {},
+    outputSpec = null,
     targetScope = null,
     addingComment = false,
     activeScope = null,
@@ -99,6 +200,31 @@ export default function AssessmentOutput({
     const [alignmentByIlo, setAlignmentByIlo] = useState({});
     const [alignmentOpenByIlo, setAlignmentOpenByIlo] = useState({});
     const [downloadingIloKey, setDownloadingIloKey] = useState(null);
+    const [downloadingFull, setDownloadingFull] = useState(false);
+
+    const handleDownloadFullCompilation = async () => {
+        if (downloadingFull) return;
+        setDownloadingFull(true);
+        try {
+            await downloadFullAssessmentPdf({
+                courseCode,
+                courseName,
+                period: activePeriod,
+                semester,
+                schoolYear,
+                outcomes: outcomeData,
+                questions,
+                attachments,
+                assessmentFormat: effectiveFormat,
+                iloModes,
+                outputSpec,
+            });
+        } catch (err) {
+            console.error('Failed to download assessment compilation PDF:', err);
+        } finally {
+            setDownloadingFull(false);
+        }
+    };
 
     const attachmentsById = useMemo(() => {
         const map = {};
@@ -229,9 +355,9 @@ export default function AssessmentOutput({
             setAlignmentByIlo(nextMap);
         }).catch(() => {});
         return () => { cancelled = true; };
-    }, [enableAiCheck, courseCode, activePeriod, outcomeData]);
+    }, [enableAiCheck, pcOfferingId, courseCode, activePeriod, outcomeData]);
 
-    const renderObjectiveRow = (row, qNum, co, ilo, isOffCoaep) => {
+    const renderObjectiveRow = (row, qNum, co, ilo) => {
         const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(row.id);
         const rowClass = `${layout.aoDocItem}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`;
         const details = row.details || {};
@@ -261,13 +387,10 @@ export default function AssessmentOutput({
             >
                 <div className={layout.aoDocItemHead}>
                     <div className={layout.aoDocItemHeadLeft}>
-                        <span className={layout.aoDocNum}>Q{qNum}</span>
+                        <span className={layout.aoDocNum}>Item {qNum}</span>
                         {typeBadge && <span className={layout.aoMetaPill}>{typeBadge}</span>}
                         {row.cognitiveLevel && (
                             <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>{row.cognitiveLevel}</span>
-                        )}
-                        {isOffCoaep && (
-                            <span className={`${layout.aoMetaPill} ${layout.aoMetaPillOff}`}>Off-COAEP</span>
                         )}
                     </div>
                     <span className={layout.aoDocPts}>{ptsNum} {ptsNum === 1 ? 'pt' : 'pts'}</span>
@@ -348,7 +471,7 @@ export default function AssessmentOutput({
         );
     };
 
-    const renderTaskRow = (row, tNum, taskList, co, ilo, isOffCoaep) => {
+    const renderTaskRow = (row, tNum, taskList, co, ilo) => {
         const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(row.id);
         const rowClass = `${layout.aoDocItem}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`;
         const details = row.details || {};
@@ -392,14 +515,13 @@ export default function AssessmentOutput({
             >
                 <div className={layout.aoDocItemHead}>
                     <div className={layout.aoDocItemHeadLeft}>
-                        <span className={layout.aoDocNum}>Task {tNum}</span>
+                        <span className={layout.aoDocNum}>Item {tNum}</span>
                         {details.title && <span className={layout.aoDocTitle}>· {details.title}</span>}
-                        <span className={`${layout.aoMetaPill} ${layout.aoMetaPillTask}`}>{methodBadgeLabel}</span>
+                        <span className={`${layout.aoMetaPill} ${layout.aoMetaPillTask}`}>
+                            {isEssayItemType(row.itemType) ? 'Essay' : 'Task / Output'} · {methodBadgeLabel}
+                        </span>
                         {row.cognitiveLevel && (
                             <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>{row.cognitiveLevel}</span>
-                        )}
-                        {isOffCoaep && (
-                            <span className={`${layout.aoMetaPill} ${layout.aoMetaPillOff}`}>Off-COAEP</span>
                         )}
                     </div>
                     <span className={layout.aoDocPts}>{ptsNum} {ptsNum === 1 ? 'pt' : 'pts'}</span>
@@ -515,6 +637,336 @@ export default function AssessmentOutput({
         );
     };
 
+    const effectiveFormat = (activePeriod === 'Finals' && ['written', 'output', 'mixed'].includes(assessmentFormat))
+        ? assessmentFormat
+        : 'written';
+
+    const writtenOutcomeData = useMemo(() => {
+        if (effectiveFormat === 'output') return [];
+        const out = [];
+        (outcomeData || []).forEach(co => {
+            const wIlos = (co.ilos || []).filter(ilo => getIloEffectiveMode(effectiveFormat, iloModes, ilo) === 'written');
+            if (wIlos.length > 0) out.push({ ...co, ilos: wIlos });
+        });
+        return out;
+    }, [outcomeData, effectiveFormat, iloModes]);
+
+    const outputIlos = useMemo(() => {
+        if (effectiveFormat === 'written') return [];
+        const list = [];
+        (outcomeData || []).forEach(co => {
+            (co.ilos || []).forEach(ilo => {
+                if (getIloEffectiveMode(effectiveFormat, iloModes, ilo) === 'output') {
+                    list.push({ ...ilo, co: co.co, coDbId: co.dbId });
+                }
+            });
+        });
+        return list;
+    }, [outcomeData, effectiveFormat, iloModes]);
+
+    const outputCriteria = useMemo(() => {
+        const outIdSet = new Set(outputIlos.map(i => Number(i.iloDbId)).filter(Boolean));
+        const outCoIloSet = new Set(outputIlos.map(i => `${i.co}|${i.id}`));
+        return (questions || []).filter(q => {
+            if (q.modeBucket !== 'output' && q.itemType !== 'output_criterion') return false;
+            if (outIdSet.size === 0 && outCoIloSet.size === 0) return false;
+            return (q.iloId && outIdSet.has(Number(q.iloId))) || (q.co && q.ilo && outCoIloSet.has(`${q.co}|${q.ilo}`));
+        });
+    }, [questions, outputIlos]);
+
+    const renderUnifiedOutputBlock = () => {
+        if (effectiveFormat === 'written' || outputIlos.length === 0) return null;
+        const spec = outputSpec && typeof outputSpec === 'object' ? outputSpec : {};
+        const scoringMethod = spec.scoringMethod || 'analytic';
+        const scaleCount = [3, 4, 5].includes(Number(spec.scaleLevels)) ? Number(spec.scaleLevels) : 3;
+        const defaultHeaders = getScaleLabels(scaleCount);
+        const levelHeaders = resolveScaleHeaders(outputCriteria.map(c => c.details || {}), scaleCount, spec.scaleHeaderLabels);
+        const instAtt = spec.instructionAttachmentId ? attachmentsById[Number(spec.instructionAttachmentId)] : null;
+        const rubricAtt = spec.rubricAttachmentId ? attachmentsById[Number(spec.rubricAttachmentId)] : null;
+        const totalOutPts = outputCriteria.reduce((s, c) => s + (Number(c.points) || 0), 0);
+        const hasMatrix = outputCriteria.some(c => Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim()));
+        const showMatrix = Boolean(expandedMatrixById.__unifiedOutput);
+
+        const writtenCoSet = new Set((writtenOutcomeData || []).map(c => c.co));
+        const outputByCo = [];
+        const coMap = new Map();
+        outputIlos.forEach(ilo => {
+            if (!coMap.has(ilo.co)) {
+                const coObj = outcomeData.find(c => c.co === ilo.co) || { co: ilo.co, description: ilo.coDescription || '' };
+                const grp = { co: ilo.co, description: coObj.description || '', ilos: [] };
+                coMap.set(ilo.co, grp);
+                outputByCo.push(grp);
+            }
+            coMap.get(ilo.co).ilos.push(ilo);
+        });
+        const rubricCols = 'minmax(160px, 0.9fr) minmax(240px, 1.85fr) 92px 96px 52px';
+
+        return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: effectiveFormat === 'mixed' ? 16 : 0 }}>
+                {effectiveFormat === 'mixed' && (
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.04em', padding: '2px 2px 0' }}>
+                        Part II: Performance / Output
+                    </div>
+                )}
+                <div className={layout.coBlock}>
+                    <div className={layout.coHeader}>
+                        <div className={layout.coHeaderLeft}>
+                            <span className={layout.coTitle}>
+                                {spec.title || 'Performance / Output Assessment'}
+                            </span>
+                        </div>
+                        <span className={layout.coPts}>{totalOutPts} pts</span>
+                    </div>
+                    <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        {/* Clean Student Instructions */}
+                        {spec.instructionMode === 'file' ? (
+                            <>
+                                <InlineAttChip att={instAtt} label="Student instructions file" allowDownload={allowDownload} />
+                                {spec.instructions && <div className={layout.aoPromptText}>{spec.instructions}</div>}
+                            </>
+                        ) : (
+                            <div className={layout.aoPromptText} style={{ whiteSpace: 'pre-wrap' }}>
+                                {spec.instructions || 'No student instructions provided.'}
+                            </div>
+                        )}
+
+                        {rubricAtt && (
+                            <InlineAttChip att={rubricAtt} label="Scoring rubric file" allowDownload={allowDownload} />
+                        )}
+
+                        {/* Assessed Outcomes — clean list with ILO descriptions, no redundant CO repeat when already shown in Part I */}
+                        <div style={{
+                            border: '1px solid #E5E7EB',
+                            borderRadius: 8,
+                            overflow: 'hidden',
+                            background: '#FFFFFF'
+                        }}>
+                            <div style={{
+                                padding: '7px 14px',
+                                background: '#F8FAFC',
+                                borderBottom: '1px solid #E5E7EB',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.04em',
+                                color: '#64748B'
+                            }}>
+                                Assessed Learning Outcomes
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                {outputByCo.map((grp, gIdx) => {
+                                    const showCoHeader = !writtenCoSet.has(grp.co);
+                                    return (
+                                        <div key={grp.co} style={{ borderTop: gIdx > 0 ? '1px solid #E5E7EB' : 'none' }}>
+                                            {showCoHeader && (
+                                                <div
+                                                    id={`co-header-${grp.co}`}
+                                                    style={{
+                                                        padding: '8px 14px 4px',
+                                                        background: '#FAFAFA',
+                                                        fontSize: 12.5,
+                                                        fontWeight: 700,
+                                                        color: '#111827'
+                                                    }}
+                                                >
+                                                    {grp.co}{grp.description ? ` · ${grp.description}` : ''}
+                                                </div>
+                                            )}
+                                            {grp.ilos.map((ilo, iIdx) => {
+                                                const iloKey = `${ilo.co}|${ilo.id}`;
+                                                const alignState = enableAiCheck ? (alignmentByIlo[iloKey] || null) : null;
+                                                const firstOfCoAndNoHeader = !showCoHeader && iIdx === 0;
+                                                return (
+                                                    <div
+                                                        key={iloKey}
+                                                        id={firstOfCoAndNoHeader ? `co-header-${grp.co}` : undefined}
+                                                        data-ilo-header={iloKey}
+                                                        style={{
+                                                            display: 'flex',
+                                                            alignItems: 'flex-start',
+                                                            justifyContent: 'space-between',
+                                                            gap: 12,
+                                                            padding: '9px 14px',
+                                                            borderTop: (iIdx > 0 || showCoHeader) ? '1px solid #F3F4F6' : 'none'
+                                                        }}
+                                                    >
+                                                        <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                                                                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#111827' }}>
+                                                                    {showCoHeader ? ilo.id : `${ilo.co} · ${ilo.id}`}
+                                                                </span>
+                                                                {ilo.bloomLevel && (
+                                                                    <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>
+                                                                        {ilo.bloomLevel}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {ilo.description && (
+                                                                <div style={{ fontSize: 12.5, color: '#4B5563', lineHeight: 1.45 }}>
+                                                                    {ilo.description}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                                                            {alignState?.result && (
+                                                                <AlignmentStatusPill
+                                                                    compact
+                                                                    state={alignState}
+                                                                    onClick={() => setAlignmentOpenByIlo(prev => ({ ...prev, [iloKey]: !prev[iloKey] }))}
+                                                                />
+                                                            )}
+                                                            <span style={{ fontSize: 12, fontWeight: 600, color: '#374151', fontVariantNumeric: 'tabular-nums' }}>
+                                                                {ilo.items} {Number(ilo.items) === 1 ? 'pt' : 'pts'}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {enableAiCheck && outputIlos.map(ilo => {
+                            const iloKey = `${ilo.co}|${ilo.id}`;
+                            const alignState = alignmentByIlo[iloKey];
+                            if (!alignState?.result || !alignmentOpenByIlo[iloKey]) return null;
+                            return (
+                                <AiAlignmentPanel
+                                    key={`align-${iloKey}`}
+                                    title={`${ilo.co} · ${ilo.id} Alignment Scorecard`}
+                                    result={alignState.result}
+                                    onClose={() => setAlignmentOpenByIlo(prev => ({ ...prev, [iloKey]: false }))}
+                                />
+                            );
+                        })}
+
+                        {/* Scoring Rubric Table — balanced widths & generous spacing */}
+                        <div className={layout.aoSubTable}>
+                            {!showMatrix ? (
+                                <>
+                                    <div
+                                        className={layout.aoRubricHead}
+                                        style={{ gridTemplateColumns: rubricCols, columnGap: 18, padding: '9px 14px' }}
+                                    >
+                                        <span>Criterion</span>
+                                        <span>What is assessed</span>
+                                        <span>CO · ILO</span>
+                                        <span>Bloom&apos;s</span>
+                                        <span style={{ textAlign: 'right' }}>Pts</span>
+                                    </div>
+                                    {outputCriteria.map((crit, ci) => {
+                                        const d = crit.details || {};
+                                        const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(crit.id);
+                                        const coObj = outcomeData.find(c => c.co === crit.co) || { co: crit.co };
+                                        const iloObj = coObj.ilos?.find(i => i.id === crit.ilo) || { id: crit.ilo };
+                                        return (
+                                            <div
+                                                key={crit.id}
+                                                data-item-id={crit.id}
+                                                data-co={crit.co}
+                                                data-ilo={crit.ilo}
+                                                data-cog={crit.cognitiveLevel}
+                                                className={`${layout.aoRubricRow}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`}
+                                                style={{
+                                                    gridTemplateColumns: rubricCols,
+                                                    columnGap: 18,
+                                                    padding: '10px 14px',
+                                                    alignItems: 'start',
+                                                    cursor: addingComment && onRowClick ? 'pointer' : 'default'
+                                                }}
+                                                onClick={e => {
+                                                    if (addingComment && onRowClick) {
+                                                        e.stopPropagation();
+                                                        onRowClick(null, coObj, iloObj, crit);
+                                                    }
+                                                }}
+                                            >
+                                                <strong style={{ color: '#111827', lineHeight: 1.45 }}>
+                                                    {d.criterionName || crit.instruction || `Criterion ${ci + 1}`}
+                                                </strong>
+                                                <span style={{ color: '#374151', lineHeight: 1.5 }}>{d.description || '—'}</span>
+                                                <span style={{ whiteSpace: 'nowrap', color: '#4B5563' }}>{crit.co} · {crit.ilo}</span>
+                                                <span style={{ color: '#4338CA', fontWeight: 600, whiteSpace: 'nowrap' }}>{crit.cognitiveLevel || '—'}</span>
+                                                <span style={{ fontWeight: 700, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#111827' }}>{crit.points || 0}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </>
+                            ) : (
+                                <div className={layout.aoMatrixScroll}>
+                                    <div
+                                        className={layout.aoMatrixGridHead}
+                                        style={{ gridTemplateColumns: `minmax(150px, 1.15fr) repeat(${levelHeaders.length}, minmax(120px, 1fr))` }}
+                                    >
+                                        <span>Criterion</span>
+                                        {levelHeaders.map((lbl, hi) => <span key={hi}>{lbl || defaultHeaders[hi]}</span>)}
+                                    </div>
+                                    {outputCriteria.map((crit, ci) => {
+                                        const d = crit.details || {};
+                                        const lvls = normalizeCriteriaLevels(d.levels, scaleCount, levelHeaders);
+                                        const bandList = getRubricPointBandList(crit.points, scaleCount);
+                                        const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(crit.id);
+                                        const coObj = outcomeData.find(c => c.co === crit.co) || { co: crit.co };
+                                        const iloObj = coObj.ilos?.find(i => i.id === crit.ilo) || { id: crit.ilo };
+                                        return (
+                                            <div
+                                                key={crit.id}
+                                                data-item-id={crit.id}
+                                                data-co={crit.co}
+                                                data-ilo={crit.ilo}
+                                                data-cog={crit.cognitiveLevel}
+                                                className={`${layout.aoMatrixGridRow}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`}
+                                                style={{
+                                                    gridTemplateColumns: `minmax(150px, 1.15fr) repeat(${levelHeaders.length}, minmax(120px, 1fr))`,
+                                                    cursor: addingComment && onRowClick ? 'pointer' : 'default'
+                                                }}
+                                                onClick={e => {
+                                                    if (addingComment && onRowClick) {
+                                                        e.stopPropagation();
+                                                        onRowClick(null, coObj, iloObj, crit);
+                                                    }
+                                                }}
+                                            >
+                                                <div>
+                                                    <strong style={{ display: 'block', color: '#111827' }}>{d.criterionName || crit.instruction || `Criterion ${ci + 1}`}</strong>
+                                                    <span style={{ fontSize: 10.5, color: '#4338CA', fontWeight: 600 }}>
+                                                        {crit.co} · {crit.ilo} · {crit.cognitiveLevel} · {crit.points} pts
+                                                    </span>
+                                                </div>
+                                                {lvls.map((lv, li) => (
+                                                    <div key={li}>
+                                                        {bandList[li] && (
+                                                            <div style={{ fontSize: 10, fontWeight: 700, color: '#6D28D9', marginBottom: 2 }}>{bandList[li]}</div>
+                                                        )}
+                                                        <span>{lv.desc || '—'}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                            {hasMatrix && (
+                                <div style={{ padding: '7px 14px', background: '#FAFAFA', borderTop: '1px solid #F3F4F6' }}>
+                                    <button
+                                        type="button"
+                                        className={layout.aoMatrixToggleBtn}
+                                        onClick={() => setExpandedMatrixById(p => ({ ...p, __unifiedOutput: !p.__unifiedOutput }))}
+                                    >
+                                        <Sliders size={11} />
+                                        {showMatrix ? 'Hide rubric matrix' : `View ${scaleCount}-level rubric matrix`}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
     return (
         <div className={`${layout.assessmentBody} ${layout.tabContent}`}>
             {attLoading ? (
@@ -536,7 +988,37 @@ export default function AssessmentOutput({
                 </div>
             ) : (
                 <div className={layout.coList}>
-                    {outcomeData.map(co => (
+                    {allowInAppDownload && questions.some(q => q.source === 'builder') && (() => {
+                        const totalCos = outcomeData.length;
+                        const totalIlos = outcomeData.reduce((s, c) => s + (c.ilos || []).length, 0);
+                        const totalPts = outcomeData.reduce((s, c) => s + (c.ilos || []).reduce((si, i) => si + (Number(i.items) || 0), 0), 0);
+                        return (
+                            <div className={layout.aoTopBar}>
+                                <div className={layout.aoTopMeta}>
+                                    <span className={layout.aoTopHeading}>Assessment Items</span>
+                                    <span className={layout.aoTopSummary}>
+                                        {totalCos} {totalCos === 1 ? 'CO' : 'COs'} · {totalIlos} {totalIlos === 1 ? 'ILO' : 'ILOs'} · {totalPts} pts
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    className={layout.iloDownloadBtn}
+                                    disabled={downloadingFull}
+                                    onClick={handleDownloadFullCompilation}
+                                    title="Download all in-app assessment items compiled into 1 PDF"
+                                >
+                                    {downloadingFull ? <Loader size={13} className={layout.aoSpin} /> : <Download size={13} />}
+                                    <span>{downloadingFull ? 'Compiling PDF…' : 'Download Assessment Compilation'}</span>
+                                </button>
+                            </div>
+                        );
+                    })()}
+                    {effectiveFormat === 'mixed' && writtenOutcomeData.length > 0 && (
+                        <div style={{ fontSize: 12.5, fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.04em', padding: '2px 2px 0' }}>
+                            Part I: Written Exam
+                        </div>
+                    )}
+                    {writtenOutcomeData.map(co => (
                         <div key={co.co} className={layout.coBlock} id={`co-block-${co.co}`} data-co={co.co}>
                             <div className={layout.coHeader} id={`co-header-${co.co}`} data-co={co.co}>
                                 <div className={layout.coHeaderLeft}>
@@ -551,13 +1033,17 @@ export default function AssessmentOutput({
                                     </button>
                                     <span className={layout.coTitle}>{co.co}{co.description ? ` · ${co.description}` : ''}</span>
                                 </div>
-                                <span className={layout.coPts}>{co.totalPoints || 0} pts</span>
+                                <span className={layout.coPts}>
+                                    {(co.ilos || []).reduce((s, i) => s + (Number(i.items) || 0), 0)} pts
+                                </span>
                             </div>
                             {isCoExpanded(co.co) && (
                             <div className={layout.iloList}>
                                 {(co.ilos || []).map(ilo => {
                                     const iloBuilderItems = questions.filter(q =>
                                         q.source === 'builder' &&
+                                        (q.modeBucket || 'written') !== 'output' &&
+                                        q.itemType !== 'output_criterion' &&
                                         ((q.co === co.co && q.ilo === ilo.id) ||
                                             (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId)))
                                     );
@@ -567,17 +1053,15 @@ export default function AssessmentOutput({
                                         if (b.details?.rubricAttachmentId) refTaskAttIds.add(Number(b.details.rubricAttachmentId));
                                     });
                                     const iloAllFiles = attachments.filter(a =>
+                                        (a.modeBucket || 'written') !== 'output' &&
                                         Number(a.iloId) === Number(ilo.iloDbId) &&
                                         (!a.role || a.role === 'assessment' || refTaskAttIds.has(Number(a.id)))
                                     );
                                     const iloFiles = iloAllFiles.filter(a => !a.role || a.role === 'assessment');
-                                    const toolInfo = classifyAssessmentTool(ilo.assessmentTool, ilo.id);
                                     const iloKey = `${co.co}|${ilo.id}`;
                                     const aiState = alignmentByIlo[iloKey] || null;
                                     const aiOpen = Boolean(alignmentOpenByIlo[iloKey]);
-
-                                    const objItems = iloBuilderItems.filter(q => isObjectiveItemType(q.itemType));
-                                    const taskList = iloBuilderItems.filter(q => !isObjectiveItemType(q.itemType));
+                                    const taskList = iloBuilderItems.filter(q => isOpenEndedItemType(q.itemType));
 
                                     return (
                                         <div key={ilo.id} className={layout.iloBlock} id={`ilo-block-${co.co}-${ilo.id}`} data-co={co.co} data-ilo={ilo.id}>
@@ -593,9 +1077,9 @@ export default function AssessmentOutput({
                                                         {isIloExpanded(co.co, ilo.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                                                     </button>
                                                     <span className={layout.iloTitle} style={{ flex: '1 1 180px', minWidth: 0 }}>{ilo.id}{ilo.description ? ` · ${ilo.description}` : ''}</span>
-                                                    {toolInfo.toolName && (
-                                                        <span className={layout.fileTypeChip} title={`COAEP: ${toolInfo.toolName}`}>
-                                                            {toolInfo.toolName}
+                                                    {ilo.bloomLevel && (
+                                                        <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>
+                                                            {ilo.bloomLevel}
                                                         </span>
                                                     )}
                                                 </div>
@@ -645,11 +1129,10 @@ export default function AssessmentOutput({
                                                     <div className={layout.fileCardsList}>
                                                         {iloBuilderItems.length > 0 && (
                                                             <div className={layout.aoDocList} data-co={co.co} data-ilo={ilo.id}>
-                                                                {objItems.map((item, qIdx) =>
-                                                                    renderObjectiveRow(item, qIdx + 1, co, ilo, toolInfo.mode === 'rubric')
-                                                                )}
-                                                                {taskList.map((task, tIdx) =>
-                                                                    renderTaskRow(task, tIdx + 1, taskList, co, ilo, toolInfo.mode === 'objective')
+                                                                {iloBuilderItems.map((item, idx) =>
+                                                                    isOpenEndedItemType(item.itemType)
+                                                                        ? renderTaskRow(item, idx + 1, taskList, co, ilo)
+                                                                        : renderObjectiveRow(item, idx + 1, co, ilo)
                                                                 )}
                                                             </div>
                                                         )}
@@ -658,7 +1141,6 @@ export default function AssessmentOutput({
                                                             const fileRows = questions.filter(q => q.source !== 'builder' && Number(q.attachmentId) === Number(att.id));
                                                             const filePoints = fileRows.reduce((sum, r) => sum + (Number(r.points) || 0), 0);
                                                             const sizeStr = formatFileSize(att.size);
-                                                            const tool = (ilo.assessmentTool || '').trim();
                                                             const canPreview = canPreviewFile(att.filename || att.filepath);
 
                                                             const isFileActive = activeScope && !activeScope.rowId && !activeScope.assessmentItemId && (
@@ -690,9 +1172,6 @@ export default function AssessmentOutput({
                                                                                 <polyline points="14 2 14 8 20 8"/>
                                                                             </svg>
                                                                             <span className={layout.fileName}>{att.filename}</span>
-                                                                            {tool && (
-                                                                                <span className={layout.fileTypeChip} title={tool}>{tool}</span>
-                                                                            )}
                                                                             {sizeStr && <span className={layout.fileSize}>{sizeStr}</span>}
                                                                         </div>
                                                                         <div className={layout.fileCardRight}>
@@ -776,6 +1255,7 @@ export default function AssessmentOutput({
                             )}
                         </div>
                     ))}
+                    {renderUnifiedOutputBlock()}
                 </div>
             )}
             <AttachmentPreviewModal

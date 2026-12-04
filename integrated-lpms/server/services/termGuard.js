@@ -102,6 +102,20 @@ const dateOnly = (d) => (d ? String(d instanceof Date ? d.toISOString() : d).sli
 const hasEnded = (period, today = manilaToday()) => Boolean(period && dateOnly(period.end_date) && dateOnly(period.end_date) < today);
 
 /**
+ * True when `today` falls within the term's date scope: start_date (if set) <= today <= end_date.
+ * Used when editing a closed past term whose dates are extended so today is back inside its scope.
+ */
+function coversDate(period, today = manilaToday()) {
+  if (!period) return false;
+  const start = dateOnly(period.start_date);
+  const end = dateOnly(period.end_date);
+  if (!end) return false;
+  if (today > end) return false;
+  if (start && today < start) return false;
+  return true;
+}
+
+/**
  * Auto-close: a current term whose end date has passed is closed; the next term
  * becomes current. → { closed: label | null, started: period | null }
  */
@@ -117,4 +131,4 @@ async function rollTerms({ now = new Date() } = {}) {
   return { closed: current.label, started: next || null };
 }
 
-module.exports = { currentTerm, upcomingTerm, plannedTerm, isPlannedTerm, isWritableTerm, isPeriodWritable, pastTermProblem, rollTerms, hasEnded, manilaToday };
+module.exports = { currentTerm, upcomingTerm, plannedTerm, isPlannedTerm, isWritableTerm, isPeriodWritable, pastTermProblem, rollTerms, hasEnded, coversDate, manilaToday };

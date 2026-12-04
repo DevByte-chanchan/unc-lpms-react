@@ -46,6 +46,12 @@ async function updateCourse(req, res, next) {
       return res.status(403).json({ error: 'Only the assigned instructor can edit TOS metadata.' });
     }
 
+    const isFinals = period === 'Finals';
+    const requestedFormat = req.body?.assessmentFormat;
+    const safeFormat = isFinals && ['written', 'output', 'mixed'].includes(requestedFormat)
+      ? requestedFormat
+      : 'written';
+
     const [statusRow] = await db.TosStatus.findOrCreate({
       where: { pc_offering_id: pcOfferingId, exam_period: period },
       defaults: {
@@ -53,17 +59,38 @@ async function updateCourse(req, res, next) {
         exam_period: period,
         status: 'draft',
         assessment_name: typeof req.body?.assessmentName === 'string' ? req.body.assessmentName.trim() : `${period} Examination`,
+        assessment_format: safeFormat,
+        ilo_modes_json: req.body?.iloModes ? JSON.stringify(req.body.iloModes) : null,
+        output_spec_json: req.body?.outputSpec ? JSON.stringify(req.body.outputSpec) : null,
         return_dates: '[]',
       },
     });
 
+    let dirty = false;
     if (typeof req.body?.assessmentName === 'string') {
       statusRow.assessment_name = req.body.assessmentName.trim();
-      await statusRow.save();
-    } else {
-      statusRow.changed('updatedAt', true);
-      await statusRow.save();
+      dirty = true;
     }
+    if (requestedFormat !== undefined) {
+      statusRow.assessment_format = safeFormat;
+      dirty = true;
+    }
+    if (req.body?.iloModes !== undefined) {
+      statusRow.ilo_modes_json = req.body.iloModes
+        ? (typeof req.body.iloModes === 'string' ? req.body.iloModes : JSON.stringify(req.body.iloModes))
+        : null;
+      dirty = true;
+    }
+    if (req.body?.outputSpec !== undefined) {
+      statusRow.output_spec_json = req.body.outputSpec
+        ? (typeof req.body.outputSpec === 'string' ? req.body.outputSpec : JSON.stringify(req.body.outputSpec))
+        : null;
+      dirty = true;
+    }
+    if (!dirty) {
+      statusRow.changed('updatedAt', true);
+    }
+    await statusRow.save();
 
     const updated = await loadOfferingTosRecord(pcOfferingId);
     const { _offering, ...publicRec } = updated;

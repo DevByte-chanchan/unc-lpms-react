@@ -28,7 +28,7 @@ export const OverdueBadge = ({ deadline }) => {
 };
 
 /** Resubmitted / Return N / open comments / Overdue for one row. `long` uses the card wording. */
-export const TosRowBadges = ({ row, selectedStatus, long = false, includeOverdue = true }) => {
+export const TosRowBadges = ({ row, selectedStatus, long = false, includeOverdue = true, includeLate = true }) => {
     const items = [];
     if (selectedStatus === 'pending' && row.returnCount >= 1) {
         items.push(
@@ -47,7 +47,27 @@ export const TosRowBadges = ({ row, selectedStatus, long = false, includeOverdue
         );
         if (row.returnCount >= 2) items.push(<Badge key="return" tone="neutral">Return {row.returnCount}</Badge>);
     }
-    if (includeOverdue && row.isOverdue) items.push(<OverdueBadge key="overdue" deadline={row.deadline} />);
+    if (selectedStatus === 'draft' && !row.isOverdue) {
+        items.push(<Badge key="not-submitted" tone="neutral">Not Submitted</Badge>);
+    }
+    if (includeLate && row.isSubmittedLate) {
+        items.push(
+            <Badge key="late" tone="danger" title={row.deadline ? `Submitted after due date (${shortDate(row.deadline)})` : 'Submitted past due date'}>
+                <AlertTriangle size={11} aria-hidden="true" />
+                Submitted Late
+            </Badge>
+        );
+    }
+    if (includeOverdue && row.isOverdue && !row.isSubmittedLate && selectedStatus !== 'approved') {
+        items.push(<OverdueBadge key="overdue" deadline={row.deadline} />);
+    }
+    if (row.nteIssuedAt) {
+        items.push(
+            <Badge key="nte-issued" tone="neutral" title={`Notice to Explain issued on ${shortDate(row.nteIssuedAt)}${row.nteIssuedByName ? ` by ${row.nteIssuedByName}` : ''}`}>
+                NTE Issued · {shortDate(row.nteIssuedAt)}
+            </Badge>
+        );
+    }
     if (items.length === 0) return null;
     return <span className={styles.badges}>{items}</span>;
 };

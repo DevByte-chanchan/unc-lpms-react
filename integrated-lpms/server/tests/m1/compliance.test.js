@@ -30,16 +30,16 @@ test('learning plan and TOS states', () => {
   assert.equal(tosState({ status: 'approved' }), 'approved');
 });
 
-test('overdue: past the due date and not done', () => {
+test('overdue: on start of classes (LP) or exam day (TOS) when not yet approved', () => {
   // The one rule (utils/deadlineHelper.js): a learning plan not approved is Overdue from Start of
-  // classes (the date passed for it), submitted or not; a TOS not approved, the day after its due date.
+  // classes; a TOS not approved is Overdue from exam day (whether still on instructor or PH/Dean).
   assert.equal(isOverdue('learning_plan', 'submitted', '2026-08-10', '2026-08-10'), true, 'unapproved at Start of classes');
   assert.equal(isOverdue('learning_plan', 'draft', '2026-08-10', '2026-08-09'), false, 'not before Start of classes');
   assert.equal(isOverdue('learning_plan', 'approved', '2026-08-10', '2026-08-20'), false, 'approved is never overdue');
-  assert.equal(isOverdue('tos_midterm', 'submitted', '2026-09-28', '2026-09-30'), true, 'a TOS is due approved');
-  assert.equal(isOverdue('tos_midterm', 'draft', '2026-09-28', '2026-09-28'), false, 'not on the due date itself');
-  assert.equal(isOverdue('tos_midterm', 'approved', '2026-09-28', '2026-09-30'), false);
-  assert.equal(isOverdue('tos_final', 'draft', null, '2026-09-30'), false, 'no due date, never overdue');
+  assert.equal(isOverdue('tos_midterm', 'submitted', '2026-10-05', '2026-10-05'), true, 'unapproved on exam day');
+  assert.equal(isOverdue('tos_midterm', 'draft', '2026-10-05', '2026-10-04'), false, 'not before exam day (approval window)');
+  assert.equal(isOverdue('tos_midterm', 'approved', '2026-10-05', '2026-10-10'), false);
+  assert.equal(isOverdue('tos_final', 'draft', null, '2026-10-10'), false, 'no exam date, never overdue');
 });
 
 const SERVER = path.resolve(__dirname, '..', '..');

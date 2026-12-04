@@ -1,5 +1,5 @@
 import styles from '../styles/SyllabusSections.module.sass'
-import {ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Loader, Trash2, CheckCircle, RotateCcw, Download, Clock, AlertTriangle, Send, MessageSquare, Plus, Eye, X, Check} from 'react-feather';
+import {ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Loader, Trash2, CheckCircle, RotateCcw, Download, Clock, AlertTriangle, Send, MessageSquare, Plus, Eye, X, Check, Lock} from 'react-feather';
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import {useNavigate, useSearchParams, useLocation, useParams} from "react-router-dom";
 import layout from "../styles/TosSections.module.sass";
@@ -17,11 +17,18 @@ import DocumentViewerModal from "./DocumentViewerModal.jsx";
 import ConfirmModal from "./ConfirmModal.jsx";
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
 import { getAllowedCognitiveLevels } from '../utils/assessmentTool.js';
-import { isBuilderItemComplete, validateBuilderItem, trimBlankMcChoices } from '../utils/localAlignment.js';
+import {
+    distributeCoPointsByHours,
+    distributeIloPointsByHoursAndPct,
+    buildPresetIloModes,
+    getIloEffectiveMode,
+    filterActiveModeItems
+} from '../utils/bloomUtils.js';
+import { isBuilderItemComplete, validateBuilderItem, trimBlankMcChoices, validateOutputAssessment } from '../utils/localAlignment.js';
 import { fetchOutcomes, fetchItems, saveOutcomes, saveItems, fetchCourse, updateCourse, updateStatus, fetchStatus, fetchComments, createComment, deleteComment, resolveComment, fetchAttachments, ACTIVE_PERIOD } from '../services/api.js';
 import { useAuth } from '../../../shared/AuthContext.jsx';
 import { initialsOf } from '../../../shared/initials.js';
-import { isDeadlineOverdue } from '../../../shared/deadlines.js';
+import { isTosOverdue } from '../../../shared/deadlines.js';
 
 const BLOOM_LEVELS = [
     'Remembering', 'Understanding', 'Applying',
@@ -59,9 +66,12 @@ const TosSections = ({role = 'instructor'}) => {
     const location = useLocation();
     const { pcOfferingId: rawOfferingId, code: legacyCode } = useParams();
     const pcOfferingId = Number(rawOfferingId || location.state?.pcOfferingId) || null;
-    const [courseCodeState, setCourseCodeState] = useState(location.state?.courseCode || legacyCode || '');
+    const fromCourseCode = location.state?.courseCode || legacyCode || '';
+    const fromCourseName = location.state?.courseName || '';
+    const fromStatus = location.state?.tosStatus || 'draft';
+    const [courseCodeState, setCourseCodeState] = useState(fromCourseCode);
     const courseCode = courseCodeState || String(pcOfferingId || '');
-    const [effectiveStatus, setEffectiveStatus] = useState(location.state?.tosStatus || 'draft');
+    const [effectiveStatus, setEffectiveStatus] = useState(fromStatus);
     const [deadline, setDeadline] = useState(null);
     const readOnly = !isProgramHead && (effectiveStatus === 'pending' || effectiveStatus === 'approved');
     const isReturnedView = isProgramHead && effectiveStatus === 'returned';
@@ -108,6 +118,18 @@ const TosSections = ({role = 'instructor'}) => {
     const [semesterState, setSemesterState] = useState(fromSemester);
     const [schoolYearState, setSchoolYearState] = useState(fromSchoolYear);
     const [assessmentName, setAssessmentName] = useState('');
+    const [assessmentFormat, setAssessmentFormat] = useState('written');
+    const [iloModes, setIloModes] = useState({});
+    const [outputSpec, setOutputSpec] = useState({});
+    const assessmentFormatRef = useRef(assessmentFormat);
+    assessmentFormatRef.current = assessmentFormat;
+    const iloModesRef = useRef(iloModes);
+    iloModesRef.current = iloModes;
+    const outputSpecRef = useRef(outputSpec);
+    outputSpecRef.current = outputSpec;
+    const effectiveFormat = (fromExamType === 'Finals' && ['written', 'output', 'mixed'].includes(assessmentFormat))
+        ? assessmentFormat
+        : 'written';
     const [selectedIlo, setSelectedIlo] = useState(null);
     const [draftSaveState, setDraftSaveState] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
     const draftSaveTimerRef = useRef(null);
@@ -122,19 +144,41 @@ const TosSections = ({role = 'instructor'}) => {
     const [rows, setRows] = useState(defaultRows);
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
-    const [tosTotalPoints, setTosTotalPoints] = useState(50);
+    const [tosTotalPoints, setTosTotalPoints] = useState('');
     const [tosTotalError, setTosTotalError] = useState('');
-    window.tosTotalPoints = tosTotalPoints; // suppress unused
     const [dataLoaded, setDataLoaded] = useState(false);
+    const [outcomesLoaded, setOutcomesLoaded] = useState(false);
+    const [initialLoadSettled, setInitialLoadSettled] = useState(false);
     const loadedScopeRef = useRef('');
+    const editSeqRef = useRef(0);
+    const [actionError, setActionError] = useState('');
 
     useEffect(() => {
         const key = `${pcOfferingId || ''}|${fromExamType || ''}`;
         if (loadedScopeRef.current && loadedScopeRef.current !== key) {
             setDataLoaded(false);
+            setOutcomesLoaded(false);
+            setInitialLoadSettled(false);
+            setTosTotalPoints('');
             setQuestions([]);
             setComments([]);
             setAttachments([]);
+            setAssessmentFormat('written');
+            setIloModes({});
+            setOutputSpec({ title: '', instructionMode: 'text', instructions: '', instructionAttachmentId: null, scoringMethod: 'analytic', rubricAttachmentId: null, scaleLevels: 3 });
+            setEffectiveStatus(fromStatus || 'draft');
+            setReturnCount(0);
+            setReturnDates([]);
+            setStatusTimestamps({ createdAt: null, submittedAt: null, returnedAt: null, approvedAt: null });
+            setDeadline(null);
+            setOverdueAt(null);
+            setSelectedIlo(null);
+            setIsDirty(false);
+            setTosTotalError('');
+            setActionError('');
+            setCourseCodeState(fromCourseCode || '');
+            setCourseName(fromCourseName || '');
+            setAssessmentName(`${fromExamType} Examination`);
             outcomesLoadedRef.current = false;
             itemsLoadedRef.current = false;
             initialLoadSettledRef.current = false;
@@ -161,7 +205,8 @@ const TosSections = ({role = 'instructor'}) => {
     const reviewerDisplayName = courseReviewerName || (isDeanReviewed ? 'Dean' : 'Program Head');
     const reviewerRoleLabel = isDeanReviewed ? 'Dean' : 'Program Head';
     const [statusTimestamps, setStatusTimestamps] = useState({ createdAt: null, submittedAt: null, returnedAt: null, approvedAt: null });
-    const isOverdue = isDeadlineOverdue(deadline, effectiveStatus);
+    const [overdueAt, setOverdueAt] = useState(null);
+    const isOverdue = isTosOverdue(overdueAt, effectiveStatus);
     const displayCourseName = courseNameState || courseName;
     const displaySemester = semesterState || fromSemester;
     const displaySchoolYear = String(schoolYearState || fromSchoolYear || '').includes('-')
@@ -207,7 +252,7 @@ const TosSections = ({role = 'instructor'}) => {
         if (!pcOfferingId || dataLoaded) return;
         setDataLoaded(true);
 
-        fetchCourse(pcOfferingId).then(course => {
+        const pCourse = fetchCourse(pcOfferingId).then(course => {
             if (course?.code) setCourseCodeState(course.code);
             if (course?.name && !courseNameState) setCourseName(course.name);
             if (course?.assessmentName) setAssessmentName(course.assessmentName);
@@ -222,17 +267,26 @@ const TosSections = ({role = 'instructor'}) => {
             if (periodTos?.status) setEffectiveStatus(periodTos.status);
             else if (course?.tosStatus?.status) setEffectiveStatus(course.tosStatus.status);
             if (periodTos?.assessmentName) setAssessmentName(periodTos.assessmentName);
+            if (periodTos?.assessmentFormat && fromExamType === 'Finals') setAssessmentFormat(periodTos.assessmentFormat);
+            if (periodTos?.iloModes && typeof periodTos.iloModes === 'object') setIloModes(periodTos.iloModes);
+            if (periodTos?.outputSpec && typeof periodTos.outputSpec === 'object') setOutputSpec(periodTos.outputSpec);
             if (periodTos?.reviewedByName) setCourseReviewerName(periodTos.reviewedByName);
             const d = fromExamType === 'Finals' ? course?.finalsDeadline : course?.midtermDeadline;
             if (d) setDeadline(d);
+            const ov = fromExamType === 'Finals'
+                ? (course?.finalsOverdueAt || periodTos?.overdueAt || course?.finalsExamDate || periodTos?.examDate)
+                : (course?.midtermOverdueAt || periodTos?.overdueAt || course?.midtermExamDate || periodTos?.examDate);
+            if (ov) setOverdueAt(ov);
         }).catch(() => {});
 
-        fetchOutcomes(pcOfferingId, fromExamType).then(data => {
+        const pOutcomes = fetchOutcomes(pcOfferingId, fromExamType).then(data => {
             if (!data) throw new Error('no data');
             const mapped = data.map(o => ({
                 dbId: o.id,
                 co: o.co,
                 description: o.description || '',
+                rawDescription: o.rawDescription || o.description || '',
+                bloomLevel: o.bloomLevel || null,
                 topics: (o.topics && o.topics !== '[]') ? JSON.parse(o.topics) : [],
                 totalHours: (o.ilos || []).reduce((s, i) => s + (i.hours || 0), 0),
                 totalPercentage: (o.ilos || []).reduce((s, i) => s + (i.percentage || 0), 0),
@@ -241,13 +295,17 @@ const TosSections = ({role = 'instructor'}) => {
                     id: `ILO${idx + 1}`,
                     iloDbId: ilo.id,
                     description: ilo.description || '',
+                    rawDescription: ilo.rawDescription || ilo.description || '',
+                    bloomLevel: ilo.bloomLevel || null,
+                    allowedCognitiveLevels: Array.isArray(ilo.allowedCognitiveLevels) && ilo.allowedCognitiveLevels.length > 0
+                        ? ilo.allowedCognitiveLevels
+                        : getAllowedCognitiveLevels(`ILO${idx + 1}`, ilo.rawDescription || ilo.description || ''),
                     hours: ilo.hours || 0,
                     percentage: ilo.percentage || 0,
-                    items: ilo.items || 0,
-                    assessmentTool: ilo.assessmentTool || ilo.assessment_tool || ''
+                    items: ilo.items || 0
                 }))
             }));
-            // sync COs to a single TOS total
+            // sync COs to a single TOS total weighted by CO hours
             let filteredMapped = mapped;
             if (fromExamType === 'Midterm') {
                 filteredMapped = mapped.filter(co => co.co === 'CO1' || co.co === 'CO2');
@@ -255,20 +313,25 @@ const TosSections = ({role = 'instructor'}) => {
                 filteredMapped = mapped.filter(co => co.co === 'CO3' || co.co === 'CO4');
             }
             if (filteredMapped.length === 0) filteredMapped = mapped;
-            
+
             const tosTotal = filteredMapped.reduce((s, co) => s + co.totalPoints, 0);
-            setTosTotalPoints(tosTotal);
-            const numCOs = filteredMapped.length;
-            const evenSplit = Math.floor(tosTotal / numCOs);
-            
-            const synced = filteredMapped.map((co, idx) => {
-                const coTotal = (idx === numCOs - 1) ? (tosTotal - (evenSplit * (numCOs - 1))) : evenSplit;
-                return {
-                    ...co,
-                    totalPoints: coTotal,
-                    ilos: redistIloItems(co.ilos, coTotal)
-                };
-            });
+            setTosTotalPoints(tosTotal > 0 ? tosTotal : '');
+            const isLockedSnapshot = isProgramHead || fromStatus === 'approved' || fromStatus === 'pending' || effectiveStatus === 'approved' || effectiveStatus === 'pending';
+            const hasStoredPoints = tosTotal > 0 && filteredMapped.every(co => (co.ilos || []).every(ilo => Number(ilo.items) > 0));
+            let synced;
+            if (isLockedSnapshot && hasStoredPoints) {
+                synced = filteredMapped;
+            } else {
+                const coSplits = distributeCoPointsByHours(tosTotal, filteredMapped.map(co => co.totalHours || 0));
+                synced = filteredMapped.map((co, idx) => {
+                    const coTotal = coSplits[idx] || 0;
+                    return {
+                        ...co,
+                        totalPoints: coTotal,
+                        ilos: distributeIloPointsByHoursAndPct(co.ilos, coTotal)
+                    };
+                });
+            }
             setRows(synced.length ? synced : getDefaultOutlines());
             // build iloLookup: iloDbId → { co, iloLabel }
             const lookup = {};
@@ -279,21 +342,23 @@ const TosSections = ({role = 'instructor'}) => {
             });
             iloLookupRef.current = lookup;
             outcomesLoadedRef.current = true;
+            setOutcomesLoaded(true);
         }).catch(() => {
             setRows(getDefaultOutlines());
+            setOutcomesLoaded(true);
         });
         // always fetch items (even if outcomes failed)
-        fetchItems(pcOfferingId, fromExamType).then(data => {
+        const pItems = fetchItems(pcOfferingId, fromExamType).then(data => {
             itemsLoadedRef.current = true;
             if (data && data.length) {
                 const lookup = iloLookupRef.current;
                 setQuestions(data.map(q => {
                     const info = lookup[q.iloId] || {};
-                    return { ...q, co: info.co || q.iloItem?.outcome?.co || '', ilo: info.iloLabel || '' };
+                    return { ...q, co: info.co || q.iloItem?.courseOutcome?.co || q.iloItem?.outcome?.co || '', ilo: info.iloLabel || '' };
                 }));
             }
         }).catch(() => {});
-        fetchComments(pcOfferingId, fromExamType).then(data => {
+        const pComments = fetchComments(pcOfferingId, fromExamType).then(data => {
             if (data && data.length) {
                 setComments(data.map(c => ({
                     id: c.id,
@@ -308,11 +373,15 @@ const TosSections = ({role = 'instructor'}) => {
                 })));
             }
         }).catch(() => {});
-        fetchStatus(pcOfferingId, fromExamType).then(s => {
+        const pStatus = fetchStatus(pcOfferingId, fromExamType).then(s => {
             if (s) {
                 if (s.status) setEffectiveStatus(s.status);
                 if (s.deadline) setDeadline(s.deadline);
+                if (s.overdueAt || s.examDate) setOverdueAt(s.overdueAt || s.examDate);
                 if (s.reviewedByName) setCourseReviewerName(s.reviewedByName);
+                if (s.assessmentFormat && fromExamType === 'Finals') setAssessmentFormat(s.assessmentFormat);
+                if (s.iloModes && typeof s.iloModes === 'object') setIloModes(s.iloModes);
+                if (s.outputSpec && typeof s.outputSpec === 'object') setOutputSpec(s.outputSpec);
                 setReturnCount(s.returnCount || 0);
                 setStatusTimestamps({
                     createdAt: s.created_at || s.createdAt || null,
@@ -323,14 +392,18 @@ const TosSections = ({role = 'instructor'}) => {
                 try { setReturnDates(JSON.parse(s.returnDates || '[]')); } catch { /* ignore */ }
             }
         }).catch(() => {});
-        fetchAttachments(pcOfferingId, fromExamType).then(data => {
+        const pAtts = fetchAttachments(pcOfferingId, fromExamType).then(data => {
             setAttachments(data || []);
         }).catch(() => {
             setAttachments([]);
-        }).finally(() => {
-            setTimeout(() => { initialLoadSettledRef.current = true; }, 250);
         });
-    }, [pcOfferingId, dataLoaded]);
+        Promise.allSettled([pCourse, pOutcomes, pItems, pComments, pStatus, pAtts]).finally(() => {
+            setTimeout(() => {
+                initialLoadSettledRef.current = true;
+                setInitialLoadSettled(true);
+            }, 250);
+        });
+    }, [pcOfferingId, fromExamType, dataLoaded]);
 
     // Warn before refreshing/closing tab when there are unsaved instructor draft edits
     useEffect(() => {
@@ -344,6 +417,7 @@ const TosSections = ({role = 'instructor'}) => {
     }, [readOnly, isProgramHead, isDirty]);
 
     const setQuestionsTracked = useCallback((updater) => {
+        editSeqRef.current += 1;
         if (initialLoadSettledRef.current) setIsDirty(true);
         setQuestions(updater);
     }, []);
@@ -355,24 +429,25 @@ const TosSections = ({role = 'instructor'}) => {
         setQuestions(prev => prev.map(q => {
             if (q.co && q.ilo) return q;
             const info = lookup[q.iloId] || {};
-            return { ...q, co: info.co || q.iloItem?.outcome?.co || q.co, ilo: info.iloLabel || q.ilo };
+            return { ...q, co: info.co || q.iloItem?.courseOutcome?.co || q.iloItem?.outcome?.co || q.co, ilo: info.iloLabel || q.ilo };
         }));
     }, [rows]);
 
-    // File point rows belong to a file: non-builder rows whose file is missing are attached to
-    // the first file of their ILO. In-app builder items (source === 'builder') intentionally have no file.
+    // File point rows belong to a standalone written assessment file: non-builder rows whose file is
+    // missing are attached to the first written assessment file of their ILO.
     useEffect(() => {
-        if (!attachments.length) return;
-        const attIds = new Set(attachments.map(a => Number(a.id)));
+        const docAtts = attachments.filter(a => (!a.role || a.role === 'assessment') && (a.modeBucket || 'written') !== 'output');
+        if (!docAtts.length) return;
+        const attIds = new Set(docAtts.map(a => Number(a.id)));
         const firstAttByIlo = new Map();
-        attachments.forEach(a => {
+        docAtts.forEach(a => {
             const key = Number(a.iloId);
-            if (!firstAttByIlo.has(key)) firstAttByIlo.set(key, a.id);
+            if (key && !firstAttByIlo.has(key)) firstAttByIlo.set(key, a.id);
         });
         setQuestions(prev => {
             let changed = false;
             const next = prev.map(q => {
-                if (q.source === 'builder') return q;
+                if (q.source === 'builder' || q.modeBucket === 'output' || q.itemType === 'output_criterion') return q;
                 if (q.attachmentId != null && attIds.has(Number(q.attachmentId))) return q;
                 const target = firstAttByIlo.get(Number(q.iloId));
                 if (target === undefined) return q;
@@ -393,81 +468,17 @@ const TosSections = ({role = 'instructor'}) => {
 
     // ── Outcome Overview helpers ──────────────────────────────────────────────
 
-    // Helpers: redistribute ILO points within a CO using (hours × percentage) ratio
-    const redistIloItems = (ilos, total) => {
-        const newIlos = ilos.map(ilo => ({ ...ilo }));
-        if (total > 0) {
-            const weights = newIlos.map(ilo => (Number(ilo.hours) || 0) * (Number(ilo.percentage) || 0));
-            const weightSum = weights.reduce((s, w) => s + w, 0);
-            if (weightSum > 0) {
-                let runningSum = 0;
-                newIlos.forEach((ilo, idx) => {
-                    if (idx < newIlos.length - 1) {
-                        const allocated = Math.round((weights[idx] / weightSum) * total);
-                        ilo.items = allocated;
-                        runningSum += allocated;
-                    } else {
-                        ilo.items = total - runningSum;
-                    }
-                });
-            } else {
-                const even = Math.floor(total / newIlos.length);
-                let runningSum = 0;
-                newIlos.forEach((ilo, idx) => {
-                    if (idx < newIlos.length - 1) {
-                        ilo.items = even;
-                        runningSum += even;
-                    } else {
-                        ilo.items = total - runningSum;
-                    }
-                });
-            }
-
-            // ONLY when it would produce a target below 1, apply adjustment so every target is >= 1 and sum stays exact
-            const hasBelowOne = newIlos.some(ilo => ilo.items < 1);
-            if (hasBelowOne && total >= newIlos.length) {
-                newIlos.forEach(ilo => {
-                    if (ilo.items < 1) ilo.items = 1;
-                });
-                let diff = total - newIlos.reduce((s, ilo) => s + (ilo.items || 0), 0);
-                while (diff !== 0) {
-                    if (diff > 0) {
-                        newIlos[newIlos.length - 1].items += 1;
-                        diff--;
-                    } else {
-                        let maxIdx = -1;
-                        let maxVal = 1;
-                        newIlos.forEach((ilo, idx) => {
-                            if (ilo.items > maxVal) {
-                                maxVal = ilo.items;
-                                maxIdx = idx;
-                            }
-                        });
-                        if (maxIdx >= 0) {
-                            newIlos[maxIdx].items -= 1;
-                            diff++;
-                        } else {
-                            break;
-                        }
-                    }
-                }
-            }
-        } else {
-            newIlos.forEach(ilo => { ilo.items = 0; });
-        }
-        return newIlos;
-    };
-
-    // The total is split equally between the COs of the current exam period.
+    // Split total points across COs proportionally to each CO's graded hours,
+    // then within each CO by (hours × fixed OBE %).
     const handleTotalPointsChange = (value) => {
         const cleaned = value.replace(/[^0-9]/g, '');
         const numCos = rows.length || 1;
         const maxAllowed = 300 * numCos;
+        const coHoursList = rows.map(co => co.totalHours || 0);
         let minTotal = 0;
         while (minTotal < maxAllowed) {
-            const b = Math.floor(minTotal / numCos);
-            const r = minTotal % numCos;
-            if (rows.every((co, idx) => (b + (idx < r ? 1 : 0)) >= (co.ilos || []).length)) {
+            const splits = distributeCoPointsByHours(minTotal, coHoursList);
+            if (rows.every((co, idx) => (splits[idx] || 0) >= (co.ilos || []).length)) {
                 break;
             }
             minTotal++;
@@ -482,41 +493,135 @@ const TosSections = ({role = 'instructor'}) => {
         } else {
             setTosTotalError('');
         }
-        
+
         const totalTos = cleaned === "" ? 0 : Number(cleaned);
         setTosTotalPoints(cleaned === "" ? "" : totalTos);
         if (initialLoadSettledRef.current) setIsDirty(true);
 
         setRows(prev => {
-            const numCos = prev.length || 1;
-            const base = Math.floor(totalTos / numCos);
-            const rem = totalTos % numCos;
-            
+            const splits = distributeCoPointsByHours(totalTos, prev.map(co => co.totalHours || 0));
             return prev.map((co, idx) => {
-                const coTotal = base + (idx < rem ? 1 : 0);
+                const coTotal = splits[idx] || 0;
                 return {
                     ...co,
                     totalPoints: coTotal,
-                    ilos: redistIloItems(co.ilos, coTotal)
+                    ilos: distributeIloPointsByHoursAndPct(co.ilos, coTotal)
                 };
             });
         });
     };
 
-// ── TOS validation ────────────────────────────────────────────────────────
+    const handleFinalsFormatChange = (nextFormat) => {
+        if (readOnly || fromExamType !== 'Finals') return;
+        setAssessmentFormat(nextFormat);
+        if (nextFormat === 'mixed') {
+            const allIlos = (rows || []).flatMap(co => co.ilos || []);
+            const hasW = allIlos.some(ilo => getIloEffectiveMode('mixed', iloModes, ilo) === 'written');
+            const hasO = allIlos.some(ilo => getIloEffectiveMode('mixed', iloModes, ilo) === 'output');
+            if (!hasW || !hasO) {
+                setIloModes(buildPresetIloModes('preset2', rows));
+            }
+        }
+        if (initialLoadSettledRef.current) setIsDirty(true);
+    };
+
+    const handleApplyMixedPreset = (presetKey) => {
+        if (readOnly) return;
+        setIloModes(buildPresetIloModes(presetKey, rows));
+        if (initialLoadSettledRef.current) setIsDirty(true);
+    };
+
+    const handleToggleIloMode = (iloDbId) => {
+        if (readOnly || !iloDbId) return;
+        let changed = false;
+        setIloModes(prev => {
+            const allIlos = (rows || []).flatMap(co => co.ilos || []);
+            const key = String(iloDbId);
+            const cur = prev?.[key] === 'output' ? 'output' : 'written';
+            const nextVal = cur === 'output' ? 'written' : 'output';
+            const nextMap = { ...(prev || {}), [key]: nextVal };
+            const writtenCount = allIlos.filter(ilo => getIloEffectiveMode('mixed', nextMap, ilo) === 'written').length;
+            const outputCount = allIlos.filter(ilo => getIloEffectiveMode('mixed', nextMap, ilo) === 'output').length;
+            // Mixed format always keeps at least 1 Written ILO and 1 Output ILO
+            if (allIlos.length >= 2 && (writtenCount === 0 || outputCount === 0)) {
+                return prev;
+            }
+            changed = true;
+            return nextMap;
+        });
+        if (changed && initialLoadSettledRef.current) setIsDirty(true);
+    };
+
+    const handleOutputSpecChange = (nextSpec) => {
+        setOutputSpec(nextSpec);
+        if (initialLoadSettledRef.current) setIsDirty(true);
+    };
+
+    const handleConfirmFinalsFormat = ({ format, nextIloModes = null }) => {
+        if (readOnly || fromExamType !== 'Finals') return;
+        const safeFormat = ['written', 'output', 'mixed'].includes(format) ? format : 'written';
+        let finalModes = nextIloModes && typeof nextIloModes === 'object' ? { ...nextIloModes } : { ...(iloModesRef.current || {}) };
+        if (safeFormat === 'mixed') {
+            const allIlos = (rowsRef.current || []).flatMap(co => co.ilos || []);
+            const hasW = allIlos.some(ilo => getIloEffectiveMode('mixed', finalModes, ilo) === 'written');
+            const hasO = allIlos.some(ilo => getIloEffectiveMode('mixed', finalModes, ilo) === 'output');
+            if (!hasW || !hasO) {
+                finalModes = buildPresetIloModes('preset2', rowsRef.current || []);
+            }
+        }
+        const nextSpec = { ...(outputSpecRef.current || {}), formatConfirmed: true };
+        setAssessmentFormat(safeFormat);
+        setIloModes(finalModes);
+        setOutputSpec(nextSpec);
+        if (initialLoadSettledRef.current) setIsDirty(true);
+        if (pcOfferingId) {
+            updateCourse(pcOfferingId, {
+                examPeriod: fromExamType,
+                assessmentFormat: safeFormat,
+                iloModes: finalModes,
+                outputSpec: nextSpec
+            }).catch(() => {});
+        }
+    };
+
+    // Active-mode filtered items (parked items from inactive Finals modes stay in `questions` safely during draft)
+    const activeQuestions = filterActiveModeItems(questions, {
+        examPeriod: fromExamType,
+        assessmentFormat: effectiveFormat,
+        iloModes,
+        outcomes: rows
+    });
+    const parkedItemsCount = Math.max(0, (questions || []).length - activeQuestions.length);
+
+// ── TOS validation (mode-aware: written | output | mixed) ─────────────────
     const validateTOS = () => {
         const issues = { outcomeOverview: [], assessmentMapping: [], tosSummary: [] };
         const fieldKeys = {};
+        const attById = Object.fromEntries((attachments || []).map(a => [Number(a.id), a]));
 
         const counts = {};
+        const iloMetaByKey = {};
+        const writtenIlos = [];
+        const outputIlosList = [];
         rows.forEach(co => {
             counts[co.co] = { ilos: {} };
-            co.ilos.forEach(ilo => { counts[co.co].ilos[ilo.id] = 0; });
+            (co.ilos || []).forEach(ilo => {
+                counts[co.co].ilos[ilo.id] = 0;
+                iloMetaByKey[`${co.co}|${ilo.id}`] = ilo;
+                const mode = getIloEffectiveMode(effectiveFormat, iloModes, ilo);
+                if (mode === 'output') {
+                    outputIlosList.push({ ...ilo, co: co.co, dbIloId: ilo.iloDbId });
+                } else {
+                    writtenIlos.push({ ...ilo, co: co.co });
+                }
+            });
         });
 
-        questions.forEach(q => {
+        activeQuestions.forEach(q => {
             if (q.co && q.ilo) {
-                if (counts[q.co] && counts[q.co].ilos[q.ilo] !== undefined) counts[q.co].ilos[q.ilo] += (Number(q.points) || 0);
+                if (counts[q.co] && counts[q.co].ilos[q.ilo] !== undefined) {
+                    counts[q.co].ilos[q.ilo] += (Number(q.points) || 0);
+                }
             }
         });
 
@@ -535,22 +640,29 @@ const TosSections = ({role = 'instructor'}) => {
                 }
             });
         });
+        if (effectiveFormat === 'mixed' && (writtenIlos.length === 0 || outputIlosList.length === 0)) {
+            ooSet.add('Mixed Finals format requires at least 1 Written ILO and 1 Output ILO');
+        }
         issues.outcomeOverview = [...ooSet];
 
         const mapSet = new Set();
-        if (questions.length === 0) mapSet.add('No assessment points added');
-        const attById = Object.fromEntries((attachments || []).map(a => [Number(a.id), a]));
-        questions.forEach((q) => {
-            const allowed = q.ilo === 'ILO1' ? ['Remembering', 'Understanding'] : q.ilo === 'ILO2' ? ['Applying', 'Analyzing'] : ['Evaluating', 'Creating'];
+        if (activeQuestions.length === 0) mapSet.add('No assessment points added');
+
+        // Validate Written-assigned items
+        const writtenItems = activeQuestions.filter(q => (q.modeBucket || 'written') !== 'output' && q.itemType !== 'output_criterion');
+        writtenItems.forEach((q) => {
+            const iloObj = iloMetaByKey[`${q.co}|${q.ilo}`];
+            const allowed = getAllowedCognitiveLevels(iloObj || q.ilo);
             if (!q.co) { mapSet.add('Some items have no CO selected'); fieldKeys[`map-co-${q.id}`] = true; }
             if (!q.ilo) { mapSet.add('Some items have no ILO selected'); fieldKeys[`map-ilo-${q.id}`] = true; }
             if (!q.points || Number(q.points) <= 0) { mapSet.add('A row is missing points'); fieldKeys[`map-points-${q.id}`] = true; }
-            if (!q.cognitiveLevel) { mapSet.add("A row has no Bloom's level selected"); fieldKeys[`map-cognitiveLevel-${q.id}`] = true; } else if (!allowed.includes(q.cognitiveLevel)) { mapSet.add("A row has an invalid Bloom's level for its ILO"); fieldKeys[`map-cognitiveLevel-${q.id}`] = true; }
+            if (!q.cognitiveLevel) { mapSet.add("A row has no Bloom's level selected"); fieldKeys[`map-cognitiveLevel-${q.id}`] = true; }
+            else if (!allowed.includes(q.cognitiveLevel)) { mapSet.add("A row has an invalid Bloom's level for its ILO"); fieldKeys[`map-cognitiveLevel-${q.id}`] = true; }
             if (q.source === 'builder') {
-                const iloSiblings = questions.filter(x => x.source === 'builder' && x.co === q.co && x.ilo === q.ilo);
+                const iloSiblings = writtenItems.filter(x => x.source === 'builder' && x.co === q.co && x.ilo === q.ilo);
                 const itemProblems = validateBuilderItem(q, iloSiblings, attById);
                 if (itemProblems.length > 0) {
-                    mapSet.add(`Some in-app questions or tasks are incomplete (${itemProblems[0]})`);
+                    mapSet.add(`Some in-app items are incomplete (${itemProblems[0]})`);
                     fieldKeys[`map-text-${q.id}`] = true;
                 }
             } else if (!String(q.instruction || q.question || '').trim()) {
@@ -558,16 +670,27 @@ const TosSections = ({role = 'instructor'}) => {
                 fieldKeys[`map-text-${q.id}`] = true;
             }
         });
-        rows.forEach(co => {
-            co.ilos.forEach(ilo => {
-                const hasAtt = attachments.some(a => (!a.role || a.role === 'assessment') && Number(a.iloId) === Number(ilo.iloDbId || ilo.id));
-                const hasBuilder = questions.some(q => q.source === 'builder' && ((q.co === co.co && q.ilo === ilo.id) || (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId))));
-                if (!hasAtt && !hasBuilder) {
-                    mapSet.add('Some ILOs have no assessment items or uploaded file');
-                }
-            });
+
+        writtenIlos.forEach(ilo => {
+            const hasAtt = attachments.some(a => (a.modeBucket || 'written') !== 'output' && (!a.role || a.role === 'assessment') && Number(a.iloId) === Number(ilo.iloDbId || ilo.id));
+            const hasBuilder = writtenItems.some(q => q.source === 'builder' && ((q.co === ilo.co && q.ilo === ilo.id) || (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId))));
+            if (!hasAtt && !hasBuilder) {
+                mapSet.add('Some Written ILOs have no assessment items or uploaded file');
+            }
         });
-        // Only show allocation mismatch if there are no other mapping issues (redundancy guard)
+
+        // Validate Output-assigned criteria & brief
+        if (outputIlosList.length > 0) {
+            const outputCriteria = activeQuestions.filter(q => q.modeBucket === 'output' || q.itemType === 'output_criterion');
+            const outVal = validateOutputAssessment({
+                outputSpec,
+                criteria: outputCriteria,
+                outputIlos: outputIlosList,
+                attachmentsById: attById
+            });
+            outVal.errors.slice(0, 4).forEach(err => mapSet.add(err));
+        }
+
         let hasAllocMismatch = false;
         rows.forEach(co => {
             co.ilos.forEach(ilo => {
@@ -633,8 +756,47 @@ const TosSections = ({role = 'instructor'}) => {
         if (typeof action === 'function') action();
     };
 
+    const isReviewMode = isReturnedView || isProgramHead || effectiveStatus === 'pending' || effectiveStatus === 'approved';
+    const hasValidTotalPoints = isReviewMode || readOnly || (
+        outcomesLoaded &&
+        Number(tosTotalPoints) > 0 &&
+        !tosTotalError &&
+        rows.length > 0 &&
+        rows.every(co => Number(co.totalPoints) > 0 && (co.ilos || []).every(ilo => Number(ilo.items) > 0))
+    );
+    const isSectionLocked = (sectionId) => {
+        if (isReviewMode || readOnly) return false;
+        if (sectionId === 'Assessments' || sectionId === 'TOS Summary') {
+            return !hasValidTotalPoints;
+        }
+        return false;
+    };
+    const isFinalsFormatConfirmed = (
+        fromExamType !== 'Finals' ||
+        isReviewMode ||
+        readOnly ||
+        effectiveStatus !== 'draft' ||
+        Boolean(outputSpec?.formatConfirmed) ||
+        effectiveFormat !== 'written' ||
+        Object.keys(iloModes || {}).length > 0 ||
+        (questions || []).length > 0 ||
+        (attachments || []).length > 0 ||
+        Boolean((outputSpec?.title || '').trim()) ||
+        Boolean((outputSpec?.instructions || '').trim())
+    );
+
+    useEffect(() => {
+        if (isReviewMode || readOnly || !outcomesLoaded) return;
+        if (!hasValidTotalPoints && (selectedSection === 'Assessments' || selectedSection === 'TOS Summary')) {
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.set('section', 'Outcome Overview');
+            setSearchParams(nextParams, { replace: true });
+        }
+    }, [isReviewMode, readOnly, outcomesLoaded, hasValidTotalPoints, selectedSection, searchParams, setSearchParams]);
+
     const handleSectionChange = (eOrValue) => {
         const val = typeof eOrValue === 'string' ? eOrValue : (eOrValue?.target?.value || eOrValue);
+        if (isSectionLocked(val)) return;
         const proceed = () => {
             setAddingComment(false);
             setActiveScope(null);
@@ -655,7 +817,6 @@ const TosSections = ({role = 'instructor'}) => {
         proceed();
     };
 
-    const isReviewMode = isReturnedView || isProgramHead || effectiveStatus === 'pending' || effectiveStatus === 'approved';
     const sectionSteps = isReviewMode ? [
         { id: 'Table of Specifications Report', label: 'Table of Specifications Report' },
         { id: 'Assessments', label: 'Assessments' }
@@ -862,16 +1023,25 @@ const TosSections = ({role = 'instructor'}) => {
             const item = questions.find(q => String(q.id) === String(rowId));
             const level = (BLOOM_LEVELS.includes(s.cognitiveLevel) ? s.cognitiveLevel : '') || item?.cognitiveLevel || '';
             if (item?.source === 'builder') {
+                const isOutputCrit = item.modeBucket === 'output' || item.itemType === 'output_criterion';
+                if (isOutputCrit) {
+                    const outSiblings = activeQuestions.filter(q => q.modeBucket === 'output' || q.itemType === 'output_criterion');
+                    const outIdx = outSiblings.findIndex(q => String(q.id) === String(item.id));
+                    const critName = item.details?.criterionName || item.instruction || '';
+                    const num = outIdx >= 0 ? outIdx + 1 : 1;
+                    return { location, target: critName ? `Criterion ${num}: ${critName}` : `Criterion ${num}`, level };
+                }
+                const isEssay = item.itemType === 'essay' || item.itemType === 'essay_open_ended';
                 const isTask = item.itemType === 'non_objective_task' || item.itemType === 'rubric_criterion';
-                const siblings = questions.filter(q =>
+                const siblings = activeQuestions.filter(q =>
                     q.source === 'builder' &&
                     q.co === item.co &&
-                    q.ilo === item.ilo &&
-                    ((q.itemType === 'non_objective_task' || q.itemType === 'rubric_criterion') === isTask)
+                    q.ilo === item.ilo
                 );
                 const idx = siblings.findIndex(q => String(q.id) === String(item.id));
                 const num = idx >= 0 ? idx + 1 : 1;
-                return { location, target: isTask ? `Task ${num}` : `Question ${num}`, level };
+                const kindLabel = isEssay ? 'Essay' : (isTask ? 'Task' : 'Item');
+                return { location, target: `${kindLabel} ${num}`, level };
             }
             const att = item
                 ? attachments.find(a => Number(a.id) === Number(item.attachmentId))
@@ -1074,6 +1244,7 @@ const TosSections = ({role = 'instructor'}) => {
         if (activeScope.itemNumber) payload.type = commentType;
         payload.returnNumber = isProgramHead ? returnCount + 1 : returnCount;
         try {
+            setActionError('');
             const saved = await createComment(pcOfferingId, fromExamType, payload);
             setComments(prev => [...prev, {
                 id: saved.id,
@@ -1085,12 +1256,13 @@ const TosSections = ({role = 'instructor'}) => {
                 createdAt: new Date().toISOString(),
                 timestamp: `${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}`
             }]);
+            setActiveScope(null);
+            setAddingComment(false);
+            setCommentBody('');
         } catch (err) {
             console.error('Failed to save comment:', err);
+            setActionError(err?.message || 'Could not save your comment. Please try again.');
         }
-        setActiveScope(null);
-        setAddingComment(false);
-        setCommentBody('');
     };
 
     const handleDeleteComment = async (id) => {
@@ -1131,28 +1303,50 @@ const TosSections = ({role = 'instructor'}) => {
         }
     }, [addingComment, activeScope]);
     const allIlosComplete = rows.every(co => co.ilos.every(ilo => {
-        const iloPoints = questions.filter(q => q.co === co.co && q.ilo === ilo.id).reduce((s, q) => s + (Number(q.points) || 0), 0);
+        const iloPoints = activeQuestions.filter(q => q.co === co.co && q.ilo === ilo.id).reduce((s, q) => s + (Number(q.points) || 0), 0);
         return iloPoints === (ilo.items || 0);
     }));
-    const relevantQuestions = questions.filter(q => rows.some(co => co.co === q.co));
+    const relevantQuestions = activeQuestions.filter(q => rows.some(co => co.co === q.co));
+    const relevantWrittenQuestions = relevantQuestions.filter(q => (q.modeBucket || 'written') !== 'output' && q.itemType !== 'output_criterion');
+    const relevantOutputCriteria = relevantQuestions.filter(q => q.modeBucket === 'output' || q.itemType === 'output_criterion');
     const allItemsHavePoints = relevantQuestions.every(q => q.points && Number(q.points) > 0);
     const allItemsHaveBloom = relevantQuestions.every(q => !!q.cognitiveLevel);
-    const allFileRowsHaveLabels = relevantQuestions.every(q => q.source === 'builder' || Boolean(String(q.instruction || q.question || '').trim()));
+    const allFileRowsHaveLabels = relevantWrittenQuestions.every(q => q.source === 'builder' || Boolean(String(q.instruction || q.question || '').trim()));
     const attachmentsByIdMap = Object.fromEntries((attachments || []).map(a => [Number(a.id), a]));
-    const allBuilderItemsComplete = relevantQuestions.every(q => {
+    const allBuilderItemsComplete = relevantWrittenQuestions.every(q => {
         if (q.source !== 'builder') return true;
-        const iloSiblings = relevantQuestions.filter(x => x.source === 'builder' && x.co === q.co && x.ilo === q.ilo);
+        const iloSiblings = relevantWrittenQuestions.filter(x => x.source === 'builder' && x.co === q.co && x.ilo === q.ilo);
         return isBuilderItemComplete(q, iloSiblings, attachmentsByIdMap);
     });
-    const relevantIloDbIds = new Set(rows.flatMap(co => (co.ilos || []).map(ilo => ilo.iloDbId || ilo.id)));
-    const docAttachments = attachments.filter(a => !a.role || a.role === 'assessment');
-    const relevantAtts = docAttachments.filter(a => relevantIloDbIds.has(a.iloId));
-    const allFilesHaveRows = relevantAtts.every(a => relevantQuestions.some(q => q.source !== 'builder' && String(q.attachmentId) === String(a.id)));
-    const iloHasFile = (ilo) => docAttachments.some(a => Number(a.iloId) === Number(ilo.iloDbId || ilo.id));
+    const writtenIloDbIds = new Set();
+    const outputIlosForValidation = [];
+    rows.forEach(co => {
+        (co.ilos || []).forEach(ilo => {
+            const m = getIloEffectiveMode(effectiveFormat, iloModes, ilo);
+            if (m === 'output') {
+                outputIlosForValidation.push({ ...ilo, co: co.co, dbIloId: ilo.iloDbId });
+            } else {
+                writtenIloDbIds.add(ilo.iloDbId || ilo.id);
+            }
+        });
+    });
+    const outputValidation = outputIlosForValidation.length > 0
+        ? validateOutputAssessment({
+            outputSpec,
+            criteria: relevantOutputCriteria,
+            outputIlos: outputIlosForValidation,
+            attachmentsById: attachmentsByIdMap
+        })
+        : { valid: true, errors: [] };
+    const mixedSplitValid = effectiveFormat !== 'mixed' || (writtenIloDbIds.size > 0 && outputIlosForValidation.length > 0);
+    const docAttachments = attachments.filter(a => (a.modeBucket || 'written') !== 'output' && (!a.role || a.role === 'assessment'));
+    const relevantAtts = docAttachments.filter(a => writtenIloDbIds.has(a.iloId));
+    const allFilesHaveRows = relevantAtts.every(a => relevantWrittenQuestions.some(q => q.source !== 'builder' && String(q.attachmentId) === String(a.id)));
+    const iloHasFile = (ilo) => writtenIloDbIds.has(ilo.iloDbId || ilo.id) && relevantAtts.some(a => Number(a.iloId) === Number(ilo.iloDbId || ilo.id));
     const iloHasBuilder = (co, ilo) => relevantQuestions.some(q => q.source === 'builder' && ((q.co === co.co && q.ilo === ilo.id) || (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId))));
     const iloHasAssessment = (co, ilo) => iloHasFile(ilo) || iloHasBuilder(co, ilo);
     const allIlosHaveFile = rows.every(co => (co.ilos || []).every(ilo => iloHasAssessment(co, ilo)));
-    const canSubmit = !tosTotalError && allIlosComplete && allItemsHavePoints && allItemsHaveBloom && allFileRowsHaveLabels && allBuilderItemsComplete && allFilesHaveRows && allIlosHaveFile && relevantQuestions.length > 0 && comments.every(c => c.resolved);
+    const canSubmit = !tosTotalError && mixedSplitValid && outputValidation.valid && allIlosComplete && allItemsHavePoints && allItemsHaveBloom && allFileRowsHaveLabels && allBuilderItemsComplete && allFilesHaveRows && allIlosHaveFile && relevantQuestions.length > 0 && comments.every(c => c.resolved);
 
     const getSubmitTooltipText = () => {
         if (canSubmit) return '';
@@ -1164,6 +1358,14 @@ const TosSections = ({role = 'instructor'}) => {
             lines.push(`Resolve all comments (${unresolvedCount} remaining)`);
         }
 
+        if (!mixedSplitValid) {
+            lines.push('Mixed format needs at least 1 Written ILO and 1 Output ILO');
+        }
+
+        if (!outputValidation.valid && outputValidation.errors.length > 0) {
+            lines.push(outputValidation.errors[0]);
+        }
+
         // (a) mismatch: "ILO1 needs 3 more points, ILO2 is 1 over" (up to 2 ILOs, then "+N more")
         const mismatchItems = [];
         // (b) an ILO with no file or builder item: "ILOn has no assessment items or file"
@@ -1171,12 +1373,11 @@ const TosSections = ({role = 'instructor'}) => {
 
         rows.forEach(co => {
             (co.ilos || []).forEach(ilo => {
-                const iloRows = questions.filter(q => q.co === co.co && q.ilo === ilo.id);
+                const iloRows = activeQuestions.filter(q => q.co === co.co && q.ilo === ilo.id);
                 const target = ilo.items || 0;
                 if (!iloHasAssessment(co, ilo)) {
                     noRowItems.push(`${ilo.id} has no assessment items or file`);
                 }
-                // An ILO that has a file but no rows is reported by (b.1) below
                 if (iloRows.length > 0) {
                     const allocated = iloRows.reduce((s, q) => s + (Number(q.points) || 0), 0);
                     if (allocated < target) {
@@ -1206,14 +1407,14 @@ const TosSections = ({role = 'instructor'}) => {
             }
         }
 
-        // (b.1) empty file: "ILO1 has a file with no rows" (up to 2 ILOs, "+N more")
         const emptyFileItems = [];
         rows.forEach(co => {
             (co.ilos || []).forEach(ilo => {
                 const iloDbId = ilo.iloDbId || ilo.id;
-                const iloAtts = docAttachments.filter(a => a.iloId === iloDbId);
-                if (iloAtts.length > 0 && iloAtts.some(a => !questions.some(q => String(q.attachmentId) === String(a.id)))) {
-                    emptyFileItems.push(`${ilo.id} has a file with no rows`);
+                if (!writtenIloDbIds.has(iloDbId)) return;
+                const iloAtts = relevantAtts.filter(a => Number(a.iloId) === Number(iloDbId));
+                if (iloAtts.length > 0 && iloAtts.some(a => !relevantWrittenQuestions.some(q => String(q.attachmentId) === String(a.id)))) {
+                    emptyFileItems.push(`${ilo.id} has an uploaded file without a point breakdown`);
                 }
             });
         });
@@ -1226,27 +1427,21 @@ const TosSections = ({role = 'instructor'}) => {
             }
         }
 
-        // (c) "Some rows have no points or Bloom's level"
         if (relevantQuestions.some(q => !q.points || Number(q.points) <= 0 || !q.cognitiveLevel)) {
-            lines.push("Some rows have no points or Bloom's level");
+            lines.push("Some items are missing points or a cognitive level");
         }
         if (!allFileRowsHaveLabels) {
-            lines.push("Some uploaded file point rows are missing a section label");
+            lines.push("Some uploaded file breakdowns are missing a section label");
         }
         if (!allBuilderItemsComplete) {
-            lines.push("Some in-app questions or tasks are incomplete");
+            lines.push("Some in-app items are incomplete");
         }
-
-        // (e) "Add at least one assessment row"
         if (relevantQuestions.length === 0) {
-            lines.push("Add at least one assessment row");
+            lines.push("Add at least one assessment item");
         }
 
         return lines.slice(0, 3).join('\n');
     };
-
-    // Keep section transitions instant so AssessmentsStep doesn't flash or lose focus
-    // (isLoading remains available only for initial load if ever needed)
 
     const cognitiveLevels = [
         'Remembering', 'Understanding', 'Applying',
@@ -1262,8 +1457,8 @@ const TosSections = ({role = 'instructor'}) => {
                 cognitiveLevels.forEach(level => { data[co.co][ilo.id][level] = []; });
             });
         });
-        questions.forEach(q => {
-            if (q.co && q.ilo && q.cognitiveLevel && q.points && data[q.co] && data[q.co][q.ilo]) {
+        activeQuestions.forEach(q => {
+            if (q.co && q.ilo && q.cognitiveLevel && q.points && data[q.co] && data[q.co][q.ilo] && Array.isArray(data[q.co][q.ilo][q.cognitiveLevel])) {
                 data[q.co][q.ilo][q.cognitiveLevel].push({ span: q.span || 1, points: Number(q.points) });
             }
         });
@@ -1284,8 +1479,11 @@ const TosSections = ({role = 'instructor'}) => {
                 schoolYear: displaySchoolYear,
                 yearLevel: courseYearLevel,
                 outcomes: rows,
-                questions: questions,
+                questions: activeQuestions,
                 attachments: attachments,
+                assessmentFormat: effectiveFormat,
+                iloModes,
+                outputSpec,
                 instructorName: courseInstructor || (!isProgramHead ? (authUser?.name || '') : ''),
                 approverName: reviewerDisplayName,
                 submittedAt: statusTimestamps.submittedAt,
@@ -1312,6 +1510,7 @@ const TosSections = ({role = 'instructor'}) => {
     const persistDraftToDb = async () => {
         if (!pcOfferingId) return true;
         await flushActiveInputAndWait();
+        const saveStartSeq = editSeqRef.current;
         const latestRows = rowsRef.current;
         const latestQuestions = (questionsRef.current || []).map(trimBlankMcChoices);
         const canSaveOutcomes = outcomesLoadedRef.current && !tosTotalError && latestRows.every(r => r.dbId && Number(r.totalPoints) > 0 && (r.ilos || []).every(ilo => Number(ilo.items) > 0));
@@ -1331,31 +1530,42 @@ const TosSections = ({role = 'instructor'}) => {
         const ops = [];
         let saveItemsIdx = -1;
         if (canSaveOutcomes) {
-            ops.push(saveOutcomes(pcOfferingId, outcomesPayload, fromExamType));
+            ops.push({ label: 'outcomes', promise: saveOutcomes(pcOfferingId, outcomesPayload, fromExamType) });
         }
         if (itemsLoadedRef.current) {
             saveItemsIdx = ops.length;
-            ops.push(saveItems(pcOfferingId, fromExamType, latestQuestions));
+            ops.push({ label: 'items', promise: saveItems(pcOfferingId, fromExamType, latestQuestions) });
         }
-        if (assessmentName) {
-            ops.push(updateCourse(pcOfferingId, { assessmentName, examPeriod: fromExamType }));
-        }
+        ops.push({
+            label: 'course',
+            promise: updateCourse(pcOfferingId, {
+                ...(assessmentName ? { assessmentName } : {}),
+                examPeriod: fromExamType,
+                assessmentFormat: fromExamType === 'Finals' ? assessmentFormatRef.current : 'written',
+                iloModes: fromExamType === 'Finals' ? iloModesRef.current : {},
+                outputSpec: fromExamType === 'Finals' ? outputSpecRef.current : null,
+            })
+        });
         if (ops.length === 0) return true;
-        const results = await Promise.allSettled(ops);
-        if (saveItemsIdx >= 0 && results[saveItemsIdx]?.status === 'rejected') {
-            throw results[saveItemsIdx].reason || new Error('Failed to save items');
+        const results = await Promise.allSettled(ops.map(o => o.promise));
+        const failed = results.find(r => r.status === 'rejected');
+        if (failed) {
+            throw failed.reason || new Error('Failed to save draft changes');
         }
-        if (itemsLoadedRef.current) {
-            const data = await fetchItems(pcOfferingId, fromExamType);
-            if (data) {
+        if (saveItemsIdx >= 0 && editSeqRef.current === saveStartSeq) {
+            const savedData = results[saveItemsIdx]?.value;
+            if (Array.isArray(savedData)) {
                 const lookup = iloLookupRef.current;
-                setQuestions(data.map(q => {
+                setQuestions(savedData.map(q => {
                     const info = lookup[q.iloId] || {};
-                    return { ...q, co: info.co || q.iloItem?.outcome?.co || '', ilo: info.iloLabel || '' };
+                    return { ...q, co: info.co || q.iloItem?.courseOutcome?.co || q.iloItem?.outcome?.co || '', ilo: info.iloLabel || '' };
                 }));
             }
         }
-        setIsDirty(false);
+        if (editSeqRef.current === saveStartSeq) {
+            setIsDirty(false);
+        }
+        setActionError('');
         return true;
     };
 
@@ -1410,6 +1620,8 @@ const TosSections = ({role = 'instructor'}) => {
         } catch (err) {
             console.error('Approve failed:', err);
             setApproveLoading(false);
+            setShowApproveConfirm(false);
+            setActionError(err?.message || 'Could not approve this TOS. Please try again.');
         }
     };
 
@@ -1423,6 +1635,8 @@ const TosSections = ({role = 'instructor'}) => {
         } catch (err) {
             console.error('Return failed:', err);
             setReturnLoading(false);
+            setShowReturnConfirm(false);
+            setActionError(err?.message || 'Could not return this TOS. Please try again.');
         }
     };
 
@@ -1539,6 +1753,7 @@ const TosSections = ({role = 'instructor'}) => {
         ) : null
     );
 
+
     return (
         <>
             <div className={styles.container}>
@@ -1555,7 +1770,7 @@ const TosSections = ({role = 'instructor'}) => {
                                     aria-label="Back to courses"
                                     onClick={() => {
                                         if (isProgramHead) {
-                                            navigate(reviewerBasePath, { state: { initialStatus: effectiveStatus } });
+                                            navigate(reviewerBasePath, { state: { initialStatus: effectiveStatus, examType: fromExamType } });
                                         } else if (readOnly) {
                                             navigate('/instructor/assigned-tos', { state: { initialStatus: effectiveStatus, examType: fromExamType } });
                                         } else {
@@ -1572,6 +1787,24 @@ const TosSections = ({role = 'instructor'}) => {
                                         {displayCourseName && <span className={nav.crumbTitle}>{displayCourseName}</span>}
                                         <span className={nav.crumbSep}>/</span>
                                         <span className={tosNav.crumbPeriod}>{fromExamType}</span>
+                                        {fromExamType === 'Finals' && isFinalsFormatConfirmed && (
+                                            <span
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    padding: '2px 8px',
+                                                    borderRadius: 999,
+                                                    fontSize: 11,
+                                                    fontWeight: 600,
+                                                    background: effectiveFormat === 'written' ? '#F3F4F6' : '#EEF2FF',
+                                                    color: effectiveFormat === 'written' ? '#4B5563' : '#4338CA',
+                                                    border: `1px solid ${effectiveFormat === 'written' ? '#E5E7EB' : '#C7D2FE'}`,
+                                                    whiteSpace: 'nowrap'
+                                                }}
+                                            >
+                                                {effectiveFormat === 'output' ? 'Performance / Output' : effectiveFormat === 'mixed' ? 'Mixed (Written + Output)' : 'Written Exam'}
+                                            </span>
+                                        )}
                                         {STATUS_PILL_LABELS[effectiveStatus] && (
                                             <span
                                                 className={`${nav.statusPill} ${nav[`statusPill_${effectiveStatus}`] || ''}`}
@@ -1747,14 +1980,16 @@ const TosSections = ({role = 'instructor'}) => {
                                             setShowExportErrorModal(true);
                                         } else if (courseCode) {
                                             setSubmitLoading(true);
+                                            setActionError('');
                                             try {
                                                 await persistDraftToDb();
+                                                setIsPreviewOpen(true);
                                             } catch (err) {
                                                 console.error('Pre-submit save failed:', err);
+                                                setActionError(err?.message || 'Could not save your changes before previewing. Please try again.');
                                             } finally {
                                                 setSubmitLoading(false);
                                                 submitGuardRef.current = false;
-                                                setIsPreviewOpen(true);
                                             }
                                         } else {
                                             submitGuardRef.current = false;
@@ -1776,20 +2011,60 @@ const TosSections = ({role = 'instructor'}) => {
 
                         {/* Tier 2: full-label section tab rail */}
                         <div className={`${nav.nav04Bottom} ${tosNav.flushX}`} role="tablist" aria-label="TOS section">
-                            {sectionSteps.map((step) => (
-                                <button
-                                    key={step.id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={selectedSection === step.id}
-                                    className={`${nav.railTab} ${selectedSection === step.id ? nav.railTabActive : ''}`}
-                                    onClick={() => handleSectionChange(step.id)}
-                                >
-                                    {step.label}
-                                </button>
-                            ))}
+                            {sectionSteps.map((step) => {
+                                const locked = isSectionLocked(step.id);
+                                return (
+                                    <button
+                                        key={step.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={selectedSection === step.id}
+                                        aria-disabled={locked}
+                                        disabled={locked}
+                                        title={locked ? 'Enter a valid TOS Total Points in Outcome Overview first' : undefined}
+                                        className={`${nav.railTab} ${selectedSection === step.id ? nav.railTabActive : ''}`}
+                                        style={locked ? { opacity: 0.48, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 } : undefined}
+                                        onClick={() => handleSectionChange(step.id)}
+                                    >
+                                        {locked && <Lock size={12} aria-hidden="true" />}
+                                        <span>{step.label}</span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </nav>
+
+                {actionError && (
+                    <div
+                        role="alert"
+                        style={{
+                            margin: '8px 20px 0',
+                            padding: '10px 14px',
+                            borderRadius: 8,
+                            border: '1px solid #FECACA',
+                            background: '#FEF2F2',
+                            color: '#991B1B',
+                            fontSize: 13,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10
+                        }}
+                    >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                            <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+                            <span>{actionError}</span>
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setActionError('')}
+                            aria-label="Dismiss error"
+                            style={{ background: 'transparent', border: 'none', color: '#991B1B', cursor: 'pointer', padding: 2, display: 'inline-flex' }}
+                        >
+                            <X size={15} />
+                        </button>
+                    </div>
+                )}
 
                 <div className={styles['dynamic-sections']} style={{ position: 'relative' }}>
                     {(navigating) && (
@@ -1870,7 +2145,7 @@ const TosSections = ({role = 'instructor'}) => {
                                                                         <td className={`${layout.cellClickable}${isTargetCell(co.co, ilo.id, 'Points') ? ` ${layout.cellTargeted}` : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setViewItemsTarget({ co: co.co, ilo: ilo.id, cognitiveLevel: 'Points', courseOutcomeId: co.dbId, top: r.bottom, left: r.left, width: r.width, isEmpty: !(ilo.items || 0) }); }}><div className={previewLayout.cellBox}>{ilo.items || 0}</div></td>
                                                                      {cognitiveLevels.map(level => {
                                                                          const items = aggregatedData[co.co][ilo.id][level];
-                                                                         const isAllowed = getAllowedCognitiveLevels(ilo.id).includes(level);
+                                                                         const isAllowed = getAllowedCognitiveLevels(ilo).includes(level);
                                                                          const canCommentCell = isAllowed || items.length > 0;
                                                                          return (
                                                                              <td
@@ -1924,11 +2199,14 @@ const TosSections = ({role = 'instructor'}) => {
                                 <section>
                                     <AssessmentOutput
                                         outcomeData={rows}
-                                        questions={questions}
+                                        questions={activeQuestions}
                                         pcOfferingId={pcOfferingId}
                                         courseCode={courseCode}
                                         courseName={courseNameState || courseName}
                                         period={fromExamType}
+                                        assessmentFormat={effectiveFormat}
+                                        iloModes={iloModes}
+                                        outputSpec={outputSpec}
                                         targetScope={navTargetScope}
                                         addingComment={addingComment}
                                         activeScope={activeScope}
@@ -1936,8 +2214,8 @@ const TosSections = ({role = 'instructor'}) => {
                                         onRowClick={handleAssessmentRowClick}
                                         attachments={attachments}
                                         enableAiCheck={effectiveStatus === 'pending'}
-                                        allowDownload={!isReturnedView}
-                                        allowInAppDownload={effectiveStatus === 'approved'}
+                                        allowDownload={effectiveStatus === 'pending'}
+                                        allowInAppDownload={false}
                                         semester={displaySemester}
                                         schoolYear={displaySchoolYear}
                                         instructorName={courseInstructor}
@@ -2155,10 +2433,16 @@ const TosSections = ({role = 'instructor'}) => {
                                             <div className={layout.totalPointsInfo}>
                                                 <h3 className={layout.totalPointsTitle}>TOS Total Points</h3>
                                                 <p className={layout.totalPointsSubtitle}>
-                                                    Enter the total points of the exam. Points per CO and ILO are calculated automatically.
+                                                    Enter the total points of the assessment. Points per CO and ILO are calculated automatically.
                                                 </p>
                                                 {tosTotalError && <div className={layout.totalPointsError}>{tosTotalError}</div>}
-                                                {!allIlosComplete && (
+                                                {!hasValidTotalPoints && !tosTotalError && outcomesLoaded && (
+                                                    <div className={layout.tosAllocationWarning} style={{ color: '#475569' }}>
+                                                        <Lock size={14} />
+                                                        <span>Enter total points above to unlock Assessments and TOS Summary.</span>
+                                                    </div>
+                                                )}
+                                                {hasValidTotalPoints && !allIlosComplete && (
                                                     <div className={layout.tosAllocationWarning}>
                                                         <AlertTriangle size={15} />
                                                         <span>Points are not fully allocated yet. Allocate assessment points so each ILO matches its target.</span>
@@ -2183,9 +2467,25 @@ const TosSections = ({role = 'instructor'}) => {
                                         <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 14, marginTop: 12, borderTop: '1px solid #E5E7EB' }}>
                                             <button
                                                 type="button"
+                                                disabled={!hasValidTotalPoints}
+                                                title={!hasValidTotalPoints ? 'Enter a valid TOS Total Points first' : undefined}
                                                 onClick={() => handleSectionChange('Assessments')}
-                                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 6, border: '1px solid #D1D5DB', background: '#FFFFFF', color: '#374151', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: 6,
+                                                    padding: '8px 14px',
+                                                    borderRadius: 6,
+                                                    border: '1px solid #D1D5DB',
+                                                    background: '#FFFFFF',
+                                                    color: '#374151',
+                                                    fontSize: 13,
+                                                    fontWeight: 500,
+                                                    cursor: !hasValidTotalPoints ? 'not-allowed' : 'pointer',
+                                                    opacity: !hasValidTotalPoints ? 0.5 : 1
+                                                }}
                                             >
+                                                {!hasValidTotalPoints && <Lock size={13} />}
                                                 <span>Next: Assessments</span>
                                                 <ChevronRight size={16} />
                                             </button>
@@ -2203,8 +2503,22 @@ const TosSections = ({role = 'instructor'}) => {
                                             selectedIlo={selectedIlo}
                                             onSelectIlo={setSelectedIlo}
                                             assessmentMode={assessmentMode}
+                                            assessmentFormat={effectiveFormat}
+                                            finalsFormatConfirmed={isFinalsFormatConfirmed}
+                                            initialLoadSettled={initialLoadSettled}
+                                            onConfirmFinalsFormat={handleConfirmFinalsFormat}
+                                            onBackToOverview={() => handleSectionChange('Outcome Overview')}
+                                            onChangeAssessmentFormat={handleFinalsFormatChange}
+                                            iloModes={iloModes}
+                                            onApplyMixedPreset={handleApplyMixedPreset}
+                                            onToggleIloMode={handleToggleIloMode}
+                                            mixedSplitValid={mixedSplitValid}
+                                            parkedItemsCount={parkedItemsCount}
+                                            outputSpec={outputSpec}
+                                            onChangeOutputSpec={handleOutputSpecChange}
                                             errorFields={errorFields}
                                             clearFieldError={clearFieldError}
+                                            pcOfferingId={pcOfferingId}
                                             courseCode={courseCode}
                                             courseName={courseNameState || courseName}
                                             assessmentName={assessmentName}
@@ -2223,7 +2537,10 @@ const TosSections = ({role = 'instructor'}) => {
                                     <section>
                                         <TOSSummary
                                             outcomeData={rows}
-                                            questions={questions}
+                                            questions={activeQuestions}
+                                            examType={fromExamType}
+                                            assessmentFormat={effectiveFormat}
+                                            iloModes={iloModes}
                                             onBack={() => handleSectionChange('Assessments')}
                                         />
                                     </section>
@@ -2528,7 +2845,7 @@ const TosSections = ({role = 'instructor'}) => {
                                                                         <td className={`${layout.cellClickable}${isTargetCell(co.co, ilo.id, 'Points') ? ` ${layout.cellTargeted}` : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setViewItemsTarget({ co: co.co, ilo: ilo.id, cognitiveLevel: 'Points', top: r.bottom, left: r.left, width: r.width, isEmpty: !(ilo.items || 0) }); }}><div className={previewLayout.cellBox}>{ilo.items || 0}</div></td>
                                                                      {cognitiveLevels.map(level => {
                                                                          const items = aggregatedData[co.co][ilo.id][level];
-                                                                         const isAllowed = getAllowedCognitiveLevels(ilo.id).includes(level);
+                                                                         const isAllowed = getAllowedCognitiveLevels(ilo).includes(level);
                                                                          const isInteractive = isAllowed || items.length > 0;
                                                                          return (
                                                                              <td
@@ -2572,11 +2889,14 @@ const TosSections = ({role = 'instructor'}) => {
                                     <section>
                                         <AssessmentOutput
                                             outcomeData={rows}
-                                            questions={questions}
+                                            questions={activeQuestions}
                                             pcOfferingId={pcOfferingId}
                                             courseCode={courseCode}
                                             courseName={courseNameState || courseName}
                                             period={fromExamType}
+                                            assessmentFormat={effectiveFormat}
+                                            iloModes={iloModes}
+                                            outputSpec={outputSpec}
                                             targetScope={navTargetScope}
                                             attachments={attachments}
                                             enableAiCheck={false}
@@ -2663,10 +2983,16 @@ const TosSections = ({role = 'instructor'}) => {
                                             <div className={layout.totalPointsInfo}>
                                                 <h3 className={layout.totalPointsTitle}>TOS Total Points</h3>
                                                 <p className={layout.totalPointsSubtitle}>
-                                                    Enter the total points of the exam. Points per CO and ILO are calculated automatically.
+                                                    Enter the total points of the assessment. Points per CO and ILO are calculated automatically.
                                                 </p>
                                                 {tosTotalError && <div className={layout.totalPointsError}>{tosTotalError}</div>}
-                                                {!allIlosComplete && (
+                                                {!hasValidTotalPoints && !tosTotalError && outcomesLoaded && (
+                                                    <div className={layout.tosAllocationWarning} style={{ color: '#475569' }}>
+                                                        <Lock size={14} />
+                                                        <span>Enter total points above to unlock Assessments and TOS Summary.</span>
+                                                    </div>
+                                                )}
+                                                {hasValidTotalPoints && !allIlosComplete && (
                                                     <div className={layout.tosAllocationWarning}>
                                                         <AlertTriangle size={15} />
                                                         <span>Points are not fully allocated yet. Allocate assessment points so each ILO matches its target.</span>
@@ -2691,9 +3017,25 @@ const TosSections = ({role = 'instructor'}) => {
                                         <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 14, marginTop: 12, borderTop: '1px solid #E5E7EB' }}>
                                             <button
                                                 type="button"
+                                                disabled={!hasValidTotalPoints}
+                                                title={!hasValidTotalPoints ? 'Enter a valid TOS Total Points first' : undefined}
                                                 onClick={() => handleSectionChange('Assessments')}
-                                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 6, border: '1px solid #D1D5DB', background: '#FFFFFF', color: '#374151', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: 6,
+                                                    padding: '8px 14px',
+                                                    borderRadius: 6,
+                                                    border: '1px solid #D1D5DB',
+                                                    background: '#FFFFFF',
+                                                    color: '#374151',
+                                                    fontSize: 13,
+                                                    fontWeight: 500,
+                                                    cursor: !hasValidTotalPoints ? 'not-allowed' : 'pointer',
+                                                    opacity: !hasValidTotalPoints ? 0.5 : 1
+                                                }}
                                             >
+                                                {!hasValidTotalPoints && <Lock size={13} />}
                                                 <span>Next: Assessments</span>
                                                 <ChevronRight size={16} />
                                             </button>
@@ -2711,6 +3053,19 @@ const TosSections = ({role = 'instructor'}) => {
                                         selectedIlo={selectedIlo}
                                         onSelectIlo={setSelectedIlo}
                                         assessmentMode={assessmentMode}
+                                        assessmentFormat={effectiveFormat}
+                                        finalsFormatConfirmed={isFinalsFormatConfirmed}
+                                        initialLoadSettled={initialLoadSettled}
+                                        onConfirmFinalsFormat={handleConfirmFinalsFormat}
+                                        onBackToOverview={() => handleSectionChange('Outcome Overview')}
+                                        onChangeAssessmentFormat={handleFinalsFormatChange}
+                                        iloModes={iloModes}
+                                        onApplyMixedPreset={handleApplyMixedPreset}
+                                        onToggleIloMode={handleToggleIloMode}
+                                        mixedSplitValid={mixedSplitValid}
+                                        parkedItemsCount={parkedItemsCount}
+                                        outputSpec={outputSpec}
+                                        onChangeOutputSpec={handleOutputSpecChange}
                                         errorFields={errorFields}
                                         clearFieldError={clearFieldError}
                                         pcOfferingId={pcOfferingId}
@@ -2729,7 +3084,10 @@ const TosSections = ({role = 'instructor'}) => {
                                 <section>
                                     <TOSSummary
                                         outcomeData={rows}
-                                        questions={questions}
+                                        questions={activeQuestions}
+                                        examType={fromExamType}
+                                        assessmentFormat={effectiveFormat}
+                                        iloModes={iloModes}
                                         onBack={() => handleSectionChange('Assessments')}
                                     />
                                 </section>
@@ -2743,16 +3101,21 @@ const TosSections = ({role = 'instructor'}) => {
                 isOpen={isPreviewOpen}
                 onClose={() => setIsPreviewOpen(false)}
                 outcomeData={rows}
-                questions={questions}
+                questions={activeQuestions}
                 attachments={attachments}
                 pcOfferingId={pcOfferingId}
                 courseName={courseNameState}
                 courseCode={courseCode}
                 assessmentName={assessmentName}
                 examType={fromExamType}
+                assessmentFormat={effectiveFormat}
+                iloModes={iloModes}
+                outputSpec={outputSpec}
                 semester={semesterState}
                 schoolYear={schoolYearState.includes('-') ? schoolYearState : `${schoolYearState} - ${Number(schoolYearState) + 1}`}
                 isResubmission={isInstructorReturned}
+                reviewerRoleLabel={reviewerRoleLabel}
+                parkedItemsCount={parkedItemsCount}
             />
 
             {docFile && (
@@ -2767,13 +3130,13 @@ const TosSections = ({role = 'instructor'}) => {
                 <div className={layout.modalOverlay} onClick={() => setShowExportErrorModal(false)}>
                     <div className={layout.modal} onClick={e => e.stopPropagation()}>
                         <div className={layout.modalHeader}>
-                            <h3>Export Validation Errors</h3>
+                            <h3>Submit Validation</h3>
                             <button type="button" className={layout.closeIcon} onClick={() => setShowExportErrorModal(false)} aria-label="Close">
                                 <X size={18} />
                             </button>
                         </div>
                         <div className={layout.modalBody} style={{ textAlign: 'left' }}>
-                            <p style={{ margin: '0 0 14px 0', color: '#4B5563', fontSize: '14px' }}>Please address the following requirements before exporting:</p>
+                            <p style={{ margin: '0 0 14px 0', color: '#4B5563', fontSize: '14px' }}>Please address the following requirements before submitting:</p>
                             {exportErrors.outcomeOverview.length > 0 && (
                                 <div className={layout.errorBlock}>
                                     <div style={{ fontWeight: 600, fontSize: '13px', color: '#111827', marginBottom: 6 }}>Outcome Overview</div>
@@ -3092,44 +3455,44 @@ const TosSections = ({role = 'instructor'}) => {
                         logsTitle="Revision Logs"
                         logsCount={orderedVersions.length}
                         sectionSelector={
-                            <div className={layout.historyPageSelectWrap} ref={historyDropdownRef}>
-                                            <button
-                                                type="button"
-                                                className={layout.historyPageSelect}
-                                                onClick={() => setHistoryDropdownOpen(o => !o)}
-                                                aria-haspopup="listbox"
-                                                aria-expanded={historyDropdownOpen}
-                                                aria-label="History view"
-                                            >
-                                                <span>{historyPage === 'tosReport' ? 'Table of Specifications Report' : 'Assessments'}</span>
-                                                <ChevronDown
-                                                    size={15}
-                                                    className={`${layout.historyPageSelectChevron}${historyDropdownOpen ? ` ${layout.historyPageSelectChevronOpen}` : ''}`}
-                                                    aria-hidden="true"
-                                                />
-                                            </button>
-                                            {historyDropdownOpen && (
-                                                <ul className={layout.historyPageMenu} role="listbox" aria-label="History view options">
-                                                    {[
-                                                        { value: 'tosReport', label: 'Table of Specifications Report' },
-                                                        { value: 'assessmentItems', label: 'Assessments' }
-                                                    ].map(opt => (
-                                                        <li key={opt.value} role="option" aria-selected={historyPage === opt.value}>
-                                                            <button
-                                                                type="button"
-                                                                className={`${layout.historyPageMenuItem}${historyPage === opt.value ? ` ${layout.historyPageMenuItemActive}` : ''}`}
-                                                                onClick={() => {
-                                                                    setHistoryPage(opt.value);
-                                                                    setHistoryDropdownOpen(false);
-                                                                }}
-                                                            >
-                                                                <span>{opt.label}</span>
-                                                                {historyPage === opt.value && <Check size={14} color="#0F172A" />}
-                                                            </button>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            )}
+                            <div className={layout.historyPageSelectWrap} ref={historyDropdownRef}>
+                                            <button
+                                                type="button"
+                                                className={layout.historyPageSelect}
+                                                onClick={() => setHistoryDropdownOpen(o => !o)}
+                                                aria-haspopup="listbox"
+                                                aria-expanded={historyDropdownOpen}
+                                                aria-label="History view"
+                                            >
+                                                <span>{historyPage === 'tosReport' ? 'Table of Specifications Report' : 'Assessments'}</span>
+                                                <ChevronDown
+                                                    size={15}
+                                                    className={`${layout.historyPageSelectChevron}${historyDropdownOpen ? ` ${layout.historyPageSelectChevronOpen}` : ''}`}
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                            {historyDropdownOpen && (
+                                                <ul className={layout.historyPageMenu} role="listbox" aria-label="History view options">
+                                                    {[
+                                                        { value: 'tosReport', label: 'Table of Specifications Report' },
+                                                        { value: 'assessmentItems', label: 'Assessments' }
+                                                    ].map(opt => (
+                                                        <li key={opt.value} role="option" aria-selected={historyPage === opt.value}>
+                                                            <button
+                                                                type="button"
+                                                                className={`${layout.historyPageMenuItem}${historyPage === opt.value ? ` ${layout.historyPageMenuItemActive}` : ''}`}
+                                                                onClick={() => {
+                                                                    setHistoryPage(opt.value);
+                                                                    setHistoryDropdownOpen(false);
+                                                                }}
+                                                            >
+                                                                <span>{opt.label}</span>
+                                                                {historyPage === opt.value && <Check size={14} color="#0F172A" />}
+                                                            </button>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            )}
                                         </div>
                         }
                         logs={orderedVersions.map(v => (
@@ -3144,135 +3507,138 @@ const TosSections = ({role = 'instructor'}) => {
                         ))}
                     >
                         {/* The TOS report / assessments content itself is unchanged. */}
-                        <div className={layout.hlLeftContent}>
-                                    {historyPage === 'tosReport' ? (() => {
-                                        const totalHours = rows.reduce((s, r) => s + (r.totalHours || 0), 0);
-                                        const totalPercentage = Math.min(rows.reduce((s, r) => s + (r.totalPercentage || 0), 0), 100);
-                                        const totalPoints = rows.reduce((s, r) => s + (r.totalPoints || 0), 0);
-                                        const totalCognitive = cognitiveLevels.map(level =>
-                                            rows.reduce((sum, r) => sum + r.ilos.reduce((s, ilo) => {
-                                                const items = (questions || []).filter(q => q.co === r.co && q.ilo === ilo.id && q.cognitiveLevel === level);
-                                                return s + items.reduce((p, it) => p + (Number(it.points) || 0), 0);
-                                            }, 0), 0)
-                                        );
-                                        return (
-                                        <div className={layout.hlReport}>
-                                            <div className={layout.hlMeta}>
-                                                <div className={layout.hlMetaItem}>
-                                                    <span className={layout.hlMetaLabel}>Course:</span>
-                                                    <span className={layout.hlMetaValue}>{courseCode && displayCourseName ? `${courseCode} - ${displayCourseName}` : (courseCode || displayCourseName)}</span>
-                                                </div>
-                                                <div className={layout.hlMetaItem}>
-                                                    <span className={layout.hlMetaLabel}>Type:</span>
-                                                    <span className={layout.hlMetaValue}>{fromExamType || assessmentName}</span>
-                                                </div>
-                                                <div className={layout.hlMetaItem}>
-                                                    <span className={layout.hlMetaLabel}>Semester:</span>
-                                                    <span className={layout.hlMetaValue}>{displaySemester}</span>
-                                                </div>
-                                                <div className={layout.hlMetaItem}>
-                                                    <span className={layout.hlMetaLabel}>School Year:</span>
-                                                    <span className={layout.hlMetaValue}>{displaySchoolYear}</span>
-                                                </div>
-                                            </div>
-                                            <div className={layout.hlTableWrap}>
-                                            <table className={layout.hlTable}>
-                                                <thead>
-                                                    <tr>
-                                                        <th className={layout.hlTh}>COs & ILOs</th>
-                                                        <th className={`${layout.hlTh} ${layout.hlThNum}`}>No. of Hours</th>
-                                                        <th className={`${layout.hlTh} ${layout.hlThNum}`}>%</th>
-                                                        <th className={`${layout.hlTh} ${layout.hlThNum}`}>Points</th>
-                                                        <th colSpan={6} className={`${layout.hlTh} ${layout.hlThGroup}`}>Cognitive Levels</th>
-                                                    </tr>
-                                                    <tr>
-                                                        <th className={layout.hlTh}></th>
-                                                        <th className={layout.hlTh}></th>
-                                                        <th className={layout.hlTh}></th>
-                                                        <th className={layout.hlTh}></th>
-                                                        {cognitiveLevels.map(level => (
-                                                            <th key={level} className={`${layout.hlTh} ${layout.hlThNum}`}>{level}</th>
-                                                        ))}
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {rows.map(co => {
-                                                        const agg = (() => {
-                                                            const d = { items: {} };
-                                                            co.ilos.forEach(ilo => { d.items[ilo.id] = {}; });
-                                                            questions.forEach(q => {
-                                                                if (q.co === co.co && d.items[q.ilo]) {
-                                                                    const lv = q.cognitiveLevel || '';
-                                                                    if (!d.items[q.ilo][lv]) d.items[q.ilo][lv] = [];
-                                                                    d.items[q.ilo][lv].push(q);
-                                                                }
-                                                            });
-                                                            return d;
-                                                        })();
-                                                        return (
-                                                        <React.Fragment key={co.co}>
-                                                            <tr data-tos-row={co.co} className={layout.hlCoRow}>
-                                                                <td className={layout.hlTdLabel}><span className={layout.hlCoName}>{co.co}<InfoBadge text={co.description} /></span></td>
-                                                                <td className={layout.hlTdNum}>{co.totalHours || 0}</td>
-                                                                <td className={layout.hlTdNum}>{co.totalPercentage || 0}</td>
-                                                                <td className={layout.hlTdNum}>{co.totalPoints || 0}</td>
-                                                                {cognitiveLevels.map(level => (
-                                                                    <td key={level} className={layout.hlTdNum}></td>
-                                                                ))}
-                                                            </tr>
-                                                            {co.ilos.map(ilo => {
-                                                                return (
-                                                                <tr data-tos-row={`${co.co}-${ilo.id}`} key={`${co.co}-${ilo.id}`} className={layout.hlIloRow}>
-                                                                    <td className={layout.hlTdLabel}><span className={layout.hlIloName}>{ilo.id}<InfoBadge text={ilo.description} /></span></td>
-                                                                    <td className={layout.hlTdNum}>{ilo.hours || 0}</td>
-                                                                    <td className={layout.hlTdNum}>{ilo.percentage || 0}</td>
-                                                                    <td className={layout.hlTdNum}>{ilo.items || 0}</td>
-                                                                    {cognitiveLevels.map(level => {
-                                                                        const items = (agg?.items?.[ilo.id]?.[level] || []);
-                                                                        return (
-                                                                            <td key={level} className={items.length === 0 ? `${layout.hlTdNum} ${layout.hlTdEmpty}` : `${layout.hlTdNum} ${layout.hlTdFilled}`}>
-                                                                                {(() => { const pts = items.reduce((p, it) => p + (Number(it.points) || 0), 0); return pts > 0 ? pts : '\u2014'; })()}
-                                                                            </td>
-                                                                        );
-                                                                    })}
-                                                                </tr>
-                                                            )})}
-                                                        </React.Fragment>
-                                                    )})}
-                                                    <tr data-tos-row="Total" className={layout.hlTotalRow}>
-                                                        <td className={layout.hlTdLabel}>Total</td>
-                                                        <td className={layout.hlTdNum}>{totalHours}</td>
-                                                        <td className={layout.hlTdNum}>{totalPercentage}</td>
-                                                        <td className={layout.hlTdNum}>{totalPoints}</td>
-                                                        {totalCognitive.map((total, index) => (
-                                                            <td key={index} className={layout.hlTdNum}>{total}</td>
-                                                        ))}
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                            </div>
-                                        </div>
-                                        );
-                                    })()
-                                    : (
-                                        <AssessmentOutput
-                                            outcomeData={rows}
-                                            questions={questions}
-                                            pcOfferingId={pcOfferingId}
-                                            courseCode={courseCode}
-                                            courseName={displayCourseName}
-                                            period={fromExamType}
-                                            attachments={attachments}
-                                            allowDownload={true}
-                                            allowInAppDownload={true}
-                                            semester={displaySemester}
-                                            schoolYear={displaySchoolYear}
-                                            instructorName={courseInstructor || (!isProgramHead ? (authUser?.name || '') : '')}
-                                            approverName={reviewerDisplayName}
-                                            submittedAt={statusTimestamps.submittedAt}
-                                            approvedAt={statusTimestamps.approvedAt}
-                                        />
-                                    )}
+                        <div className={layout.hlLeftContent}>
+                                    {historyPage === 'tosReport' ? (() => {
+                                        const totalHours = rows.reduce((s, r) => s + (r.totalHours || 0), 0);
+                                        const totalPercentage = Math.min(rows.reduce((s, r) => s + (r.totalPercentage || 0), 0), 100);
+                                        const totalPoints = rows.reduce((s, r) => s + (r.totalPoints || 0), 0);
+                                        const totalCognitive = cognitiveLevels.map(level =>
+                                            rows.reduce((sum, r) => sum + r.ilos.reduce((s, ilo) => {
+                                                const items = (activeQuestions || []).filter(q => q.co === r.co && q.ilo === ilo.id && q.cognitiveLevel === level);
+                                                return s + items.reduce((p, it) => p + (Number(it.points) || 0), 0);
+                                            }, 0), 0)
+                                        );
+                                        return (
+                                        <div className={layout.hlReport}>
+                                            <div className={layout.hlMeta}>
+                                                <div className={layout.hlMetaItem}>
+                                                    <span className={layout.hlMetaLabel}>Course:</span>
+                                                    <span className={layout.hlMetaValue}>{courseCode && displayCourseName ? `${courseCode} - ${displayCourseName}` : (courseCode || displayCourseName)}</span>
+                                                </div>
+                                                <div className={layout.hlMetaItem}>
+                                                    <span className={layout.hlMetaLabel}>Type:</span>
+                                                    <span className={layout.hlMetaValue}>{fromExamType || assessmentName}</span>
+                                                </div>
+                                                <div className={layout.hlMetaItem}>
+                                                    <span className={layout.hlMetaLabel}>Semester:</span>
+                                                    <span className={layout.hlMetaValue}>{displaySemester}</span>
+                                                </div>
+                                                <div className={layout.hlMetaItem}>
+                                                    <span className={layout.hlMetaLabel}>School Year:</span>
+                                                    <span className={layout.hlMetaValue}>{displaySchoolYear}</span>
+                                                </div>
+                                            </div>
+                                            <div className={layout.hlTableWrap}>
+                                            <table className={layout.hlTable}>
+                                                <thead>
+                                                    <tr>
+                                                        <th className={layout.hlTh}>COs & ILOs</th>
+                                                        <th className={`${layout.hlTh} ${layout.hlThNum}`}>No. of Hours</th>
+                                                        <th className={`${layout.hlTh} ${layout.hlThNum}`}>%</th>
+                                                        <th className={`${layout.hlTh} ${layout.hlThNum}`}>Points</th>
+                                                        <th colSpan={6} className={`${layout.hlTh} ${layout.hlThGroup}`}>Cognitive Levels</th>
+                                                    </tr>
+                                                    <tr>
+                                                        <th className={layout.hlTh}></th>
+                                                        <th className={layout.hlTh}></th>
+                                                        <th className={layout.hlTh}></th>
+                                                        <th className={layout.hlTh}></th>
+                                                        {cognitiveLevels.map(level => (
+                                                            <th key={level} className={`${layout.hlTh} ${layout.hlThNum}`}>{level}</th>
+                                                        ))}
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {rows.map(co => {
+                                                        const agg = (() => {
+                                                            const d = { items: {} };
+                                                            co.ilos.forEach(ilo => { d.items[ilo.id] = {}; });
+                                                            activeQuestions.forEach(q => {
+                                                                if (q.co === co.co && d.items[q.ilo]) {
+                                                                    const lv = q.cognitiveLevel || '';
+                                                                    if (!d.items[q.ilo][lv]) d.items[q.ilo][lv] = [];
+                                                                    d.items[q.ilo][lv].push(q);
+                                                                }
+                                                            });
+                                                            return d;
+                                                        })();
+                                                        return (
+                                                        <React.Fragment key={co.co}>
+                                                            <tr data-tos-row={co.co} className={layout.hlCoRow}>
+                                                                <td className={layout.hlTdLabel}><span className={layout.hlCoName}>{co.co}<InfoBadge text={co.description} /></span></td>
+                                                                <td className={layout.hlTdNum}>{co.totalHours || 0}</td>
+                                                                <td className={layout.hlTdNum}>{co.totalPercentage || 0}</td>
+                                                                <td className={layout.hlTdNum}>{co.totalPoints || 0}</td>
+                                                                {cognitiveLevels.map(level => (
+                                                                    <td key={level} className={layout.hlTdNum}></td>
+                                                                ))}
+                                                            </tr>
+                                                            {co.ilos.map(ilo => {
+                                                                return (
+                                                                <tr data-tos-row={`${co.co}-${ilo.id}`} key={`${co.co}-${ilo.id}`} className={layout.hlIloRow}>
+                                                                    <td className={layout.hlTdLabel}><span className={layout.hlIloName}>{ilo.id}<InfoBadge text={ilo.description} /></span></td>
+                                                                    <td className={layout.hlTdNum}>{ilo.hours || 0}</td>
+                                                                    <td className={layout.hlTdNum}>{ilo.percentage || 0}</td>
+                                                                    <td className={layout.hlTdNum}>{ilo.items || 0}</td>
+                                                                    {cognitiveLevels.map(level => {
+                                                                        const items = (agg?.items?.[ilo.id]?.[level] || []);
+                                                                        return (
+                                                                            <td key={level} className={items.length === 0 ? `${layout.hlTdNum} ${layout.hlTdEmpty}` : `${layout.hlTdNum} ${layout.hlTdFilled}`}>
+                                                                                {(() => { const pts = items.reduce((p, it) => p + (Number(it.points) || 0), 0); return pts > 0 ? pts : '\u2014'; })()}
+                                                                            </td>
+                                                                        );
+                                                                    })}
+                                                                </tr>
+                                                            )})}
+                                                        </React.Fragment>
+                                                    )})}
+                                                    <tr data-tos-row="Total" className={layout.hlTotalRow}>
+                                                        <td className={layout.hlTdLabel}>Total</td>
+                                                        <td className={layout.hlTdNum}>{totalHours}</td>
+                                                        <td className={layout.hlTdNum}>{totalPercentage}</td>
+                                                        <td className={layout.hlTdNum}>{totalPoints}</td>
+                                                        {totalCognitive.map((total, index) => (
+                                                            <td key={index} className={layout.hlTdNum}>{total}</td>
+                                                        ))}
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                            </div>
+                                        </div>
+                                        );
+                                    })()
+                                    : (
+                                        <AssessmentOutput
+                                            outcomeData={rows}
+                                            questions={activeQuestions}
+                                            assessmentFormat={effectiveFormat}
+                                            iloModes={iloModes}
+                                            outputSpec={outputSpec}
+                                            pcOfferingId={pcOfferingId}
+                                            courseCode={courseCode}
+                                            courseName={displayCourseName}
+                                            period={fromExamType}
+                                            attachments={attachments}
+                                            allowDownload={!isProgramHead && effectiveStatus === 'approved'}
+                                            allowInAppDownload={!isProgramHead && effectiveStatus === 'approved'}
+                                            semester={displaySemester}
+                                            schoolYear={displaySchoolYear}
+                                            instructorName={courseInstructor || (!isProgramHead ? (authUser?.name || '') : '')}
+                                            approverName={reviewerDisplayName}
+                                            submittedAt={statusTimestamps.submittedAt}
+                                            approvedAt={statusTimestamps.approvedAt}
+                                        />
+                                    )}
                                     </div>
                     </RevisionsModalShell>
                 );

@@ -6,7 +6,8 @@ const bcrypt = require('bcryptjs');
 const db = require('../models');
 const { writeAssessmentPdf } = require('../utils/tos/pdfGenerator');
 const { TOS_UPLOAD_DIR } = require('../controllers/tos/tosAttachmentsController');
-const { buildPeriodOutcomes, FIXED_ILO_PERCENTAGES, distributeItems } = require('../services/tos/tosService');
+const { FIXED_ILO_PERCENTAGES, distributeItems } = require('../services/tos/tosService');
+const { distributeCoPointsByHours, getAllowedCognitiveLevels, extractBloomTag } = require('../utils/tos/bloomUtils');
 
 if (!fs.existsSync(TOS_UPLOAD_DIR)) {
   fs.mkdirSync(TOS_UPLOAD_DIR, { recursive: true });
@@ -117,20 +118,24 @@ async function ensureApprovedOfferingWithCurriculum(t, {
       }, { transaction: t });
     }
 
-    // Create 4 Weeks + Topics/Subtopics for LP topic derivation
+    // Create unique Topics once per CO, then distribute Weeks + Subtopics cleanly across 4 weeks
+    const createdTopics = [];
+    for (const topicSpec of (spec.topics || [])) {
+      const topic = await db.Topic.create({
+        course_id: courseId,
+        title: topicSpec.title,
+      }, { transaction: t });
+      createdTopics.push({ topic, subtopics: topicSpec.subtopics || [] });
+    }
     for (let w = 0; w < 4; w++) {
       const wk = await db.Week.create({ co_id: coRow.co_id, hours: 5.0 }, { transaction: t });
-      const topicSpec = spec.topics[w % spec.topics.length];
-      if (topicSpec) {
-        const topic = await db.Topic.create({
-          course_id: courseId,
-          title: topicSpec.title,
-        }, { transaction: t });
-        for (let sIdx = 0; sIdx < topicSpec.subtopics.length; sIdx++) {
+      const entry = createdTopics[w];
+      if (entry) {
+        for (let sIdx = 0; sIdx < entry.subtopics.length; sIdx++) {
           await db.Subtopic.create({
             week_id: wk.week_id,
-            topic_id: topic.topic_id,
-            title: topicSpec.subtopics[sIdx],
+            topic_id: entry.topic.topic_id,
+            title: entry.subtopics[sIdx],
             sequence_order: sIdx + 1,
             is_orientation: false,
             estimated_minutes: 60,
@@ -148,9 +153,12 @@ async function seedTosAssessmentBundle(t, {
   courseCode,
   courseName,
   examPeriod = 'Midterm',
-  totalItemsPerCo = 30,
+  totalPoints = 60,
   status = 'approved',
   assessmentName = 'Midterm Examination',
+  assessmentFormat = 'written',
+  outputSpec = null,
+  deadlineOverride = null,
   submittedAt = null,
   returnedAt = null,
   approvedAt = null,
@@ -169,22 +177,6 @@ async function seedTosAssessmentBundle(t, {
     transaction: t,
   });
   if (existing) return existing;
-
-  const statusRow = await db.TosStatus.create({
-    pc_offering_id: pcOfferingId,
-    exam_period: examPeriod,
-    assessment_name: assessmentName,
-    status,
-    submitted_at: submittedAt,
-    returned_at: returnedAt,
-    approved_at: approvedAt,
-    return_count: returnCount,
-    return_dates: JSON.stringify(returnDates),
-    submitted_by_user_id: submittedByUserId,
-    reviewed_by_user_id: reviewedByUserId,
-    reviewed_by_role: reviewedByRole,
-    reviewed_by_name: reviewedByName,
-  }, { transaction: t });
 
   // Load CO1-CO2 (or CO3-CO4) for this offering using transaction-safe queries
   const allCos = await db.CourseOutcome.findAll({
@@ -212,9 +204,12 @@ async function seedTosAssessmentBundle(t, {
 
   const targetIndices = examPeriod === 'Finals' ? [2, 3] : [0, 1];
   const scopedCos = allCos.filter((_, idx) => targetIndices.includes(idx));
+  const resolvedFormat = (examPeriod === 'Finals' && ['written', 'output', 'mixed'].includes(assessmentFormat))
+    ? assessmentFormat
+    : 'written';
 
-  for (let cIdx = 0; cIdx < scopedCos.length; cIdx++) {
-    const coRow = scopedCos[cIdx];
+  // Compute CO graded hours & CO-hour-weighted point splits (matches frontend & tosService formula)
+  const coMeta = scopedCos.map((coRow, cIdx) => {
     const coCode = `CO${targetIndices[cIdx] + 1}`;
     const sortedIlos = [...(coRow.ilos || [])].sort((a, b) => Number(a.ilo_id) - Number(b.ilo_id));
     const totalCoWeekHours = (coRow.weeks || []).reduce((s, w) => s + (Number(w.hours) || 0), 0);
@@ -224,14 +219,65 @@ async function seedTosAssessmentBundle(t, {
     const hoursList = sortedIlos.map((iloRow) => (
       iloRow.hours != null && Number(iloRow.hours) > 0 ? Number(iloRow.hours) : defaultIloHours
     ));
+    const coHours = hoursList.reduce((s, h) => s + h, 0);
+    return { coRow, coCode, sortedIlos, hoursList, coHours };
+  });
+
+  const coPointSplits = distributeCoPointsByHours(totalPoints, coMeta.map((m) => m.coHours));
+
+  // Build iloModes map for Finals Mixed mode (Preset 1: ILO1 Written · ILO2 & ILO3 Output)
+  const iloModesById = {};
+  if (resolvedFormat === 'mixed') {
+    for (const m of coMeta) {
+      m.sortedIlos.forEach((iloRow, iIdx) => {
+        iloModesById[String(iloRow.ilo_id)] = iIdx === 0 ? 'written' : 'output';
+      });
+    }
+  }
+
+  const resolvedOutputSpec = (resolvedFormat === 'output' || resolvedFormat === 'mixed')
+    ? (outputSpec || {
+      title: `${courseCode} Final Prototype & Design Defense`,
+      instructionMode: 'text',
+      instructions: `Submit a working prototype and design documentation for ${courseName}, demonstrating the covered Finals learning outcomes. Present and defend your design decisions during the scheduled evaluation session.`,
+      instructionAttachmentId: null,
+      scoringMethod: 'analytic',
+      rubricAttachmentId: null,
+      scaleLevels: 3,
+    })
+    : null;
+
+  const statusRow = await db.TosStatus.create({
+    pc_offering_id: pcOfferingId,
+    exam_period: examPeriod,
+    assessment_name: assessmentName,
+    assessment_format: resolvedFormat,
+    ilo_modes_json: resolvedFormat === 'mixed' ? JSON.stringify(iloModesById) : null,
+    output_spec_json: resolvedOutputSpec ? JSON.stringify(resolvedOutputSpec) : null,
+    deadline_override: deadlineOverride,
+    status,
+    submitted_at: submittedAt,
+    returned_at: returnedAt,
+    approved_at: approvedAt,
+    return_count: returnCount,
+    return_dates: JSON.stringify(returnDates),
+    submitted_by_user_id: submittedByUserId,
+    reviewed_by_user_id: reviewedByUserId,
+    reviewed_by_role: reviewedByRole,
+    reviewed_by_name: reviewedByName,
+  }, { transaction: t });
+
+  for (let cIdx = 0; cIdx < coMeta.length; cIdx++) {
+    const { coRow, coCode, sortedIlos, hoursList } = coMeta[cIdx];
+    const coTotalPts = coPointSplits[cIdx] || 0;
     const pcts = sortedIlos.map((_, i) => FIXED_ILO_PERCENTAGES[i] ?? Math.round(100 / Math.max(1, sortedIlos.length)));
-    const iloCounts = distributeItems(totalItemsPerCo, hoursList, pcts);
+    const iloCounts = distributeItems(coTotalPts, hoursList, pcts);
 
     await db.TosOutcomeConfig.create({
       pc_offering_id: pcOfferingId,
       co_id: coRow.co_id,
       exam_period: examPeriod,
-      total_items: totalItemsPerCo,
+      total_items: coTotalPts,
     }, { transaction: t });
 
     const topicTitles = [...new Set(
@@ -240,8 +286,13 @@ async function seedTosAssessmentBundle(t, {
 
     for (let iIdx = 0; iIdx < sortedIlos.length; iIdx++) {
       const iloRow = sortedIlos[iIdx];
-      const iloPts = iloCounts[iIdx] || 6;
+      const iloPts = iloCounts[iIdx] || 1;
       const iloNum = iIdx + 1;
+      const iloMode = resolvedFormat === 'output'
+        ? 'output'
+        : resolvedFormat === 'mixed'
+          ? (iloModesById[String(iloRow.ilo_id)] || 'written')
+          : 'written';
 
       await db.TosIloConfig.create({
         pc_offering_id: pcOfferingId,
@@ -252,29 +303,49 @@ async function seedTosAssessmentBundle(t, {
 
       if (!seedContent) continue;
 
-      const isObj = iloNum === 1;
-      const levels = iloNum === 1
-        ? ['Remembering', 'Understanding']
-        : iloNum === 2
-          ? ['Applying', 'Analyzing']
-          : ['Evaluating', 'Creating'];
+      const { bloomLevel, cleanDescription } = extractBloomTag(iloRow.description || '', iloRow.bloom_level || null);
+      const allowedLevels = getAllowedCognitiveLevels({ bloomLevel, iloNumber: iloNum, ied_level: iloRow.ied_level });
+      const lowLvl = allowedLevels[0] || 'Remembering';
+      const highLvl = allowedLevels[allowedLevels.length - 1] || lowLvl;
       const splitA = Math.ceil(iloPts / 2);
-      const splitB = Math.max(1, iloPts - splitA);
+      const splitB = Math.max(0, iloPts - splitA);
 
-      if (iloNum === 1) {
+      if (iloMode === 'output') {
+        const topicFocus = topicTitles[iIdx % Math.max(1, topicTitles.length)] || courseName;
+        await db.TosAssessmentItem.create({
+          pc_offering_id: pcOfferingId,
+          exam_period: examPeriod,
+          ilo_id: iloRow.ilo_id,
+          mode_bucket: 'output',
+          attachment_id: null,
+          source: 'builder',
+          item_type: 'output_criterion',
+          details_json: JSON.stringify({
+            sortOrder: cIdx * 3 + iIdx,
+            criterionName: `${coCode} · ${topicFocus}`,
+            description: cleanDescription || `Demonstrates mastery of ${topicFocus} aligned with ${coCode} ILO${iloNum}.`,
+            levels: [],
+          }),
+          instruction: `${coCode} · ${topicFocus}`,
+          points: iloPts,
+          span: 1,
+          cognitive_level: highLvl,
+        }, { transaction: t });
+      } else if (iloNum === 1) {
         // Seed in-app objective questions (Multiple Choice + True/False)
         for (let q = 0; q < iloPts; q++) {
-          const isRem = q < splitA;
+          const isFirstHalf = q < splitA;
           const topicFocus = topicTitles[q % Math.max(1, topicTitles.length)] || courseName;
           await db.TosAssessmentItem.create({
             pc_offering_id: pcOfferingId,
             exam_period: examPeriod,
             ilo_id: iloRow.ilo_id,
+            mode_bucket: 'written',
             attachment_id: null,
             source: 'builder',
-            item_type: isRem ? 'multiple_choice' : 'true_false',
+            item_type: isFirstHalf ? 'multiple_choice' : 'true_false',
             details_json: JSON.stringify(
-              isRem
+              isFirstHalf
                 ? {
                   sortOrder: q,
                   choices: [
@@ -291,20 +362,24 @@ async function seedTosAssessmentBundle(t, {
                   tfModified: false,
                 }
             ),
-            instruction: isRem
+            instruction: isFirstHalf
               ? `Which option accurately identifies the foundational role of ${topicFocus} in ${courseName}?`
               : `True or False: Understanding ${topicFocus} is essential to achieving ${coCode} in ${courseName}.`,
             points: 1,
             span: 1,
-            cognitive_level: isRem ? levels[0] : levels[1],
+            cognitive_level: isFirstHalf ? lowLvl : highLvl,
           }, { transaction: t });
         }
       } else {
-        // Seed uploaded assessment PDF + mapped point rows (verifiable in DocumentViewer & AI Alignment)
-        const rowsSpec = [
-          { ref: `${coCode} ILO${iloNum} Part A (${levels[0]})`, points: splitA, cognitiveLevel: levels[0] },
-          { ref: `${coCode} ILO${iloNum} Part B (${levels[1]})`, points: splitB, cognitiveLevel: levels[1] },
-        ];
+        // Seed uploaded assessment PDF + point breakdown rows (verifiable in DocumentViewer & AI Alignment)
+        const rowsSpec = splitB > 0
+          ? [
+            { ref: `${coCode} ILO${iloNum} Part A (${lowLvl})`, points: splitA, cognitiveLevel: lowLvl },
+            { ref: `${coCode} ILO${iloNum} Part B (${highLvl})`, points: splitB, cognitiveLevel: highLvl },
+          ]
+          : [
+            { ref: `${coCode} ILO${iloNum} Assessment (${highLvl})`, points: splitA, cognitiveLevel: highLvl },
+          ];
         const safeFile = `seed-${pcOfferingId}-${examPeriod.toLowerCase()}-${coCode.toLowerCase()}-ilo${iloNum}.pdf`;
         const fullDiskPath = path.join(TOS_UPLOAD_DIR, safeFile);
         const bytes = writeAssessmentPdf(fullDiskPath, {
@@ -314,10 +389,10 @@ async function seedTosAssessmentBundle(t, {
           co: coCode,
           coDescription: coRow.co_description,
           iloNumber: iloNum,
-          iloDescription: iloRow.description,
+          iloDescription: cleanDescription || iloRow.description,
           assessmentTool: iloRow.assessment_tool || 'Rubric-Based Assessment',
           topicsRaw: topicTitles,
-          type: isObj ? 'objective' : 'non-objective',
+          type: 'non-objective',
           rowsToCreate: rowsSpec,
         });
 
@@ -325,9 +400,10 @@ async function seedTosAssessmentBundle(t, {
           pc_offering_id: pcOfferingId,
           exam_period: examPeriod,
           ilo_id: iloRow.ilo_id,
+          mode_bucket: 'written',
           filename: `${courseCode}_${examPeriod}_${coCode}_ILO${iloNum}_Assessment.pdf`,
           filepath: safeFile,
-          type: isObj ? 'objective' : 'non-objective',
+          type: 'non-objective',
           role: 'assessment',
           size: bytes,
           uploaded_by_user_id: submittedByUserId,
@@ -338,6 +414,7 @@ async function seedTosAssessmentBundle(t, {
             pc_offering_id: pcOfferingId,
             exam_period: examPeriod,
             ilo_id: iloRow.ilo_id,
+            mode_bucket: 'written',
             attachment_id: att.id,
             source: 'file',
             item_type: null,
@@ -355,14 +432,13 @@ async function seedTosAssessmentBundle(t, {
           model: 'pre-submit-verified',
           source: 'pre-submit',
           overallStatus: 'aligned',
-          summary: `${coCode} ILO${iloNum} aligns with COAEP tool (${iloRow.assessment_tool || 'Assessment'}), LP topics, and Bloom's cognitive levels (${levels.join(', ')}).`,
-          categories: { co: 'aligned', ilo: 'aligned', topics: 'aligned', coaep: 'aligned', bloom: 'aligned', scoring: 'aligned' },
+          summary: `${coCode} ILO${iloNum} aligns with course outcomes, syllabus topics, and Bloom's cognitive levels (${allowedLevels.join(', ')}).`,
+          categories: { co: 'aligned', ilo: 'aligned', topics: 'aligned', bloom: 'aligned', scoring: 'aligned' },
           categoryNotes: {
             co: `Matches ${coCode} scope.`,
             ilo: `Directly assesses ILO${iloNum}.`,
             topics: 'Covers approved Learning Plan topics.',
-            coaep: `Matches COAEP format "${iloRow.assessment_tool || 'Assessment'}".`,
-            bloom: `Strictly within ${levels.join(', ')}.`,
+            bloom: `Strictly within ${allowedLevels.join(', ')}.`,
             scoring: `${iloPts} / ${iloPts} pts allocated accurately.`,
           },
           findings: [],
@@ -405,11 +481,7 @@ async function seedTosAssessmentBundle(t, {
 
 async function seedTosSamples(transaction = null) {
   const run = async (t) => {
-    const existingTos = await db.TosStatus.count({ transaction: t });
-    if (existingTos > 0) {
-      console.log('[db:seed:tos] TOS sample records already seeded (idempotent check passed).');
-      return { skipped: true };
-    }
+    // Per-offering / per-period idempotency is enforced inside ensureApprovedOfferingWithCurriculum & seedTosAssessmentBundle
 
     // 1. Seed FormSetting for TOS Export header
     await db.FormSetting.bulkCreate([
@@ -450,11 +522,11 @@ async function seedTosSamples(transaction = null) {
       courseDescription: 'Covers linear and non-linear data structures, algorithm complexity analysis, recursion, trees, graphs, sorting, and searching techniques.',
       coSpecs: [
         {
-          description: 'CO1: Analyze algorithm time and space complexity and apply linear data structures to solve computational problems.',
+          description: 'CO1: [ANALYZING] Analyze algorithm time and space complexity and apply linear data structures to solve computational problems.',
           ilos: [
-            { description: 'Identify asymptotic notations and properties of arrays, linked lists, stacks, and queues.', hours: 6, assessmentTool: 'Objective Type Quiz' },
-            { description: 'Implement stack and queue operations to process real-world sequential workflows.', hours: 6, assessmentTool: 'Practical Coding Lab' },
-            { description: 'Evaluate memory and runtime trade-offs across linear data structures for a given specification.', hours: 6, assessmentTool: 'Algorithm Benchmark Report' },
+            { description: '[UNDERSTANDING] Identify asymptotic notations and properties of arrays, linked lists, stacks, and queues.', hours: 6, assessmentTool: 'Objective Type Quiz' },
+            { description: '[APPLYING] Implement stack and queue operations to process real-world sequential workflows.', hours: 6, assessmentTool: 'Practical Coding Lab' },
+            { description: '[ANALYZING] Evaluate memory and runtime trade-offs across linear data structures for a given specification.', hours: 6, assessmentTool: 'Algorithm Benchmark Report' },
           ],
           topics: [
             { title: 'Asymptotic Complexity & Big-O Analysis', subtopics: ['Best, Average, and Worst-Case Growth', 'Recurrence Relations'] },
@@ -463,11 +535,11 @@ async function seedTosSamples(transaction = null) {
           ],
         },
         {
-          description: 'CO2: Design hierarchical tree structures and hashing schemes for efficient search and retrieval.',
+          description: 'CO2: [CREATING] Design hierarchical tree structures and hashing schemes for efficient search and retrieval.',
           ilos: [
-            { description: 'Explain binary trees, BST invariants, AVL balancing, and hash collision strategies.', hours: 6, assessmentTool: 'Objective Type Quiz' },
-            { description: 'Construct balanced binary search trees and open-addressing hash tables.', hours: 7, assessmentTool: 'Tree & Hash Implementation Task' },
-            { description: 'Design an indexed retrieval module selecting optimal tree and hashing structures.', hours: 7, assessmentTool: 'Mini Indexing Project' },
+            { description: '[UNDERSTANDING] Explain binary trees, BST invariants, AVL balancing, and hash collision strategies.', hours: 6, assessmentTool: 'Objective Type Quiz' },
+            { description: '[APPLYING] Construct balanced binary search trees and open-addressing hash tables.', hours: 7, assessmentTool: 'Tree & Hash Implementation Task' },
+            { description: '[CREATING] Design an indexed retrieval module selecting optimal tree and hashing structures.', hours: 7, assessmentTool: 'Mini Indexing Project' },
           ],
           topics: [
             { title: 'Binary Trees & Traversals', subtopics: ['In-order, Pre-order, Post-order', 'Expression Trees'] },
@@ -476,11 +548,11 @@ async function seedTosSamples(transaction = null) {
           ],
         },
         {
-          description: 'CO3: Apply graph representations and traversal algorithms to model networked systems.',
+          description: 'CO3: [APPLYING] Apply graph representations and traversal algorithms to model networked systems.',
           ilos: [
-            { description: 'Distinguish directed, undirected, weighted graphs and adjacency representations.', hours: 6, assessmentTool: 'Objective Type Quiz' },
-            { description: 'Implement BFS, DFS, and shortest-path algorithms on weighted networks.', hours: 7, assessmentTool: 'Graph Traversal Lab' },
-            { description: 'Design a route optimization prototype using Dijkstra and minimum spanning trees.', hours: 7, assessmentTool: 'Network Routing Project' },
+            { description: '[UNDERSTANDING] Distinguish directed, undirected, weighted graphs and adjacency representations.', hours: 6, assessmentTool: 'Objective Type Quiz' },
+            { description: '[APPLYING] Implement BFS, DFS, and shortest-path algorithms on weighted networks.', hours: 7, assessmentTool: 'Graph Traversal Lab' },
+            { description: '[CREATING] Design a route optimization prototype using Dijkstra and minimum spanning trees.', hours: 7, assessmentTool: 'Network Routing Project' },
           ],
           topics: [
             { title: 'Graph Representations & Traversals', subtopics: ['Adjacency Matrix vs List', 'BFS & DFS'] },
@@ -488,11 +560,11 @@ async function seedTosSamples(transaction = null) {
           ],
         },
         {
-          description: 'CO4: Synthesize sorting, searching, and dynamic programming strategies for complex problem solving.',
+          description: 'CO4: [CREATING] Synthesize sorting, searching, and dynamic programming strategies for complex problem solving.',
           ilos: [
-            { description: 'Compare divide-and-conquer sorting algorithms and dynamic programming principles.', hours: 6, assessmentTool: 'Objective Type Quiz' },
-            { description: 'Analyze recursive and memoized solutions for combinatorial optimization tasks.', hours: 7, assessmentTool: 'Optimization Case Analysis' },
-            { description: 'Create an end-to-end algorithmic solution demonstrating optimal time-space performance.', hours: 7, assessmentTool: 'Capstone Algorithm Defense' },
+            { description: '[UNDERSTANDING] Compare divide-and-conquer sorting algorithms and dynamic programming principles.', hours: 6, assessmentTool: 'Objective Type Quiz' },
+            { description: '[ANALYZING] Analyze recursive and memoized solutions for combinatorial optimization tasks.', hours: 7, assessmentTool: 'Optimization Case Analysis' },
+            { description: '[CREATING] Create an end-to-end algorithmic solution demonstrating optimal time-space performance.', hours: 7, assessmentTool: 'Capstone Algorithm Defense' },
           ],
           topics: [
             { title: 'Sorting & Divide-and-Conquer', subtopics: ['Merge Sort & Quick Sort', 'Heap Sort'] },
@@ -508,7 +580,7 @@ async function seedTosSamples(transaction = null) {
       courseCode: 'BIT205',
       courseName: 'Data Structures and Algorithms',
       examPeriod: 'Midterm',
-      totalItemsPerCo: 30,
+      totalPoints: 60,
       status: 'pending',
       assessmentName: 'Midterm Examination — Data Structures & Trees',
       submittedAt: new Date('2026-08-12T09:30:00Z'),
@@ -519,7 +591,7 @@ async function seedTosSamples(transaction = null) {
 
     // 4. (Removed legacy 1st-Sem BIT202 Software Engineering offering — Software Engineering is BIT324L in 2nd Semester.)
 
-    // 5. Seed existing BIT313L Offering #1 (SY 2025-2026 Closed, Approved LP) as APPROVED Midterm TOS with real History Log
+    // 5. Seed existing BIT313L Offering #1 (SY 2025-2026 Closed, Approved LP) as APPROVED Midterm + Finals Mixed TOS with real History Log
     const bit313Past = await db.ProgramCourseOffering.findByPk(1, { transaction: t });
     if (bit313Past && bit313Past.approved_at) {
       await seedTosAssessmentBundle(t, {
@@ -527,7 +599,7 @@ async function seedTosSamples(transaction = null) {
         courseCode: 'BIT313L',
         courseName: 'Human and Computer Interaction',
         examPeriod: 'Midterm',
-        totalItemsPerCo: 30,
+        totalPoints: 60,
         status: 'approved',
         assessmentName: 'Midterm Examination — HCI Principles & UCD',
         submittedAt: new Date('2025-08-10T09:00:00Z'),
@@ -560,7 +632,7 @@ async function seedTosSamples(transaction = null) {
             ilo: 'ILO3',
             cognitiveLevel: 'Creating',
             itemNumber: 'Part B',
-            type: 'COAEP Format',
+            type: 'Rubric & Deliverables',
             body: 'Include explicit ISO 9241-210 UCD deliverables in the wireframe presentation rubric.',
             resolved: true,
             returnNumber: 1,
@@ -569,6 +641,36 @@ async function seedTosSamples(transaction = null) {
             authorRole: 'Dean',
           },
         ],
+      });
+
+      await seedTosAssessmentBundle(t, {
+        pcOfferingId: 1,
+        courseCode: 'BIT313L',
+        courseName: 'Human and Computer Interaction',
+        examPeriod: 'Finals',
+        totalPoints: 60,
+        status: 'approved',
+        assessmentName: 'Final Examination & Prototype Defense',
+        assessmentFormat: 'mixed',
+        outputSpec: {
+          title: 'Interactive Front-End Prototype & Usability Defense',
+          instructionMode: 'text',
+          instructions: '1. Deliver a functional front-end prototype addressing usability heuristics.\n2. Submit a concise usability testing summary.\n3. Defend your design decisions during the Finals presentation.',
+          instructionAttachmentId: null,
+          scoringMethod: 'analytic',
+          rubricAttachmentId: null,
+          scaleLevels: 3,
+        },
+        submittedAt: new Date('2025-10-12T09:00:00Z'),
+        approvedAt: new Date('2025-10-16T15:00:00Z'),
+        returnCount: 0,
+        returnDates: [],
+        submittedByUserId: 2,
+        reviewedByUserId: 5,
+        reviewedByRole: 'Dean',
+        reviewedByName: 'Edrian Lait',
+        seedContent: true,
+        seedAlignment: true,
       });
     }
 
@@ -587,7 +689,7 @@ async function seedTosSamples(transaction = null) {
         courseCode: 'BIT213L',
         courseName: 'Object-Oriented Programming',
         examPeriod: 'Midterm',
-        totalItemsPerCo: 30,
+        totalPoints: 60,
         status: 'approved',
         assessmentName: 'Midterm Examination — OOP Pillars & Interfaces',
         submittedAt: new Date('2025-08-08T10:00:00Z'),
@@ -609,7 +711,7 @@ async function seedTosSamples(transaction = null) {
         courseCode: 'BIT213L',
         courseName: 'Object-Oriented Programming',
         examPeriod: 'Midterm',
-        totalItemsPerCo: 30,
+        totalPoints: 60,
         status: 'draft',
         assessmentName: 'Midterm Examination — OOP & Polymorphism',
         submittedByUserId: 2,
@@ -618,7 +720,7 @@ async function seedTosSamples(transaction = null) {
       });
     }
 
-    console.log('[db:seed:tos] Seeded TOS samples (BIT205 Pending for PH Kristine, BIT213L Rev2 Draft for Kristine, BIT313L & BIT213L Rev1 Approved w/ History Log).');
+    console.log('[db:seed:tos] Seeded TOS samples (BIT205 Pending w/ COAEP Bloom tags, BIT213L Rev2 Draft, BIT313L Midterm + Finals Mixed Approved, BIT213L Rev1 Approved).');
     return { skipped: false };
   };
 

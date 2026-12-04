@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useMemo, useCallback } from "react"
 import {
     X, FileText, Plus, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
     Upload, Trash2, ExternalLink, RefreshCw, Edit3, Paperclip, AlertCircle, RotateCcw,
-    CheckCircle, MessageCircle
+    CheckCircle, MessageCircle, Sliders
 } from "react-feather";
 import { useSearchParams } from "react-router-dom";
 import layout from "../styles/QuestionCognitiveMapping.module.sass";
@@ -20,12 +20,15 @@ import AttachmentPreviewModal, { canPreviewFile, getNewTabUrl } from "../compone
 import ConfirmModal from '../components/ConfirmModal.jsx';
 import AutoResizeTextarea from '../components/AutoResizeTextarea.jsx';
 import AssessmentBuilder from '../components/AssessmentBuilder.jsx';
+import OutputAssessmentBuilder from '../components/OutputAssessmentBuilder.jsx';
 import AiAlignmentPanel, { AlignmentStatusPill } from '../components/AiAlignmentPanel.jsx';
-import { classifyAssessmentTool, getAllowedCognitiveLevels, isObjectiveItemType } from '../utils/assessmentTool.js';
+import { getAllowedCognitiveLevels, isOpenEndedItemType } from '../utils/assessmentTool.js';
+import { getIloEffectiveMode, buildPresetIloModes } from '../utils/bloomUtils.js';
 import {
     computeLocalIloChecks,
     computeIloContentHash,
-    computeFileContentHash
+    computeFileContentHash,
+    validateOutputAssessment
 } from '../utils/localAlignment.js';
 
 export { AutoResizeTextarea };
@@ -217,6 +220,19 @@ const AssessmentsStep = ({
     courseCode,
     courseName = '',
     examType = ACTIVE_PERIOD,
+    assessmentFormat = 'written',
+    finalsFormatConfirmed = true,
+    initialLoadSettled = true,
+    onConfirmFinalsFormat = null,
+    onBackToOverview = null,
+    onChangeAssessmentFormat = null,
+    iloModes = {},
+    onApplyMixedPreset = null,
+    onToggleIloMode = null,
+    mixedSplitValid = true,
+    parkedItemsCount = 0,
+    outputSpec = {},
+    onChangeOutputSpec = () => {},
     readOnly = false,
     targetScope = null,
     commentsOpen = false,
@@ -230,30 +246,189 @@ const AssessmentsStep = ({
     const [internalSelectedIlo, setInternalSelectedIlo] = useState(null);
     const selectedIlo = controlledSelectedIlo !== undefined ? controlledSelectedIlo : internalSelectedIlo;
     const setSelectedIlo = onSelectIlo || setInternalSelectedIlo;
+    const [activeStepId, setActiveStepId] = useState(null);
+    const [activeOutputJumpId, setActiveOutputJumpId] = useState('output_guide');
+    const [highlightedOutputId, setHighlightedOutputId] = useState(null);
+    const [showFormatModal, setShowFormatModal] = useState(false);
+    const [draftFormat, setDraftFormat] = useState('written');
+    const [draftIloModes, setDraftIloModes] = useState({});
     const [loading, setLoading] = useState(false);
     const itemRefs = useRef({});
     const rightScrollRef = useRef(null);
     const undoTimerRef = useRef(null);
+    const highlightTimerRef = useRef(null);
+    const pendingScrollTargetRef = useRef(null);
+
+    const effectiveFormat = (examType === 'Finals' && ['written', 'output', 'mixed'].includes(assessmentFormat))
+        ? assessmentFormat
+        : 'written';
+
+    // Ensure a valid mixed split (at least 1 Written + 1 Output) for modal editing
+    const ensureValidMixedModes = useCallback((baseModes) => {
+        const allIlos = (outcomeData || []).flatMap(co => co.ilos || []);
+        const map = baseModes && typeof baseModes === 'object' ? { ...baseModes } : {};
+        const hasW = allIlos.some(ilo => getIloEffectiveMode('mixed', map, ilo) === 'written');
+        const hasO = allIlos.some(ilo => getIloEffectiveMode('mixed', map, ilo) === 'output');
+        if (!hasW || !hasO) {
+            return buildPresetIloModes('preset2', outcomeData || []);
+        }
+        return map;
+    }, [outcomeData]);
+
+    const openFormatModal = useCallback(() => {
+        if (readOnly || examType !== 'Finals') return;
+        setDraftFormat(effectiveFormat);
+        setDraftIloModes(ensureValidMixedModes(iloModes));
+        setShowFormatModal(true);
+    }, [readOnly, examType, effectiveFormat, iloModes, ensureValidMixedModes]);
+
+    // First-time opening Finals Assessments: automatically prompt instructor to pick format (+ Mixed split)
+    const isFirstTimeFinalsSetup = examType === 'Finals' && !readOnly && initialLoadSettled && !finalsFormatConfirmed;
+    useEffect(() => {
+        if (isFirstTimeFinalsSetup && !showFormatModal) {
+            setDraftFormat(effectiveFormat);
+            setDraftIloModes(ensureValidMixedModes(iloModes));
+            setShowFormatModal(true);
+        }
+    }, [isFirstTimeFinalsSetup]);
+
+    // Split outcomeData into Written-assigned COs/ILOs and Output-assigned COs/ILOs for Finals Mixed/Output
+    const { writtenOutcomeData, outputOutcomeData, outputIlos } = useMemo(() => {
+        const wCos = [];
+        const oCos = [];
+        const outList = [];
+        (outcomeData || []).forEach(co => {
+            const wIlos = [];
+            const oIlos = [];
+            (co.ilos || []).forEach(ilo => {
+                const m = getIloEffectiveMode(effectiveFormat, iloModes, ilo);
+                if (m === 'output') {
+                    const enriched = { ...ilo, co: co.co, coDescription: co.description || '' };
+                    outList.push(enriched);
+                    oIlos.push(enriched);
+                } else {
+                    wIlos.push(ilo);
+                }
+            });
+            if (wIlos.length > 0) {
+                wCos.push({ ...co, ilos: wIlos });
+            }
+            if (oIlos.length > 0) {
+                oCos.push({ ...co, ilos: oIlos });
+            }
+        });
+        return { writtenOutcomeData: wCos, outputOutcomeData: oCos, outputIlos: outList };
+    }, [outcomeData, effectiveFormat, iloModes]);
+
+    // Linear page steps for Previous / Next: each Written ILO + ONE unified Performance / Output page
+    const navSteps = useMemo(() => {
+        const steps = [];
+        (writtenOutcomeData || []).forEach(co => {
+            (co.ilos || []).forEach(ilo => {
+                steps.push({
+                    id: `w|${co.co}|${ilo.id}`,
+                    kind: 'written',
+                    co: co.co,
+                    ilo: ilo.id,
+                    iloDbId: ilo.iloDbId,
+                    label: `${co.co} · ${ilo.id}`
+                });
+            });
+        });
+        if (effectiveFormat !== 'written' && (outputIlos || []).length > 0) {
+            steps.push({
+                id: 'output_page',
+                kind: 'output_page',
+                co: null,
+                ilo: null,
+                iloDbId: null,
+                label: effectiveFormat === 'mixed' ? 'Part II · Output & Rubric' : 'Performance / Output'
+            });
+        }
+        return steps;
+    }, [writtenOutcomeData, outputIlos, effectiveFormat]);
+
+    const activeStep = useMemo(
+        () => navSteps.find(s => s.id === activeStepId) || navSteps[0] || null,
+        [navSteps, activeStepId]
+    );
+
+    const selectStep = useCallback((step) => {
+        if (!step) return;
+        setActiveStepId(step.id);
+        if (step.co && step.ilo) {
+            setSelectedIlo({ co: step.co, ilo: step.ilo });
+        } else if (step.kind === 'output_page') {
+            setActiveOutputJumpId('output_guide');
+        }
+    }, [setSelectedIlo]);
+
+    const scrollToOutputElement = useCallback((domId, navId) => {
+        const el = document.getElementById(domId);
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        setHighlightedOutputId(navId);
+        if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = setTimeout(() => setHighlightedOutputId(null), 1600);
+    }, []);
+
+    // Jump smoothly to Output Guide or a specific Output ILO section on the single unified rubric page
+    const jumpToOutputSection = useCallback((target) => {
+        const isGuide = !target || target === 'output_guide';
+        const navId = isGuide ? 'output_guide' : `o|${target.co}|${target.id || target.ilo}`;
+        const domId = isGuide ? 'output-guide-section' : `output-ilo-${target.co}-${target.id || target.ilo}`;
+        setActiveOutputJumpId(navId);
+        if (!isGuide && target.co && (target.id || target.ilo)) {
+            setSelectedIlo({ co: target.co, ilo: target.id || target.ilo });
+        }
+        if (activeStep?.kind !== 'output_page') {
+            pendingScrollTargetRef.current = { domId, navId };
+            setActiveStepId('output_page');
+        } else {
+            scrollToOutputElement(domId, navId);
+        }
+    }, [activeStep?.kind, setSelectedIlo, scrollToOutputElement]);
 
     useEffect(() => {
+        if (pendingScrollTargetRef.current && activeStep?.kind === 'output_page') {
+            const { domId, navId } = pendingScrollTargetRef.current;
+            pendingScrollTargetRef.current = null;
+            requestAnimationFrame(() => scrollToOutputElement(domId, navId));
+            return;
+        }
         if (rightScrollRef.current) {
             rightScrollRef.current.scrollTop = 0;
         }
-    }, [selectedIlo?.co, selectedIlo?.ilo]);
+    }, [activeStep?.id, activeStep?.kind, scrollToOutputElement]);
 
-    const flatIlos = useMemo(() => {
-        if (!outcomeData || !outcomeData.length) return [];
-        return outcomeData.flatMap(co => (co.ilos || []).map(ilo => ({ co: co.co, ilo: ilo.id, iloDbId: ilo.iloDbId })));
-    }, [outcomeData]);
+    useEffect(() => () => {
+        if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    }, []);
 
+    // Keep activeStepId synced when format, split, or outcomeData changes
     useEffect(() => {
-        if (outcomeData && outcomeData.length > 0 && outcomeData[0].ilos && outcomeData[0].ilos.length > 0) {
-            const stillExists = selectedIlo && outcomeData.some(c => c.co === selectedIlo.co && c.ilos.some(i => i.id === selectedIlo.ilo));
-            if (!stillExists) {
-                setSelectedIlo({ co: outcomeData[0].co, ilo: outcomeData[0].ilos[0].id });
+        if (navSteps.length === 0) return;
+        if (activeStepId && navSteps.some(s => s.id === activeStepId)) return;
+        if (selectedIlo?.co && selectedIlo?.ilo) {
+            const matchedWritten = navSteps.find(s => s.kind === 'written' && s.co === selectedIlo.co && s.ilo === selectedIlo.ilo);
+            if (matchedWritten) {
+                setActiveStepId(matchedWritten.id);
+                return;
+            }
+            const isOutTarget = outputIlos.some(i => i.co === selectedIlo.co && i.id === selectedIlo.ilo);
+            if (isOutTarget && navSteps.some(s => s.id === 'output_page')) {
+                setActiveStepId('output_page');
+                setActiveOutputJumpId(`o|${selectedIlo.co}|${selectedIlo.ilo}`);
+                return;
             }
         }
-    }, [outcomeData, selectedIlo]);
+        const first = navSteps[0];
+        setActiveStepId(first.id);
+        if (first.co && first.ilo) {
+            setSelectedIlo({ co: first.co, ilo: first.ilo });
+        }
+    }, [navSteps, activeStepId, selectedIlo, outputIlos, setSelectedIlo]);
 
     const lastHandledTargetTsRef = useRef(null);
 
@@ -277,9 +452,18 @@ const AssessmentsStep = ({
         }
         if (targetCo && targetIlo && targetIlo !== '\u2014') {
             lastHandledTargetTsRef.current = targetKey;
-            setSelectedIlo({ co: targetCo, ilo: targetIlo });
+            const matchedWritten = navSteps.find(s => s.kind === 'written' && s.co === targetCo && s.ilo === targetIlo);
+            if (matchedWritten) {
+                setActiveStepId(matchedWritten.id);
+                setSelectedIlo({ co: targetCo, ilo: targetIlo });
+            } else {
+                const matchedOut = outputIlos.find(i => i.co === targetCo && i.id === targetIlo);
+                if (matchedOut) {
+                    jumpToOutputSection(matchedOut);
+                }
+            }
         }
-    }, [targetScope, questions]);
+    }, [targetScope, questions, navSteps, outputIlos, setSelectedIlo, jumpToOutputSection]);
 
     const [showUpload, setShowUpload] = useState(false);
     const [replaceTarget, setReplaceTarget] = useState(null);
@@ -291,8 +475,6 @@ const AssessmentsStep = ({
     const [fileAlignmentById, setFileAlignmentById] = useState({});
     const [fileAlignmentOpenById, setFileAlignmentOpenById] = useState({});
     const [undoToast, setUndoToast] = useState(null);
-    const [offFormatConfirm, setOffFormatConfirm] = useState(null);
-    const [offFormatUnlockedByIlo, setOffFormatUnlockedByIlo] = useState({});
 
     const triggerUndoToast = useCallback((message, onUndo) => {
         if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
@@ -352,29 +534,54 @@ const AssessmentsStep = ({
                     };
                 }
             });
-            setAlignmentByIlo(prev => ({ ...nextIloMap, ...prev }));
-            setFileAlignmentById(prev => ({ ...nextFileMap, ...prev }));
+            setAlignmentByIlo(nextIloMap);
+            setFileAlignmentById(nextFileMap);
         }).catch(console.error);
         return () => { cancelled = true; };
-    }, [courseCode, examType, outcomeData]);
+    }, [scopeId, examType, outcomeData]);
 
-    const activeCoData = outcomeData?.find(c => c.co === selectedIlo?.co);
-    const activeIloData = activeCoData?.ilos?.find(i => i.id === selectedIlo?.ilo);
+    const activeWrittenCo = activeStep?.kind === 'written' ? activeStep.co : selectedIlo?.co;
+    const activeWrittenIloId = activeStep?.kind === 'written' ? activeStep.ilo : selectedIlo?.ilo;
+    const activeCoData = writtenOutcomeData?.find(c => c.co === activeWrittenCo) || writtenOutcomeData?.[0] || null;
+    const activeIloData = activeCoData?.ilos?.find(i => i.id === activeWrittenIloId) || activeCoData?.ilos?.[0] || null;
 
-    const getCognitiveLevelsForIlo = (iloId) => getAllowedCognitiveLevels(iloId);
+    const getCognitiveLevelsForIlo = (iloObjOrLabel) => getAllowedCognitiveLevels(iloObjOrLabel);
 
-    // Compute Tier 1 local checks (Scoring, COAEP, Bloom, Completeness) + content hash for EVERY ILO synchronously
+    const activeOutputIloDbIdSet = useMemo(
+        () => new Set((outputIlos || []).map(i => Number(i.iloDbId)).filter(Boolean)),
+        [outputIlos]
+    );
+    const activeOutputCoIloSet = useMemo(
+        () => new Set((outputIlos || []).map(i => `${i.co}|${i.id}`)),
+        [outputIlos]
+    );
+    const isItemInActiveOutputIlos = useCallback((q) => {
+        if (q.iloId && activeOutputIloDbIdSet.has(Number(q.iloId))) return true;
+        if (q.co && q.ilo && activeOutputCoIloSet.has(`${q.co}|${q.ilo}`)) return true;
+        return false;
+    }, [activeOutputIloDbIdSet, activeOutputCoIloSet]);
+
+    const writtenQuestions = useMemo(
+        () => (questions || []).filter(q => (q.modeBucket || 'written') !== 'output' && q.itemType !== 'output_criterion'),
+        [questions]
+    );
+    const outputCriteriaItems = useMemo(
+        () => (questions || []).filter(q => (q.modeBucket === 'output' || q.itemType === 'output_criterion') && isItemInActiveOutputIlos(q)),
+        [questions, isItemInActiveOutputIlos]
+    );
+
+    // Compute Tier 1 local checks (Scoring, Bloom, Completeness) + content hash for EVERY written ILO synchronously
     const { localChecksByIloKey, contentHashByIloKey } = useMemo(() => {
         const map = {};
         const hashes = {};
-        (outcomeData || []).forEach(co => {
+        (writtenOutcomeData || []).forEach(co => {
             (co.ilos || []).forEach(ilo => {
                 const key = `${co.co}|${ilo.id}`;
-                const bItems = (questions || []).filter(q =>
+                const bItems = writtenQuestions.filter(q =>
                     q.source === 'builder' &&
                     ((q.co === co.co && q.ilo === ilo.id) || (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId)))
                 );
-                const fRows = (questions || []).filter(q =>
+                const fRows = writtenQuestions.filter(q =>
                     q.source !== 'builder' &&
                     ((q.co === co.co && q.ilo === ilo.id) || (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId)))
                 );
@@ -384,13 +591,13 @@ const AssessmentsStep = ({
                     if (b.details?.rubricAttachmentId) referencedTaskAttIds.add(Number(b.details.rubricAttachmentId));
                 });
                 const iloAtts = attachments.filter(a =>
+                    (a.modeBucket || 'written') !== 'output' &&
                     Number(a.iloId) === Number(ilo.iloDbId) &&
                     (!a.role || a.role === 'assessment' || referencedTaskAttIds.has(Number(a.id)))
                 );
                 map[key] = computeLocalIloChecks({
                     iloData: ilo,
-                    toolInfo: classifyAssessmentTool(ilo.assessmentTool, ilo.id),
-                    allowedLevels: getAllowedCognitiveLevels(ilo.id),
+                    allowedLevels: getAllowedCognitiveLevels(ilo),
                     builderItems: bItems,
                     fileRows: fRows,
                     attachments: iloAtts
@@ -404,17 +611,17 @@ const AssessmentsStep = ({
             });
         });
         return { localChecksByIloKey: map, contentHashByIloKey: hashes };
-    }, [outcomeData, questions, attachments]);
+    }, [writtenOutcomeData, writtenQuestions, attachments]);
 
     const addPointRow = (attachmentId) => {
         if (readOnly || !activeCoData || !activeIloData) return;
         const coName = activeCoData.co;
         const iloName = activeIloData.id;
         const iloTarget = Number(activeIloData.items) || 0;
-        const defaultLevel = getCognitiveLevelsForIlo(iloName)[0] || '';
+        const defaultLevel = getCognitiveLevelsForIlo(activeIloData)[0] || '';
         setQuestions(prev => {
             const allocated = prev
-                .filter(q => (q.co === coName && q.ilo === iloName) || (activeIloData.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId)))
+                .filter(q => (q.modeBucket || 'written') !== 'output' && ((q.co === coName && q.ilo === iloName) || (activeIloData.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId))))
                 .reduce((s, q) => s + (Number(q.points) || 0), 0);
             const unallocated = Math.max(0, iloTarget - allocated);
             return [...prev, {
@@ -423,6 +630,7 @@ const AssessmentsStep = ({
                 ilo: iloName,
                 iloId: activeIloData.iloDbId,
                 source: 'file',
+                modeBucket: 'written',
                 instruction: '',
                 points: unallocated > 0 ? String(unallocated) : '',
                 cognitiveLevel: defaultLevel,
@@ -434,7 +642,6 @@ const AssessmentsStep = ({
 
     const runFileAlignmentCheck = async (att, coObj, iloObj) => {
         if (!att?.id || !coObj || !iloObj) return;
-        const toolInfo = classifyAssessmentTool(iloObj.assessmentTool, iloObj.id);
         const fHash = computeFileContentHash({ iloData: iloObj, att });
         setFileAlignmentOpenById(prev => ({ ...prev, [att.id]: true }));
         setFileAlignmentById(prev => ({ ...prev, [att.id]: { loading: true, result: prev[att.id]?.result || null, contentHash: fHash, error: '' } }));
@@ -450,8 +657,7 @@ const AssessmentsStep = ({
                 iloId: iloObj.iloDbId,
                 iloDescription: iloObj.description || '',
                 topics: normalizeTopics(coObj.topics),
-                assessmentTool: toolInfo.toolName,
-                allowedCognitiveLevels: getCognitiveLevelsForIlo(iloObj.id),
+                allowedCognitiveLevels: getCognitiveLevelsForIlo(iloObj),
                 targetPoints: Number(iloObj.items) || 0,
                 items: [],
                 attachmentIds: [att.id],
@@ -487,12 +693,14 @@ const AssessmentsStep = ({
             const coName = activeCoData.co;
             const iloName = activeIloData.id;
             const iloTarget = Number(activeIloData.items) || 0;
-            const defaultLevel = getCognitiveLevelsForIlo(iloName)[0] || '';
+            const defaultLevel = getCognitiveLevelsForIlo(activeIloData)[0] || '';
+
+            const isWrittenItem = (q) => (q.modeBucket || 'written') !== 'output' && q.itemType !== 'output_criterion';
 
             if (hasOrphans) {
                 setQuestions(prev => {
                     let currentAllocated = prev
-                        .filter(q => !isOrphan(q) && ((q.co === coName && q.ilo === iloName) || (activeIloData.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId))))
+                        .filter(q => isWrittenItem(q) && !isOrphan(q) && ((q.co === coName && q.ilo === iloName) || (activeIloData.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId))))
                         .reduce((s, q) => s + (Number(q.points) || 0), 0);
 
                     let didAllocate = false;
@@ -511,6 +719,7 @@ const AssessmentsStep = ({
                         }
                         return {
                             ...q,
+                            modeBucket: 'written',
                             attachmentId: att.id,
                             points: pts || q.points || '',
                             co: q.co || coName,
@@ -519,7 +728,7 @@ const AssessmentsStep = ({
                     });
 
                     const totalNow = updated
-                        .filter(q => (q.co === coName && q.ilo === iloName) || (activeIloData.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId)))
+                        .filter(q => isWrittenItem(q) && ((q.co === coName && q.ilo === iloName) || (activeIloData.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId))))
                         .reduce((s, q) => s + (Number(q.points) || 0), 0);
 
                     if (totalNow < iloTarget) {
@@ -529,6 +738,7 @@ const AssessmentsStep = ({
                             co: coName,
                             ilo: iloName,
                             iloId: activeIloData.iloDbId,
+                            modeBucket: 'written',
                             source: 'file',
                             instruction: '',
                             points: String(rem),
@@ -542,7 +752,7 @@ const AssessmentsStep = ({
             } else {
                 setQuestions(prev => {
                     const allocated = prev
-                        .filter(q => (q.co === coName && q.ilo === iloName) || (activeIloData.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId)))
+                        .filter(q => isWrittenItem(q) && ((q.co === coName && q.ilo === iloName) || (activeIloData.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId))))
                         .reduce((s, q) => s + (Number(q.points) || 0), 0);
                     const unallocated = Math.max(0, iloTarget - allocated);
                     return [...prev, {
@@ -550,6 +760,7 @@ const AssessmentsStep = ({
                         co: coName,
                         ilo: iloName,
                         iloId: activeIloData.iloDbId,
+                        modeBucket: 'written',
                         source: 'file',
                         instruction: '',
                         points: unallocated > 0 ? String(unallocated) : '',
@@ -660,8 +871,13 @@ const AssessmentsStep = ({
         });
     };
 
-    const totalRequired = (outcomeData || []).reduce((s, co) => s + (co.ilos || []).reduce((is, ilo) => is + (ilo.items || 0), 0), 0);
-    const totalCurrent = Object.values(localChecksByIloKey).reduce((s, c) => s + c.allocated, 0);
+    const writtenRequired = (writtenOutcomeData || []).reduce((s, co) => s + (co.ilos || []).reduce((is, ilo) => is + (ilo.items || 0), 0), 0);
+    const writtenCurrent = Object.values(localChecksByIloKey).reduce((s, c) => s + c.allocated, 0);
+    const outputRequired = (outputIlos || []).reduce((s, ilo) => s + (Number(ilo.items) || 0), 0);
+    const outputCurrent = outputCriteriaItems.reduce((s, q) => s + (Number(q.points) || 0), 0);
+
+    const totalRequired = writtenRequired + outputRequired;
+    const totalCurrent = writtenCurrent + outputCurrent;
     const isOverflow = totalCurrent > totalRequired;
 
     const attachmentsById = useMemo(() => {
@@ -670,7 +886,46 @@ const AssessmentsStep = ({
         return map;
     }, [attachments]);
 
-    const activeBuilderItems = (questions || []).filter(q =>
+    const outputValidation = useMemo(() => {
+        if (effectiveFormat === 'written' || (outputIlos || []).length === 0) return null;
+        return validateOutputAssessment({
+            outputSpec,
+            criteria: outputCriteriaItems,
+            outputIlos,
+            attachmentsById
+        });
+    }, [effectiveFormat, outputSpec, outputCriteriaItems, outputIlos, attachmentsById]);
+
+    const outputContentHashByIloKey = useMemo(() => {
+        const hashes = {};
+        if (effectiveFormat === 'written' || (outputIlos || []).length === 0) return hashes;
+        const specSig = [
+            (outputSpec?.title || '').trim(),
+            (outputSpec?.instructions || '').trim(),
+            outputSpec?.instructionAttachmentId || '',
+            outputSpec?.rubricAttachmentId || ''
+        ].join('|');
+        const outAtts = [
+            outputSpec?.instructionAttachmentId ? attachmentsById[Number(outputSpec.instructionAttachmentId)] : null,
+            outputSpec?.rubricAttachmentId ? attachmentsById[Number(outputSpec.rubricAttachmentId)] : null
+        ].filter(Boolean);
+        (outputIlos || []).forEach(ilo => {
+            const key = `${ilo.co}|${ilo.id}`;
+            const scopedCriteria = outputCriteriaItems.filter(c =>
+                (ilo.iloDbId && Number(c.iloId) === Number(ilo.iloDbId)) ||
+                (c.co === ilo.co && c.ilo === ilo.id)
+            );
+            hashes[key] = `${computeIloContentHash({
+                iloData: ilo,
+                builderItems: scopedCriteria,
+                fileRows: [],
+                attachments: outAtts
+            })}|${specSig}`;
+        });
+        return hashes;
+    }, [effectiveFormat, outputIlos, outputCriteriaItems, outputSpec, attachmentsById]);
+
+    const activeBuilderItems = writtenQuestions.filter(q =>
         q.source === 'builder' &&
         ((q.co === activeCoData?.co && q.ilo === activeIloData?.id) ||
             (activeIloData?.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId)))
@@ -681,13 +936,12 @@ const AssessmentsStep = ({
         if (b.details?.rubricAttachmentId) activeReferencedTaskAttIds.add(Number(b.details.rubricAttachmentId));
     });
     const activeAllAttachments = attachments.filter(a =>
+        (a.modeBucket || 'written') !== 'output' &&
         Number(a.iloId) === Number(activeIloData?.iloDbId) &&
         (!a.role || a.role === 'assessment' || activeReferencedTaskAttIds.has(Number(a.id)))
     );
     const activeAttachments = activeAllAttachments.filter(a => !a.role || a.role === 'assessment');
-    const activeQuestionItems = activeBuilderItems.filter(q => isObjectiveItemType(q.itemType));
-    const activeTaskItems = activeBuilderItems.filter(q => !isObjectiveItemType(q.itemType));
-    const activeFileRows = (questions || []).filter(q =>
+    const activeFileRows = writtenQuestions.filter(q =>
         q.source !== 'builder' &&
         ((q.co === activeCoData?.co && q.ilo === activeIloData?.id) ||
             (activeIloData?.iloDbId && Number(q.iloId) === Number(activeIloData.iloDbId)))
@@ -702,15 +956,13 @@ const AssessmentsStep = ({
         remaining: activeIloData?.items || 0,
         overBy: 0,
         scoring: { status: 'aligned', note: '' },
-        coaep: { status: 'aligned', note: '' },
         bloom: { status: 'aligned', note: '' },
         completeness: { complete: false, issueCount: 0, issues: [], itemIssuesById: {}, fileIssuesById: {} }
     };
 
-    const docAttachmentIdSet = new Set(attachments.filter(a => !a.role || a.role === 'assessment').map(a => Number(a.id)));
-    const orphanRowCount = !attsLoaded ? 0 : (questions || []).filter(q => q.source !== 'builder' && Number(q.iloId) === Number(activeIloData?.iloDbId) && !docAttachmentIdSet.has(Number(q.attachmentId))).length;
+    const docAttachmentIdSet = new Set(attachments.filter(a => (a.modeBucket || 'written') !== 'output' && (!a.role || a.role === 'assessment')).map(a => Number(a.id)));
+    const orphanRowCount = !attsLoaded ? 0 : writtenQuestions.filter(q => q.source !== 'builder' && Number(q.iloId) === Number(activeIloData?.iloDbId) && !docAttachmentIdSet.has(Number(q.attachmentId))).length;
     const activeRequired = activeIloData?.items || 0;
-    const activeToolInfo = classifyAssessmentTool(activeIloData?.assessmentTool, activeIloData?.id);
     const topicsList = normalizeTopics(activeCoData?.topics);
 
     const activeIloContentHash = useMemo(() => computeIloContentHash({
@@ -733,20 +985,108 @@ const AssessmentsStep = ({
         setQuestions(prev => [...prev, ...newItems]);
     };
 
+    const handleReplaceOutputCriteria = (nextCriteria) => {
+        if (readOnly) return;
+        setQuestions(prev => [
+            ...prev.filter(q => {
+                const isOut = q.modeBucket === 'output' || q.itemType === 'output_criterion';
+                if (!isOut) return true;
+                // Keep parked output criteria belonging to outcomes currently assigned to Written
+                return !isItemInActiveOutputIlos(q);
+            }),
+            ...nextCriteria
+        ]);
+    };
+
+    const handleUpdateOutputCriterion = (critId, patch) => {
+        if (readOnly) return;
+        setQuestions(prev => prev.map(q => (q.id === critId ? { ...q, ...patch } : q)));
+    };
+
+    const runOutputFileAlignmentCheck = async (att) => {
+        if (!att?.id) return;
+        const coveredCos = [...new Set((outputIlos || []).map(i => i.co).filter(Boolean))];
+        const coSummary = (outcomeData || [])
+            .filter(c => coveredCos.includes(c.co))
+            .map(c => `${c.co}: ${c.description || ''}`)
+            .join(' | ');
+        const iloSummary = (outputIlos || [])
+            .map(i => `${i.co} ${i.id}: ${i.description || ''}`)
+            .join('; ');
+        const allTopics = (outcomeData || [])
+            .filter(c => coveredCos.includes(c.co))
+            .flatMap(c => normalizeTopics(c.topics));
+        const allowedSet = new Set();
+        (outputIlos || []).forEach(i => getCognitiveLevelsForIlo(i).forEach(lvl => allowedSet.add(lvl)));
+        const syntheticCo = {
+            co: coveredCos.join(' & ') || 'CO3 & CO4',
+            description: coSummary,
+            topics: allTopics
+        };
+        const syntheticIlo = {
+            id: (outputIlos || []).map(i => `${i.co} ${i.id}`).join(', ') || 'Output ILOs',
+            iloDbId: outputIlos?.[0]?.iloDbId || null,
+            description: iloSummary,
+            allowedCognitiveLevels: [...allowedSet],
+            items: (outputIlos || []).reduce((s, i) => s + (Number(i.items) || 0), 0)
+        };
+        await runFileAlignmentCheck(att, syntheticCo, syntheticIlo);
+    };
+
+    const handleUploadOutputFile = async (file, role) => {
+        if (readOnly || !file) return null;
+        if (!canPreviewFile(file.name)) {
+            setModalNotice({
+                title: 'Unsupported File Format',
+                message: 'Please select a supported file (.pdf, .docx, .xlsx, .csv, image, or text).'
+            });
+            return null;
+        }
+        try {
+            const att = await uploadAttachment(scopeId, examType, null, file, role, 'output');
+            setAttachments(prev => {
+                const next = [...prev, att];
+                onAttachmentsChange(next);
+                return next;
+            });
+            runOutputFileAlignmentCheck(att);
+            return att;
+        } catch (err) {
+            setModalNotice({
+                title: 'Upload Failed',
+                message: err.message || 'Could not attach the file. Please try again.'
+            });
+            return null;
+        }
+    };
+
+    const handleRemoveOutputFile = async (attId) => {
+        if (readOnly || !attId) return;
+        try {
+            await deleteAttachment(scopeId, examType, attId);
+            setAttachments(prev => {
+                const next = prev.filter(a => Number(a.id) !== Number(attId));
+                onAttachmentsChange(next);
+                return next;
+            });
+        } catch {
+            // ignore
+        }
+    };
+
     const handleReorderItem = (itemId, delta) => {
         if (readOnly || !delta) return;
         setQuestions(prev => {
             const idx = prev.findIndex(q => q.id === itemId);
             if (idx === -1) return prev;
             const target = prev[idx];
-            const isObj = isObjectiveItemType(target.itemType);
             const sameScopeIndices = [];
             prev.forEach((q, i) => {
                 if (
                     q.source === 'builder' &&
+                    (q.modeBucket || 'written') === (target.modeBucket || 'written') &&
                     q.co === target.co &&
-                    q.ilo === target.ilo &&
-                    isObjectiveItemType(q.itemType) === isObj
+                    q.ilo === target.ilo
                 ) {
                     sameScopeIndices.push(i);
                 }
@@ -792,6 +1132,7 @@ const AssessmentsStep = ({
                 onAttachmentsChange(next);
                 return next;
             });
+            runFileAlignmentCheck(att, activeCoData, activeIloData);
             return att;
         } catch (err) {
             setModalNotice({
@@ -824,14 +1165,14 @@ const AssessmentsStep = ({
         }
     };
 
-    // All configured rubrics across the entire TOS (for independent copy into any task)
+    // All configured rubrics across the entire TOS (for independent copy into any open-ended item)
     const tosRubricSources = useMemo(() => {
         const out = [];
-        (outcomeData || []).forEach(co => {
+        (writtenOutcomeData || []).forEach(co => {
             (co.ilos || []).forEach(ilo => {
-                const iloTasks = (questions || []).filter(q =>
+                const iloTasks = writtenQuestions.filter(q =>
                     q.source === 'builder' &&
-                    !isObjectiveItemType(q.itemType) &&
+                    isOpenEndedItemType(q.itemType) &&
                     ((q.co === co.co && q.ilo === ilo.id) || (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId)))
                 );
                 iloTasks.forEach((task, ti) => {
@@ -858,7 +1199,7 @@ const AssessmentsStep = ({
             });
         });
         return out.sort((a, b) => (b.isSameIlo ? 1 : 0) - (a.isSameIlo ? 1 : 0));
-    }, [outcomeData, questions, activeCoData?.co, activeIloData?.id]);
+    }, [writtenOutcomeData, writtenQuestions, activeCoData?.co, activeIloData?.id]);
 
     const handleRunAlignmentCheck = async (forceRefresh = false) => {
         if (!activeCoData || !activeIloData) return;
@@ -881,8 +1222,7 @@ const AssessmentsStep = ({
                 iloId: activeIloData.iloDbId,
                 iloDescription: activeIloData.description || '',
                 topics: topicsList,
-                assessmentTool: activeToolInfo.toolName,
-                allowedCognitiveLevels: getCognitiveLevelsForIlo(activeIloData.id),
+                allowedCognitiveLevels: getCognitiveLevelsForIlo(activeIloData),
                 targetPoints: activeRequired,
                 items: activeAllIloItems.map(q => ({
                     source: q.source || 'file',
@@ -935,165 +1275,514 @@ const AssessmentsStep = ({
         }
     };
 
-    const handleIloKeyDown = (e, coName, iloName) => {
-        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-        e.preventDefault();
-        const curIdx = flatIlos.findIndex(x => x.co === coName && x.ilo === iloName);
-        if (curIdx === -1) return;
-        const targetIdx = e.key === 'ArrowDown' ? Math.min(flatIlos.length - 1, curIdx + 1) : Math.max(0, curIdx - 1);
-        const target = flatIlos[targetIdx];
-        if (target) {
-            setSelectedIlo({ co: target.co, ilo: target.ilo });
-            const key = `${target.co}-${target.ilo}`;
-            itemRefs.current[key]?.focus();
+    const handleRunOutputIloAlignment = async (iloObj, forceRefresh = false) => {
+        if (!iloObj) return;
+        const key = `${iloObj.co}|${iloObj.id}`;
+        const coObj = (outcomeData || []).find(c => c.co === iloObj.co);
+        const scopedCriteria = outputCriteriaItems.filter(c =>
+            (iloObj.iloDbId && Number(c.iloId) === Number(iloObj.iloDbId)) ||
+            (c.co === iloObj.co && c.ilo === iloObj.id)
+        );
+        const outputAttIds = [
+            outputSpec?.instructionAttachmentId,
+            outputSpec?.rubricAttachmentId
+        ].filter(Boolean).map(Number);
+        const hashAtRun = outputContentHashByIloKey[key] || '';
+        setAlignmentOpenByIlo(prev => ({ ...prev, [key]: true }));
+        setAlignmentByIlo(prev => ({
+            ...prev,
+            [key]: { loading: true, result: prev[key]?.result || null, contentHash: hashAtRun, error: '' }
+        }));
+        try {
+            const res = await checkAssessmentAlignment({
+                pcOfferingId: scopeId,
+                courseCode,
+                courseName,
+                examPeriod: examType,
+                co: iloObj.co,
+                coDescription: coObj?.description || iloObj.coDescription || '',
+                ilo: iloObj.id,
+                iloId: iloObj.iloDbId,
+                iloDescription: iloObj.description || '',
+                topics: normalizeTopics(coObj?.topics),
+                allowedCognitiveLevels: getCognitiveLevelsForIlo(iloObj),
+                targetPoints: Number(iloObj.items) || 0,
+                items: scopedCriteria.map(q => ({
+                    source: 'builder',
+                    itemType: q.itemType || 'output_criterion',
+                    instruction: q.instruction || q.details?.name || '',
+                    points: Number(q.points) || 0,
+                    cognitiveLevel: q.cognitiveLevel || '',
+                    details: q.details || {}
+                })),
+                attachmentIds: outputAttIds,
+                outputSpec: {
+                    title: outputSpec?.title || '',
+                    instructions: outputSpec?.instructions || ''
+                },
+                contentHash: hashAtRun,
+                forceRefresh
+            });
+            setAlignmentByIlo(prev => ({
+                ...prev,
+                [key]: { loading: false, result: res, contentHash: hashAtRun, error: '' }
+            }));
+        } catch (err) {
+            setAlignmentByIlo(prev => ({
+                ...prev,
+                [key]: { loading: false, result: null, contentHash: '', error: err.message || 'Alignment check failed' }
+            }));
         }
     };
 
-    const curIloIdx = flatIlos.findIndex(x => x.co === selectedIlo?.co && x.ilo === selectedIlo?.ilo);
-    const prevIlo = curIloIdx > 0 ? flatIlos[curIloIdx - 1] : null;
-    const isLastIlo = curIloIdx !== -1 && curIloIdx === flatIlos.length - 1;
-    const nextIlo = !isLastIlo && curIloIdx !== -1 ? flatIlos[curIloIdx + 1] : null;
+    const sidebarNavOrder = useMemo(() => {
+        const list = [];
+        (writtenOutcomeData || []).forEach(co => {
+            (co.ilos || []).forEach(ilo => {
+                list.push({ id: `w|${co.co}|${ilo.id}`, kind: 'written', co: co.co, ilo: ilo.id, iloDbId: ilo.iloDbId });
+            });
+        });
+        if (effectiveFormat !== 'written' && (outputIlos || []).length > 0) {
+            list.push({ id: 'output_guide', kind: 'output_guide' });
+            (outputOutcomeData || []).forEach(co => {
+                (co.ilos || []).forEach(ilo => {
+                    list.push({ id: `o|${co.co}|${ilo.id}`, kind: 'output_ilo', co: co.co, ilo: ilo.id, iloDbId: ilo.iloDbId });
+                });
+            });
+        }
+        return list;
+    }, [writtenOutcomeData, outputOutcomeData, outputIlos, effectiveFormat]);
+
+    const handleStepKeyDown = (e, stepId) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        const curIdx = sidebarNavOrder.findIndex(x => x.id === stepId);
+        if (curIdx === -1) return;
+        const targetIdx = e.key === 'ArrowDown' ? Math.min(sidebarNavOrder.length - 1, curIdx + 1) : Math.max(0, curIdx - 1);
+        const target = sidebarNavOrder[targetIdx];
+        if (target) {
+            if (target.kind === 'written') {
+                selectStep(target);
+            } else if (target.kind === 'output_guide') {
+                jumpToOutputSection('output_guide');
+            } else {
+                jumpToOutputSection(target);
+            }
+            itemRefs.current[target.id]?.focus();
+        }
+    };
+
+    const curStepIdx = navSteps.findIndex(x => x.id === activeStep?.id);
+    const prevStep = curStepIdx > 0 ? navSteps[curStepIdx - 1] : null;
+    const isLastStep = curStepIdx !== -1 && curStepIdx === navSteps.length - 1;
+    const nextStep = !isLastStep && curStepIdx !== -1 ? navSteps[curStepIdx + 1] : null;
 
     const handlePrevClick = () => {
-        if (!prevIlo) return;
-        setSelectedIlo({ co: prevIlo.co, ilo: prevIlo.ilo });
+        if (prevStep) selectStep(prevStep);
     };
 
     const handleNextClick = () => {
-        if (isLastIlo) {
+        if (isLastStep) {
             setSearchParams(prev => {
                 const next = new URLSearchParams(prev);
                 next.set('section', 'TOS Summary');
                 return next;
             });
-        } else if (nextIlo) {
-            setSelectedIlo({ co: nextIlo.co, ilo: nextIlo.ilo });
+        } else if (nextStep) {
+            selectStep(nextStep);
         }
     };
+
+    const isCurrentStepComplete = activeStep?.kind === 'output_page'
+        ? Boolean(outputValidation?.valid)
+        : Boolean(activeLocal.completeness.complete);
 
     const budgetPct = activeRequired > 0 ? Math.min(100, (activeLocal.allocated / activeRequired) * 100) : 0;
     const builtPct = activeRequired > 0 ? Math.min(100, (activeLocal.builderPts / activeRequired) * 100) : 0;
     const filesPct = activeRequired > 0 ? Math.min(100 - builtPct, (activeLocal.filePts / activeRequired) * 100) : 0;
 
+    const writtenIloCount = useMemo(
+        () => (writtenOutcomeData || []).reduce((s, c) => s + (c.ilos?.length || 0), 0),
+        [writtenOutcomeData]
+    );
+    const outputIloCount = (outputIlos || []).length;
+
+    const formatSummaryLabel = effectiveFormat === 'output'
+        ? 'Performance / Output'
+        : effectiveFormat === 'mixed'
+            ? 'Mixed (Written + Output)'
+            : 'Written Exam';
+
+    const renderFinalsTopBar = () => {
+        if (examType !== 'Finals') return null;
+
+        return (
+            <div style={{
+                flexShrink: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+                marginBottom: 10,
+                padding: '8px 12px',
+                background: '#FFFFFF',
+                border: '1px solid #E5E7EB',
+                borderRadius: 10
+            }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Finals Format
+                    </span>
+                    <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        background: effectiveFormat === 'written' ? '#F3F4F6' : '#EEF2FF',
+                        color: effectiveFormat === 'written' ? '#19282C' : '#3730A3',
+                        border: `1px solid ${effectiveFormat === 'written' ? '#E5E7EB' : '#C7D2FE'}`
+                    }}>
+                        {formatSummaryLabel}
+                    </span>
+                    {effectiveFormat === 'mixed' && !mixedSplitValid && (
+                        <span style={{ fontSize: 12, color: '#B91C1C', fontWeight: 500 }}>
+                            Needs at least 1 Written and 1 Output outcome
+                        </span>
+                    )}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {parkedItemsCount > 0 && !readOnly && (
+                        <span style={{ fontSize: 11.5, color: '#475569', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 6, padding: '4px 9px' }}>
+                            {parkedItemsCount} draft {parkedItemsCount === 1 ? 'item' : 'items'} saved in other format
+                        </span>
+                    )}
+                    {!readOnly && (onConfirmFinalsFormat || onChangeAssessmentFormat) && (
+                        <button
+                            type="button"
+                            onClick={openFormatModal}
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '6px 12px',
+                                borderRadius: 7,
+                                border: '1px solid #19282C',
+                                background: '#FFFFFF',
+                                color: '#19282C',
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                boxShadow: '0 1px 2px rgba(0,0,0,0.04)'
+                            }}
+                        >
+                            <Sliders size={13} />
+                            <span>{effectiveFormat === 'mixed' ? 'Change Format / Edit Split' : 'Change Finals Format'}</span>
+                        </button>
+                    )}
+                </div>
+            </div>
+        );
+    };
+
+    const renderOutputSidebarButton = (co, ilo) => {
+        const jumpId = `o|${co.co}|${ilo.id}`;
+        const isSelected = activeStep?.kind === 'output_page' && activeOutputJumpId === jumpId;
+        const iloKey = `${co.co}|${ilo.id}`;
+        const st = outputValidation?.iloStatusById?.[Number(ilo.iloDbId)];
+        const used = st?.allocated || 0;
+        const target = Number(ilo.items) || 0;
+        const overBy = Math.max(0, used - target);
+        const remBy = Math.max(0, target - used);
+        const hasIssues = Boolean(st?.hasCriterionIssues);
+        const iloAiState = alignmentByIlo[iloKey];
+        const isIloAiOutdated = Boolean(
+            iloAiState?.result &&
+            iloAiState.contentHash &&
+            outputContentHashByIloKey[iloKey] &&
+            iloAiState.contentHash !== outputContentHashByIloKey[iloKey]
+        );
+        const aiSt = isIloAiOutdated ? null : iloAiState?.result?.overallStatus;
+        const openCommentCount = openCommentsByIlo[iloKey] || 0;
+        const dotStatus = overBy > 0
+            ? 'over'
+            : (st?.ok && aiSt !== 'mismatch')
+                ? 'ok'
+                : 'under';
+        const tooltipParts = [];
+        if (openCommentCount > 0) tooltipParts.push(`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`);
+        if (overBy > 0) tooltipParts.push(`Exceeds target by ${fmtPts(overBy)} (${used} of ${target} pts)`);
+        else if (remBy > 0) tooltipParts.push(`${fmtPts(remBy)} remaining (${used} of ${target} pts)`);
+        if (hasIssues) tooltipParts.push('Incomplete rubric criterion');
+        if (aiSt === 'mismatch') tooltipParts.push('Alignment mismatch');
+        const navTooltip = tooltipParts.length > 0
+            ? `${co.co} · ${ilo.id}: ${tooltipParts.join(' · ')}`
+            : `${co.co} · ${ilo.id} (${used} of ${target} pts) — jump to rubric section`;
+        const showFlag = overBy > 0 || hasIssues || aiSt === 'mismatch';
+        const flagBad = overBy > 0 || aiSt === 'mismatch';
+
+        return (
+            <button
+                key={jumpId}
+                ref={el => { itemRefs.current[jumpId] = el; }}
+                type="button"
+                aria-current={isSelected ? 'true' : undefined}
+                onClick={() => jumpToOutputSection({ co: co.co, id: ilo.id, iloDbId: ilo.iloDbId })}
+                onKeyDown={e => handleStepKeyDown(e, jumpId)}
+                title={navTooltip}
+                className={`${layout.iloNavBtn} ${isSelected ? layout.iloNavBtnSelected : ''}`}
+            >
+                {dotStatus === 'ok' ? (
+                    <CheckCircle size={13} strokeWidth={2.25} className={layout.trackerCheckIcon} aria-hidden="true" />
+                ) : (
+                    <span className={`${layout.trackerStatusDot} ${dotStatus === 'over' ? layout.statusDotOver : layout.statusDotAmber}`} aria-hidden="true" />
+                )}
+                <span style={{ flex: 1, textAlign: 'left', fontWeight: isSelected ? 600 : 500 }}>
+                    {ilo.id}
+                </span>
+                {openCommentCount > 0 && (
+                    <span className={layout.trackerCommentBadge} title={`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`}>
+                        <MessageCircle size={12} strokeWidth={2.1} aria-hidden="true" />
+                        <span>{openCommentCount}</span>
+                    </span>
+                )}
+                {showFlag && (
+                    <span
+                        className={flagBad ? layout.navFlagBad : layout.navFlagWarn}
+                        aria-label={tooltipParts.join(', ')}
+                    >
+                        !
+                    </span>
+                )}
+                <span className={used > target ? layout.railCountOver : undefined} style={{ fontSize: 12, fontWeight: isSelected ? 600 : 400, opacity: isSelected ? 0.9 : 0.72, fontVariantNumeric: 'tabular-nums' }}>
+                    {used}/{target}
+                </span>
+            </button>
+        );
+    };
+
     return (
         <div className={layout.assessmentsShell}>
+            {renderFinalsTopBar()}
             <div className={layout.mobileSelectWrap}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', marginBottom: 6 }}>
-                    Select ILO
+                    Select Outcome
                 </label>
                 <select
-                    value={`${selectedIlo?.co}-${selectedIlo?.ilo}`}
+                    value={activeStep?.kind === 'output_page' ? activeOutputJumpId : (activeStep?.id || '')}
                     onChange={e => {
-                        const [co, ilo] = e.target.value.split('-');
-                        setSelectedIlo({ co, ilo });
+                        const val = e.target.value;
+                        if (val === 'output_guide') {
+                            jumpToOutputSection('output_guide');
+                            return;
+                        }
+                        if (val.startsWith('o|')) {
+                            const [, co, ilo] = val.split('|');
+                            const matchedOut = outputIlos.find(i => i.co === co && i.id === ilo);
+                            if (matchedOut) jumpToOutputSection(matchedOut);
+                            return;
+                        }
+                        const matched = navSteps.find(s => s.id === val);
+                        if (matched) selectStep(matched);
                     }}
                     className={layout.mobileSelect}
                 >
-                    {(outcomeData || []).map(co => (
-                        <optgroup key={co.co} label={co.co}>
+                    {(writtenOutcomeData || []).map(co => (
+                        <optgroup key={`w-${co.co}`} label={effectiveFormat === 'mixed' ? `Written · ${co.co}` : co.co}>
                             {(co.ilos || []).map(ilo => {
                                 const loc = localChecksByIloKey[`${co.co}|${ilo.id}`];
                                 return (
-                                    <option key={`${co.co}-${ilo.id}`} value={`${co.co}-${ilo.id}`}>
+                                    <option key={`w|${co.co}|${ilo.id}`} value={`w|${co.co}|${ilo.id}`}>
                                         {co.co} · {ilo.id} ({loc?.allocated || 0}/{ilo.items} pts)
                                     </option>
                                 );
                             })}
                         </optgroup>
                     ))}
+                    {effectiveFormat !== 'written' && outputIlos.length > 0 && (
+                        <optgroup label="Performance / Output">
+                            <option value="output_guide">
+                                Output Guide ({outputValidation?.guideValid ? 'Ready' : 'Setup'})
+                            </option>
+                            {outputIlos.map(ilo => {
+                                const st = outputValidation?.iloStatusById?.[Number(ilo.iloDbId)];
+                                return (
+                                    <option key={`o|${ilo.co}|${ilo.id}`} value={`o|${ilo.co}|${ilo.id}`}>
+                                        {ilo.co} · {ilo.id} ({st?.allocated || 0}/{ilo.items} pts)
+                                    </option>
+                                );
+                            })}
+                        </optgroup>
+                    )}
                 </select>
             </div>
 
             <div className={`${layout.twoColLayout} ${commentsOpen ? layout.twoColLayoutStacked : ''}`}>
-                {/* Left ILO navigation (collapses into compact horizontal strip when Comments panel is open) */}
+                {/* Left navigation (collapses into compact horizontal strip when Comments panel is open) */}
                 {commentsOpen ? (() => {
-                    const activeCoObj = activeCoData || outcomeData?.[0];
+                    const isOutputActive = activeStep?.kind === 'output_page';
+                    const activeCoObj = activeCoData || writtenOutcomeData?.[0];
                     return (
                     <div className={layout.compactIloBar} aria-label="ILO Point Tracker">
                         <div className={layout.compactCoSwitcher} role="tablist" aria-label="Course outcomes">
-                            {(outcomeData || []).map(co => {
-                                const isCoActive = activeCoObj?.co === co.co;
+                            {(writtenOutcomeData || []).map(co => {
+                                const isCoActive = !isOutputActive && activeCoObj?.co === co.co;
                                 const coUsed = (co.ilos || []).reduce((s, ilo) => s + (localChecksByIloKey[`${co.co}|${ilo.id}`]?.allocated || 0), 0);
                                 const coTarget = (co.ilos || []).reduce((s, ilo) => s + (Number(ilo.items) || 0), 0);
                                 const coOver = coUsed > coTarget;
                                 return (
                                     <button
-                                        key={co.co}
+                                        key={`w-${co.co}`}
                                         type="button"
                                         role="tab"
                                         aria-selected={isCoActive}
                                         title={`${co.co} (${coUsed}/${coTarget} pts) · ${co.description}`}
                                         onClick={() => {
-                                            if (!isCoActive && co.ilos?.length) {
-                                                setSelectedIlo({ co: co.co, ilo: co.ilos[0].id });
+                                            if (co.ilos?.length) {
+                                                selectStep({ id: `w|${co.co}|${co.ilos[0].id}`, kind: 'written', co: co.co, ilo: co.ilos[0].id, iloDbId: co.ilos[0].iloDbId });
                                             }
                                         }}
                                         className={`${layout.compactCoTab} ${isCoActive ? layout.compactCoTabActive : ''}`}
                                     >
-                                        <span>{co.co}</span>
+                                        <span>{effectiveFormat === 'mixed' ? `Written · ${co.co}` : co.co}</span>
                                         <span className={`${layout.compactCoPts} ${coOver ? layout.railCountOver : ''}`}>{coUsed}/{coTarget}</span>
                                     </button>
                                 );
                             })}
+                            {effectiveFormat !== 'written' && outputIlos.length > 0 && (
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={isOutputActive}
+                                    onClick={() => {
+                                        if (!isOutputActive) {
+                                            jumpToOutputSection('output_guide');
+                                        }
+                                    }}
+                                    className={`${layout.compactCoTab} ${isOutputActive ? layout.compactCoTabActive : ''}`}
+                                >
+                                    <span>Output</span>
+                                    <span className={`${layout.compactCoPts} ${outputCurrent > outputRequired ? layout.railCountOver : ''}`}>
+                                        {outputCurrent}/{outputRequired}
+                                    </span>
+                                </button>
+                            )}
                         </div>
 
                         <div className={layout.compactIloTabs} role="tablist" aria-label="Intended learning outcomes">
-                            {(activeCoObj?.ilos || []).map(ilo => {
-                                const co = activeCoObj;
-                                const isSelected = selectedIlo?.co === co.co && selectedIlo?.ilo === ilo.id;
-                                const iloKey = `${co.co}|${ilo.id}`;
-                                const loc = localChecksByIloKey[iloKey];
-                                const used = loc?.allocated || 0;
-                                const overBy = Math.max(0, used - (Number(ilo.items) || 0));
-                                const hasIssues = (loc?.completeness?.issueCount || 0) > 0;
-                                const iloAiState = alignmentByIlo[iloKey];
-                                const isIloAiOutdated = Boolean(
-                                    iloAiState?.result &&
-                                    iloAiState.contentHash &&
-                                    contentHashByIloKey[iloKey] &&
-                                    iloAiState.contentHash !== contentHashByIloKey[iloKey]
-                                );
-                                const aiSt = isIloAiOutdated ? null : iloAiState?.result?.overallStatus;
-                                const openCommentCount = openCommentsByIlo[iloKey] || 0;
-                                const pointStatus = overBy > 0
-                                    ? 'over'
-                                    : (used === ilo.items && !hasIssues && aiSt !== 'mismatch')
-                                        ? 'ok'
-                                        : 'under';
-                                const key = `${co.co}-${ilo.id}`;
-                                const tooltipParts = [`${used} of ${ilo.items} pts`];
-                                if (overBy > 0) tooltipParts.push(`over by ${overBy}`);
-                                else if (used < ilo.items) tooltipParts.push(`${ilo.items - used} remaining`);
-                                if (openCommentCount > 0) tooltipParts.push(`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`);
-                                return (
+                            {isOutputActive ? (
+                                <>
                                     <button
-                                        key={key}
-                                        ref={el => { itemRefs.current[key] = el; }}
                                         type="button"
                                         role="tab"
-                                        aria-selected={isSelected}
-                                        aria-current={isSelected ? 'true' : undefined}
-                                        onClick={() => setSelectedIlo({ co: co.co, ilo: ilo.id })}
-                                        onKeyDown={e => handleIloKeyDown(e, co.co, ilo.id)}
-                                        title={`${co.co} · ${ilo.id} — ${tooltipParts.join(' · ')}`}
-                                        className={`${layout.compactIloTab} ${isSelected ? layout.compactIloTabActive : ''}`}
+                                        aria-selected={activeOutputJumpId === 'output_guide'}
+                                        onClick={() => jumpToOutputSection('output_guide')}
+                                        className={`${layout.compactIloTab} ${activeOutputJumpId === 'output_guide' ? layout.compactIloTabActive : ''}`}
                                     >
-                                        {pointStatus === 'ok' ? (
+                                        {outputValidation?.guideValid ? (
                                             <CheckCircle size={14} strokeWidth={2.25} className={layout.trackerCheckIcon} aria-hidden="true" />
                                         ) : (
-                                            <span className={`${layout.trackerStatusDot} ${pointStatus === 'over' ? layout.statusDotOver : layout.statusDotAmber}`} aria-hidden="true" />
+                                            <span className={`${layout.trackerStatusDot} ${layout.statusDotAmber}`} aria-hidden="true" />
                                         )}
-                                        <span className={layout.compactIloLabel}>{ilo.id}</span>
-                                        <span className={`${layout.compactIloPts} ${used > ilo.items ? layout.railCountOver : ''}`}>{used}/{ilo.items}</span>
-                                        {openCommentCount > 0 && (
-                                            <span className={layout.trackerCommentBadge} title={`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`}>
-                                                <MessageCircle size={13} strokeWidth={2.1} aria-hidden="true" />
-                                                <span>{openCommentCount}</span>
-                                            </span>
-                                        )}
+                                        <span className={layout.compactIloLabel}>Output Guide</span>
                                     </button>
-                                );
-                            })}
+                                    {outputIlos.map(ilo => {
+                                        const jumpId = `o|${ilo.co}|${ilo.id}`;
+                                        const isSelected = activeOutputJumpId === jumpId;
+                                        const iloKey = `${ilo.co}|${ilo.id}`;
+                                        const st = outputValidation?.iloStatusById?.[Number(ilo.iloDbId)];
+                                        const used = st?.allocated || 0;
+                                        const target = Number(ilo.items) || 0;
+                                        const overBy = Math.max(0, used - target);
+                                        const openCommentCount = openCommentsByIlo[iloKey] || 0;
+                                        const pointStatus = overBy > 0 ? 'over' : st?.ok ? 'ok' : 'under';
+                                        return (
+                                            <button
+                                                key={jumpId}
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={isSelected}
+                                                onClick={() => jumpToOutputSection(ilo)}
+                                                className={`${layout.compactIloTab} ${isSelected ? layout.compactIloTabActive : ''}`}
+                                            >
+                                                {pointStatus === 'ok' ? (
+                                                    <CheckCircle size={14} strokeWidth={2.25} className={layout.trackerCheckIcon} aria-hidden="true" />
+                                                ) : (
+                                                    <span className={`${layout.trackerStatusDot} ${pointStatus === 'over' ? layout.statusDotOver : layout.statusDotAmber}`} aria-hidden="true" />
+                                                )}
+                                                <span className={layout.compactIloLabel}>{ilo.co} · {ilo.id}</span>
+                                                <span className={`${layout.compactIloPts} ${used > target ? layout.railCountOver : ''}`}>{used}/{target}</span>
+                                                {openCommentCount > 0 && (
+                                                    <span className={layout.trackerCommentBadge}>
+                                                        <MessageCircle size={13} strokeWidth={2.1} aria-hidden="true" />
+                                                        <span>{openCommentCount}</span>
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </>
+                            ) : (
+                                (activeCoObj?.ilos || []).map(ilo => {
+                                    const co = activeCoObj;
+                                    const stepId = `w|${co.co}|${ilo.id}`;
+                                    const isSelected = activeStep?.id === stepId;
+                                    const iloKey = `${co.co}|${ilo.id}`;
+                                    const loc = localChecksByIloKey[iloKey];
+                                    const used = loc?.allocated || 0;
+                                    const overBy = Math.max(0, used - (Number(ilo.items) || 0));
+                                    const hasIssues = (loc?.completeness?.issueCount || 0) > 0;
+                                    const iloAiState = alignmentByIlo[iloKey];
+                                    const isIloAiOutdated = Boolean(
+                                        iloAiState?.result &&
+                                        iloAiState.contentHash &&
+                                        contentHashByIloKey[iloKey] &&
+                                        iloAiState.contentHash !== contentHashByIloKey[iloKey]
+                                    );
+                                    const aiSt = isIloAiOutdated ? null : iloAiState?.result?.overallStatus;
+                                    const openCommentCount = openCommentsByIlo[iloKey] || 0;
+                                    const pointStatus = overBy > 0
+                                        ? 'over'
+                                        : (used === ilo.items && !hasIssues && aiSt !== 'mismatch')
+                                            ? 'ok'
+                                            : 'under';
+                                    const tooltipParts = [`${used} of ${ilo.items} pts`];
+                                    if (overBy > 0) tooltipParts.push(`over by ${overBy}`);
+                                    else if (used < ilo.items) tooltipParts.push(`${ilo.items - used} remaining`);
+                                    if (openCommentCount > 0) tooltipParts.push(`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`);
+                                    return (
+                                        <button
+                                            key={stepId}
+                                            ref={el => { itemRefs.current[stepId] = el; }}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isSelected}
+                                            aria-current={isSelected ? 'true' : undefined}
+                                            onClick={() => selectStep({ id: stepId, kind: 'written', co: co.co, ilo: ilo.id, iloDbId: ilo.iloDbId })}
+                                            onKeyDown={e => handleStepKeyDown(e, stepId)}
+                                            title={`${co.co} · ${ilo.id} — ${tooltipParts.join(' · ')}`}
+                                            className={`${layout.compactIloTab} ${isSelected ? layout.compactIloTabActive : ''}`}
+                                        >
+                                            {pointStatus === 'ok' ? (
+                                                <CheckCircle size={14} strokeWidth={2.25} className={layout.trackerCheckIcon} aria-hidden="true" />
+                                            ) : (
+                                                <span className={`${layout.trackerStatusDot} ${pointStatus === 'over' ? layout.statusDotOver : layout.statusDotAmber}`} aria-hidden="true" />
+                                            )}
+                                            <span className={layout.compactIloLabel}>{ilo.id}</span>
+                                            <span className={`${layout.compactIloPts} ${used > ilo.items ? layout.railCountOver : ''}`}>{used}/{ilo.items}</span>
+                                            {openCommentCount > 0 && (
+                                                <span className={layout.trackerCommentBadge} title={`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`}>
+                                                    <MessageCircle size={13} strokeWidth={2.1} aria-hidden="true" />
+                                                    <span>{openCommentCount}</span>
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })
+                            )}
                         </div>
                     </div>
                     );
@@ -1114,107 +1803,192 @@ const AssessmentsStep = ({
                         </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 18, flex: 1, overflowY: 'auto', paddingRight: 2 }}>
-                        {(outcomeData || []).map(co => (
-                            <div key={co.co} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                <div
-                                    style={{
-                                        fontSize: 11,
-                                        fontWeight: 700,
-                                        color: '#6B7280',
-                                        letterSpacing: '0.04em',
-                                        textTransform: 'uppercase',
-                                        whiteSpace: 'nowrap',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        padding: '2px 4px'
-                                    }}
-                                    title={`${co.co} · ${co.description}`}
-                                >
-                                    {co.co}
-                                </div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                    {(co.ilos || []).map(ilo => {
-                                        const isSelected = selectedIlo?.co === co.co && selectedIlo?.ilo === ilo.id;
-                                        const iloKey = `${co.co}|${ilo.id}`;
-                                        const loc = localChecksByIloKey[iloKey];
-                                        const used = loc?.allocated || 0;
-                                        const overBy = Math.max(0, used - (Number(ilo.items) || 0));
-                                        const remBy = Math.max(0, (Number(ilo.items) || 0) - used);
-                                        const incBuilder = loc?.completeness?.incompleteBuilderCount || 0;
-                                        const incFiles = loc?.completeness?.incompleteFileCount || 0;
-                                        const hasIssues = (loc?.completeness?.issueCount || 0) > 0;
-                                        const iloAiState = alignmentByIlo[iloKey];
-                                        const isIloAiOutdated = Boolean(
-                                            iloAiState?.result &&
-                                            iloAiState.contentHash &&
-                                            contentHashByIloKey[iloKey] &&
-                                            iloAiState.contentHash !== contentHashByIloKey[iloKey]
-                                        );
-                                        const aiSt = isIloAiOutdated ? null : iloAiState?.result?.overallStatus;
-                                        const openCommentCount = openCommentsByIlo[iloKey] || 0;
-                                        const dotStatus = overBy > 0
-                                            ? 'over'
-                                            : (used === ilo.items && !hasIssues && aiSt !== 'mismatch')
-                                                ? 'ok'
-                                                : 'under';
-                                        const tool = classifyAssessmentTool(ilo.assessmentTool, ilo.id);
-                                        const key = `${co.co}-${ilo.id}`;
-                                        const builderNoun = (n) => tool.mode === 'rubric' ? (n === 1 ? 'task' : 'tasks') : (n === 1 ? 'question' : 'questions');
-                                        const tooltipParts = [];
-                                        if (openCommentCount > 0) tooltipParts.push(`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`);
-                                        if (overBy > 0) tooltipParts.push(`Exceeds target by ${fmtPts(overBy)} (${used} of ${ilo.items} pts)`);
-                                        else if (remBy > 0) tooltipParts.push(`${fmtPts(remBy)} remaining (${used} of ${ilo.items} pts)`);
-                                        if (incBuilder > 0) tooltipParts.push(`${incBuilder} ${builderNoun(incBuilder)} incomplete`);
-                                        if (incFiles > 0) tooltipParts.push(`${incFiles} ${incFiles === 1 ? 'file' : 'files'} missing points or labels`);
-                                        if (aiSt === 'mismatch') tooltipParts.push('Alignment mismatch');
-                                        const navTooltip = tooltipParts.length > 0
-                                            ? `${co.co} · ${ilo.id}: ${tooltipParts.join(' · ')}`
-                                            : `${co.co} · ${ilo.id} — ${tool.toolName} (${used} of ${ilo.items} pts)`;
-                                        const showFlag = overBy > 0 || hasIssues || aiSt === 'mismatch';
-                                        const flagBad = overBy > 0 || aiSt === 'mismatch';
-                                        return (
-                                            <button
-                                                key={key}
-                                                ref={el => { itemRefs.current[key] = el; }}
-                                                type="button"
-                                                aria-current={isSelected ? 'true' : undefined}
-                                                onClick={() => setSelectedIlo({ co: co.co, ilo: ilo.id })}
-                                                onKeyDown={e => handleIloKeyDown(e, co.co, ilo.id)}
-                                                title={navTooltip}
-                                                className={`${layout.iloNavBtn} ${isSelected ? layout.iloNavBtnSelected : ''}`}
-                                            >
-                                                {dotStatus === 'ok' ? (
-                                                    <CheckCircle size={13} strokeWidth={2.25} className={layout.trackerCheckIcon} aria-hidden="true" />
-                                                ) : (
-                                                    <span className={`${layout.trackerStatusDot} ${dotStatus === 'over' ? layout.statusDotOver : layout.statusDotAmber}`} aria-hidden="true" />
-                                                )}
-                                                <span style={{ flex: 1, textAlign: 'left', fontWeight: isSelected ? 600 : 500 }}>
-                                                    {ilo.id}
-                                                </span>
-                                                {openCommentCount > 0 && (
-                                                    <span className={layout.trackerCommentBadge} title={`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`}>
-                                                        <MessageCircle size={12} strokeWidth={2.1} aria-hidden="true" />
-                                                        <span>{openCommentCount}</span>
-                                                    </span>
-                                                )}
-                                                {showFlag && (
-                                                    <span
-                                                        className={flagBad ? layout.navFlagBad : layout.navFlagWarn}
-                                                        aria-label={tooltipParts.join(', ')}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1, overflowY: 'auto', paddingRight: 2 }}>
+                        {/* Part I: Written ILOs */}
+                        {(writtenOutcomeData || []).length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                {effectiveFormat === 'mixed' && (
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
+                                        <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#19282C' }}>
+                                            Part I · Written
+                                        </span>
+                                        <span style={{ fontSize: 11, fontWeight: 600, color: writtenCurrent > writtenRequired ? '#B91C1C' : '#6B7280', fontVariantNumeric: 'tabular-nums' }}>
+                                            {writtenCurrent}/{writtenRequired}
+                                        </span>
+                                    </div>
+                                )}
+                                {(writtenOutcomeData || []).map(co => (
+                                    <div key={`w-${co.co}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                        <div
+                                            style={{
+                                                fontSize: 11,
+                                                fontWeight: 700,
+                                                color: '#6B7280',
+                                                letterSpacing: '0.04em',
+                                                textTransform: 'uppercase',
+                                                whiteSpace: 'nowrap',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                padding: '2px 4px'
+                                            }}
+                                            title={`${co.co} · ${co.description}`}
+                                        >
+                                            {co.co}
+                                        </div>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                            {(co.ilos || []).map(ilo => {
+                                                const stepId = `w|${co.co}|${ilo.id}`;
+                                                const isSelected = activeStep?.id === stepId;
+                                                const iloKey = `${co.co}|${ilo.id}`;
+                                                const loc = localChecksByIloKey[iloKey];
+                                                const used = loc?.allocated || 0;
+                                                const overBy = Math.max(0, used - (Number(ilo.items) || 0));
+                                                const remBy = Math.max(0, (Number(ilo.items) || 0) - used);
+                                                const incBuilder = loc?.completeness?.incompleteBuilderCount || 0;
+                                                const incFiles = loc?.completeness?.incompleteFileCount || 0;
+                                                const hasIssues = (loc?.completeness?.issueCount || 0) > 0;
+                                                const iloAiState = alignmentByIlo[iloKey];
+                                                const isIloAiOutdated = Boolean(
+                                                    iloAiState?.result &&
+                                                    iloAiState.contentHash &&
+                                                    contentHashByIloKey[iloKey] &&
+                                                    iloAiState.contentHash !== contentHashByIloKey[iloKey]
+                                                );
+                                                const aiSt = isIloAiOutdated ? null : iloAiState?.result?.overallStatus;
+                                                const openCommentCount = openCommentsByIlo[iloKey] || 0;
+                                                const dotStatus = overBy > 0
+                                                    ? 'over'
+                                                    : (used === ilo.items && !hasIssues && aiSt !== 'mismatch')
+                                                        ? 'ok'
+                                                        : 'under';
+                                                const tooltipParts = [];
+                                                if (openCommentCount > 0) tooltipParts.push(`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`);
+                                                if (overBy > 0) tooltipParts.push(`Exceeds target by ${fmtPts(overBy)} (${used} of ${ilo.items} pts)`);
+                                                else if (remBy > 0) tooltipParts.push(`${fmtPts(remBy)} remaining (${used} of ${ilo.items} pts)`);
+                                                if (incBuilder > 0) tooltipParts.push(`${incBuilder} ${incBuilder === 1 ? 'item' : 'items'} incomplete`);
+                                                if (incFiles > 0) tooltipParts.push(`${incFiles} ${incFiles === 1 ? 'file' : 'files'} missing points or labels`);
+                                                if (aiSt === 'mismatch') tooltipParts.push('Alignment mismatch');
+                                                const navTooltip = tooltipParts.length > 0
+                                                    ? `${co.co} · ${ilo.id}: ${tooltipParts.join(' · ')}`
+                                                    : `${co.co} · ${ilo.id} (${used} of ${ilo.items} pts)`;
+                                                const showFlag = overBy > 0 || hasIssues || aiSt === 'mismatch';
+                                                const flagBad = overBy > 0 || aiSt === 'mismatch';
+                                                return (
+                                                    <button
+                                                        key={stepId}
+                                                        ref={el => { itemRefs.current[stepId] = el; }}
+                                                        type="button"
+                                                        aria-current={isSelected ? 'true' : undefined}
+                                                        onClick={() => selectStep({ id: stepId, kind: 'written', co: co.co, ilo: ilo.id, iloDbId: ilo.iloDbId })}
+                                                        onKeyDown={e => handleStepKeyDown(e, stepId)}
+                                                        title={navTooltip}
+                                                        className={`${layout.iloNavBtn} ${isSelected ? layout.iloNavBtnSelected : ''}`}
                                                     >
-                                                        !
-                                                    </span>
-                                                )}
-                                                <span className={used > ilo.items ? layout.railCountOver : undefined} style={{ fontSize: 12, fontWeight: isSelected ? 600 : 400, opacity: isSelected ? 0.9 : 0.72, fontVariantNumeric: 'tabular-nums' }}>
-                                                    {used}/{ilo.items}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
+                                                        {dotStatus === 'ok' ? (
+                                                            <CheckCircle size={13} strokeWidth={2.25} className={layout.trackerCheckIcon} aria-hidden="true" />
+                                                        ) : (
+                                                            <span className={`${layout.trackerStatusDot} ${dotStatus === 'over' ? layout.statusDotOver : layout.statusDotAmber}`} aria-hidden="true" />
+                                                        )}
+                                                        <span style={{ flex: 1, textAlign: 'left', fontWeight: isSelected ? 600 : 500 }}>
+                                                            {ilo.id}
+                                                        </span>
+                                                        {openCommentCount > 0 && (
+                                                            <span className={layout.trackerCommentBadge} title={`${openCommentCount} open ${openCommentCount === 1 ? 'comment' : 'comments'}`}>
+                                                                <MessageCircle size={12} strokeWidth={2.1} aria-hidden="true" />
+                                                                <span>{openCommentCount}</span>
+                                                            </span>
+                                                        )}
+                                                        {showFlag && (
+                                                            <span
+                                                                className={flagBad ? layout.navFlagBad : layout.navFlagWarn}
+                                                                aria-label={tooltipParts.join(', ')}
+                                                            >
+                                                                !
+                                                            </span>
+                                                        )}
+                                                        <span className={used > ilo.items ? layout.railCountOver : undefined} style={{ fontSize: 12, fontWeight: isSelected ? 600 : 400, opacity: isSelected ? 0.9 : 0.72, fontVariantNumeric: 'tabular-nums' }}>
+                                                            {used}/{ilo.items}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
-                        ))}
+                        )}
+
+                        {/* Part II: Performance / Output (Guide + Output CO/ILOs) */}
+                        {effectiveFormat !== 'written' && outputIlos.length > 0 && (
+                            <div
+                                style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 14,
+                                    ...(effectiveFormat === 'mixed' && (writtenOutcomeData || []).length > 0
+                                        ? { paddingTop: 12, borderTop: '1px solid #E5E7EB' }
+                                        : {})
+                                }}
+                            >
+                                {effectiveFormat === 'mixed' && (
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
+                                        <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#19282C' }}>
+                                            Part II · Output
+                                        </span>
+                                        <span style={{ fontSize: 11, fontWeight: 600, color: outputCurrent > outputRequired ? '#B91C1C' : '#6B7280', fontVariantNumeric: 'tabular-nums' }}>
+                                            {outputCurrent}/{outputRequired}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {/* Pinned Output Guide jump button */}
+                                <button
+                                    ref={el => { itemRefs.current.output_guide = el; }}
+                                    type="button"
+                                    aria-current={activeStep?.kind === 'output_page' && activeOutputJumpId === 'output_guide' ? 'true' : undefined}
+                                    onClick={() => jumpToOutputSection('output_guide')}
+                                    onKeyDown={e => handleStepKeyDown(e, 'output_guide')}
+                                    title={outputValidation?.guideValid ? 'Output Guide: Title and instructions complete' : 'Output Guide: Add output title and student instructions'}
+                                    className={`${layout.iloNavBtn} ${activeStep?.kind === 'output_page' && activeOutputJumpId === 'output_guide' ? layout.iloNavBtnSelected : ''}`}
+                                >
+                                    {outputValidation?.guideValid ? (
+                                        <CheckCircle size={13} strokeWidth={2.25} className={layout.trackerCheckIcon} aria-hidden="true" />
+                                    ) : (
+                                        <span className={`${layout.trackerStatusDot} ${layout.statusDotAmber}`} aria-hidden="true" />
+                                    )}
+                                    <span style={{ flex: 1, textAlign: 'left', fontWeight: activeStep?.kind === 'output_page' && activeOutputJumpId === 'output_guide' ? 600 : 500 }}>
+                                        Output Guide
+                                    </span>
+                                    <span style={{ fontSize: 11, fontWeight: 500, opacity: activeStep?.kind === 'output_page' && activeOutputJumpId === 'output_guide' ? 0.9 : 0.65 }}>
+                                        {outputValidation?.guideValid ? 'Ready' : 'Setup'}
+                                    </span>
+                                </button>
+
+                                {(outputOutcomeData || []).map(co => (
+                                    <div key={`o-${co.co}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                        <div
+                                            style={{
+                                                fontSize: 11,
+                                                fontWeight: 700,
+                                                color: '#6B7280',
+                                                letterSpacing: '0.04em',
+                                                textTransform: 'uppercase',
+                                                whiteSpace: 'nowrap',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                padding: '2px 4px'
+                                            }}
+                                            title={`${co.co} · ${co.description}`}
+                                        >
+                                            {co.co}
+                                        </div>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                            {(co.ilos || []).map(ilo => renderOutputSidebarButton(co, ilo))}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
                 )}
@@ -1222,26 +1996,62 @@ const AssessmentsStep = ({
                 {/* Right content area */}
                 <div className={layout.rightContent}>
                     <div ref={rightScrollRef} className={layout.rightScrollBody}>
-                    {/* 1. Compact ILO Header: Title + COAEP pill + Alignment trigger */}
+                    {activeStep?.kind === 'output_page' ? (
+                        <OutputAssessmentBuilder
+                            outcomeData={outcomeData}
+                            outputIlos={outputIlos}
+                            outputSpec={outputSpec}
+                            onChangeOutputSpec={onChangeOutputSpec}
+                            criteriaItems={outputCriteriaItems}
+                            attachmentsById={attachmentsById}
+                            pcOfferingId={scopeId}
+                            courseCode={courseCode}
+                            courseName={courseName}
+                            examType={examType}
+                            readOnly={readOnly}
+                            onAddCriteria={handleAddBuilderItems}
+                            onReplaceCriteria={handleReplaceOutputCriteria}
+                            onUpdateCriterion={handleUpdateOutputCriterion}
+                            onDeleteCriterion={deletePointRow}
+                            onUploadOutputFile={handleUploadOutputFile}
+                            onRemoveOutputFile={handleRemoveOutputFile}
+                            fileAlignmentById={fileAlignmentById}
+                            fileAlignmentOpenById={fileAlignmentOpenById}
+                            onToggleFileAlignment={(attId) => setFileAlignmentOpenById(prev => ({ ...prev, [attId]: !prev[attId] }))}
+                            onRecheckFileAlignment={(att) => runOutputFileAlignmentCheck(att)}
+                            alignmentByIlo={alignmentByIlo}
+                            alignmentOpenByIlo={alignmentOpenByIlo}
+                            outputContentHashByIloKey={outputContentHashByIloKey}
+                            onToggleIloAlignment={(iloKey) => {
+                                if (!iloKey) return;
+                                setAlignmentOpenByIlo(prev => ({ ...prev, [iloKey]: !prev[iloKey] }));
+                            }}
+                            onRunIloAlignment={(iloObj, forceRefresh) => {
+                                if (iloObj) handleRunOutputIloAlignment(iloObj, forceRefresh);
+                            }}
+                            highlightedSectionId={highlightedOutputId}
+                        />
+                    ) : (
+                    <>
+                    {/* 1. Compact ILO Header: Title + Bloom's badge + Alignment trigger */}
                     <div data-ilo-header={`${activeCoData?.co}|${activeIloData?.id}`} className={builderStyles.iloTopRow}>
                         <div className={builderStyles.iloTopLeft}>
                             <h3 className={builderStyles.iloTitleText}>
                                 {activeCoData?.co} · {activeIloData?.id}
                             </h3>
-                            {activeIloData && (
-                                <span
-                                    className={`${builderStyles.coaepPill} ${
-                                        activeToolInfo.mode === 'rubric'
-                                            ? builderStyles.coaepPillRubric
-                                            : activeToolInfo.mode === 'mixed'
-                                                ? builderStyles.coaepPillMixed
-                                                : builderStyles.coaepPillObjective
-                                    }`}
-                                    title={`${activeToolInfo.shortLabel} — ${activeToolInfo.expectedHint}`}
-                                >
-                                    {activeToolInfo.toolName}
-                                </span>
-                            )}
+                            {activeIloData && (() => {
+                                const allowed = getCognitiveLevelsForIlo(activeIloData);
+                                const primaryBloom = activeIloData.bloomLevel || allowed[allowed.length - 1] || '';
+                                return primaryBloom ? (
+                                    <span
+                                        className={builderStyles.coaepPill}
+                                        style={{ background: '#EEF2FF', color: '#4338CA', borderColor: '#C7D2FE' }}
+                                        title={`Allowed cognitive levels: ${allowed.join(' or ')}`}
+                                    >
+                                        {primaryBloom}
+                                    </span>
+                                ) : null;
+                            })()}
                         </div>
                         {activeIloData && (
                             <div className={builderStyles.iloTopRight}>
@@ -1249,7 +2059,7 @@ const AssessmentsStep = ({
                                     state={activeAlignmentState}
                                     isOutdated={isAlignmentOutdated}
                                     disabled={!activeLocal.hasAnyContent && !activeAlignmentState?.result}
-                                    disabledTitle="Add a question, task, or upload a file first"
+                                    disabledTitle="Add an assessment item or upload a file first"
                                     onClick={handleHeaderAlignmentClick}
                                 />
                             </div>
@@ -1269,7 +2079,7 @@ const AssessmentsStep = ({
                                     <div className={builderStyles.budgetBreakdown}>
                                         <span className={builderStyles.budgetPiece}>
                                             <span className={builderStyles.swatchBuilt} />
-                                            Written <strong>{activeLocal.builderPts}</strong>
+                                            In-App Items <strong>{activeLocal.builderPts}</strong>
                                         </span>
                                         <span className={builderStyles.budgetPlus}>+</span>
                                         <span className={builderStyles.budgetPiece}>
@@ -1297,15 +2107,9 @@ const AssessmentsStep = ({
                                 {(() => {
                                     const incB = activeLocal.completeness.incompleteBuilderCount || 0;
                                     const incF = activeLocal.completeness.incompleteFileCount || 0;
-                                    const bNoun = activeToolInfo.mode === 'mixed'
-                                        ? (incB === 1 ? 'item is' : 'items are')
-                                        : activeToolInfo.mode === 'rubric'
-                                            ? (incB === 1 ? 'task is' : 'tasks are')
-                                            : (incB === 1 ? 'question is' : 'questions are');
                                     const alertParts = [
-                                        activeLocal.coaep.status !== 'aligned' ? activeLocal.coaep.note : null,
                                         activeLocal.bloom.status !== 'aligned' ? activeLocal.bloom.note : null,
-                                        incB > 0 ? `${incB} ${bNoun} incomplete` : null,
+                                        incB > 0 ? `${incB} ${incB === 1 ? 'item is' : 'items are'} incomplete` : null,
                                         incF > 0 ? `${incF} ${incF === 1 ? 'file needs' : 'files need'} a point breakdown or section label` : null
                                     ].filter(Boolean);
                                     if (alertParts.length === 0) return null;
@@ -1332,73 +2136,37 @@ const AssessmentsStep = ({
                         />
                     )}
 
-                    {/* 4. Progressive Disclosure Work Sections (active mode first, unused mode as a calm 1-line bar) */}
+                    {/* 4. Unified Assessment Items Builder + Existing Assessment Documents */}
                     {(() => {
-                        const mode = activeToolInfo.mode;
-                        const unlocked = offFormatUnlockedByIlo[activeIloKey] || {};
-                        const showQuestions = mode === 'objective' || mode === 'mixed' || activeQuestionItems.length > 0 || unlocked.objective;
-                        const showTasks = mode === 'rubric' || mode === 'mixed' || activeTaskItems.length > 0 || unlocked.rubric;
-                        const questionsOffFormat = mode === 'rubric';
-                        const tasksOffFormat = mode === 'objective';
                         const filesFirst = activeAttachments.length > 0 && activeBuilderItems.length === 0;
+                        const isCompactEmpty = filesFirst && activeBuilderItems.length === 0;
 
-                        const renderBuilderSection = (secMode, items, offFormat) => {
-                            const isCompactEmpty = filesFirst && items.length === 0;
-                            return (
+                        const builderBlock = (
                             <div
-                                key={secMode}
                                 role="region"
                                 className={builderStyles.workSection}
                                 style={isCompactEmpty ? { marginTop: 12, marginBottom: 12 } : undefined}
-                                aria-label={secMode === 'rubric' ? 'Tasks' : 'Questions'}
+                                aria-label="Assessment Items"
                             >
                                 {!isCompactEmpty && (
-                                <div className={builderStyles.sectionHeader}>
-                                    <div className={builderStyles.sectionHeaderLeft}>
-                                        <Edit3 size={15} className={builderStyles.sectionIcon} />
-                                        <h4 className={builderStyles.sectionTitle}>
-                                            {secMode === 'rubric' ? 'Tasks' : 'Questions'}
-                                        </h4>
-                                        {items.length > 0 && (
-                                            <span className={builderStyles.sectionCount}>{items.length}</span>
-                                        )}
-                                        {offFormat && (
-                                            <span className={builderStyles.offFormatPill} title={`COAEP specifies ${activeToolInfo.toolName}`}>
-                                                Off-COAEP
-                                            </span>
-                                        )}
+                                    <div className={builderStyles.sectionHeader}>
+                                        <div className={builderStyles.sectionHeaderLeft}>
+                                            <Edit3 size={15} className={builderStyles.sectionIcon} />
+                                            <h4 className={builderStyles.sectionTitle}>Assessment Items</h4>
+                                            {activeBuilderItems.length > 0 && (
+                                                <span className={builderStyles.sectionCount}>{activeBuilderItems.length}</span>
+                                            )}
+                                        </div>
                                     </div>
-                                    {!readOnly && !offFormat && mode === 'objective' && !showTasks && (
-                                        <button
-                                            type="button"
-                                            className={builderStyles.offFormatLinkBtn}
-                                            onClick={() => setOffFormatConfirm('rubric')}
-                                        >
-                                            + Need a non-objective task?
-                                        </button>
-                                    )}
-                                    {!readOnly && !offFormat && mode === 'rubric' && !showQuestions && (
-                                        <button
-                                            type="button"
-                                            className={builderStyles.offFormatLinkBtn}
-                                            onClick={() => setOffFormatConfirm('objective')}
-                                        >
-                                            + Need an objective question?
-                                        </button>
-                                    )}
-                                </div>
                                 )}
 
                                 <AssessmentBuilder
                                     coData={activeCoData}
                                     iloData={activeIloData}
                                     topicsList={topicsList}
-                                    toolInfo={activeToolInfo}
-                                    sectionMode={secMode}
-                                    isOffFormatSection={offFormat}
                                     compactEmpty={isCompactEmpty}
-                                    allowedLevels={getCognitiveLevelsForIlo(activeIloData?.id)}
-                                    builderItems={items}
+                                    allowedLevels={getCognitiveLevelsForIlo(activeIloData)}
+                                    builderItems={activeBuilderItems}
                                     tosRubricSources={tosRubricSources}
                                     allIloAllocated={activeLocal.allocated}
                                     iloTargetPoints={activeRequired}
@@ -1414,17 +2182,13 @@ const AssessmentsStep = ({
                                     onDuplicateItem={handleDuplicateItem}
                                     onUploadTaskFile={handleUploadTaskFile}
                                     onRemoveTaskFile={handleRemoveTaskFile}
+                                    fileAlignmentById={fileAlignmentById}
+                                    fileAlignmentOpenById={fileAlignmentOpenById}
+                                    onToggleFileAlignment={(attId) => setFileAlignmentOpenById(prev => ({ ...prev, [attId]: !prev[attId] }))}
+                                    onRecheckFileAlignment={(att) => runFileAlignmentCheck(att, activeCoData, activeIloData)}
                                     onUndoableAction={triggerUndoToast}
                                 />
                             </div>
-                            );
-                        };
-
-                        const builderBlock = (
-                            <>
-                                {showQuestions && renderBuilderSection('objective', activeQuestionItems, questionsOffFormat)}
-                                {showTasks && renderBuilderSection('rubric', activeTaskItems, tasksOffFormat)}
-                            </>
                         );
 
                         const documentsBlock = activeAttachments.length === 0 ? (
@@ -1629,7 +2393,7 @@ const AssessmentsStep = ({
                                                                             disabled={readOnly}
                                                                         >
                                                                             <option value="">Select level…</option>
-                                                                            {getCognitiveLevelsForIlo(activeIloData?.id).map(lvl => (
+                                                                            {getCognitiveLevelsForIlo(activeIloData).map(lvl => (
                                                                                 <option key={lvl} value={lvl}>{lvl}</option>
                                                                             ))}
                                                                         </select>
@@ -1685,28 +2449,34 @@ const AssessmentsStep = ({
                             </>
                         );
                     })()}
+                    </>
+                    )}
                     </div>
 
                     {/* 7. Docked Prev / Next Footer Bar */}
                     <div className={builderStyles.stickyFooterBar}>
                         <div>
-                            {prevIlo && (
+                            {prevStep && (
                                 <button
                                     type="button"
                                     onClick={handlePrevClick}
                                     className={builderStyles.prevNavBtn}
                                 >
                                     <ChevronLeft size={16} />
-                                    <span>Previous: {prevIlo.co} · {prevIlo.ilo}</span>
+                                    <span>Previous: {prevStep.label}</span>
                                 </button>
                             )}
                         </div>
                         <button
                             type="button"
                             onClick={handleNextClick}
-                            className={`${builderStyles.nextNavBtn} ${activeLocal.completeness.complete ? builderStyles.nextNavBtnDone : ''}`}
+                            className={`${builderStyles.nextNavBtn} ${isCurrentStepComplete ? builderStyles.nextNavBtnDone : ''}`}
                         >
-                            <span>{isLastIlo ? 'Continue to TOS Summary' : `Next: ${nextIlo?.co} · ${nextIlo?.ilo}`}</span>
+                            <span>
+                                {isLastStep
+                                    ? 'Continue to TOS Summary'
+                                    : `Next: ${nextStep?.label || ''}`}
+                            </span>
                             <ChevronRight size={16} />
                         </button>
                     </div>
@@ -1790,24 +2560,6 @@ const AssessmentsStep = ({
             />
 
             <ConfirmModal
-                open={!!offFormatConfirm}
-                tone="default"
-                title={offFormatConfirm === 'rubric' ? 'Add a non-objective task?' : 'Add an objective question?'}
-                message={`This ILO's syllabus COAEP specifies "${activeToolInfo.toolName}". Adding ${offFormatConfirm === 'rubric' ? 'a non-objective task' : 'an objective question'} will be flagged as Off-COAEP for the Program Head to review. Continue anyway?`}
-                confirmLabel="Add section"
-                cancelLabel="Cancel"
-                onConfirm={() => {
-                    const targetMode = offFormatConfirm;
-                    setOffFormatConfirm(null);
-                    setOffFormatUnlockedByIlo(prev => ({
-                        ...prev,
-                        [activeIloKey]: { ...(prev[activeIloKey] || {}), [targetMode]: true }
-                    }));
-                }}
-                onCancel={() => setOffFormatConfirm(null)}
-            />
-
-            <ConfirmModal
                 open={!!modalNotice}
                 tone={modalNotice?.tone || "default"}
                 title={modalNotice?.title || "Notice"}
@@ -1817,6 +2569,451 @@ const AssessmentsStep = ({
                 onConfirm={() => setModalNotice(null)}
                 onCancel={() => setModalNotice(null)}
             />
+
+            {showFormatModal && examType === 'Finals' && !readOnly && (() => {
+                const isFirstSetup = !finalsFormatConfirmed;
+                const formatTabs = [
+                    {
+                        value: 'written',
+                        label: 'Written Exam',
+                        desc: 'Individual test items or uploaded exam files for each learning outcome.'
+                    },
+                    {
+                        value: 'output',
+                        label: 'Performance / Output',
+                        desc: 'One unified project, paper, or presentation with a single scoring rubric.'
+                    },
+                    {
+                        value: 'mixed',
+                        label: 'Mixed',
+                        desc: 'Written exam for selected outcomes and a unified Performance / Output rubric for the rest.'
+                    }
+                ];
+                const activeTabMeta = formatTabs.find(t => t.value === draftFormat) || formatTabs[0];
+                const allModalIlos = (outcomeData || []).flatMap(co => (co.ilos || []).map(ilo => ({ ...ilo, co: co.co })));
+                const modalWrittenIlos = allModalIlos.filter(ilo => getIloEffectiveMode('mixed', draftIloModes, ilo) === 'written');
+                const modalOutputIlos = allModalIlos.filter(ilo => getIloEffectiveMode('mixed', draftIloModes, ilo) === 'output');
+                const modalWrittenPts = modalWrittenIlos.reduce((s, i) => s + (Number(i.items) || 0), 0);
+                const modalOutputPts = modalOutputIlos.reduce((s, i) => s + (Number(i.items) || 0), 0);
+                const modalMixedValid = draftFormat !== 'mixed' || (modalWrittenIlos.length > 0 && modalOutputIlos.length > 0);
+
+                const toggleDraftIlo = (iloDbId) => {
+                    if (!iloDbId) return;
+                    setDraftIloModes(prev => {
+                        const key = String(iloDbId);
+                        const cur = prev?.[key] === 'output' ? 'output' : 'written';
+                        const nextVal = cur === 'output' ? 'written' : 'output';
+                        const nextMap = { ...(prev || {}), [key]: nextVal };
+                        const wCount = allModalIlos.filter(i => getIloEffectiveMode('mixed', nextMap, i) === 'written').length;
+                        const oCount = allModalIlos.filter(i => getIloEffectiveMode('mixed', nextMap, i) === 'output').length;
+                        if (allModalIlos.length >= 2 && (wCount === 0 || oCount === 0)) return prev;
+                        return nextMap;
+                    });
+                };
+
+                const handleConfirmModal = () => {
+                    if (!modalMixedValid) return;
+                    const finalModes = draftFormat === 'mixed' ? ensureValidMixedModes(draftIloModes) : draftIloModes;
+                    if (onConfirmFinalsFormat) {
+                        onConfirmFinalsFormat({ format: draftFormat, nextIloModes: finalModes });
+                    } else if (onChangeAssessmentFormat) {
+                        onChangeAssessmentFormat(draftFormat);
+                    }
+                    setShowFormatModal(false);
+                };
+
+                return (
+                <div
+                    onClick={() => { if (!isFirstSetup) setShowFormatModal(false); }}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        background: 'rgba(15, 23, 42, 0.45)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        zIndex: 1200,
+                        padding: 20,
+                        boxSizing: 'border-box'
+                    }}
+                >
+                    <div
+                        onClick={e => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={isFirstSetup ? 'Choose Finals Assessment Format' : 'Change Finals Format'}
+                        style={{
+                            background: '#FFFFFF',
+                            border: '1px solid #E5E7EB',
+                            borderRadius: 12,
+                            width: 620,
+                            maxWidth: 'calc(100vw - 32px)',
+                            maxHeight: 'calc(100dvh - 48px)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            overflow: 'hidden',
+                            boxShadow: '0 20px 48px rgba(0, 0, 0, 0.2)',
+                            fontFamily: "var(--font-ui, 'Poppins', sans-serif)"
+                        }}
+                    >
+                        {/* Clean Learning-Plan Style Header */}
+                        <div style={{
+                            flexShrink: 0,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            padding: '18px 24px',
+                            borderBottom: '1px solid #E5E7EB',
+                            gap: 12
+                        }}>
+                            <div style={{ fontSize: 16, fontWeight: 700, color: '#18191A', letterSpacing: '-0.01em' }}>
+                                {isFirstSetup ? 'Choose Finals Assessment Format' : 'Change Finals Format'}
+                            </div>
+                            {!isFirstSetup && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowFormatModal(false)}
+                                    aria-label="Close"
+                                    style={{
+                                        width: 30,
+                                        height: 30,
+                                        borderRadius: 6,
+                                        background: 'transparent',
+                                        border: 'none',
+                                        cursor: 'pointer',
+                                        color: '#64748B',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center'
+                                    }}
+                                >
+                                    <X size={18} />
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Pinned Format Tabs + Center-Aligned Description */}
+                        <div style={{
+                            flexShrink: 0,
+                            padding: '18px 24px 16px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 12,
+                            background: '#FFFFFF'
+                        }}>
+                            <div
+                                style={{
+                                    display: 'grid',
+                                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                                    background: '#F1F5F9',
+                                    padding: 4,
+                                    borderRadius: 9,
+                                    gap: 4
+                                }}
+                                role="tablist"
+                                aria-label="Finals Assessment Format"
+                            >
+                                {formatTabs.map(tab => {
+                                    const selected = draftFormat === tab.value;
+                                    return (
+                                        <button
+                                            key={tab.value}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={selected}
+                                            onClick={() => {
+                                                setDraftFormat(tab.value);
+                                                if (tab.value === 'mixed') {
+                                                    setDraftIloModes(prev => ensureValidMixedModes(prev));
+                                                }
+                                            }}
+                                            style={{
+                                                width: '100%',
+                                                height: 38,
+                                                padding: '0 10px',
+                                                borderRadius: 7,
+                                                border: 'none',
+                                                cursor: 'pointer',
+                                                fontSize: 13,
+                                                fontWeight: selected ? 600 : 500,
+                                                textAlign: 'center',
+                                                whiteSpace: 'nowrap',
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                background: selected ? '#FFFFFF' : 'transparent',
+                                                color: selected ? '#18191A' : '#64748B',
+                                                boxShadow: selected ? '0 1px 3px rgba(0, 0, 0, 0.09)' : 'none',
+                                                transition: 'background 0.14s ease, color 0.14s ease'
+                                            }}
+                                        >
+                                            {tab.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Center-aligned description directly below the tabs */}
+                            <p style={{
+                                margin: '0 auto',
+                                maxWidth: 480,
+                                textAlign: 'center',
+                                fontSize: 13,
+                                color: '#475569',
+                                lineHeight: 1.5
+                            }}>
+                                {activeTabMeta.desc}
+                            </p>
+
+                            {!isFirstSetup && (questions || []).length > 0 && draftFormat !== effectiveFormat && (
+                                <div style={{
+                                    textAlign: 'center',
+                                    fontSize: 12,
+                                    color: '#475569',
+                                    background: '#F8FAFC',
+                                    border: '1px solid #E2E8F0',
+                                    borderRadius: 8,
+                                    padding: '7px 12px'
+                                }}>
+                                    Your existing draft items stay saved if you switch back later.
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Mixed Split Summary Bar (pinned) + Scrollable Outcome List */}
+                        {draftFormat === 'mixed' && (
+                            <>
+                                <div style={{
+                                    flexShrink: 0,
+                                    padding: '10px 24px',
+                                    background: '#F8FAFC',
+                                    borderTop: '1px solid #E5E7EB',
+                                    borderBottom: '1px solid #E5E7EB',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    flexWrap: 'wrap',
+                                    gap: 10
+                                }}>
+                                    <span style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
+                                        Assign each outcome
+                                    </span>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12, fontSize: 12, color: '#475569', fontVariantNumeric: 'tabular-nums' }}>
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#18191A', flexShrink: 0 }} />
+                                            <span>Written</span>
+                                            <strong style={{ color: '#18191A', fontWeight: 600 }}>{modalWrittenPts} pts</strong>
+                                            <span style={{ color: '#94A3B8' }}>({modalWrittenIlos.length})</span>
+                                        </span>
+                                        <span style={{ width: 1, height: 14, background: '#CBD5E1' }} aria-hidden="true" />
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#4338CA', flexShrink: 0 }} />
+                                            <span>Output</span>
+                                            <strong style={{ color: '#18191A', fontWeight: 600 }}>{modalOutputPts} pts</strong>
+                                            <span style={{ color: '#94A3B8' }}>({modalOutputIlos.length})</span>
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div style={{
+                                    flex: '1 1 auto',
+                                    minHeight: 0,
+                                    overflowY: 'auto',
+                                    overscrollBehavior: 'contain',
+                                    padding: '14px 24px 18px',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 14,
+                                    background: '#FFFFFF'
+                                }}>
+                                    {(outcomeData || []).map(co => (
+                                        <div key={co.co} style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
+                                            <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                                {co.co}
+                                            </div>
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                                {(co.ilos || []).map(ilo => {
+                                                    const isOut = getIloEffectiveMode('mixed', draftIloModes, ilo) === 'output';
+                                                    const allowed = getCognitiveLevelsForIlo(ilo);
+                                                    const bloom = ilo.bloomLevel || allowed[allowed.length - 1] || '';
+                                                    const disableToWritten = isOut && modalOutputIlos.length <= 1;
+                                                    const disableToOutput = !isOut && modalWrittenIlos.length <= 1;
+
+                                                    return (
+                                                        <div
+                                                            key={ilo.iloDbId || ilo.id}
+                                                            style={{
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'space-between',
+                                                                gap: 14,
+                                                                padding: '10px 12px',
+                                                                borderRadius: 8,
+                                                                border: '1px solid #E2E8F0',
+                                                                background: '#FFFFFF'
+                                                            }}
+                                                        >
+                                                            <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                                                                    <span style={{ fontSize: 13, fontWeight: 600, color: '#18191A' }}>{ilo.id}</span>
+                                                                    {bloom && (
+                                                                        <span style={{ fontSize: 11, fontWeight: 600, color: '#4338CA', background: '#EEF2FF', padding: '1px 8px', borderRadius: 999 }}>
+                                                                            {bloom}
+                                                                        </span>
+                                                                    )}
+                                                                    <span style={{ fontSize: 12, fontWeight: 500, color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                                                                        {fmtPts(ilo.items || 0)}
+                                                                    </span>
+                                                                </div>
+                                                                {ilo.description && (
+                                                                    <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.4 }}>
+                                                                        {ilo.description}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+
+                                                            <div
+                                                                style={{
+                                                                    display: 'grid',
+                                                                    gridTemplateColumns: '1fr 1fr',
+                                                                    width: 144,
+                                                                    background: '#F1F5F9',
+                                                                    padding: 3,
+                                                                    borderRadius: 7,
+                                                                    gap: 2,
+                                                                    flexShrink: 0
+                                                                }}
+                                                                role="group"
+                                                                aria-label={`${co.co} ${ilo.id} assessment mode`}
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={disableToWritten}
+                                                                    title={disableToWritten ? 'At least 1 Output outcome is required' : 'Assign to Written Exam'}
+                                                                    onClick={() => { if (isOut && !disableToWritten) toggleDraftIlo(ilo.iloDbId); }}
+                                                                    style={{
+                                                                        height: 28,
+                                                                        borderRadius: 5,
+                                                                        border: 'none',
+                                                                        fontSize: 12,
+                                                                        fontWeight: !isOut ? 600 : 500,
+                                                                        cursor: disableToWritten ? 'not-allowed' : 'pointer',
+                                                                        opacity: disableToWritten ? 0.4 : 1,
+                                                                        background: !isOut ? '#FFFFFF' : 'transparent',
+                                                                        color: !isOut ? '#18191A' : '#64748B',
+                                                                        boxShadow: !isOut ? '0 1px 2px rgba(0,0,0,0.08)' : 'none'
+                                                                    }}
+                                                                >
+                                                                    Written
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={disableToOutput}
+                                                                    title={disableToOutput ? 'At least 1 Written outcome is required' : 'Assign to Performance / Output'}
+                                                                    onClick={() => { if (!isOut && !disableToOutput) toggleDraftIlo(ilo.iloDbId); }}
+                                                                    style={{
+                                                                        height: 28,
+                                                                        borderRadius: 5,
+                                                                        border: 'none',
+                                                                        fontSize: 12,
+                                                                        fontWeight: isOut ? 600 : 500,
+                                                                        cursor: disableToOutput ? 'not-allowed' : 'pointer',
+                                                                        opacity: disableToOutput ? 0.4 : 1,
+                                                                        background: isOut ? '#FFFFFF' : 'transparent',
+                                                                        color: isOut ? '#18191A' : '#64748B',
+                                                                        boxShadow: isOut ? '0 1px 2px rgba(0,0,0,0.08)' : 'none'
+                                                                    }}
+                                                                >
+                                                                    Output
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </>
+                        )}
+
+                        {/* Learning-Plan Style Full-Width 2-Button Footer */}
+                        <div
+                            style={{
+                                flexShrink: 0,
+                                display: 'grid',
+                                gridTemplateColumns: (isFirstSetup && !onBackToOverview) ? '1fr' : '1fr 1fr',
+                                gap: 12,
+                                padding: '16px 24px',
+                                borderTop: '1px solid #E5E7EB',
+                                background: '#FFFFFF'
+                            }}
+                        >
+                            {isFirstSetup ? (
+                                onBackToOverview && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowFormatModal(false);
+                                            onBackToOverview();
+                                        }}
+                                        style={{
+                                            width: '100%',
+                                            height: 42,
+                                            borderRadius: 8,
+                                            border: '1px solid #18191A',
+                                            background: '#FFFFFF',
+                                            color: '#18191A',
+                                            fontSize: 13.5,
+                                            fontWeight: 500,
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        Back to Outcome Overview
+                                    </button>
+                                )
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowFormatModal(false)}
+                                    style={{
+                                        width: '100%',
+                                        height: 42,
+                                        borderRadius: 8,
+                                        border: '1px solid #18191A',
+                                        background: '#FFFFFF',
+                                        color: '#18191A',
+                                        fontSize: 13.5,
+                                        fontWeight: 500,
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                disabled={!modalMixedValid}
+                                onClick={handleConfirmModal}
+                                style={{
+                                    width: '100%',
+                                    height: 42,
+                                    borderRadius: 8,
+                                    border: '1px solid #18191A',
+                                    background: '#18191A',
+                                    color: '#FFFFFF',
+                                    fontSize: 13.5,
+                                    fontWeight: 500,
+                                    cursor: !modalMixedValid ? 'not-allowed' : 'pointer',
+                                    opacity: !modalMixedValid ? 0.5 : 1
+                                }}
+                            >
+                                {isFirstSetup ? 'Confirm & Continue' : 'Save Format'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                );
+            })()}
         </div>
     );
 };

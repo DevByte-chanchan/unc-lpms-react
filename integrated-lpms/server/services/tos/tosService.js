@@ -4,6 +4,7 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 const { headsOfProgram, deanOfDepartment, reviewScope, inScope } = require('../../utils/reviewScope');
 const { deriveTosDeadline } = require('../../utils/deadlineHelper');
+const { extractBloomTag, getAllowedCognitiveLevels } = require('../../utils/tos/bloomUtils');
 
 const FIXED_ILO_PERCENTAGES = [20, 30, 50];
 
@@ -36,14 +37,30 @@ function deriveDeadline(periodRecord, examPeriod, statusRow) {
   return deriveTosDeadline(periodRecord, examPeriod, statusRow).deadline;
 }
 
-function serializeTosStatus(row, deadline) {
+function parseJsonSafe(raw, fallback = null) {
+  if (!raw) return fallback;
+  if (typeof raw === 'object') return raw;
+  try { return JSON.parse(raw); } catch { return fallback; }
+}
+
+function serializeTosStatus(row, deadlineOrSchedule) {
   if (!row) return null;
   const plain = typeof row.toJSON === 'function' ? row.toJSON() : row;
+  const isFinals = String(plain.exam_period || '').toLowerCase() === 'finals';
+  const rawFormat = ['written', 'output', 'mixed'].includes(plain.assessment_format)
+    ? plain.assessment_format
+    : 'written';
+  const schedule = (deadlineOrSchedule && typeof deadlineOrSchedule === 'object')
+    ? deadlineOrSchedule
+    : { deadline: deadlineOrSchedule || null, overdueAt: null, examDate: null, advanceReminderDate: null };
   return {
     id: plain.id,
     pcOfferingId: Number(plain.pc_offering_id),
     examPeriod: plain.exam_period,
     assessmentName: plain.assessment_name || '',
+    assessmentFormat: isFinals ? rawFormat : 'written',
+    iloModes: parseJsonSafe(plain.ilo_modes_json, null),
+    outputSpec: parseJsonSafe(plain.output_spec_json, null),
     status: plain.status || 'draft',
     submittedAt: plain.submitted_at || null,
     returnedAt: plain.returned_at || null,
@@ -54,7 +71,14 @@ function serializeTosStatus(row, deadline) {
     reviewedByUserId: plain.reviewed_by_user_id || null,
     reviewedByRole: plain.reviewed_by_role || null,
     reviewedByName: plain.reviewed_by_name || null,
-    deadline: deadline || null,
+    nteIssuedAt: plain.nte_issued_at || null,
+    nteIssuedByUserId: plain.nte_issued_by_user_id || null,
+    nteIssuedByName: plain.nte_issued_by_name || null,
+    nteIssuedByRole: plain.nte_issued_by_role || null,
+    deadline: schedule.deadline || null,
+    overdueAt: schedule.overdueAt || null,
+    examDate: schedule.examDate || null,
+    advanceReminderDate: schedule.advanceReminderDate || null,
     createdAt: plain.createdAt || null,
     updatedAt: plain.updatedAt || null,
   };
@@ -95,6 +119,7 @@ async function resolveInstructorInfo(offering, assignment) {
   return {
     instructorUserId,
     instructorName,
+    instructorEmail: instructorUser?.email || leadFaculty?.email || null,
     instructorFacultyId: leadFaculty?.faculty_id || assignment?.faculty_id || instructorUser?.faculty_id || null,
     instructorIsProgramHead,
     reviewerRole: instructorIsProgramHead ? 'dean' : 'program-head',
@@ -135,8 +160,10 @@ async function loadOfferingTosRecord(pcOfferingId, openCommentCountMap = null) {
   const periodRecord = offering.period || null;
   const isPastTerm = Boolean(periodRecord && periodRecord.status === 'Closed' && !periodRecord.is_active);
 
-  const midtermDeadline = deriveDeadline(periodRecord, 'Midterm', midtermRow);
-  const finalsDeadline = deriveDeadline(periodRecord, 'Finals', finalsRow);
+  const midtermSchedule = deriveTosDeadline(periodRecord, 'Midterm', midtermRow);
+  const finalsSchedule = deriveTosDeadline(periodRecord, 'Finals', finalsRow);
+  const midtermDeadline = midtermSchedule.deadline;
+  const finalsDeadline = finalsSchedule.deadline;
 
   const midtermLock = computeLockState('Midterm', { learningPlanApproved, midtermApproved, isPastTerm });
   const finalsLock = computeLockState('Finals', { learningPlanApproved, midtermApproved, isPastTerm });
@@ -190,6 +217,7 @@ async function loadOfferingTosRecord(pcOfferingId, openCommentCountMap = null) {
     dateAssigned: activeAssignment?.date_assigned || offering.createdAt || null,
     assessmentName: activeAssessmentName,
     instructor: inst.instructorName,
+    instructorEmail: inst.instructorEmail || null,
     instructorUserId: inst.instructorUserId,
     instructorFacultyId: inst.instructorFacultyId,
     instructorIsProgramHead: inst.instructorIsProgramHead,
@@ -204,12 +232,20 @@ async function loadOfferingTosRecord(pcOfferingId, openCommentCountMap = null) {
     currentSeason: 'Midterm',
     midtermLock,
     finalsLock,
-    midtermTos: serializeTosStatus(midtermRow, midtermDeadline),
-    finalsTos: serializeTosStatus(finalsRow, finalsDeadline),
+    midtermTos: serializeTosStatus(midtermRow, midtermSchedule),
+    finalsTos: serializeTosStatus(finalsRow, finalsSchedule),
     midtermOpenComments: openMap[`${offering.pc_offering_id}|Midterm`] || 0,
     finalsOpenComments: openMap[`${offering.pc_offering_id}|Finals`] || 0,
     midtermDeadline,
     finalsDeadline,
+    midtermOverdueAt: midtermSchedule.overdueAt || null,
+    finalsOverdueAt: finalsSchedule.overdueAt || null,
+    midtermExamDate: midtermSchedule.examDate || null,
+    finalsExamDate: finalsSchedule.examDate || null,
+    midtermAdvanceReminderDate: midtermSchedule.advanceReminderDate || null,
+    finalsAdvanceReminderDate: finalsSchedule.advanceReminderDate || null,
+    midtermSchedule,
+    finalsSchedule,
     updatedAt: midtermRow?.updatedAt || finalsRow?.updatedAt || offering.updatedAt || null,
     updated_at: midtermRow?.updatedAt || finalsRow?.updatedAt || offering.updatedAt || null,
     _offering: offering,
@@ -328,7 +364,11 @@ async function buildPeriodOutcomes(pcOfferingId, examPeriod = 'Midterm') {
   return scopedCos.map(({ coRow, idx }) => {
     const coCode = `CO${idx + 1}`;
     const rawDesc = String(coRow.co_description || '').trim();
-    const cleanedDesc = rawDesc.replace(/^CO\d+\s*[:.-]\s*/i, '').trim() || rawDesc;
+    const strippedCoPrefix = rawDesc.replace(/^CO\d+\s*[:.-]\s*/i, '').trim() || rawDesc;
+    const { bloomLevel: coBloomLevel, cleanDescription: cleanedDesc } = extractBloomTag(
+      strippedCoPrefix,
+      coRow.bloom_level || null
+    );
 
     // Derive approved LP topics grouped by Topic.title with ordered subtopics
     const topicGroups = new Map();
@@ -366,15 +406,26 @@ async function buildPeriodOutcomes(pcOfferingId, examPeriod = 'Midterm') {
       const iloIdNum = Number(iloRow.ilo_id);
       const savedItems = icMap.has(iloIdNum) ? icMap.get(iloIdNum) : fallbackItems[i];
       const lpHours = hoursList[i];
+      const { bloomLevel, cleanDescription } = extractBloomTag(
+        iloRow.description || '',
+        iloRow.bloom_level || null
+      );
+      const allowedCognitiveLevels = getAllowedCognitiveLevels({
+        bloomLevel,
+        iloNumber: i + 1,
+        ied_level: iloRow.ied_level,
+      });
       return {
         id: iloIdNum,
         coId: Number(coRow.co_id),
         iloNumber: i + 1,
-        description: iloRow.description || '',
+        description: cleanDescription,
+        rawDescription: iloRow.description || '',
+        bloomLevel,
+        allowedCognitiveLevels,
         hours: lpHours,
         percentage: pcts[i],
         items: savedItems,
-        assessmentTool: iloRow.assessment_tool || (i === 0 ? 'Objective Type Quiz' : 'Rubric-Based Assessment'),
       };
     });
 
@@ -384,6 +435,7 @@ async function buildPeriodOutcomes(pcOfferingId, examPeriod = 'Midterm') {
       pcOfferingId: Number(pcOfferingId),
       co: coCode,
       description: cleanedDesc,
+      bloomLevel: coBloomLevel,
       totalItems,
       topics: JSON.stringify(topicsArr),
       topicsList: topicsArr,

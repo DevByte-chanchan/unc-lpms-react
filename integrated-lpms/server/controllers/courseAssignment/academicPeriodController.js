@@ -4,7 +4,7 @@ const { Op } = require('sequelize');
 const db = require('../../models');
 const { carryOverAllPrograms } = require('../../services/carryOverService');
 const { fillTermFromPending } = require('../../services/courseTermService');
-const { currentTerm, upcomingTerm, plannedTerm, rollTerms, hasEnded } = require('../../services/termGuard');
+const { currentTerm, upcomingTerm, plannedTerm, rollTerms, hasEnded, coversDate, manilaToday } = require('../../services/termGuard');
 const { termDeadlines, saveTermDeadlines } = require('../../services/termDueDates');
 const curricula = require('../../services/curriculumService');
 
@@ -44,6 +44,7 @@ const {
   isFinalExamEnded,
   isEarlyNextPeriod,
   semesterRank,
+  rankPeriod,
 } = require('../../utils/nextTermHelper');
 
 function normalizeSemesterLabel(semester) {
@@ -336,15 +337,59 @@ exports.updatePeriod = async (req, res, next) => {
       updates.label = req.body?.label || makeLabel(updates.semester || period.semester, updates.school_year || period.school_year);
     }
 
-    if (req.body?.is_active === true || req.body?.status === 'Active') {
-      await db.AcademicPeriod.update({ is_active: false }, { where: { academic_period_id: { [Op.ne]: period.academic_period_id } } });
-      updates.is_active = true;
-      updates.status = 'Active';
-      updates.closed_at = null;
+    const effectiveStart = updates.start_date !== undefined ? updates.start_date : period.start_date;
+    const effectiveEnd = updates.end_date !== undefined ? updates.end_date : period.end_date;
+    const explicitActive = req.body?.is_active === true || req.body?.status === 'Active';
+    const explicitClosed = req.body?.is_active === false || req.body?.status === 'Closed';
+    const touchedDates = updates.start_date !== undefined || updates.end_date !== undefined;
+    // Extending a closed past term so today falls back within [start_date, end_date]
+    // restores it as the current active term.
+    const reopenedByDate = !explicitClosed
+      && !period.is_active
+      && period.status === 'Closed'
+      && touchedDates
+      && coversDate({ start_date: effectiveStart, end_date: effectiveEnd }, manilaToday());
+
+    if (explicitActive || reopenedByDate) {
+      await db.sequelize.transaction(async (transaction) => {
+        const others = await db.AcademicPeriod.findAll({
+          where: {
+            academic_period_id: { [Op.ne]: period.academic_period_id },
+            [Op.or]: [{ is_active: true }, { status: 'Active' }],
+          },
+          transaction,
+        });
+        let hasUpcoming = Boolean(await db.AcademicPeriod.findOne({
+          where: {
+            status: 'Upcoming',
+            academic_period_id: { [Op.ne]: period.academic_period_id },
+          },
+          transaction,
+        }));
+        const targetRank = rankPeriod({
+          academic_period_id: period.academic_period_id,
+          school_year: updates.school_year || period.school_year,
+          semester: updates.semester || period.semester,
+          sort_order: updates.sort_order ?? period.sort_order,
+        });
+        for (const other of others) {
+          if (reopenedByDate && rankPeriod(other) > targetRank && !hasUpcoming) {
+            await other.update({ is_active: false, status: 'Upcoming', closed_at: null }, { transaction });
+            hasUpcoming = true;
+          } else {
+            await other.update({ is_active: false, status: 'Closed', closed_at: new Date() }, { transaction });
+          }
+        }
+        updates.is_active = true;
+        updates.status = 'Active';
+        updates.closed_at = null;
+        await period.update(updates, { transaction });
+      });
+    } else {
+      await period.update(updates);
     }
 
-    await period.update(updates);
-    return res.json(period);
+    return res.json({ ...period.toJSON(), ...(reopenedByDate ? { reopened: true } : {}) });
   } catch (err) {
     return next(err);
   }
