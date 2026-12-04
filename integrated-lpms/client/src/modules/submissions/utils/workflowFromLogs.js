@@ -54,7 +54,6 @@ export const workflowFromLogs = (logs = [], courseCode = '') => {
       withProgramHead = false
       if (log.action_type === 'FORWARDED') {
         returned.add('DEAN')
-        accepted.clear()
       } else {
         counterNote = log.note || ''
       }
@@ -65,16 +64,17 @@ export const workflowFromLogs = (logs = [], courseCode = '') => {
         accepted.set(log.actor_role, log)
         returned.delete(log.actor_role)
       } else if (log.action_type === 'RETURNED') {
-        // Same rule as the server: a Dean return goes to the Program Head first and keeps the reviewers'
-        // acceptances; a reviewer's return clears every acceptance.
+        // A Dean return goes to the Program Head first and keeps the reviewers' acceptances;
+        // a parallel reviewer's return clears only that returning reviewer's own acceptance so the
+        // other parallel reviewer's existing approval stays intact across resubmission.
         if (log.actor_role === 'DEAN') {
           accepted.delete('DEAN')
           withProgramHead = true
           counterNote = null
           continue
         }
+        accepted.delete(log.actor_role)
         returned.add(log.actor_role)
-        accepted.clear()
       }
     }
   }

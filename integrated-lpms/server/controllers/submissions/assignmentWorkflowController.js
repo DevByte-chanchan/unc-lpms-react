@@ -2,10 +2,10 @@
 
 const { Op } = require('sequelize');
 const db = require('../../models');
-const { computeWorkflowState, validateWorkflowTransition, sortLogsChronologically, normalizeAction } = require('../../utils/workflowRules');
+const { computeWorkflowState, collectStandingApprovals, validateWorkflowTransition, sortLogsChronologically, normalizeAction } = require('../../utils/workflowRules');
 const { evaluateAndIncrementRevisionOnApproval, formatTermFromDate } = require('../../utils/versionHelper');
 const { createNotification, notifyUsersByRole, notifyResponsible } = require('../../services/notifyService');
-const { reviewScope, inScope, headedProgramIds, passOwnReview } = require('../../utils/reviewScope');
+const { reviewScope, inScope, headedProgramIds } = require('../../utils/reviewScope');
 const { pastTermProblem } = require('../../services/termGuard');
 const { checkSubmission, planSubmissionBlockers, lateSubmission } = require('../../utils/planSubmission');
 const { snapshotOnReturn, planChanges } = require('../../utils/planChanges');
@@ -652,13 +652,12 @@ exports.getReviewRecord = async (req, res, next) => {
     const wf = computeWorkflowState(logs, offering);
     const approved = wf.stage === 'approved';
 
-    // The approvers of the latest round (after the last submission): their acceptance and signature.
-    let lastSubmit = -1;
-    logs.forEach((l, i) => { if (normalizeAction(l.action_type) === 'SUBMITTED') lastSubmit = i; });
+    // Standing approvals per role (persisted across independent parallel returns).
+    const { accepted: standingAccepted } = collectStandingApprovals(logs);
     const { signatureDataUrl } = require('../auth/profileController');
     const approvers = [];
     for (const role of RR_CHAIN) {
-      const accepted = logs.filter((l, i) => i > lastSubmit && String(l.actor_role).toUpperCase() === role && normalizeAction(l.action_type) === 'ACCEPTED').pop();
+      const accepted = standingAccepted.get(role) || null;
       const user = accepted?.actor_user_id ? await db.User.findByPk(accepted.actor_user_id) : null;
       approvers.push({
         roleLabel: RR_ROLE[role], accepted: Boolean(accepted), name: accepted?.actor_name || user?.name || null,
@@ -716,16 +715,13 @@ exports.getOfferingSignatures = async (req, res, next) => {
     const logs = assignment
       ? await db.AssignmentWorkflowLog.findAll({ where: { co_assign_id: assignment.co_assign_id }, order: [['log_id', 'ASC']], raw: true })
       : [];
-    const action = (l) => String(l.action_type || '').toUpperCase();
-    const lastSubmit = logs.map(action).lastIndexOf('SUBMITTED');
-    const round = lastSubmit >= 0 ? logs.slice(lastSubmit) : [];
     const ROLE_KEYS = { LIBRARY_DIRECTOR: 'director-of-libraries', PROGRAM_HEAD: 'program-head', DEAN: 'dean' };
+    const { lastSubmit: latestSubmitLog, accepted: standingAccepted } = collectStandingApprovals(logs);
     const signers = {};
-    if (lastSubmit >= 0) signers.instructor = logs[lastSubmit];
-    for (const l of round) {
-      const key = ROLE_KEYS[String(l.actor_role || '').toUpperCase()];
-      if (key && action(l) === 'ACCEPTED') signers[key] = l;
-      if (key && action(l) === 'RETURNED') delete signers[key];
+    if (latestSubmitLog) signers.instructor = latestSubmitLog;
+    for (const [role, log] of standingAccepted.entries()) {
+      const key = ROLE_KEYS[role];
+      if (key) signers[key] = log;
     }
     const latestSignoff = await db.ConsultantSignoff.findOne({ where: { offering_id: pcId }, order: [['signed_at', 'DESC']] });
 
@@ -841,13 +837,11 @@ exports.performWorkflowAction = async (req, res, next) => {
     const ownPlan = Number(assignment.stakeholder_id) === Number(req.user.user_id)
       || Boolean(req.user.facultyId && Number(assignment.faculty_id) === Number(req.user.facultyId));
     const selfReview = ['PROGRAM_HEAD', 'DEAN'].includes(actorWorkflowRole) && ownPlan && actionType !== 'SUBMITTED';
-    const sorted = sortLogsChronologically(assignment.logs || []);
-    // One approval per reviewer per review round: the round starts at the latest submission, by log order (timestamps
-    // are whole seconds, so an old approval can carry the same time as the resubmission).
-    let roundStart = -1;
-    sorted.forEach((l, i) => { if (normalizeAction(l.action_type) === 'SUBMITTED') roundStart = i; });
-    if (actionType === 'ACCEPTED' && sorted.some((l, i) => i > roundStart && String(l.actor_role).toUpperCase() === actorWorkflowRole
-      && normalizeAction(l.action_type) === 'ACCEPTED')) {
+    // One approval per reviewer while their approval stands (parallel approvals persist across the other reviewer's return).
+    const alreadyApproved = (actorWorkflowRole === 'LIBRARY_DIRECTOR' && currentWf.libraryStatus === 'Approved')
+      || (actorWorkflowRole === 'PROGRAM_HEAD' && currentWf.programHeadStatus === 'Approved')
+      || (actorWorkflowRole === 'DEAN' && currentWf.deanStatus === 'Approved');
+    if (actionType === 'ACCEPTED' && alreadyApproved) {
       return res.status(409).json({ error: 'You have already approved this learning plan.' });
     }
     // A return says what to change: the reviewer needs an open comment of their own on the plan (as v2 required).
@@ -881,7 +875,6 @@ exports.performWorkflowAction = async (req, res, next) => {
       }
     }
 
-    let selfReviewed = null;
     const result = await db.sequelize.transaction(async (t) => {
       const log = await db.AssignmentWorkflowLog.create({
         co_assign_id: assignment.co_assign_id,
@@ -900,12 +893,6 @@ exports.performWorkflowAction = async (req, res, next) => {
       }
 
       const updatedLogs = [...(assignment.logs || []), log];
-
-      // The Program Head of this program wrote it: their step is passed (utils/reviewScope.js passOwnReview).
-      if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
-        selfReviewed = await passOwnReview(assignment, offering, req.user, t);
-        if (selfReviewed) updatedLogs.push(selfReviewed);
-      }
       const nextWf = computeWorkflowState(updatedLogs, offering);
 
       let revisionEvaluation = null;
@@ -958,8 +945,7 @@ exports.performWorkflowAction = async (req, res, next) => {
     // Fire cross-module notifications outside transaction
     const courseLabel = `${offering.course?.course_no || assignment.course_code || ''} — ${offering.course?.course_title || assignment.course_name || ''}`;
     if (actorWorkflowRole === 'INSTRUCTOR' && actionType === 'SUBMITTED') {
-      // not the Program Head who wrote it: their step is already passed, nothing waits on them
-      if (!selfReviewed) await notifyResponsible('Program Head', offering, {
+      await notifyResponsible('Program Head', offering, {
         type: 'submitted',
         title: `Learning Plan Submitted: ${offering.course?.course_no || ''}`,
         message: `${req.user.name} submitted ${courseLabel} for review.`,

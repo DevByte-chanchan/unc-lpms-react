@@ -3,6 +3,26 @@ import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
 import editStyles from '../styles/SectionEditActions.module.sass';
 
+const GRADING_PERIODS = [
+    { key: 'prelim', label: 'Prelim' },
+    { key: 'midterm', label: 'Midterm' },
+    { key: 'semi', label: 'Semi-Final' },
+    { key: 'final', label: 'Final' }
+];
+
+const parseWeightValue = (raw) => {
+    const cleaned = String(raw ?? '').trim().replace(/%$/, '').trim();
+    if (!cleaned || !/^\d+(?:\.\d+)?$/.test(cleaned)) return null;
+    const num = Number(cleaned);
+    if (!Number.isFinite(num) || num < 0 || num > 100) return null;
+    return num;
+};
+
+const formatTotalPercent = (value) => {
+    const rounded = Math.round((Number(value) || 0) * 100) / 100;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, '');
+};
+
 const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, fetchJson = defaultFetchJson, isReadOnly = false }) => {
     const [criteriaData, setCriteriaData] = useState({ gradingSystem: [] });
     
@@ -54,9 +74,71 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
 
     const hasChanges = JSON.stringify(normalizeGradingSystem(editData)) !== JSON.stringify(normalizeGradingSystem(criteriaData.gradingSystem));
 
+    const isWeightCellEditable = (coIndex, iloIndex, periodKey) => {
+        const originalIlo = criteriaData.gradingSystem[coIndex]?.ilos?.[iloIndex];
+        const originalVal = originalIlo?.weight ? originalIlo.weight[periodKey] : '';
+        return originalVal !== null && originalVal !== undefined && String(originalVal).trim() !== '';
+    };
+
+    const criteriaValidation = (() => {
+        if (!isEditing) {
+            return { isValid: true, issues: [], periodStatus: {} };
+        }
+        const issues = [];
+        const periodStatus = {};
+
+        GRADING_PERIODS.forEach(({ key, label }) => {
+            let hasEditableCell = false;
+            let hasInvalidCell = false;
+            let total = 0;
+
+            editData.forEach((group, coIndex) => {
+                (group.ilos || []).forEach((ilo, iloIndex) => {
+                    if (!isWeightCellEditable(coIndex, iloIndex, key)) return;
+                    hasEditableCell = true;
+                    const parsed = parseWeightValue(ilo.weight?.[key]);
+                    if (parsed === null) {
+                        hasInvalidCell = true;
+                    } else {
+                        total += parsed;
+                    }
+                });
+            });
+
+            const roundedTotal = Math.round(total * 100) / 100;
+            const totalOk = !hasEditableCell || (!hasInvalidCell && Math.abs(roundedTotal - 100) < 0.05);
+            periodStatus[key] = { hasEditableCell, hasInvalidCell, total: roundedTotal, isValid: totalOk };
+
+            if (hasEditableCell) {
+                if (hasInvalidCell) {
+                    issues.push(`${label} has an empty or invalid weight (enter numbers 0–100 totaling 100%).`);
+                } else if (Math.abs(roundedTotal - 100) >= 0.05) {
+                    issues.push(`${label} total must equal 100% (currently ${formatTotalPercent(roundedTotal)}%).`);
+                }
+            }
+        });
+
+        let emptyMinPassingCount = 0;
+        editData.forEach((group) => {
+            (group.ilos || []).forEach((ilo) => {
+                if (String(ilo.minPassing ?? '').trim() === '') {
+                    emptyMinPassingCount += 1;
+                }
+            });
+        });
+
+        if (emptyMinPassingCount > 0) {
+            issues.push(`Minimum Passing cannot be empty (${emptyMinPassingCount} ${emptyMinPassingCount === 1 ? 'row' : 'rows'} missing).`);
+        }
+
+        return { isValid: issues.length === 0, issues, periodStatus };
+    })();
+
+    const canSave = hasChanges && criteriaValidation.isValid;
+
     const handleEditToggle = () => {
         if (isEditing) {
-            if (!hasChanges) return;
+            if (!canSave) return;
             setShowConfirm(true);
         } else {
             setEditData(JSON.parse(JSON.stringify(criteriaData.gradingSystem)));
@@ -115,12 +197,16 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
         }
 
         if (isEditable) {
+            const isCellInvalid = isWeight
+                ? parseWeightValue(displayVal) === null
+                : (field === 'minPassing' && String(displayVal ?? '').trim() === '');
+
             return (
                 <input
                     type="text"
                     value={displayVal || ''}
                     onChange={(e) => handleChange(coIndex, iloIndex, field, e.target.value, isWeight)}
-                    className="matrix-edit-input"
+                    className={`matrix-edit-input ${isCellInvalid ? editStyles.inputInvalid : ''}`}
                     style={{ textAlign: 'center' }}
                 />
             );
@@ -132,12 +218,12 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
         const source = useEditData ? editData : criteriaData.gradingSystem;
         let total = 0;
         source.forEach(group => {
-            group.ilos.forEach(ilo => {
-                const w = parseFloat(ilo.weight ? ilo.weight[period] : 0);
-                if (!isNaN(w)) total += w;
+            (group.ilos || []).forEach(ilo => {
+                const parsed = parseWeightValue(ilo.weight ? ilo.weight[period] : '');
+                if (parsed !== null) total += parsed;
             });
         });
-        return total;
+        return Math.round(total * 100) / 100;
     };
 
     const currentSystem = isEditing ? editData : criteriaData.gradingSystem;
@@ -157,7 +243,12 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
                         type="button"
                         className={isEditing ? editStyles.saveEditBtn : editStyles.editSectionBtn} 
                         onClick={handleEditToggle}
-                        disabled={isEditing && !hasChanges}
+                        disabled={isEditing && !canSave}
+                        title={isEditing
+                            ? (!criteriaValidation.isValid
+                                ? criteriaValidation.issues.join(' ')
+                                : (!hasChanges ? 'No changes to save' : 'Save grading criteria'))
+                            : 'Edit grading criteria'}
                     >
                         {isEditing ? (
                             <>
@@ -171,6 +262,19 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
                             </>
                         )}
                     </button>
+                </div>
+            )}
+
+            {isEditing && !criteriaValidation.isValid && (
+                <div className={editStyles.validationBanner} role="alert">
+                    <div>
+                        <strong>Please fix the following before saving:</strong>
+                        <ul>
+                            {criteriaValidation.issues.map((issue, idx) => (
+                                <li key={idx}>{issue}</li>
+                            ))}
+                        </ul>
+                    </div>
                 </div>
             )}
 
@@ -244,18 +348,18 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
                             <td colSpan="3" className={styles.coCell} style={{ textAlign: 'right', paddingRight: '15px' }}>
                                 <strong>TOTAL</strong>
                             </td>
-                            <td className={stylesB.dataCellCenter}>
-                                <strong>{calcTotalForPeriod('prelim', isEditing)}%</strong>
-                            </td>
-                            <td className={stylesB.dataCellCenter}>
-                                <strong>{calcTotalForPeriod('midterm', isEditing)}%</strong>
-                            </td>
-                            <td className={stylesB.dataCellCenter}>
-                                <strong>{calcTotalForPeriod('semi', isEditing)}%</strong>
-                            </td>
-                            <td className={stylesB.dataCellCenter}>
-                                <strong>{calcTotalForPeriod('final', isEditing)}%</strong>
-                            </td>
+                            {GRADING_PERIODS.map(({ key }) => {
+                                const total = calcTotalForPeriod(key, isEditing);
+                                const pState = criteriaValidation.periodStatus[key];
+                                const totalClass = isEditing && pState?.hasEditableCell
+                                    ? (pState.isValid ? editStyles.totalValid : editStyles.totalInvalid)
+                                    : '';
+                                return (
+                                    <td key={key} className={stylesB.dataCellCenter}>
+                                        <strong className={totalClass}>{formatTotalPercent(total)}%</strong>
+                                    </td>
+                                );
+                            })}
                             <td className={stylesB.dataCellCenter}></td>
                         </tr>
                     )}

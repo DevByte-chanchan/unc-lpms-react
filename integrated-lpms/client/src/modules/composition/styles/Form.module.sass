@@ -1391,25 +1391,44 @@
 
 // "Show in plan": the item flashes, then fades back over ~3 s.
 .planFlash
-  animation: planFlashFade 3s ease-out forwards
+  animation: planFlashFade 3s ease-out forwards !important
   border-radius: 8px
 
 .planFlashExact
-  animation: planFlashExactFade 3s ease-out forwards
+  animation: planFlashExactFade 3s ease-out forwards !important
 
 @keyframes planFlashFade
   0%, 55%
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, .45)
-    background-color: #EFF6FF
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .48)
+    background-color: #DBEAFE
+    border-color: #2563EB
   100%
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0)
 
 @keyframes planFlashExactFade
   0%, 55%
-    box-shadow: 0 0 0 2px #F59E0B
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, .5)
     background-color: #FEF3C7
+    border-color: #F59E0B
   100%
-    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0)
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0)
+
+.fbEditRequiredNotice
+  display: flex
+  align-items: flex-start
+  gap: 8px
+  margin: 0 0 10px 0
+  padding: 9px 11px
+  border-radius: 8px
+  background: #FFFBEB
+  border: 1px solid #FDE68A
+  color: #92400E
+  font-size: 12px
+  line-height: 1.4
+  svg
+    flex-shrink: 0
+    margin-top: 1px
+    color: #D97706
 
 // Collapsed panel: a dot, not a count, when comments are still open.
 .collapsedDot

@@ -24,11 +24,12 @@ import ReferenceSummary from "./ReferenceSummary";
 
 
 const SyllabusSections = () => {
-    const [searchParams, setSearchParams] = useSearchParams();
-    const selectedSection = searchParams.get('section') || 'Course Details';
-
     const { status, revNum: revisionNum, pcId: offeringID } = useParams();
     const navigate = useNavigate();
+
+    const [searchParams, setSearchParams] = useSearchParams();
+    const defaultSection = status === 'returned' ? 'Intended Learning Outcomes' : 'Course Details';
+    const selectedSection = searchParams.get('section') || defaultSection;
 
     const isEditableStatus = status === 'draft' || status === 'returned';
     const isDraftCoverage = status === 'draft' && selectedSection === 'Intended Learning Outcomes';

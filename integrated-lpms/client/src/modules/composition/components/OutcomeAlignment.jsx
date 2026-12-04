@@ -46,11 +46,35 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
         return () => { mounted = false; };
     }, [offeringID, revisionNum, fetchJson]);
 
+    const VALID_ALIGNMENT_LEVELS = new Set(['I', 'E', 'D']);
+    const emptyCoNumbers = isEditing
+        ? editData
+            .map((co, idx) => {
+                const mappings = Array.isArray(co.poMappings) ? co.poMappings : [];
+                const hasMapping = mappings.some(v => VALID_ALIGNMENT_LEVELS.has(String(v || '').trim().toUpperCase()));
+                return hasMapping ? null : idx + 1;
+            })
+            .filter(Boolean)
+        : [];
+    const totalMappedCount = isEditing
+        ? editData.reduce((sum, co) => {
+            const mappings = Array.isArray(co.poMappings) ? co.poMappings : [];
+            return sum + mappings.filter(v => VALID_ALIGNMENT_LEVELS.has(String(v || '').trim().toUpperCase())).length;
+        }, 0)
+        : 0;
+    const isAlignmentValid = !isEditing || (editData.length > 0 && totalMappedCount > 0 && emptyCoNumbers.length === 0);
     const hasChanges = JSON.stringify(editData) !== JSON.stringify(cpaData.courseOutcomes);
+    const canSave = hasChanges && isAlignmentValid;
+
+    const alignmentValidationMessage = !isEditing || isAlignmentValid
+        ? ''
+        : (totalMappedCount === 0
+            ? 'CO–PO Alignment matrix cannot be empty. Assign at least one I, E, or D mapping per Course Outcome.'
+            : `Every Course Outcome must have at least one Program Outcome mapping (I, E, or D). Missing on: ${emptyCoNumbers.map(n => `CO ${n}`).join(', ')}.`);
 
     const handleEditToggle = () => {
         if (isEditing) {
-            if (!hasChanges) return;
+            if (!canSave) return;
             setShowConfirm(true);
         } else {
             setEditData(JSON.parse(JSON.stringify(cpaData.courseOutcomes)));
@@ -137,7 +161,8 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
                             type="button"
                             className={isEditing ? editStyles.saveEditBtn : editStyles.editSectionBtn} 
                             onClick={handleEditToggle}
-                            disabled={isEditing && !hasChanges}
+                            disabled={isEditing && !canSave}
+                            title={isEditing ? (alignmentValidationMessage || (!hasChanges ? 'No changes to save' : 'Save CO–PO alignments')) : 'Edit CO–PO alignments'}
                         >
                             {isEditing ? (
                                 <>
@@ -154,6 +179,12 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
                     </div>
                 )}
                 </div>
+
+                {isEditing && !isAlignmentValid && (
+                    <div className={editStyles.validationBanner} role="alert">
+                        <span>{alignmentValidationMessage}</span>
+                    </div>
+                )}
 
                 <div style={{ border: "none", overflowX: "auto", width: "100%", paddingBottom: "15px" }} className={stylesB.tableScrollWrapper}>
                     <table className={stylesB.alignmentTable}>
@@ -172,7 +203,7 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
                         <tbody>
                         {cpaData.courseOutcomes && cpaData.courseOutcomes.length > 0 ? (
                             cpaData.courseOutcomes.map((co, coIndex) => (
-                                <tr key={co.id}>
+                                <tr key={co.id} className={isEditing && emptyCoNumbers.includes(coIndex + 1) ? editStyles.rowInvalid : ''}>
                                     <td className={stylesB.descCell}>
                                         {co.description}
                                     </td>
