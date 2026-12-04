@@ -8,6 +8,7 @@ import { describeCourseLoadError } from '../utils/courseLoadError.js';
 import { fetchJson as defaultFetchJson } from '../utils/api';
 import { toast } from '../utils/toast.jsx';
 import { alertDialog } from '../utils/appDialog.jsx';
+import { stripOutcomeBrackets } from '../../../shared/outcomeText.js';
 
 const OutcomeAlignment = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFetchJson, isReadOnly = false }) => {
     const [cpaData, setCpaData] = useState({
@@ -206,7 +207,7 @@ const OutcomeAlignment = ({ offeringID, revisionNum, stylesB, fetchJson = defaul
                             cpaData.courseOutcomes.map((co, coIndex) => (
                                 <tr key={co.id}>
                                     <td className={stylesB.descCell}>
-                                        {co.description}
+                                        {stripOutcomeBrackets(co.description)}
                                     </td>
                                     {(cpaData.programOutcomes.length > 0 ? cpaData.programOutcomes : Array(9).fill({key: 'PO?'})).map((po, poIndex) => (
                                         <td key={poIndex} className={stylesB.mappingCell} data-label={po.key}>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { stripOutcomeBrackets } from '../../../shared/outcomeText.js';
 
 const TlaGroup = ({ title, tlas, stylesB }) => {
     if (!tlas || tlas.length === 0) return null;
@@ -167,7 +168,7 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
 
                                         {/* ILO COLUMN */}
                                         <td className={stylesB.ccCell} style={{ width: colWidths.ilo }}>
-                                            {orientation.intendedLearningOutcome}
+                                            {stripOutcomeBrackets(orientation.intendedLearningOutcome)}
                                         </td>
 
                                         {/* TOPIC COLUMN */}
@@ -279,7 +280,7 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
                                                                     <div className={stylesB.boldText} style={{ marginBottom: '4px' }}>
                                                                         {iloItem.label || `ILO${idx + 1}`}
                                                                     </div>
-                                                                    <div>{iloItem.description}</div>
+                                                                    <div>{stripOutcomeBrackets(iloItem.description)}</div>
                                                                 </div>
                                                             ))}
                                                         </td>

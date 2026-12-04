@@ -11,6 +11,7 @@ import {
     RotateCcw
 } from "react-feather";
 import styles from "../styles/FormNavigation.module.sass";
+import { stripOutcomeBrackets } from "../../../shared/outcomeText.js";
 
 const PushPinIcon = () => (
     <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -333,7 +334,7 @@ const FormNavigation = ({
                         <div className={styles.outcomesDetailsPanel}>
                             <div className={styles.coSummaryBlock}>
                                 <p className={styles.coSummaryText}>
-                                    {coDescription || "No course outcome description available."}
+                                    {stripOutcomeBrackets(coDescription) || "No course outcome description available."}
                                 </p>
                             </div>
 
@@ -359,7 +360,7 @@ const FormNavigation = ({
                                                 )}
                                             </div>
                                             <p className={styles.iloDescriptionText}>
-                                                {ilo.description}
+                                                {stripOutcomeBrackets(ilo.description)}
                                             </p>
                                         </div>
                                     ))
