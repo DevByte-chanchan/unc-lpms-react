@@ -79,7 +79,7 @@ const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
 };
 
 const FacultyCompliance = () => {
-  const { currentPeriod, isCurrentTermActive } = usePeriod();
+  const { currentPeriod } = usePeriod();
   const periodId = currentPeriod && currentPeriod.id;
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState(null);
@@ -170,25 +170,6 @@ const FacultyCompliance = () => {
         )}
       </div>
 
-      {data && data.faculty.length > 0 && (() => {
-        const cells = data.faculty.flatMap((f) => f.courses.flatMap((c) => ITEMS.map((i) => c.items[i.key]).filter(Boolean)));
-        const stats = [
-          ['Faculty', data.faculty.length, SLATE900],
-          ['Overdue items', cells.filter((x) => x.overdue).length, RED],
-          ['NTEs issued', cells.filter((x) => x.nte).length, SLATE700],
-          ['Compliant faculty', data.faculty.filter((f) => !f.overdue).length, '#047857'],
-        ];
-        return (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 14 }}>
-            {stats.map(([label, n, color]) => (
-              <div key={label} style={{ border: '1px solid ' + SLATE200, borderRadius: 10, padding: '10px 14px' }}>
-                <div style={{ fontSize: 12, color: SLATE500 }}>{label}</div>
-                <div style={{ fontSize: 22, fontWeight: 700, color }}>{n}</div>
-              </div>
-            ))}
-          </div>
-        );
-      })()}
       {notice && (
         <div role="status" style={{ marginBottom: 10, padding: '8px 12px', borderRadius: 8, fontSize: 13, background: notice.tone === 'ok' ? '#ECFDF5' : notice.tone === 'warn' ? '#FFFBEB' : '#FEF2F2', color: notice.tone === 'ok' ? '#047857' : notice.tone === 'warn' ? '#92400E' : RED }}>
           {notice.text}
@@ -233,7 +214,7 @@ const FacultyCompliance = () => {
                       </div>
                       {ITEMS.map((i) => (
                         <div key={i.key} role="cell" style={{ padding: '14px 16px' }}>
-                          <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte && isCurrentTermActive !== false} busy={busy}
+                          <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte} busy={busy}
                             onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
                         </div>
                       ))}
