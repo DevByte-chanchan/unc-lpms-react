@@ -221,3 +221,20 @@ $gap: 16px
 @media (prefers-reduced-motion: reduce)
   .chevronDown, .chevronUp
     animation: none
+
+
+// Edit Past Term: the form slides in.
+@keyframes pastEditIn
+  from
+    opacity: 0
+    transform: translateY(10px)
+  to
+    opacity: 1
+    transform: none
+
+.pastEditIn
+  animation: pastEditIn 260ms cubic-bezier(0.2, 0.8, 0.2, 1)
+
+@media (prefers-reduced-motion: reduce)
+  .pastEditIn
+    animation: none

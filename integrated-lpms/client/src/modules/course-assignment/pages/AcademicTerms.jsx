@@ -197,12 +197,22 @@ const eyebrow = (color = SLATE_400) => ({
   fontSize: 13, fontWeight: 500, color, letterSpacing: 0,
 });
 
+// A term's semester as '1' / '2' (stored as '1', '1st', '1st Semester', 'Second Semester'…),
+// and a picked '1' / '2' written back in the stored format.
+const semNumOf = (s) => (/(^|\b)(2|2nd|second)/i.test(String(s || '')) ? '2' : '1');
+const semInFormatOf = (n, like) => {
+  const l = String(like || '');
+  if (/semester/i.test(l)) return n === '2' ? '2nd Semester' : '1st Semester';
+  if (/^\d(st|nd)$/i.test(l)) return n === '2' ? '2nd' : '1st';
+  return n;
+};
+
 // Soft dim overlay — slate tint + backdrop blur. Sits inside its panel
 // to fade just that one out without affecting the rest of the screen.
-const DimOverlay = ({ onClick, radius }) => (
+const DimOverlay = ({ onClick, radius = 16 }) => (
   <div onClick={onClick} className="dashDimIn" style={{
     cursor: onClick ? 'pointer' : 'default',
-    position: 'absolute', inset: 0, borderRadius: radius != null ? radius : 'inherit', overflow: 'hidden',
+    position: 'absolute', inset: 0, borderRadius: radius, overflow: 'hidden',
     background: 'rgba(15, 23, 42, 0.10)',
     backdropFilter: 'blur(2px)', WebkitBackdropFilter: 'blur(2px)',
     transition: 'opacity 0.3s ease', zIndex: 5,
@@ -212,8 +222,8 @@ const DimOverlay = ({ onClick, radius }) => (
 // Buttons — three variants tuned for white vs. red surfaces.
 const Btn = ({ onClick, children, variant = 'outline', disabled, surface = 'light' }) => {
   const base = {
-    height: 34, padding: '0 14px', borderRadius: 8,
-    fontWeight: 600, fontSize: 13, cursor: disabled ? 'not-allowed' : 'pointer',
+    height: 36, padding: '0 16px', borderRadius: 10,
+    fontWeight: 600, fontSize: 13.5, cursor: disabled ? 'not-allowed' : 'pointer',
     display: 'inline-flex', alignItems: 'center', gap: 6,
     opacity: disabled ? 0.55 : 1, transition: 'background 0.15s ease, border-color 0.15s ease',
   };
@@ -230,6 +240,43 @@ const Btn = ({ onClick, children, variant = 'outline', disabled, surface = 'ligh
         : { background: '#FFFFFF', color: SLATE_700, border: '1px solid ' + SLATE_200 };
   }
   return <button disabled={disabled} onClick={onClick} style={{ ...base, ...style }}>{children}</button>;
+};
+
+// The one footer of the dashboard's term forms (Edit, Start a New Term, Edit Past Term):
+// pinned to the bottom of the card, Cancel (text) and Save (dark), the same size as every
+// dashboard button.
+const BTN_H = 36;
+const FormFooter = ({ onCancel, onSave, saving, valid = true, label = 'Save' }) => {
+  const off = saving || !valid;
+  return (
+    <div style={{
+      display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10,
+      marginTop: 'auto', paddingTop: 14, borderTop: '1px solid ' + SLATE_100,
+      position: 'sticky', bottom: 0, background: '#FFFFFF', zIndex: 2, flexShrink: 0,
+    }}>
+      <button type="button" onClick={onCancel} disabled={saving}
+        style={{
+          background: '#FFFFFF', border: '1px solid ' + SLATE_200, cursor: saving ? 'not-allowed' : 'pointer',
+          padding: '0 16px', height: BTN_H, borderRadius: 10, fontSize: 13.5, fontWeight: 600, color: SLATE_700,
+          opacity: saving ? 0.6 : 1, transition: 'background 0.15s ease, border-color 0.15s ease',
+        }}
+        onMouseEnter={(e) => { if (!saving) { e.currentTarget.style.background = '#F8FAFC'; e.currentTarget.style.borderColor = SLATE_300; } }}
+        onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.borderColor = SLATE_200; }}>
+        Cancel
+      </button>
+      <button type="button" onClick={onSave} disabled={off}
+        style={{
+          background: off ? '#D1D5DB' : ACCENT, color: '#FFFFFF', border: 'none', cursor: off ? 'not-allowed' : 'pointer',
+          padding: '0 18px', height: BTN_H, borderRadius: 10, fontSize: 13.5, fontWeight: 600,
+          display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
+          transition: 'background 0.15s ease',
+        }}
+        onMouseEnter={(e) => { if (!off) e.currentTarget.style.background = ACCENT_HOVER; }}
+        onMouseLeave={(e) => { if (!off) e.currentTarget.style.background = ACCENT; }}>
+        <Save size={14} /> {saving ? 'Saving…' : label}
+      </button>
+    </div>
+  );
 };
 
 // SelectField — custom branded dropdown. The trigger keeps DateField's
@@ -1066,8 +1113,8 @@ const AcademicTerms = () => {
   const pastViewOpen = Boolean(focus && focus.startsWith('past-view-'));
   const pastEditOpen = Boolean(focus && focus.startsWith('past-edit-'));
   // The open School Calendar view (detailsOpen; the rest is dimmed) takes most of the column too.
-  const currentFlex = isNarrow ? 'none' : updateOpen ? '2.6 1 0' : formOpen ? '0 1 auto' : isExpanded && !anyFocus ? '1 1 0' : pastViewOpen ? '1 1 0' : '2 1 0';  // the calendar card gets about two thirds of the side column
-  const pastFlex = isNarrow ? 'none' : pastViewOpen ? '1.5 1 0' : '1 1 0';
+  const currentFlex = isNarrow ? 'none' : formOpen ? '2.6 1 0' : isExpanded && !anyFocus ? '1 1 0' : pastViewOpen ? '1 1 0' : '2 1 0';  // the calendar card gets about two thirds of the side column
+  const pastFlex = isNarrow ? 'none' : pastEditOpen ? '1 1 0' : pastViewOpen ? '1.5 1 0' : '1 1 0';
 
   // KPI tiles: the same numbers the charts draw (TermDashboardAPI.counts), plus the next
   // calendar date. (The term itself is the Current Term card beside them.)
@@ -1112,7 +1159,8 @@ const AcademicTerms = () => {
         <div className={[formOpen ? vd.thinScroll : '', pastAnim === 'shrink' && !anyFocus ? vd.currentBack : ''].filter(Boolean).join(' ') || undefined} style={{
           ...(formOpen ? { ...formCard, padding: 20, overflowY: 'auto' } : (currentTerm ? termCardShell : displayCard)),
           flex: currentFlex, minHeight: isNarrow ? undefined : 0,
-          ...(pastEditOpen || (pastFull && !anyFocus && !isNarrow) ? { display: 'none' } : null),
+          // Past terms in full view stay full while a past term is viewed or edited.
+          ...(pastEditOpen || (pastFull && !isNarrow && (!anyFocus || String(focus || '').startsWith('past-'))) ? { display: 'none' } : null),
         }}>
           {!currentTerm && !isFocused('current-update') && (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'center' }}>
@@ -1122,7 +1170,7 @@ const AcademicTerms = () => {
                 onClick={() => startUpdate('term')}
                 style={{
                   background: ACCENT, color: '#FFFFFF', border: 'none', cursor: 'pointer',
-                  padding: '0 20px', height: 40, borderRadius: 12, fontSize: 14, fontWeight: 600,
+                  padding: '0 18px', height: 36, borderRadius: 10, fontSize: 13.5, fontWeight: 600,
                   display: 'inline-flex', alignItems: 'center', gap: 8,
                   boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
                 }}
@@ -1300,8 +1348,8 @@ const AcademicTerms = () => {
                           style={{
                             background: 'transparent', color: SLATE_900,
                             border: '1px solid ' + SLATE_300,
-                            cursor: 'pointer', padding: '0 14px', height: 34, borderRadius: 10,
-                            fontSize: 13, fontWeight: 500,
+                            cursor: 'pointer', padding: '0 16px', height: 36, borderRadius: 10,
+                            fontSize: 13.5, fontWeight: 600,
                             display: 'inline-flex', alignItems: 'center', gap: 6,
                             transition: 'background 0.15s ease, border-color 0.15s ease',
                           }}
@@ -1316,8 +1364,8 @@ const AcademicTerms = () => {
                           onClick={startEdit}
                           style={{
                             background: ACCENT, color: '#FFFFFF', border: 'none', cursor: 'pointer',
-                            padding: '0 16px', height: 34, borderRadius: 10,
-                            fontSize: 13, fontWeight: 600,
+                            padding: '0 16px', height: 36, borderRadius: 10,
+                            fontSize: 13.5, fontWeight: 600,
                             display: 'inline-flex', alignItems: 'center', gap: 6,
                             boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
                           }}
@@ -1337,8 +1385,8 @@ const AcademicTerms = () => {
                           title={isWithinTerm ? 'Open the next term now as Upcoming: Program Heads can prepare it, and it becomes current when this term ends.' : undefined}
                           style={{
                             background: ACCENT, color: '#FFFFFF', border: 'none', cursor: 'pointer',
-                            padding: '0 16px', height: 34, borderRadius: 10,
-                            fontSize: 13, fontWeight: 600,
+                            padding: '0 16px', height: 36, borderRadius: 10,
+                            fontSize: 13.5, fontWeight: 600,
                             display: 'inline-flex', alignItems: 'center', gap: 6,
                             boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
                             transition: 'background 0.15s ease, color 0.15s ease',
@@ -1411,36 +1459,7 @@ const AcademicTerms = () => {
                 )}
               </div>
 
-              <div style={{ flex: 1 }} />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 18, marginTop: 24, paddingTop: 16, borderTop: '1px solid ' + SLATE_100 }}>
-                <button
-                  onClick={cancelFocus} disabled={saving}
-                  style={{
-                    background: 'transparent', border: 'none', cursor: saving ? 'not-allowed' : 'pointer',
-                    padding: '8px 16px', fontSize: 14, fontWeight: 500, color: SLATE_500,
-                    opacity: saving ? 0.6 : 1, transition: 'color 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => { if (!saving) e.currentTarget.style.color = SLATE_900; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.color = SLATE_500; }}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={saveEdit} disabled={saving || !editValid}
-                  style={{
-                    background: (saving || !editValid) ? '#D1D5DB' : ACCENT,
-                    color: '#FFFFFF', border: 'none', cursor: (saving || !editValid) ? 'not-allowed' : 'pointer',
-                    padding: '0 18px', height: 38, borderRadius: 10, fontSize: 13.5, fontWeight: 600,
-                    display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
-                    boxShadow: 'none',
-                    transition: 'background 0.15s ease, box-shadow 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => { if (!saving && editValid) e.currentTarget.style.background = ACCENT_HOVER; }}
-                  onMouseLeave={(e) => { if (!saving && editValid) e.currentTarget.style.background = ACCENT; }}
-                >
-                  <Save size={14} /> {saving ? 'Saving…' : 'Save'}
-                </button>
-              </div>
+              <FormFooter onCancel={cancelFocus} onSave={saveEdit} saving={saving} valid={editValid} />
             </div>
           )}
 
@@ -1452,7 +1471,7 @@ const AcademicTerms = () => {
               : 'Term details';
             const primaryLabel  = isSemMode ? 'Save Semester' : 'Save Term';
             return (
-              <div className="termCardPane" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: '100%' }}>
+              <div className="termCardPane" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div>
                     <div style={{ ...eyebrow(SLATE_500), textAlign: 'left' }}>{headerEyebrow}</div>
@@ -1564,35 +1583,7 @@ const AcademicTerms = () => {
                   )}
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, marginTop: 'auto', paddingTop: 14, paddingBottom: 2, borderTop: '1px solid ' + SLATE_100, position: 'sticky', bottom: -20, background: '#FFFFFF', zIndex: 2 }}>
-                  <button
-                    onClick={cancelFocus} disabled={saving}
-                    style={{
-                      background: 'transparent', border: 'none', cursor: saving ? 'not-allowed' : 'pointer',
-                      padding: '8px 16px', fontSize: 14, fontWeight: 500, color: SLATE_500,
-                      opacity: saving ? 0.6 : 1, transition: 'color 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => { if (!saving) e.currentTarget.style.color = SLATE_900; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.color = SLATE_500; }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={saveUpdate} disabled={saving || !updateValid}
-                    style={{
-                      background: (saving || !updateValid) ? '#D1D5DB' : ACCENT,
-                      color: '#FFFFFF', border: 'none', cursor: (saving || !updateValid) ? 'not-allowed' : 'pointer',
-                      padding: '0 18px', height: 38, borderRadius: 10, fontSize: 13.5, fontWeight: 600,
-                      display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
-                      boxShadow: 'none',
-                      transition: 'background 0.15s ease, box-shadow 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => { if (!saving && updateValid) e.currentTarget.style.background = ACCENT_HOVER; }}
-                    onMouseLeave={(e) => { if (!saving && updateValid) e.currentTarget.style.background = ACCENT; }}
-                  >
-                    <Save size={14} /> {saving ? 'Saving…' : primaryLabel}
-                  </button>
-                </div>
+                <FormFooter onCancel={cancelFocus} onSave={saveUpdate} saving={saving} valid={updateValid} label={primaryLabel} />
               </div>
             );
           })()}
@@ -1608,8 +1599,8 @@ const AcademicTerms = () => {
           style={{ flex: pastFlex, ...(isNarrow ? { maxHeight: 420 } : null),
           // Full view, the School Calendar view (down arrow), or the add/update term form open: the term list steps aside
           // so the calendar gets the whole column.
-          ...(!isNarrow && ((!anyFocus && isExpanded) || updateOpen) ? { display: 'none' } : null) }}>
-          <div className={vd.cardHead} style={{ marginBottom: 8 }}>
+          ...(!isNarrow && ((!anyFocus && isExpanded) || formOpen) ? { display: 'none' } : null) }}>
+          <div className={vd.cardHead} style={{ marginBottom: 8, ...(pastEditOpen ? { display: 'none' } : null) }}>
             <div>
               <h3 className={vd.cardTitle}>{upcomingTerm ? 'Upcoming & Past Academic Terms' : 'Past Academic Terms'}</h3>
               <div className={vd.cardSub}>History · {pastTerms.length} {pastTerms.length === 1 ? 'term' : 'terms'}</div>
@@ -1632,8 +1623,8 @@ const AcademicTerms = () => {
             const p = pastTerms.find((x) => x.id === editingId);
             if (!p) return null;
             return (
-              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className={vd.pastEditIn} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <div>
                     <div style={{ ...eyebrow(SLATE_500), textAlign: 'left' }}>Edit Past Term</div>
                     <div style={{ marginTop: 4, fontSize: 18, fontWeight: 600, color: SLATE_900, lineHeight: 1.3 }}>
@@ -1643,11 +1634,11 @@ const AcademicTerms = () => {
 
                   <SelectField
                     label="Semester"
-                    value={pastEditBuf.semester}
+                    value={semNumOf(pastEditBuf.semester)}
                     onChange={(v) => setPastEditBuf((b) => (
-                      v === b.semester
+                      v === semNumOf(b.semester)
                         ? b
-                        : { ...b, semester: v, ...BLANK_TERM_DATES }
+                        : { ...b, semester: semInFormatOf(v, p.semester), ...BLANK_TERM_DATES }
                     ))}
                     disabled={saving}
                   >
@@ -1680,38 +1671,7 @@ const AcademicTerms = () => {
                   )}
                 </div>
 
-                {/* Spacer pushes Cancel + Save to the bottom of the card */}
-                <div style={{ flex: 1, minHeight: 16 }} />
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 18, paddingTop: 16, borderTop: '1px solid ' + SLATE_100 }}>
-                  <button
-                    onClick={cancelFocus} disabled={saving}
-                    style={{
-                      background: 'transparent', border: 'none', cursor: saving ? 'not-allowed' : 'pointer',
-                      padding: '8px 16px', fontSize: 14, fontWeight: 500, color: SLATE_500,
-                      opacity: saving ? 0.6 : 1, transition: 'color 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => { if (!saving) e.currentTarget.style.color = SLATE_900; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.color = SLATE_500; }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => savePastEdit(p)} disabled={saving || !pastEditValid}
-                    style={{
-                      background: (saving || !pastEditValid) ? '#9CA3AF' : ACCENT,
-                      color: '#FFFFFF', border: 'none', cursor: (saving || !pastEditValid) ? 'not-allowed' : 'pointer',
-                      padding: '0 24px', height: 44, borderRadius: 12, fontSize: 14, fontWeight: 600,
-                      display: 'inline-flex', alignItems: 'center', gap: 8,
-                      boxShadow: (saving || !pastEditValid) ? 'none' : '0 4px 12px rgba(15,23,42,0.18)',
-                      transition: 'background 0.15s ease, box-shadow 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => { if (!saving && pastEditValid) e.currentTarget.style.background = ACCENT_HOVER; }}
-                    onMouseLeave={(e) => { if (!saving && pastEditValid) e.currentTarget.style.background = ACCENT; }}
-                  >
-                    <Save size={14} /> {saving ? 'Saving…' : 'Save'}
-                  </button>
-                </div>
+                <FormFooter onCancel={cancelFocus} onSave={() => savePastEdit(p)} saving={saving} valid={pastEditValid} />
               </div>
             );
           })()}
