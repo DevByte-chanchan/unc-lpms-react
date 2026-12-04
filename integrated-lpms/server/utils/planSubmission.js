@@ -67,7 +67,7 @@ const lateSubmission = async (offeringId, now = new Date()) => {
             td.syllabus_due AS due, ap.classes_start AS classesStart
        FROM ProgramCourseOfferings pco
        LEFT JOIN TermDeadlines td ON td.program_id = pco.program_id AND td.school_year = pco.school_year AND td.semester = pco.semester
-       LEFT JOIN AcademicPeriods ap ON ap.academic_period_id = pco.academic_period_id
+       LEFT JOIN academic_periods ap ON ap.academic_period_id = pco.academic_period_id
          OR (pco.academic_period_id IS NULL AND ap.school_year = pco.school_year AND ap.semester = pco.semester)
       WHERE pco.pc_offering_id = ?
       LIMIT 1`, [offeringId]);
