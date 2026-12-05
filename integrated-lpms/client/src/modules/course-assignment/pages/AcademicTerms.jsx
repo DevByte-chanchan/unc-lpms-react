@@ -647,18 +647,6 @@ const CalendarChecks = ({ term }) => {
 
 // ─────────────────────── VPAA dashboard: tiles and charts ───────────────────────
 
-// Value axis from 0 with whole-number steps (at most ~5 ticks).
-const niceScale = (peak) => {
-  if (!(peak > 0)) return { max: 1, ticks: [0, 1] };
-  const raw = peak / 4;
-  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw && Number.isInteger(s)) || Math.ceil(raw));
-  const max = Math.ceil(peak / step) * step;
-  const ticks = [];
-  for (let v = 0; v <= max; v += step) ticks.push(v);
-  return { max, ticks };
-};
-
 // A KPI tile: short label, big number, optional status line. All tiles share one height.
 // The Current Term card on this page: the Instructor Dashboard's card (tc), trimmed so it
 // shrinks with its share of the side column instead of making the page taller.
@@ -675,21 +663,26 @@ const KpiTile = ({ label, value, status, statusColor }) => (
 );
 
 const LABEL_W = 56;   // department code column
-const VALUE_W = 36;   // room after the longest bar for its value
+const VALUE_W = 92;   // room after a full bar for its "12 / 16 · 75%" label
 const ROW_MAX = 40;   // a bar row never grows past this; the chart centres in a tall card
+const AXIS_TICKS = [0, 25, 50, 75, 100];   // percent of the department's assigned courses
 
-// Counts per department as horizontal bars: sorted by value, the department on the
-// left, the value at the end of each bar, the department's colour as a light-to-full
-// gradient (shared/deptColors.js). Hover (or focus) a row for the exact number.
-// `data` is [{ dept, name, count }], exactly as the API returned it.
+// Submitted out of assigned, per department, as horizontal bars: sorted by count, the
+// department on the left, "count / assigned · percent" at the end of each bar, the
+// department's colour as a light-to-full gradient (shared/deptColors.js). The axis is a
+// fixed 0–100%, so a bar is full only when everything assigned is in.
+// `data` is [{ dept, name, count, assigned }], exactly as the API returned it.
 const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
   const [hover, setHover] = React.useState(null);
   const rows = [...data].sort((a, b) => (b.count - a.count) || String(a.dept).localeCompare(String(b.dept)));
   const total = rows.reduce((s, d) => s + d.count, 0);
-  const { max, ticks } = niceScale(rows.reduce((m, d) => Math.max(m, d.count), 0));
-  const pct = (v) => (v / max) * 100;
+  // Share of assigned, 0 when nothing is assigned. The bar stops at 100% (a plan submitted
+  // before its assignment was archived can push count past assigned); the label stays exact.
+  const percentOf = (d) => (d.assigned > 0 ? Math.round((d.count / d.assigned) * 100) : 0);
+  const barPct = (d) => (d.assigned > 0 ? Math.min(100, (d.count / d.assigned) * 100) : 0);
   // "1 learning plan", "2 learning plans"; an acronym (TOS) stays as it is.
-  const plural = (n) => n + ' ' + noun + (n === 1 || /S$/.test(noun) ? '' : 's');
+  const nouns = (n) => noun + (n === 1 || /S$/.test(noun) ? '' : 's');
+  const plural = (n) => n + ' ' + nouns(n);
   const track = { position: 'absolute', top: 0, bottom: 0, left: LABEL_W + 8, right: VALUE_W };
 
   return (
@@ -697,6 +690,7 @@ const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
       <div className={vd.cardHead}>
         <div style={{ minWidth: 0 }}>
           <h3 className={vd.cardTitle}>{title}</h3>
+          <div style={{ fontSize: 12, color: SLATE_500, marginTop: 2 }}>Submitted out of assigned courses</div>
           {subtitle && <div className={vd.cardSub}>{subtitle}</div>}
         </div>
         {!loading && total > 0 && <div className={vd.cardTotal}><strong>{total}</strong> total</div>}
@@ -714,14 +708,18 @@ const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
           <div style={{ position: 'relative', flex: '1 1 auto', minHeight: 0, maxHeight: rows.length * ROW_MAX }}>
             {/* Light guide lines at each tick of the value axis. */}
             <div aria-hidden="true" style={track}>
-              {ticks.map((t) => (
-                <span key={t} style={{ position: 'absolute', top: 0, bottom: 0, left: pct(t) + '%', width: 1, background: t === 0 ? '#E2E8F0' : '#F1F5F9' }} />
+              {AXIS_TICKS.map((t) => (
+                <span key={t} style={{ position: 'absolute', top: 0, bottom: 0, left: t + '%', width: 1, background: t === 0 ? '#E2E8F0' : '#F1F5F9' }} />
               ))}
             </div>
             <ul aria-label={title} style={{ listStyle: 'none', margin: 0, padding: 0, position: 'relative', height: '100%', display: 'grid', gridTemplateRows: `repeat(${rows.length}, minmax(0, 1fr))` }}>
               {rows.map((d, i) => {
-                const share = total ? Math.round((d.count / total) * 100) : 0;
-                const tip = (d.name ? d.name + ' (' + d.dept + ')' : d.dept) + ': ' + plural(d.count) + (d.count ? ' · ' + share + '% of ' + total : '');
+                const hasAssigned = d.assigned > 0;
+                const share = percentOf(d);
+                const w = barPct(d);
+                const tip = d.dept + ': ' + (hasAssigned
+                  ? `${d.count} of ${plural(d.assigned)} submitted (${share}%)`
+                  : `no courses assigned${d.count ? ` (${plural(d.count)} submitted)` : ''}`);
                 const color = deptColor(d.dept);
                 const on = hover === i;
                 return (
@@ -733,18 +731,24 @@ const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
                       {d.dept}
                     </span>
                     <div style={track}>
-                      {d.count > 0 && (
-                        <span aria-hidden="true" style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', height: '64%', maxHeight: 18, minHeight: 4, width: pct(d.count) + '%', minWidth: 3, background: `linear-gradient(90deg, ${tint(color, 0.55)} 0%, ${color} 100%)`, boxShadow: `0 1px 3px ${tint(color, 0.6)}`, borderRadius: '0 4px 4px 0', opacity: hover === null || on ? 1 : 0.55, transition: 'opacity 0.15s ease' }} />
-                      )}
-                      <span style={{ position: 'absolute', top: '50%', transform: 'translateY(-50%)', left: `calc(${pct(d.count)}% + 6px)`, fontSize: 12, fontWeight: 600, color: d.count ? SLATE_900 : SLATE_400, whiteSpace: 'nowrap' }}>
-                        {d.count}
-                      </span>
+                      {!hasAssigned ? (
+                        <span style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', fontSize: 12, fontStyle: 'italic', color: SLATE_400, whiteSpace: 'nowrap' }}>
+                          No courses assigned
+                        </span>
+                      ) : (<>
+                        {d.count > 0 && (
+                          <span aria-hidden="true" style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', height: '64%', maxHeight: 18, minHeight: 4, width: w + '%', minWidth: 3, background: `linear-gradient(90deg, ${tint(color, 0.55)} 0%, ${color} 100%)`, boxShadow: `0 1px 3px ${tint(color, 0.6)}`, borderRadius: '0 4px 4px 0', opacity: hover === null || on ? 1 : 0.55, transition: 'opacity 0.15s ease' }} />
+                        )}
+                        <span style={{ position: 'absolute', top: '50%', transform: 'translateY(-50%)', left: `calc(${w}% + 6px)`, fontSize: 12, fontWeight: 600, color: d.count ? SLATE_900 : SLATE_400, whiteSpace: 'nowrap' }}>
+                          {d.count} / {d.assigned} · {share}%
+                        </span>
+                      </>)}
                       {on && (
                         <span role="tooltip" style={{
                           position: 'absolute', zIndex: 3, bottom: 'calc(50% + 12px)',
                           // Kept inside the card: a short bar's tooltip starts at the bar's end;
                           // a long bar's tooltip is pinned to the right edge and grows leftwards.
-                          ...(pct(d.count) <= 50 ? { left: pct(d.count) + '%' } : { right: 0 }),
+                          ...(w <= 50 ? { left: w + '%' } : { right: 0 }),
                           maxWidth: 'min(320px, 100%)', width: 'max-content',
                           padding: '5px 9px', borderRadius: 6, background: SLATE_900, color: '#FFFFFF', fontSize: 12, fontWeight: 500, lineHeight: 1.35,
                           whiteSpace: 'normal', pointerEvents: 'none', boxShadow: '0 4px 12px rgba(15,23,42,0.18)' }}>
@@ -758,10 +762,10 @@ const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
               })}
             </ul>
           </div>
-          {/* Value axis (from 0). */}
+          {/* Value axis: 0–100% of each department's assigned courses. */}
           <div aria-hidden="true" style={{ position: 'relative', height: 16, marginTop: 4, marginLeft: LABEL_W + 8, marginRight: VALUE_W, flexShrink: 0 }}>
-            {ticks.map((t) => (
-              <span key={t} style={{ position: 'absolute', left: pct(t) + '%', transform: 'translateX(-50%)', fontSize: 12, color: SLATE_400 }}>{t}</span>
+            {AXIS_TICKS.map((t) => (
+              <span key={t} style={{ position: 'absolute', left: t + '%', transform: 'translateX(-50%)', fontSize: 12, color: SLATE_400 }}>{t}%</span>
             ))}
           </div>
         </div>
@@ -920,8 +924,8 @@ const AcademicTerms = () => {
     return () => { live = false; };
   }, [currentTermId]);
   const chartTermLabel = currentTerm ? prettifyLabel(currentTerm.label) : 'this term';
-  const lpData = termCounts ? termCounts.learning_plans.by_department.map((d) => ({ dept: d.code, name: d.name, count: d.count })) : [];
-  const tosData = termCounts ? termCounts.tos.by_department.map((d) => ({ dept: d.code, name: d.name, count: d.count })) : [];
+  const lpData = termCounts ? termCounts.learning_plans.by_department.map((d) => ({ dept: d.code, name: d.name, count: d.count, assigned: d.assigned || 0 })) : [];
+  const tosData = termCounts ? termCounts.tos.by_department.map((d) => ({ dept: d.code, name: d.name, count: d.count, assigned: d.assigned || 0 })) : [];
 
   // Every term that ISN'T the current one is a past term — regardless of what its
   // status column says.
@@ -1152,6 +1156,7 @@ const AcademicTerms = () => {
   // KPI tiles: the same numbers the charts draw (TermDashboardAPI.counts), plus the next
   // calendar date. (The term itself is the Current Term card beside them.)
   const lpTotal = termCounts ? termCounts.learning_plans.total : null;
+  const lpAssigned = termCounts ? termCounts.learning_plans.total_assigned || 0 : 0;
   const deptCount = lpData.length;
   const deptsWithPlans = lpData.filter((d) => d.count > 0);
   const tosTotal = termCounts ? termCounts.tos.total : null;
@@ -1881,7 +1886,7 @@ const AcademicTerms = () => {
         <div className={vd.main}>
           <div className={vd.kpis}>
             <KpiTile label="Learning plans submitted"
-              value={kpiLoading ? '…' : (lpTotal ?? '—')}
+              value={kpiLoading ? '…' : (lpTotal == null ? '—' : lpAssigned > 0 ? `${lpTotal} of ${lpAssigned}` : lpTotal)}
               status={currentTerm ? chartTermLabel : null} />
             <KpiTile label="Departments with plans"
               value={kpiLoading ? '…' : (termCounts ? `${deptsWithPlans.length} / ${deptCount}` : '—')}
