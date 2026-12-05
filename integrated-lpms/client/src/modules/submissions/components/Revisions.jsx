@@ -190,6 +190,7 @@ const Revisions = ({ isOpen = true, onClose, pcId: propPcId, revNum: propRevNum 
                         styles={styles}
                         stylesB={stylesB}
                         fetchJson={fetchJson}
+                        scrollMode="wrapper"
                     />
                 )}
                 {selectedSection === "References Summary" && (

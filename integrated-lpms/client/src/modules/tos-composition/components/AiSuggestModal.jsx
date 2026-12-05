@@ -109,7 +109,7 @@ const AiSuggestModal = ({
     const [showLevelsIdx, setShowLevelsIdx] = useState({});
     const [fromCache, setFromCache] = useState(false);
 
-    const cacheId = `${iloId || ilo}|${co}`;
+    const cacheId = `${courseCode || ''}|${iloId || ilo}|${co}`;
     const existingTextsBase = existingItems.map(q => q.instruction || q.question || '').filter(Boolean);
     const contextKey = keyOf({
         courseCode, co, coDescription, ilo, iloId, iloDescription, topics,
@@ -117,22 +117,22 @@ const AiSuggestModal = ({
     });
 
     const restoreCached = (cached) => {
-        const s = cached.settings;
+        const s = cached.settings || {};
         setSelectedTypes(s.selectedTypes || ['multiple_choice']);
-        setObjCount(s.objCount);
-        setPtsPerItem(s.ptsPerItem);
-        setTfModified(s.tfModified);
-        setTaskCount(s.taskCount);
-        setTaskTotalPts(s.taskTotalPts);
-        setScoringMethod(s.scoringMethod);
-        setCriteriaPerTask(s.criteriaPerTask);
+        if (s.objCount !== undefined) setObjCount(s.objCount);
+        if (s.ptsPerItem !== undefined) setPtsPerItem(s.ptsPerItem);
+        setTfModified(Boolean(s.tfModified));
+        if (s.taskCount !== undefined) setTaskCount(s.taskCount);
+        if (s.taskTotalPts !== undefined) setTaskTotalPts(s.taskTotalPts);
+        if (s.scoringMethod) setScoringMethod(s.scoringMethod);
+        if (s.criteriaPerTask !== undefined) setCriteriaPerTask(s.criteriaPerTask);
         setIncludeScale(Boolean(s.includeScale));
-        setScaleLevels(s.scaleLevels);
-        setBloomFocus(s.bloomFocus);
-        setFocusNote(s.focusNote);
+        if (s.scaleLevels !== undefined) setScaleLevels(s.scaleLevels);
+        if (s.bloomFocus) setBloomFocus(s.bloomFocus);
+        setFocusNote(s.focusNote || '');
         setSuggestions(cached.items);
-        setDemoMode(cached.demoMode);
-        setReferencesInfo(cached.references);
+        setDemoMode(Boolean(cached.demoMode));
+        setReferencesInfo(cached.references || null);
         setSelectedIdx(new Set(cached.items.map((_, i) => i)));
         setShowLevelsIdx({});
         setConfigCollapsed(cached.items.length > 0);
@@ -142,8 +142,9 @@ const AiSuggestModal = ({
 
     useEffect(() => {
         if (!isOpen) return;
+        // Keep last generated suggestions across modal close, tab close, and page refresh until Regenerate is clicked
         const cached = lastSuggestions.get(cacheId);
-        if (cached && cached.contextKey === contextKey) {
+        if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
             restoreCached(cached);
             return;
         }
@@ -175,7 +176,7 @@ const AiSuggestModal = ({
         setConfigCollapsed(false);
         setShowLevelsIdx({});
         setError('');
-    }, [isOpen, ilo, co, iloDescription, bloomLevel, remNum, targetNum]);
+    }, [isOpen, cacheId]);
 
     if (!isOpen) return null;
 
@@ -293,7 +294,7 @@ const AiSuggestModal = ({
         setSuggestions(prev => {
             const next = prev.map((it, i) => i === idx ? { ...it, instruction: nextText } : it);
             const cached = lastSuggestions.get(cacheId);
-            if (cached && cached.contextKey === contextKey) lastSuggestions.set(cacheId, { ...cached, items: next });
+            if (cached) lastSuggestions.set(cacheId, { ...cached, items: next });
             return next;
         });
     };

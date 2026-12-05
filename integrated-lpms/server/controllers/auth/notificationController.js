@@ -100,6 +100,18 @@ exports.listNotifications = async (req, res, next) => {
 
     const enrichedNotifications = notifRows.map((n) => {
       const json = n.toJSON ? n.toJSON() : { ...n };
+      const rawLink = String(json.link || json.target_url || '');
+      const rawTitle = String(json.title || '');
+      const isTosNotification =
+        /\/(?:instructor|program-head|dean)\/tos(?:\/|$|\?)|\/vpaa\/approved-tos/i.test(rawLink) ||
+        /\bTOS\b/.test(rawTitle);
+
+      // Never rewrite TOS notifications to Learning Plan /topics/form/... links
+      if (isTosNotification) {
+        if (rawLink && !json.target_url) json.target_url = rawLink;
+        return json;
+      }
+
       const t = String(json.type || '').toLowerCase();
       const isCommentOrReturn =
         t === 'comment' ||

@@ -5,6 +5,7 @@ import HeadBodyTable from './HeadBodyTable.jsx';
 import { TriangleAlert as AlertTriangle } from 'lucide-react';
 import EmptyState from './EmptyState.jsx';
 import { describeCourseLoadError } from '../utils/courseLoadError.js';
+import { stripOutcomeBrackets } from '../../../shared/outcomeText.js';
 
 const TlaGroup = ({ title, tlas, stylesB }) => {
     if (!tlas || tlas.length === 0) return null;
@@ -27,7 +28,7 @@ const TlaGroup = ({ title, tlas, stylesB }) => {
     );
 };
 
-const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styles, stylesB, fetchJson }) => {
+const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styles, stylesB, fetchJson, scrollMode = 'head-body' }) => {
     const [coverageData, setCoverageData] = useState({
         orientation: null,
         courseOutcomes: [],
@@ -161,23 +162,20 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
 
     const hasData = Boolean(orientation) || courseOutcomes.length > 0;
 
-    return (
-        <div className={stylesB.ccContainer}>
-            {/* The header stays put while the weekly rows scroll (HeadBodyTable). */}
-            <HeadBodyTable label="Course coverage" tableClass={stylesB.ccTable}
-                widths={[60, 220, 250, 100, 350, 220, 100]}
-                head={(
-                    <tr>
-                        <th className={stylesB.ccHeader} style={{ width: colWidths.co }}>CO</th>
-                        <th className={stylesB.ccHeader} style={{ width: colWidths.ilo }}>ILO</th>
-                        <th className={stylesB.ccHeader} style={{ width: colWidths.topic }}>TOPIC</th>
-                        <th className={stylesB.ccHeader} style={{ width: colWidths.period }}>PERIOD</th>
-                        <th className={stylesB.ccHeader} style={{ width: colWidths.tla }}>TEACHING & LEARNING ACTIVITIES (TLAs)</th>
-                        <th className={stylesB.ccHeader} style={{ width: colWidths.assess }}>ASSESSMENT</th>
-                        <th className={stylesB.ccHeader} style={{ width: colWidths.ref }}>RESOURCES</th>
-                    </tr>
-                )}>
-                    <tbody>
+    const tableHead = (
+        <tr>
+            <th className={stylesB.ccHeader} style={{ width: colWidths.co }}>CO</th>
+            <th className={stylesB.ccHeader} style={{ width: colWidths.ilo }}>ILO</th>
+            <th className={stylesB.ccHeader} style={{ width: colWidths.topic }}>TOPIC</th>
+            <th className={stylesB.ccHeader} style={{ width: colWidths.period }}>PERIOD</th>
+            <th className={stylesB.ccHeader} style={{ width: colWidths.tla }}>TEACHING &amp; LEARNING ACTIVITIES (TLAs)</th>
+            <th className={stylesB.ccHeader} style={{ width: colWidths.assess }}>ASSESSMENT</th>
+            <th className={stylesB.ccHeader} style={{ width: colWidths.ref }}>RESOURCES</th>
+        </tr>
+    );
+
+    const tableBody = (
+        <tbody>
                     {hasData ? (
                         <>
                             {/* 1. COURSE ORIENTATION ROW (1 Row) */}
@@ -202,7 +200,7 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
 
                                         {/* ILO COLUMN */}
                                         <td className={stylesB.ccCell} style={{ width: colWidths.ilo }}>
-                                            {orientation.intendedLearningOutcome}
+                                            {stripOutcomeBrackets(orientation.intendedLearningOutcome)}
                                         </td>
 
                                         {/* TOPIC COLUMN */}
@@ -314,7 +312,7 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
                                                                     <div className={stylesB.boldText} style={{ marginBottom: '4px' }}>
                                                                         {iloItem.label || `ILO${idx + 1}`}
                                                                     </div>
-                                                                    <div>{iloItem.description}</div>
+                                                                    <div>{stripOutcomeBrackets(iloItem.description)}</div>
                                                                 </div>
                                                             ))}
                                                         </td>
@@ -413,7 +411,32 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
                     ) : (
                         <tr><td colSpan={7} style={{ padding: '20px', textAlign: 'center' }}>No coverage data available.</td></tr>
                     )}
-                    </tbody>
+        </tbody>
+    );
+
+    if (scrollMode === 'wrapper') {
+        return (
+            <div className={stylesB.ccContainer} style={{ overflow: 'hidden' }}>
+                <div className={stylesB.ccScrollWrapper}>
+                    <table className={stylesB.ccTable}>
+                        <thead>{tableHead}</thead>
+                        {tableBody}
+                    </table>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className={stylesB.ccContainer}>
+            {/* The header stays put while the weekly rows scroll (HeadBodyTable). */}
+            <HeadBodyTable
+                label="Course coverage"
+                tableClass={stylesB.ccTable}
+                widths={[60, 220, 250, 100, 350, 220, 100]}
+                head={tableHead}
+            >
+                {tableBody}
             </HeadBodyTable>
         </div>
     );

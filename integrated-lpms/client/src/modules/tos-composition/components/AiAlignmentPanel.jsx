@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle, AlertTriangle, XCircle, RefreshCw, X, ArrowRight, Loader, Clock } from 'react-feather';
+import { CheckCircle, AlertTriangle, XCircle, RefreshCw, X, ArrowRight, Loader, Clock, MessageSquare, Check } from 'react-feather';
 import styles from '../styles/AiAssistant.module.sass';
 
 const ALIGNMENT_CATEGORIES = [
@@ -155,6 +155,8 @@ const AiAlignmentPanel = ({
     embedded = false,
     onRecheck,
     onClose,
+    onCommentFinding = null,
+    isFindingCommented = null,
     title = 'Alignment Scorecard'
 }) => {
     const [activeCat, setActiveCat] = useState(null);
@@ -313,6 +315,10 @@ const AiAlignmentPanel = ({
                             : catStatus === 'mismatch'
                                 ? styles.findingCatTagMismatch
                                 : styles.findingCatTagWarning;
+                        const canCommentRow = typeof onCommentFinding === 'function' && f.severity !== 'info';
+                        const alreadyCommented = canCommentRow && typeof isFindingCommented === 'function'
+                            ? Boolean(isFindingCommented(f))
+                            : false;
                         return (
                             <div key={idx} className={styles.findingFlatRow}>
                                 <span className={`${styles.findingCatTag} ${tagTone}`}>{catLabel}</span>
@@ -327,6 +333,20 @@ const AiAlignmentPanel = ({
                                     </div>
                                     {f.suggestion && <p className={styles.findingSuggestion}>→ {f.suggestion}</p>}
                                 </div>
+                                {canCommentRow && (
+                                    <button
+                                        type="button"
+                                        className={`${styles.findingCommentBtn} ${alreadyCommented ? styles.findingCommentBtnDone : ''}`}
+                                        onClick={e => {
+                                            e.stopPropagation();
+                                            onCommentFinding(f);
+                                        }}
+                                        title={alreadyCommented ? 'Already has an open comment — click to draft another' : 'Draft a review comment from this finding'}
+                                    >
+                                        {alreadyCommented ? <Check size={11} /> : <MessageSquare size={11} />}
+                                        <span>{alreadyCommented ? 'Commented' : 'Comment'}</span>
+                                    </button>
+                                )}
                             </div>
                         );
                     };

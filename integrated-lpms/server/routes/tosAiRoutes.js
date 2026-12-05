@@ -2,6 +2,7 @@
 const { Router } = require('express');
 const path = require('path');
 const crypto = require('crypto');
+const { GoogleGenAI } = require('@google/genai');
 const db = require('../models');
 const { ALL_OBJECTIVE_TYPES, isOpenEndedItemType } = require('../utils/tos/assessmentTool');
 const { parseUploadedFile } = require('../utils/tos/fileParser');
@@ -14,6 +15,7 @@ const {
     resolveItemSource,
     scrubSourceMentions
 } = require('../services/tos/tosReferenceContext');
+const { extractJsonObjectFromText, sanitizeLogMessage } = require('../services/aiProviderService');
 
 const router = Router();
 
@@ -52,12 +54,22 @@ function applyReferenceGrounding(items, rawItems, ctx) {
 }
 const uploadDir = path.resolve(__dirname, '..', 'storage', 'tos-uploads');
 
-const GEMINI_MODELS = [
-    'gemini-3.5-flash',
+const DEFAULT_GEMINI_MODELS = [
     'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
     'gemini-3.1-flash-lite',
-    'gemini-flash-lite-latest'
+    'gemini-3.5-flash'
 ];
+
+function getTosGeminiModels() {
+    const raw = [
+        ...String(process.env.TOS_GEMINI_MODELS || '').split(','),
+        ...DEFAULT_GEMINI_MODELS
+    ]
+        .map(m => String(m || '').trim())
+        .filter(Boolean);
+    return [...new Set(raw)];
+}
 
 const DANGLING_END_WORDS = new Set([
     'a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'by', 'for', 'from', 'with',
@@ -197,53 +209,169 @@ function rotateChoices(choices, correctIdx, shift) {
     return { choices: rotated, answerKey: letters[newCorrectIdx] || 'A' };
 }
 
-// TOS AI has its own Gemini key (TOS_GEMINI_API_KEY); without it, the shared GEMINI_API_KEY is used.
-function getApiKey() {
-    const raw = (process.env.TOS_GEMINI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
-    const valid = raw.length > 20 && (raw.startsWith('AIza') || raw.startsWith('AQ.'));
-    return valid ? raw : null;
+const TOS_GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const TOS_MISTRAL_CHAT_URL = 'https://api.mistral.ai/v1/chat/completions';
+
+const DEFAULT_GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+const DEFAULT_MISTRAL_MODELS = ['mistral-medium-latest', 'ministral-14b-latest', 'ministral-8b-latest'];
+
+function isValidKey(raw) {
+    const key = String(raw || '').trim();
+    if (key.length < 12) return '';
+    if (/^(your_|replace_|placeholder|changeme|none|null|undefined)/i.test(key)) return '';
+    return key;
+}
+
+// TOS AI uses its own dedicated keys (TOS_GEMINI_API_KEY, TOS_GROQ_API_KEY, TOS_MISTRAL_API_KEY)
+// so TOS never consumes Learning Plan's quota; falls back to shared keys only when TOS keys are blank.
+function getTosGeminiKey() {
+    const raw = isValidKey(process.env.TOS_GEMINI_API_KEY) || isValidKey(process.env.GEMINI_API_KEY);
+    return raw && (raw.startsWith('AIza') || raw.startsWith('AQ.')) ? raw : null;
+}
+
+function getTosGroqKey() {
+    return isValidKey(process.env.TOS_GROQ_API_KEY) || isValidKey(process.env.GROQ_API_KEY) || null;
+}
+
+function getTosMistralKey() {
+    return isValidKey(process.env.TOS_MISTRAL_API_KEY) || isValidKey(process.env.MISTRAL_API_KEY) || null;
+}
+
+function getTosGroqModels() {
+    const raw = [
+        ...String(process.env.TOS_GROQ_MODELS || '').split(','),
+        ...DEFAULT_GROQ_MODELS
+    ].map(m => String(m || '').trim()).filter(Boolean);
+    return [...new Set(raw)];
+}
+
+function getTosMistralModels() {
+    const raw = [
+        ...String(process.env.TOS_MISTRAL_MODELS || '').split(','),
+        ...DEFAULT_MISTRAL_MODELS
+    ].map(m => String(m || '').trim()).filter(Boolean);
+    return [...new Set(raw)];
+}
+
+async function callOpenAiCompatJson({ url, apiKey, providerLabel, models, prompt, temperature, timeoutMs }) {
+    if (!apiKey || !prompt) return null;
+    for (const model of models) {
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${apiKey}`
+                },
+                signal: AbortSignal.timeout(timeoutMs),
+                body: JSON.stringify({
+                    model,
+                    temperature,
+                    max_tokens: 6144,
+                    response_format: { type: 'json_object' },
+                    messages: [
+                        { role: 'system', content: 'You are a university assessment QA assistant. Always respond with strictly valid JSON matching the requested schema.' },
+                        { role: 'user', content: prompt }
+                    ]
+                })
+            });
+            if (!response.ok) {
+                console.warn(`[TOS AI] ${providerLabel}/${model} returned HTTP ${response.status}`);
+                if (response.status === 401 || response.status === 402 || response.status === 403) break;
+                continue;
+            }
+            const payload = await response.json();
+            const content = payload?.choices?.[0]?.message?.content;
+            const rawText = typeof content === 'string'
+                ? content
+                : Array.isArray(content)
+                    ? content.map(p => (typeof p === 'string' ? p : (p?.text || ''))).join('\n')
+                    : '';
+            const parsed = extractJsonObjectFromText(rawText);
+            if (parsed && typeof parsed === 'object') {
+                return { ok: true, model: `${providerLabel}:${model}`, data: parsed };
+            }
+        } catch (err) {
+            console.warn(`[TOS AI] ${providerLabel}/${model} failed:`, sanitizeLogMessage(err.message));
+        }
+    }
+    return null;
 }
 
 async function callGeminiJson(parts, { temperature = 0.45, timeoutMs = 45000 } = {}) {
-    const apiKey = getApiKey();
-    if (!apiKey) return { ok: false, reason: 'missing_key' };
+    const geminiKey = getTosGeminiKey();
+    const safeParts = Array.isArray(parts) ? parts : [];
+    const hasBinaryPart = safeParts.some(p => p && (p.inlineData || p.inline_data || p.fileData));
 
-    for (const model of GEMINI_MODELS) {
-        try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-            const response = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                signal: AbortSignal.timeout(timeoutMs),
-                body: JSON.stringify({
-                    contents: [{ parts }],
-                    generationConfig: {
-                        responseMimeType: 'application/json',
-                        temperature,
-                        maxOutputTokens: 8192
-                    }
-                })
-            });
+    // Provider 1: Google Gemini via @google/genai (supports both AIza... and AQ... Vertex Express keys + multimodal files)
+    if (geminiKey) {
+        const ai = new GoogleGenAI({ apiKey: geminiKey });
+        const models = getTosGeminiModels();
+        for (const model of models) {
+            try {
+                let timer = null;
+                const response = await Promise.race([
+                    ai.models.generateContent({
+                        model,
+                        contents: [{ role: 'user', parts: safeParts }],
+                        config: {
+                            responseMimeType: 'application/json',
+                            temperature,
+                            maxOutputTokens: 8192
+                        }
+                    }),
+                    new Promise((_, reject) => {
+                        timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
+                    })
+                ]).finally(() => { if (timer) clearTimeout(timer); });
 
-            if (!response.ok) {
-                console.warn(`[TOS AI] Model ${model} returned HTTP ${response.status}`);
-                continue;
+                const rawText = String(response?.text || '').trim();
+                const parsed = extractJsonObjectFromText(rawText);
+                if (parsed && typeof parsed === 'object') {
+                    return { ok: true, model: `gemini:${model}`, data: parsed };
+                }
+            } catch (err) {
+                const msg = sanitizeLogMessage(err?.message || '');
+                const status = Number(err?.status ?? err?.statusCode ?? 0);
+                console.warn(`[TOS AI] gemini/${model} failed:`, msg);
+                if (status === 401 || status === 403 || /API_KEY_INVALID|invalid api key/i.test(msg)) break;
             }
-
-            const data = await response.json();
-            const respParts = data?.candidates?.[0]?.content?.parts || [];
-            const textPart = respParts.find(p => p.text && !p.thought) || respParts.find(p => p.text) || respParts[0];
-            const rawText = textPart?.text;
-            if (!rawText) continue;
-
-            const cleaned = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
-            const parsed = JSON.parse(cleaned);
-            return { ok: true, model, data: parsed };
-        } catch (err) {
-            console.warn(`[TOS AI] Model ${model} failed:`, err.message);
         }
     }
-    return { ok: false, reason: 'all_models_failed' };
+
+    // For text-only JSON tasks, fail over to dedicated TOS Groq -> Mistral keys
+    if (!hasBinaryPart) {
+        const combinedPrompt = safeParts
+            .map(p => (typeof p?.text === 'string' ? p.text : ''))
+            .filter(Boolean)
+            .join('\n\n');
+        if (combinedPrompt) {
+            const groqRes = await callOpenAiCompatJson({
+                url: TOS_GROQ_CHAT_URL,
+                apiKey: getTosGroqKey(),
+                providerLabel: 'groq',
+                models: getTosGroqModels(),
+                prompt: combinedPrompt,
+                temperature,
+                timeoutMs
+            });
+            if (groqRes?.ok) return groqRes;
+
+            const mistralRes = await callOpenAiCompatJson({
+                url: TOS_MISTRAL_CHAT_URL,
+                apiKey: getTosMistralKey(),
+                providerLabel: 'mistral',
+                models: getTosMistralModels(),
+                prompt: combinedPrompt,
+                temperature,
+                timeoutMs
+            });
+            if (mistralRes?.ok) return mistralRes;
+        }
+    }
+
+    const hasAnyKey = Boolean(geminiKey || (!hasBinaryPart && (getTosGroqKey() || getTosMistralKey())));
+    return { ok: false, reason: hasAnyKey ? 'all_models_failed' : 'missing_key' };
 }
 
 function distributePoints(count, totalPoints, defaultPerItem = 1) {
@@ -529,12 +657,14 @@ function detectVerbBloom(text = '') {
 function runFallbackAlignmentCheck({
     ilo,
     targetPoints,
+    allowedLevels = [],
     items = []
 }) {
     const findings = [];
-    const categories = { co: 'aligned', ilo: 'aligned', topics: 'aligned', bloom: 'aligned', scoring: 'aligned' };
+    const categories = { co: 'warning', ilo: 'warning', topics: 'warning', bloom: 'aligned', scoring: 'aligned' };
+    const safeAllowed = Array.isArray(allowedLevels) ? allowedLevels.filter(Boolean) : [];
 
-    // Bloom & Item text check
+    // Deterministic completeness & Bloom checks while AI is unavailable
     let bCount = 0;
     let fCount = 0;
     items.forEach((it) => {
@@ -542,11 +672,7 @@ function runFallbackAlignmentCheck({
         let label;
         if (it.source === 'builder') {
             bCount += 1;
-            label = isOutCrit
-                ? `Criterion ${bCount}`
-                : isOpenEndedItemType(it.itemType)
-                    ? ((it.itemType === 'essay' || it.itemType === 'essay_open_ended') ? `Essay ${bCount}` : `Task ${bCount}`)
-                    : `Item ${bCount}`;
+            label = isOutCrit ? `Criterion ${bCount}` : `Item ${bCount}`;
         } else {
             fCount += 1;
             label = `Section ${fCount}`;
@@ -571,13 +697,27 @@ function runFallbackAlignmentCheck({
             return;
         }
 
-        const detected = detectVerbBloom(text);
         const tagged = it.cognitiveLevel;
+        if (safeAllowed.length > 0 && tagged && !safeAllowed.includes(tagged)) {
+            categories.bloom = 'mismatch';
+            findings.push({
+                category: 'bloom',
+                target: label,
+                severity: 'warning',
+                taggedBloom: tagged,
+                detectedBloom: safeAllowed[safeAllowed.length - 1] || null,
+                message: `${label} uses ${tagged}, which is outside allowed levels (${safeAllowed.join(', ')}).`,
+                suggestion: `Reclassify ${label} to one of: ${safeAllowed.join(', ')}.`
+            });
+            return;
+        }
+
+        const detected = detectVerbBloom(text);
         if (detected && tagged && detected !== tagged) {
             const detIdx = BLOOM_ORDER.indexOf(detected);
             const tagIdx = BLOOM_ORDER.indexOf(tagged);
             if (Math.abs(detIdx - tagIdx) >= 2) {
-                categories.bloom = 'warning';
+                categories.bloom = worstStatus(categories.bloom, 'warning');
                 findings.push({
                     category: 'bloom',
                     target: label,
@@ -592,16 +732,27 @@ function runFallbackAlignmentCheck({
     });
 
     const catVals = Object.values(categories);
-    const overallStatus = catVals.includes('mismatch') ? 'mismatch' : catVals.includes('warning') ? 'warning' : 'aligned';
+    const overallStatus = catVals.includes('mismatch') ? 'mismatch' : 'warning';
 
     return {
         demoMode: true,
         model: 'heuristic-fallback',
         overallStatus,
-        summary: overallStatus === 'aligned'
-            ? 'Aligned across CO, ILO, Topics, Bloom\'s, and Scoring.'
-            : `${findings.length} advisory note(s) found for ${ilo}.`,
+        summary: findings.length > 0
+            ? `AI unavailable — ${findings.length} basic check note(s) found for ${ilo}; verify content alignment manually.`
+            : `AI unavailable — basic completeness and Bloom's checks passed; verify CO/ILO/topic alignment manually.`,
         categories,
+        categoryNotes: {
+            co: 'AI check temporarily unavailable — verify CO alignment manually.',
+            ilo: categories.ilo === 'mismatch'
+                ? (findings.find(f => f.category === 'ilo')?.message || 'Incomplete item detected.')
+                : 'AI check temporarily unavailable — verify ILO alignment manually.',
+            topics: 'AI check temporarily unavailable — verify syllabus topic fit manually.',
+            bloom: categories.bloom === 'aligned'
+                ? "Passed basic Bloom's tag and verb check."
+                : (findings.find(f => f.category === 'bloom')?.message || "Review Bloom's level alignment."),
+            scoring: 'Verify point weights match item effort manually.'
+        },
         findings: findings.slice(0, 4)
     };
 }
@@ -760,18 +911,19 @@ Return strictly valid JSON:
 }`;
 
         const perItemPts = Math.max(1, Math.round(effectiveTargetPts / count));
+        const timedExamRule = `TIMED WRITTEN EXAM REALISM (CRITICAL): This is a classroom/written exam item worth ONLY ${perItemPts} point(s) — NOT a multi-day capstone project. NEVER ask students to build/deploy a full software application, set up databases/servers, conduct live interviews, run group projects, or deliver an oral presentation/demo. Even if the ILO verb says "develop", "create", "build", or "present", translate it into a realistic exam-sitting task proportional to ${perItemPts} points (e.g., write a focused function/pseudocode snippet, sketch a compact schema/diagram, draft a concise design justification, or trace/fix a given snippet).`;
         const effortScopeGuidance = perItemPts <= 3
-            ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Keep this VERY brief and focused (2–4 minutes of student work). Ask ONE direct, focused question or short response — NEVER multi-part requirements, long code projects, or multiple deliverables.`
+            ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): VERY brief and direct (2–4 minutes of exam time; ~2–4 sentences or a 3–6 line snippet/trace). Ask ONE tight question — NEVER multi-part requirements or heavy deliverables.`
             : perItemPts <= 6
-                ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Keep this compact and proportional to a ${perItemPts}-point exam item (5–8 minutes of student work). Ask for ONE concise response (1 short paragraph, 1 brief code trace/snippet, or at most 2 short sub-questions). NEVER ask for 3 long requirements, multi-section reports, or heavy multi-part tasks for only ${perItemPts} points.`
+                ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Compact exam item (5–8 minutes of exam time). Ask for ONE concise response (1 short paragraph, 1 brief code/pseudocode snippet, 1 small table/diagram, or at most 2 short sub-questions). NEVER ask for 3+ requirements or multi-section reports for ${perItemPts} points.`
                 : perItemPts <= 12
-                    ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Moderate exam-length structured response or applied problem (10–15 minutes of student work; 2–3 focused, concise parts that fit comfortably inside a timed exam).`
+                    ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Focused timed-exam applied problem or short structured response (10–15 minutes of exam time; at most 2–3 tightly scoped, concise parts doable on paper/in-exam such as writing a single focused method/query, sketching a small ERD/flowchart, or analyzing a short case). NEVER ask for a full application build, end-to-end system, or live presentation for ${perItemPts} points.`
                     : perItemPts <= 20
-                        ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Substantial applied problem, analytical essay, or design task (15–25 minutes of student work) with clear, well-scoped requirements.`
-                        : `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Comprehensive performance task or synthesis deliverable appropriate for a major ${perItemPts}-point assessment.`;
+                        ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Structured multi-part written problem, analytical essay, or focused design blueprint (15–25 minutes of exam time) that is still 100% completable in a single sitting without live presentations or full software deployment.`
+                        : `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Extended written exam synthesis problem or structured design/case analysis (25–35 minutes of exam time), still self-contained and completable within the exam sitting without live presentations or multi-day builds.`;
 
         const prompt = isRubric
-            ? `You are a university assessment architect creating cohesive, ready-to-administer ${resolvedOpenEndedType === 'essay' ? 'Essay' : 'Task / Output'} assessment items for a Table of Specifications (TOS).
+            ? `You are a university assessment architect creating cohesive, realistic, ready-to-administer ${resolvedOpenEndedType === 'essay' ? 'Essay' : 'Written Exam Task'} assessment items for a Table of Specifications (TOS).
 
 CONSTRUCTIVE ALIGNMENT CONTEXT (CO, ILO, TOPICS, BLOOM'S, SCORING):
 1. Course: ${courseCode} - ${courseName || 'University Course'}
@@ -786,13 +938,14 @@ ${cleanFocus ? `6. Instructor Focus: "${cleanFocus}"` : ''}
 ${existingList.length ? `\nDO NOT REPEAT OR RECYCLE THESE EXISTING ITEMS:\n${existingList.map(x => `- ${x}`).join('\n')}\n` : ''}
 ${refBlock ? `\n${refBlock}\n` : ''}
 
-CRITICAL QUALITY, ILO-FIDELITY & COMPLETENESS RULES (NEVER VIOLATE):
-- HONOR WHAT THE ILO ACTUALLY SAYS: Read "${iloDescription || 'the learning outcome'}" word-for-word. If it asks students to EXPLAIN a concept, ask them to explain it clearly in their own words or through a concrete case; if it asks them to DESCRIBE an execution flow, have them trace/describe it; if it asks them to ANALYZE or DEVELOP, give a concrete scenario/problem that genuinely requires that exact cognitive action.
+CRITICAL QUALITY, ILO-FIDELITY & POINT-PROPORTIONALITY RULES (NEVER VIOLATE):
+- HONOR WHAT THE ILO ACTUALLY SAYS: Read "${iloDescription || 'the learning outcome'}" word-for-word. If it asks students to EXPLAIN a concept, ask them to explain it clearly in their own words or through a concrete case; if it asks them to DESCRIBE an execution flow, have them trace/describe it; if it asks them to ANALYZE or DEVELOP, give a concrete, exam-sized scenario/problem that genuinely requires that exact cognitive action.
+- ${timedExamRule}
+- ${effortScopeGuidance}
 - 100% SELF-CONTAINED & DOABLE: A student must be able to complete the task immediately using ONLY the text inside "instruction".
 - NO PHANTOM ARTIFACTS: NEVER refer to an unprovided transcript, interview notes, case study, dataset, diagram, code snippet, wireframe, or attached file. If the task needs a scenario, sample inputs, or code to be doable, WRITE a concise, concrete scenario/snippet directly inside "instruction"!
 - NO TRUNCATION OR ELLIPSES: EVERY sentence, prompt, criterion, descriptor, and answer guide MUST be 100% complete and grammatical. NEVER truncate text or end any field with "..." or "…".
 - NO "N/A" OR PLACEHOLDER TEXT: NEVER write "N/A", "Not applicable", "None", "TBD", or generic filler in ANY field.
-- ${effortScopeGuidance}
 - READABLE FORMATTING (MANDATORY): Format "instruction"${safeScoringMethod === 'points_guide' ? ' and "answerGuide"' : ''} cleanly using actual line breaks (\\n) — NEVER cram a scenario and numbered steps into a single run-on paragraph!
   * Put any scenario/context on its own paragraph, followed by a blank line (\\n\\n), then the directions.
   * Only use numbered steps when the point value justifies multiple parts, and put each numbered step on its OWN new line (\\n).
@@ -1117,6 +1270,14 @@ router.post('/suggest-output-rubric', async (req, res) => {
 
         const totalTargetPts = safeIlos.reduce((s, e) => s + (Number(e.targetPoints) || 0), 0);
 
+        const outputScopeGuidance = totalTargetPts <= 15
+            ? `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Keep the entire deliverable compact and proportionate to a ${totalTargetPts}-point output (a focused single artifact, short lab demonstration, brief case memo, or concise prototype slice — NEVER a massive multi-week capstone or live panel defense).`
+            : totalTargetPts <= 30
+                ? `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Moderate, tightly scoped practical output or mini-project proportional to ${totalTargetPts} points. Keep deliverables realistic and focused without unnecessary extra layers (e.g., do not bolt on long formal presentations + full documentation + extra modules if ${totalTargetPts} pts does not justify it).`
+                : totalTargetPts <= 50
+                    ? `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Well-structured culminating course output (e.g., working prototype, applied report, or focused demonstration) whose deliverables stay proportionate to ${totalTargetPts} points and each individual ILO's point budget.`
+                    : `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Comprehensive culminating Finals output appropriate for a major ${totalTargetPts}-point assessment, with each section scaled directly to its allotted ILO points.`;
+
         const scopeDirective = safeScope === 'guide_only'
             ? `GENERATE ONLY THE OUTPUT GUIDE (title + clear student instructions). Return "criteria": [].`
             : safeScope === 'rubric_only'
@@ -1124,8 +1285,8 @@ router.post('/suggest-output-rubric', async (req, res) => {
                 : `GENERATE BOTH THE OUTPUT GUIDE (title + clear student instructions) AND THE SCORING RUBRIC CRITERIA.`;
 
         const scaleDirective = wantScale
-            ? `5. OBSERVABLE SCALE DESCRIPTORS: Every criterion MUST include EXACTLY ${safeScaleCount} levels using these exact labels in order: ${scaleLabels.join(', ')}.`
-            : `5. SIMPLE CRITERIA ONLY: Do NOT generate performance level scale matrices — return "levels": [] for every criterion and put clear grading expectations inside "description".`;
+            ? `6. OBSERVABLE SCALE DESCRIPTORS: Every criterion MUST include EXACTLY ${safeScaleCount} levels using these exact labels in order: ${scaleLabels.join(', ')}.`
+            : `6. SIMPLE CRITERIA ONLY: Do NOT generate performance level scale matrices — return "levels": [] for every criterion and put clear grading expectations inside "description".`;
 
         const prompt = `You are a university OBE assessment designer creating a Finals Performance / Output Assessment (such as a project, prototype demo, research paper, or presentation) for a Table of Specifications (TOS).
 
@@ -1143,9 +1304,10 @@ ${iloPromptLines}
 
 CRITICAL RULES:
 1. HONOR WHAT EACH OUTCOME ACTUALLY SAYS: Read each outcome word-for-word and design authentic, subject-specific deliverables and criteria (never generic filler).
-2. PLAIN EDUCATOR LANGUAGE: Write naturally for students and professors — never use programming or software jargon like "string", "JSON", "mapping", or "null".
-${safeScope === 'guide_only' ? '' : `3. EXACT POINT BUDGET: For every listed (co, ilo), the sum of "points" across its criterion/criteria MUST EQUAL its exact Target points above!
-4. VALID BLOOM'S LEVEL: Each criterion's "cognitiveLevel" MUST be chosen from that specific outcome's Allowed Bloom's list.
+2. ${outputScopeGuidance} Also scale each outcome's deliverable/criterion depth to its individual Target points (a 4–6 pt outcome needs one concise, focused check — not a full subsystem or separate presentation).
+3. PLAIN EDUCATOR LANGUAGE: Write naturally for students and professors — never use programming or software jargon like "string", "JSON", "mapping", or "null".
+${safeScope === 'guide_only' ? '' : `4. EXACT POINT BUDGET: For every listed (co, ilo), the sum of "points" across its criterion/criteria MUST EQUAL its exact Target points above!
+5. VALID BLOOM'S LEVEL: Each criterion's "cognitiveLevel" MUST be chosen from that specific outcome's Allowed Bloom's list.
 ${scaleDirective}`}
 
 Return strictly valid JSON:
@@ -1581,10 +1743,12 @@ async function evaluateBuiltItemsWithAi({
     const itemSummaryLines = builderItems.map((it, idx) => {
         const d = it.details || {};
         if (it.modeBucket === 'output' || it.itemType === 'output_criterion') {
+            const critName = cleanText(d.criterionName || d.name || it.instruction);
+            const critDesc = cleanText(d.description || it.instruction);
             const levelsTxt = Array.isArray(d.levels) && d.levels.length > 0
                 ? ` | Levels: ${d.levels.map(l => `${l.label}: ${truncateWords(l.desc || '', 35)}`).join('; ')}`
                 : '';
-            return `Criterion ${idx + 1} (${cleanText(d.name || it.instruction)}): "${cleanText(d.description || it.instruction)}" — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}${levelsTxt}`;
+            return `Criterion ${idx + 1} (${critName}): "${critDesc}" — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}${levelsTxt}`;
         }
         if (isOpenEndedItemType(it.itemType)) {
             const sm = d.scoringMethod || 'points_guide';
@@ -1603,17 +1767,30 @@ async function evaluateBuiltItemsWithAi({
             } else if (Array.isArray(d.criteria)) {
                 scoringTxt = ` | Analytic rubric: ${d.criteria.map(c => `${c.name} (${c.points} pts)`).join(', ')}`;
             }
-            return `Item ${idx + 1}${d.title ? ` (${cleanText(d.title)})` : ''}: ${instTxt} — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}${scoringTxt}`;
+            return `Item ${idx + 1} [${(it.itemType === 'essay' || it.itemType === 'essay_open_ended') ? 'Essay' : 'Written Exam Task'}${d.title ? `: ${cleanText(d.title)}` : ''}]: ${instTxt} — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}${scoringTxt}`;
         }
         if (it.itemType === 'matching') {
             const pairs = Array.isArray(d.pairs) ? d.pairs.map(p => `${p.prompt} -> ${p.answer}`).join('; ') : '';
-            return `Q${idx + 1} [matching]: "${cleanText(it.instruction)}" (${pairs}) — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}`;
+            return `Item ${idx + 1} [matching]: "${cleanText(it.instruction)}" (${pairs}) — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}`;
         }
         if (it.itemType === 'enumeration') {
             const ans = Array.isArray(d.answers) ? d.answers.join(', ') : '';
-            return `Q${idx + 1} [enumeration]: "${cleanText(it.instruction)}" [Answers: ${ans}] — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}`;
+            return `Item ${idx + 1} [enumeration]: "${cleanText(it.instruction)}" [Answers: ${ans}] — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}`;
         }
-        return `Q${idx + 1} [${it.itemType || 'objective'}${d.tfModified ? '/modified' : ''}]: "${cleanText(it.instruction)}" — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}`;
+        if (it.itemType === 'multiple_choice') {
+            const choices = Array.isArray(d.choices) ? d.choices.filter(Boolean).map((c, ci) => `${['A', 'B', 'C', 'D', 'E', 'F'][ci] || ci + 1}. ${truncateWords(c, 40)}`).join(' | ') : '';
+            const keyTxt = d.answerKey ? ` [Key: ${d.answerKey}]` : '';
+            return `Item ${idx + 1} [multiple_choice]: "${cleanText(it.instruction)}"${choices ? ` (${choices})` : ''}${keyTxt} — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}`;
+        }
+        if (it.itemType === 'true_false') {
+            const corrTxt = d.tfModified && d.answerKey === 'False' && d.correction ? `, Correction: ${cleanText(d.correction)}` : '';
+            return `Item ${idx + 1} [${d.tfModified ? 'modified_true_false' : 'true_false'}]: "${cleanText(it.instruction)}" [Key: ${d.answerKey || 'None'}${corrTxt}] — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}`;
+        }
+        if (it.itemType === 'identification') {
+            const acc = Array.isArray(d.acceptedAnswers) && d.acceptedAnswers.length > 0 ? d.acceptedAnswers.join(' / ') : (d.answerKey || '');
+            return `Item ${idx + 1} [identification]: "${cleanText(it.instruction)}"${acc ? ` [Accepted: ${acc}]` : ''} — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}`;
+        }
+        return `Item ${idx + 1} [${it.itemType || 'objective'}]: "${cleanText(it.instruction)}" — ${it.points || 0} pts, Tagged: ${it.cognitiveLevel || 'None'}`;
     });
 
     const outputContextBlock = outputSpec && (outputSpec.title || outputSpec.instructions)
@@ -1635,14 +1812,14 @@ ${itemSummaryLines.join('\n')}
 
 EVALUATE THESE 5 CATEGORIES ("aligned", "warning", or "mismatch") and provide a 1-line rationale (<= 12 words) in "categoryNotes" for EVERY category:
 1. "co": Do the items genuinely assess ${co}?
-2. "ilo": Do they directly measure ${ilo} with complete, unambiguous, student-ready prompts/criteria?
+2. "ilo": Do they directly measure ${ilo} with complete, unambiguous, student-ready prompts/criteria (and accurate answer keys/choices where shown)?
 3. "topics": Are they grounded in the 1–3 CO topics most relevant to ${ilo}?${referenceBlock ? ' Is their content consistent with the matching chapters of the course references (flag content that contradicts them or is outside them)?' : ''}
 4. "bloom": Does each item's actual phrasing match its tagged Bloom's level and [${allowedLevels.join(', ')}]? (If flagging a bloom mismatch, detectedBloom MUST differ from taggedBloom.)
-5. "scoring": Are individual item point weights and rubric criterion weights proportionate to cognitive complexity and core CO/ILO mastery (fair, clear, measurable)? Do NOT comment on total ILO point allocation, missing/remaining points, or exceeded targets (handled separately by deterministic UI rules).
+5. "scoring": Check BOTH (a) clear, fair rubric/point structure AND (b) realistic effort-to-points proportionality — flag if a low-point written exam item (e.g., 5–12 pts) demands unrealistic project-scale work like building a full app or giving a live presentation, OR if high points are given for a trivial 1-line recall question. Do NOT comment on total ILO point allocation sums (handled separately by the UI).
 
 CRITICAL COMPLETENESS & ANTI-RUBBER-STAMP RULES:
-- Inspect EVERY question, task, and rubric criterion word-for-word for truncation, cut-off sentences, grammar breaks, placeholder/gibberish text, or missing requirements.
-- If ANY item instruction is cut off mid-sentence or mid-word, incomplete, or too vague for a student to answer, you MUST mark "ilo" as "mismatch" (and "bloom" as "warning" if the cognitive action is unclear) and include a finding naming that exact item (e.g., Q1, Item 1, or Criterion 1).
+- Inspect EVERY question, task, answer key, and rubric criterion word-for-word for truncation, cut-off sentences, grammar breaks, placeholder/gibberish text, or missing requirements.
+- If ANY item instruction is cut off mid-sentence or mid-word, incomplete, or too vague for a student to answer, you MUST mark "ilo" as "mismatch" (and "bloom" as "warning" if the cognitive action is unclear) and include a finding naming that exact item (e.g., Item 1 or Criterion 1).
 
 CONCISENESS & TONE RULES:
 - WRITE FOR TEACHERS, NOT DEVELOPERS: Use plain, natural academic language. NEVER use programming or technical jargon like "string", "strings", "JSON", "null", "array", "object", "field", or "mapping".
@@ -1671,7 +1848,7 @@ Return strictly valid JSON:
   "findings": [
     {
       "category": "co | ilo | topics | bloom | scoring",
-      "target": "Q1 or Item 1 or Criterion 1",
+      "target": "Item 1 or Criterion 1",
       "severity": "warning | info",
       "taggedBloom": "Applying or null",
       "detectedBloom": "Remembering or null",
@@ -1723,40 +1900,58 @@ Return strictly valid JSON:
         };
     }
 
-    const fallback = runFallbackAlignmentCheck({ ilo, targetPoints, items: builderItems });
+    const fallback = runFallbackAlignmentCheck({ ilo, targetPoints, allowedLevels, items: builderItems });
     return {
         ...fallback,
         parsedFiles: [],
-        categoryNotes: normalizeCategoryNotes(null, fallback.categories, fallback.findings)
+        categoryNotes: normalizeCategoryNotes(fallback.categoryNotes, fallback.categories, fallback.findings)
     };
 }
 
-function applyDeterministicGuards({ result, allItems }) {
+function applyDeterministicGuards({ result, allItems, allowedLevels = [] }) {
     const categories = { ...result.categories };
     const categoryNotes = { ...(result.categoryNotes || {}) };
     const findings = [...(result.findings || [])];
+    const safeAllowed = Array.isArray(allowedLevels) ? allowedLevels.filter(Boolean) : [];
 
     const builderItems = allItems.filter(i => i.source === 'builder');
 
-    // Guard against truncated, cut-off, or blank instructions even if AI was overly lenient.
+    // Guard against truncated/incomplete instructions AND disallowed Bloom's tags even if AI was overly lenient.
     let builderIdx = 0;
     for (const item of builderItems) {
         builderIdx += 1;
-        if (item.modeBucket === 'output' || item.itemType === 'output_criterion') continue;
-        const incompleteReason = detectIncompleteInstruction(item);
-        if (incompleteReason) {
-            const label = isOpenEndedItemType(item.itemType) ? `Item ${builderIdx}` : `Q${builderIdx}`;
-            categories.ilo = 'mismatch';
-            categoryNotes.ilo = `${label}: ${incompleteReason}`;
-            if (!findings.some(f => f.category === 'ilo' && f.target === label)) {
+        const isOutCrit = item.modeBucket === 'output' || item.itemType === 'output_criterion';
+        const label = isOutCrit ? `Criterion ${builderIdx}` : `Item ${builderIdx}`;
+        if (!isOutCrit) {
+            const incompleteReason = detectIncompleteInstruction(item);
+            if (incompleteReason) {
+                categories.ilo = 'mismatch';
+                categoryNotes.ilo = `${label}: ${incompleteReason}`;
+                if (!findings.some(f => f.category === 'ilo' && f.target === label)) {
+                    findings.unshift({
+                        category: 'ilo',
+                        target: label,
+                        severity: 'warning',
+                        taggedBloom: item.cognitiveLevel || null,
+                        detectedBloom: null,
+                        message: incompleteReason,
+                        suggestion: 'Complete the instruction so students have a clear, self-contained prompt.'
+                    });
+                }
+            }
+        }
+        if (safeAllowed.length > 0 && item.cognitiveLevel && !safeAllowed.includes(item.cognitiveLevel)) {
+            categories.bloom = 'mismatch';
+            categoryNotes.bloom = `${label} uses ${item.cognitiveLevel} (allowed: ${safeAllowed.join(', ')}).`;
+            if (!findings.some(f => f.category === 'bloom' && f.target === label)) {
                 findings.unshift({
-                    category: 'ilo',
+                    category: 'bloom',
                     target: label,
                     severity: 'warning',
-                    taggedBloom: item.cognitiveLevel || null,
-                    detectedBloom: null,
-                    message: incompleteReason,
-                    suggestion: 'Complete the instruction so students have a clear, self-contained prompt.'
+                    taggedBloom: item.cognitiveLevel,
+                    detectedBloom: safeAllowed[safeAllowed.length - 1] || null,
+                    message: `${label} is tagged ${item.cognitiveLevel}, outside allowed levels (${safeAllowed.join(', ')}).`,
+                    suggestion: `Change ${label} to one of: ${safeAllowed.join(', ')}.`
                 });
             }
         }
@@ -2007,7 +2202,8 @@ router.post('/check-alignment', async (req, res) => {
 
         const guarded = applyDeterministicGuards({
             result: baseAgg,
-            allItems: safeItems
+            allItems: safeItems,
+            allowedLevels
         });
 
         const finalResult = {
@@ -2168,7 +2364,7 @@ router.post('/check-tos-alignment', async (req, res) => {
 IMPORTANT FAIRNESS & CLARITY RULES:
 - [Uploaded File Section Summary] lines are brief labels summarizing sections inside an attached exam/rubric PDF. Do NOT flag a section summary just because it is brief — ONLY flag it if the section's topic or Bloom's tag clearly contradicts the ILO or CO.
 - CRITICAL COMPLETENESS RULE: For in-app questions and tasks, inspect instructions carefully. If ANY instruction is cut off mid-sentence/mid-word, incomplete, or too vague for a student to answer, you MUST mark that ILO as "mismatch", include "ilo" in "flaggedCategories", and explain which item is incomplete.
-- Do NOT flag or comment on total ILO point allocation sums (already verified before submit). For "scoring", check only whether individual point weights look unreasonable.
+- Do NOT flag or comment on total ILO point allocation sums (already verified before submit). For "scoring", check BOTH fair rubric/point structure AND realistic effort-to-points proportionality (e.g., flag if a 5–12 pt written exam task demands a full software build or live presentation, or if high points are given for a trivial 1-line recall item).
 - Write clear, plain-English "note" explanations for college teachers (1 sentence, <= 22 words). NEVER use developer or programming jargon such as "string", "strings", "JSON", "null", "array", "object", "field", "mapping", or "mapped".
 - Only include categories in "flaggedCategories" if status is "warning" or "mismatch" (empty [] when aligned).${anyRefs ? `
 - For "topics", also check that in-app content is consistent with the matching chapters of the listed Course References.` : ''}
@@ -2250,17 +2446,27 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
                     ? r.flaggedCategories.map(c => normalizeCategory(c)).filter((v, i, a) => a.indexOf(v) === i)
                     : [];
                 let note = cleanText(r.note || (status === 'aligned' ? 'Aligned across all 5 categories.' : ''));
+                const entryAllowed = Array.isArray(entry.allowedCognitiveLevels) ? entry.allowedCognitiveLevels.filter(Boolean) : [];
 
-                const builderList = (entry.items || []).filter(i => i.source === 'builder' && i.modeBucket !== 'output' && i.itemType !== 'output_criterion');
+                const builderList = (entry.items || []).filter(i => i.source === 'builder');
                 let bIdx = 0;
                 for (const b of builderList) {
                     bIdx += 1;
-                    const inc = detectIncompleteInstruction(b);
-                    if (inc) {
-                        const lbl = isOpenEndedItemType(b.itemType) ? `Item ${bIdx}` : `Item ${bIdx}`;
+                    const isOutCrit = b.modeBucket === 'output' || b.itemType === 'output_criterion';
+                    const lbl = isOutCrit ? `Criterion ${bIdx}` : `Item ${bIdx}`;
+                    if (!isOutCrit) {
+                        const inc = detectIncompleteInstruction(b);
+                        if (inc) {
+                            status = 'mismatch';
+                            if (!flagged.includes('ilo')) flagged.push('ilo');
+                            note = `${lbl}: ${inc}`;
+                            break;
+                        }
+                    }
+                    if (entryAllowed.length > 0 && b.cognitiveLevel && !entryAllowed.includes(b.cognitiveLevel)) {
                         status = 'mismatch';
-                        if (!flagged.includes('ilo')) flagged.push('ilo');
-                        note = `${lbl}: ${inc}`;
+                        if (!flagged.includes('bloom')) flagged.push('bloom');
+                        note = `${lbl} uses ${b.cognitiveLevel}, outside allowed levels (${entryAllowed.join(', ')}).`;
                         break;
                     }
                 }
@@ -2286,6 +2492,7 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
             const r = runFallbackAlignmentCheck({
                 ilo: entry.ilo,
                 targetPoints: entry.targetPoints || 0,
+                allowedLevels: entry.allowedCognitiveLevels || [],
                 items: entry.items || []
             });
             const flagged = CATEGORIES.filter(c => r.categories[c] !== 'aligned');
@@ -2294,19 +2501,18 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
                 ilo: entry.ilo,
                 status: r.overallStatus,
                 flaggedCategories: flagged,
-                note: r.findings[0]?.message || 'Aligned across all 5 categories.'
+                note: r.findings[0]?.message || 'AI check unavailable — verify CO/ILO/topic alignment manually.'
             };
         });
         await persistTosCheckResults(results, 'heuristic-fallback');
         const anyMismatch = results.some(r => r.status === 'mismatch');
-        const anyWarn = results.some(r => r.status === 'warning');
         return res.json({
             demoMode: true,
             model: 'heuristic-fallback',
-            overallStatus: anyMismatch ? 'mismatch' : anyWarn ? 'warning' : 'aligned',
-            summary: anyMismatch || anyWarn
-                ? 'Some ILOs have advisory alignment notes.'
-                : 'All ILOs passed the 5-category alignment check.',
+            overallStatus: anyMismatch ? 'mismatch' : 'warning',
+            summary: anyMismatch
+                ? 'AI check unavailable — deterministic completeness or Bloom issues found.'
+                : 'AI check temporarily unavailable — basic completeness and Bloom checks passed; verify content alignment manually.',
             results
         });
     } catch (err) {

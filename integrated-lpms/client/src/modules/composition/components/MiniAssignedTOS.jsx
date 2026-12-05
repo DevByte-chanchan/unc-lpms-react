@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePeriod, useTermFilter } from '../../../shared/period.jsx';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Edit, Lock, AlertTriangle } from 'react-feather';
+import { ChevronRight, ChevronDown, ChevronUp, Edit, Lock, AlertTriangle, Download } from 'react-feather';
 import DashPanelHeader from './DashPanelHeader.jsx';
 import styles from '../styles/Dashboard.module.sass';
 import { useCurrentUser } from '../services/currentUser.jsx';
 import { fetchCourses as fetchTosCourses } from '../../tos-composition/services/api.js';
+import DocumentViewerModal from '../../tos-composition/components/DocumentViewerModal.jsx';
+import { buildTosExportFiles, revokeExportFiles } from '../../tos-composition/utils/exportTos.js';
 import { shortDate } from '../../../shared/table/DataTable.jsx';
 import { isDeadlineOverdue, toManilaDay } from '../../../shared/deadlines.js';
 
@@ -14,6 +16,142 @@ const formatDate = (dateString) => {
     const d = new Date(dateString);
     if (isNaN(d.getTime())) return '-';
     return d.toISOString().split('T')[0];
+};
+
+const MiniTosCard = ({ row, onOpen, onExport, exportingId }) => {
+    const [expanded, setExpanded] = useState(false);
+    const isDraft = row.status === 'DRAFT';
+    const isApproved = row.status === 'APPROVED';
+    const hasDetails = !isDraft;
+    const dueLabel = row.deadlineDate ? shortDate(row.deadlineDate) : '';
+    const reviewerRoleLabel = row.reviewerRole === 'dean' ? 'Dean' : 'Program Head';
+    const reviewerName = row.reviewerName || (row.reviewerRole === 'dean' ? row.deanName : row.programHeadName) || 'Reviewer';
+
+    return (
+        <div className={styles.miniCard}>
+            <div className={styles.miniCardMain}>
+                <div className={styles.miniCardHeader}>
+                    <div className={styles.miniCodeBadgeGroup}>
+                        <span className={styles.miniCardCode}>{row.code}</span>
+                        {row.isOverdue && (
+                            <span
+                                className={styles.miniOverduePill}
+                                title={dueLabel ? `Due ${dueLabel}` : 'Overdue'}
+                            >
+                                <AlertTriangle size={10} aria-hidden="true" />
+                                Overdue
+                            </span>
+                        )}
+                    </div>
+                    <span className={styles.miniCardDate}>{row.displayDate}</span>
+                </div>
+                <div className={styles.miniCardTitle} title={row.name}>
+                    {row.name}
+                </div>
+                <div className={styles.miniCardFooter}>
+                    <div className={styles.miniCardActionsGroup}>
+                        {row.status === 'DRAFT' && row.locked ? (
+                            <button
+                                type="button"
+                                className={styles.miniActionBtn}
+                                disabled
+                                title={row.lockReason}
+                                style={{ opacity: 0.65 }}
+                            >
+                                <Lock size={12} /> Locked
+                            </button>
+                        ) : row.status === 'DRAFT' ? (
+                            <button
+                                type="button"
+                                className={styles.miniActionBtn}
+                                onClick={() => onOpen(row)}
+                            >
+                                Compose <ChevronRight size={13} />
+                            </button>
+                        ) : row.status === 'RETURNED' ? (
+                            <button
+                                type="button"
+                                className={styles.miniActionBtn}
+                                onClick={() => onOpen(row)}
+                            >
+                                Update <Edit size={13} />
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                className={styles.miniActionBtn}
+                                onClick={() => onOpen(row)}
+                            >
+                                View <ChevronRight size={13} />
+                            </button>
+                        )}
+                        {isApproved && typeof onExport === 'function' && (
+                            <button
+                                type="button"
+                                className={styles.miniActionBtn}
+                                title="Export Table of Specifications"
+                                disabled={exportingId !== null}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    onExport(row);
+                                }}
+                            >
+                                {exportingId === row.pcOfferingId ? 'Exporting…' : 'Export'}
+                                <Download size={12} />
+                            </button>
+                        )}
+                    </div>
+                    {hasDetails && (
+                        <button
+                            type="button"
+                            className={styles.toggleDetailsBtn}
+                            onClick={() => setExpanded((v) => !v)}
+                            title={expanded ? 'Hide Details' : 'Show Details'}
+                            aria-expanded={expanded}
+                        >
+                            {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {hasDetails && expanded && (
+                <div className={styles.cardDetails}>
+                    <div className={styles.detailsContent}>
+                        <div className={styles.detailRow}>
+                            <span style={{ fontWeight: 400 }}>Submitted</span>
+                            <span>{formatDate(row.midtermTos?.submittedAt)}</span>
+                        </div>
+                        {row.deadline && (
+                            <div className={styles.detailRow}>
+                                <span style={{ fontWeight: 400 }}>Due Date</span>
+                                <span>{formatDate(row.deadline)}</span>
+                            </div>
+                        )}
+                        <div className={styles.detailRowApprover}>
+                            <div className={styles.approverTitle}>{reviewerRoleLabel} · {reviewerName}</div>
+                            <div className={styles.approverDates}>
+                                {row.status === 'APPROVED' && (
+                                    <div>Approved: {formatDate(row.midtermTos?.approvedAt || row.midtermTos?.submittedAt)}</div>
+                                )}
+                                {row.status === 'RETURNED' && (
+                                    <>
+                                        <div>Returned: {formatDate(row.midtermTos?.returnedAt || row.midtermTos?.submittedAt)}</div>
+                                        {row.midtermOpenComments > 0 && (
+                                            <div>{row.midtermOpenComments} open {row.midtermOpenComments === 1 ? 'comment' : 'comments'}</div>
+                                        )}
+                                    </>
+                                )}
+                                {row.status === 'PENDING' && (
+                                    <div className={styles.pendingText}>Pending review</div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
 };
 
 const MiniAssignedTOS = () => {
@@ -30,6 +168,43 @@ const MiniAssignedTOS = () => {
     const [selectedStatus, setSelectedStatus] = useState('DRAFT');
     const [tosRows, setTosRows] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [docFile, setDocFile] = useState(null);
+    const [exportingId, setExportingId] = useState(null);
+    const docFileRef = useRef(null);
+    docFileRef.current = docFile;
+
+    useEffect(() => () => { revokeExportFiles(docFileRef.current); }, []);
+
+    const closeDoc = () => {
+        setDocFile((f) => { revokeExportFiles(f); return null; });
+    };
+
+    const handleExport = async (row) => {
+        if (exportingId !== null) return;
+        setExportingId(row.pcOfferingId);
+        try {
+            const tos = row.midtermTos;
+            const file = await buildTosExportFiles({
+                row,
+                pcOfferingId: row.pcOfferingId,
+                courseCode: row.code,
+                courseName: row.name,
+                period: 'Midterm',
+                semester: row.semester || currentPeriod?.semester || '1st Semester',
+                schoolYear: row.schoolYear || currentPeriod?.school_year || '',
+                yearLevel: row.yearLevel,
+                instructorName: row.instructor || user?.name,
+                approverName: row.reviewerName,
+                submittedAt: tos?.submittedAt,
+                approvedAt: tos?.approvedAt,
+            });
+            setDocFile(file);
+        } catch (err) {
+            console.error('Failed to export TOS:', err);
+        } finally {
+            setExportingId(null);
+        }
+    };
 
     const isDefaultCurrentTerm = !termFilter.isPastTerm;
     const isPastYear = termFilter.isPastTerm;
@@ -142,70 +317,15 @@ const MiniAssignedTOS = () => {
                     <div className={styles.emptyState}>Loading assigned table of specifications...</div>
                 ) : filteredRows.length > 0 ? (
                     <div className={styles.miniGridContainer}>
-                        {filteredRows.map((row) => {
-                            const dueLabel = row.deadlineDate ? shortDate(row.deadlineDate) : '';
-                            return (
-                            <div key={row.pcOfferingId} className={styles.miniCard}>
-                                <div className={styles.miniCardMain}>
-                                    <div className={styles.miniCardHeader}>
-                                        <div className={styles.miniCodeBadgeGroup}>
-                                            <span className={styles.miniCardCode}>{row.code}</span>
-                                            {row.isOverdue && (
-                                                <span
-                                                    className={styles.miniOverduePill}
-                                                    title={dueLabel ? `Due ${dueLabel}` : 'Overdue'}
-                                                >
-                                                    <AlertTriangle size={10} aria-hidden="true" />
-                                                    Overdue
-                                                </span>
-                                            )}
-                                        </div>
-                                        <span className={styles.miniCardDate}>{row.displayDate}</span>
-                                    </div>
-                                    <div className={styles.miniCardTitle} title={row.name}>
-                                        {row.name}
-                                    </div>
-                                    <div className={styles.miniCardFooter}>
-                                        {row.status === 'DRAFT' && row.locked ? (
-                                            <button
-                                                type="button"
-                                                className={styles.miniActionBtn}
-                                                disabled
-                                                title={row.lockReason}
-                                                style={{ opacity: 0.65 }}
-                                            >
-                                                <Lock size={12} /> Locked
-                                            </button>
-                                        ) : row.status === 'DRAFT' ? (
-                                            <button
-                                                type="button"
-                                                className={styles.miniActionBtn}
-                                                onClick={() => openTos(row)}
-                                            >
-                                                Compose <ChevronRight size={13} />
-                                            </button>
-                                        ) : row.status === 'RETURNED' ? (
-                                            <button
-                                                type="button"
-                                                className={styles.miniActionBtn}
-                                                onClick={() => openTos(row)}
-                                            >
-                                                Update <Edit size={13} />
-                                            </button>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                className={styles.miniActionBtn}
-                                                onClick={() => openTos(row)}
-                                            >
-                                                View <ChevronRight size={13} />
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                            );
-                        })}
+                        {filteredRows.map((row) => (
+                            <MiniTosCard
+                                key={row.pcOfferingId}
+                                row={row}
+                                onOpen={openTos}
+                                onExport={handleExport}
+                                exportingId={exportingId}
+                            />
+                        ))}
                     </div>
                 ) : (
                     <div className={styles.emptyState}>
@@ -213,6 +333,13 @@ const MiniAssignedTOS = () => {
                     </div>
                 )}
             </div>
+            {docFile && (
+                <DocumentViewerModal
+                    file={docFile}
+                    kind="Table of Specifications"
+                    onClose={closeDoc}
+                />
+            )}
         </section>
     );
 };

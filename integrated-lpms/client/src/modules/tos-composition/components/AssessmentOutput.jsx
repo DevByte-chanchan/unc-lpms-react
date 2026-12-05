@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { ExternalLink, Download, ChevronDown, ChevronRight, FileText, Link2, Sliders, Loader } from "react-feather";
+import { ExternalLink, Download, ChevronDown, ChevronRight, FileText, Link2, Sliders, Loader, AlertTriangle, Check } from "react-feather";
 import layout from "../styles/TosPreview.module.sass";
+import aiStyles from "../styles/AiAssistant.module.sass";
 import { fetchAttachments, fetchAlignmentResults, ACTIVE_PERIOD } from "../services/api.js";
 import { downloadIloInAppPdf, downloadFullAssessmentPdf } from "../utils/exportTos.js";
 import AttachmentPreviewModal, { canPreviewFile, getNewTabUrl } from "./AttachmentPreviewModal.jsx";
@@ -12,6 +13,12 @@ import {
 } from "../utils/assessmentTool.js";
 import { getIloEffectiveMode } from "../utils/bloomUtils.js";
 import { getScaleLabels, normalizeCriteriaLevels, getRubricPointBandList, resolveScaleHeaders } from "../utils/localAlignment.js";
+import {
+    ALIGNMENT_TAG_LABELS,
+    buildFindingCommentDraft,
+    resolveFindingTarget,
+    isTargetFindingCommented
+} from "../utils/alignmentComment.js";
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
@@ -183,6 +190,9 @@ export default function AssessmentOutput({
     onOutputSectionClick = null,
     attachments: propAttachments = null,
     enableAiCheck = false,
+    canCommentFromAlignment = false,
+    openComments = [],
+    onCommentFromAlignment = null,
     allowDownload = false,
     allowInAppDownload = false,
     semester = '',
@@ -375,7 +385,51 @@ export default function AssessmentOutput({
         return () => { cancelled = true; };
     }, [enableAiCheck, pcOfferingId, courseCode, activePeriod, outcomeData]);
 
-    const renderObjectiveRow = (row, qNum, co, ilo) => {
+    const renderAlignFlags = (flags) => {
+        if (!enableAiCheck || !canCommentFromAlignment || !onCommentFromAlignment || !Array.isArray(flags) || flags.length === 0) {
+            return null;
+        }
+        return flags.map((entry, idx) => {
+            const cat = entry.finding?.category || 'ilo';
+            const catLabel = ALIGNMENT_TAG_LABELS[cat] || 'Alignment';
+            const isCommented = isTargetFindingCommented({
+                resolvedTarget: entry.resolvedTarget,
+                category: cat,
+                openComments,
+                co: entry.co,
+                ilo: entry.ilo
+            });
+            const isMismatch = entry.severity === 'mismatch';
+            const tipMsg = String(entry.finding?.message || '').trim();
+            const titleText = isCommented
+                ? `${catLabel} already commented — click to draft another comment`
+                : `${tipMsg ? `${tipMsg} — ` : ''}Click to draft a ${catLabel} review comment`;
+            return (
+                <button
+                    key={`${cat}-${idx}`}
+                    type="button"
+                    className={`${aiStyles.itemAlignFlagBtn} ${isCommented ? aiStyles.itemAlignFlagDone : (isMismatch ? aiStyles.itemAlignFlagMismatch : '')}`}
+                    title={titleText}
+                    onClick={e => {
+                        e.stopPropagation();
+                        onCommentFromAlignment({
+                            resolvedTarget: entry.resolvedTarget,
+                            finding: entry.finding,
+                            category: cat,
+                            draft: buildFindingCommentDraft(entry.finding),
+                            co: entry.co,
+                            ilo: entry.ilo
+                        });
+                    }}
+                >
+                    {isCommented ? <Check size={10} /> : <AlertTriangle size={10} />}
+                    <span>{catLabel}</span>
+                </button>
+            );
+        });
+    };
+
+    const renderObjectiveRow = (row, qNum, co, ilo, alignFlags = []) => {
         const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(row.id);
         const rowClass = `${layout.aoDocItem}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`;
         const details = row.details || {};
@@ -409,6 +463,7 @@ export default function AssessmentOutput({
                         {row.cognitiveLevel && (
                             <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>{row.cognitiveLevel}</span>
                         )}
+                        {renderAlignFlags(alignFlags)}
                     </div>
                     <span className={layout.aoDocPts}>{ptsNum} {ptsNum === 1 ? 'pt' : 'pts'}</span>
                 </div>
@@ -488,7 +543,7 @@ export default function AssessmentOutput({
         );
     };
 
-    const renderTaskRow = (row, tNum, taskList, co, ilo) => {
+    const renderTaskRow = (row, tNum, taskList, co, ilo, alignFlags = []) => {
         const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(row.id);
         const rowClass = `${layout.aoDocItem}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`;
         const details = row.details || {};
@@ -506,7 +561,7 @@ export default function AssessmentOutput({
         const ptsNum = Number(row.points) || 0;
 
         const methodBadgeLabel = refTaskIdx >= 0
-            ? `Shared rubric (Task ${refTaskIdx + 1})`
+            ? `Shared rubric (Item ${refTaskIdx + 1})`
             : scoringMethod === 'holistic'
                 ? 'Holistic rubric'
                 : scoringMethod === 'rubric_file'
@@ -537,6 +592,7 @@ export default function AssessmentOutput({
                         {row.cognitiveLevel && (
                             <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>{row.cognitiveLevel}</span>
                         )}
+                        {renderAlignFlags(alignFlags)}
                     </div>
                     <span className={layout.aoDocPts}>{ptsNum} {ptsNum === 1 ? 'pt' : 'pts'}</span>
                 </div>
@@ -553,7 +609,7 @@ export default function AssessmentOutput({
 
                     {refTaskIdx >= 0 ? (
                         <div style={{ fontSize: 12, color: '#4338CA', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                            <Link2 size={12} /> Uses scoring rubric from Task {refTaskIdx + 1}
+                            <Link2 size={12} /> Uses scoring rubric from Item {refTaskIdx + 1}
                         </div>
                     ) : scoringMethod === 'analytic' && criteria.length > 0 ? (
                         <div className={layout.aoSubTable}>
@@ -687,6 +743,100 @@ export default function AssessmentOutput({
             return (q.iloId && outIdSet.has(Number(q.iloId))) || (q.co && q.ilo && outCoIloSet.has(`${q.co}|${q.ilo}`));
         });
     }, [questions, outputIlos]);
+
+    const alignmentFlagMaps = useMemo(() => {
+        const byItemId = {};
+        const byFileId = {};
+        const byOutputSection = { instructions: [], rubric: [] };
+        if (!enableAiCheck || !canCommentFromAlignment) {
+            return { byItemId, byFileId, byOutputSection };
+        }
+        const pushDedup = (arr, entry) => {
+            const cat = entry.finding?.category || 'ilo';
+            const existing = arr.find(x => (x.finding?.category || 'ilo') === cat);
+            if (!existing) {
+                arr.push(entry);
+            } else if (existing.severity !== 'mismatch' && entry.severity === 'mismatch') {
+                existing.severity = 'mismatch';
+                existing.finding = entry.finding;
+            }
+        };
+
+        (writtenOutcomeData || []).forEach(co => {
+            (co.ilos || []).forEach(ilo => {
+                const iloKey = `${co.co}|${ilo.id}`;
+                const res = alignmentByIlo[iloKey]?.result;
+                if (!res || !Array.isArray(res.findings) || res.findings.length === 0) return;
+                const iloBuilderItems = (questions || []).filter(q =>
+                    q.source === 'builder' &&
+                    (q.modeBucket || 'written') !== 'output' &&
+                    q.itemType !== 'output_criterion' &&
+                    ((q.co === co.co && q.ilo === ilo.id) ||
+                        (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId)))
+                );
+                const iloFiles = (attachments || []).filter(a =>
+                    (a.modeBucket || 'written') !== 'output' &&
+                    Number(a.iloId) === Number(ilo.iloDbId) &&
+                    (!a.role || a.role === 'assessment')
+                );
+                res.findings.forEach(f => {
+                    if (!f || f.severity === 'info') return;
+                    const resolvedTarget = resolveFindingTarget({
+                        finding: f,
+                        co,
+                        ilo,
+                        iloBuilderItems,
+                        iloFiles,
+                        outputCriteria,
+                        outputSpec,
+                        outcomeData
+                    });
+                    const catStatus = res.categories?.[f.category];
+                    const severity = catStatus === 'mismatch' || f.severity === 'mismatch' ? 'mismatch' : 'warning';
+                    const entry = { finding: f, resolvedTarget, severity, co, ilo };
+                    if (resolvedTarget.kind === 'row' && resolvedTarget.row) {
+                        const k = String(resolvedTarget.row.id);
+                        if (!byItemId[k]) byItemId[k] = [];
+                        pushDedup(byItemId[k], entry);
+                    } else if (resolvedTarget.kind === 'file' && resolvedTarget.att) {
+                        const k = String(resolvedTarget.att.id);
+                        if (!byFileId[k]) byFileId[k] = [];
+                        pushDedup(byFileId[k], entry);
+                    }
+                });
+            });
+        });
+
+        (outputIlos || []).forEach(ilo => {
+            const iloKey = `${ilo.co}|${ilo.id}`;
+            const res = alignmentByIlo[iloKey]?.result;
+            if (!res || !Array.isArray(res.findings) || res.findings.length === 0) return;
+            const coObj = (outcomeData || []).find(c => c.co === ilo.co) || { co: ilo.co, dbId: ilo.coDbId };
+            res.findings.forEach(f => {
+                if (!f || f.severity === 'info') return;
+                const resolvedTarget = resolveFindingTarget({
+                    finding: f,
+                    co: coObj,
+                    ilo,
+                    outputCriteria,
+                    outputSpec,
+                    outcomeData
+                });
+                const catStatus = res.categories?.[f.category];
+                const severity = catStatus === 'mismatch' || f.severity === 'mismatch' ? 'mismatch' : 'warning';
+                const entry = { finding: f, resolvedTarget, severity, co: coObj, ilo };
+                if (resolvedTarget.kind === 'row' && resolvedTarget.row) {
+                    const k = String(resolvedTarget.row.id);
+                    if (!byItemId[k]) byItemId[k] = [];
+                    pushDedup(byItemId[k], entry);
+                } else if (resolvedTarget.kind === 'output_section' && byOutputSection[resolvedTarget.outputSection]) {
+                    pushDedup(byOutputSection[resolvedTarget.outputSection], entry);
+                }
+            });
+        });
+
+        return { byItemId, byFileId, byOutputSection };
+    }, [enableAiCheck, canCommentFromAlignment, writtenOutcomeData, outputIlos, alignmentByIlo, questions, attachments, outputCriteria, outputSpec, outcomeData]);
 
     const renderUnifiedOutputBlock = () => {
         if (effectiveFormat === 'written' || outputIlos.length === 0) return null;
@@ -823,12 +973,54 @@ export default function AssessmentOutput({
                             const iloKey = `${ilo.co}|${ilo.id}`;
                             const alignState = alignmentByIlo[iloKey];
                             if (!alignState?.result || !alignmentOpenByIlo[iloKey]) return null;
+                            const coObj = outcomeData.find(c => c.co === ilo.co) || { co: ilo.co, dbId: ilo.coDbId };
+                            const handleCommentOutputFinding = canCommentFromAlignment && onCommentFromAlignment
+                                ? (finding) => {
+                                    const resolvedTarget = resolveFindingTarget({
+                                        finding,
+                                        co: coObj,
+                                        ilo,
+                                        outputCriteria,
+                                        outputSpec,
+                                        outcomeData
+                                    });
+                                    onCommentFromAlignment({
+                                        resolvedTarget,
+                                        finding,
+                                        category: finding?.category || 'ilo',
+                                        draft: buildFindingCommentDraft(finding),
+                                        co: coObj,
+                                        ilo
+                                    });
+                                }
+                                : null;
+                            const isOutputFindingCommented = canCommentFromAlignment
+                                ? (finding) => {
+                                    const resolvedTarget = resolveFindingTarget({
+                                        finding,
+                                        co: coObj,
+                                        ilo,
+                                        outputCriteria,
+                                        outputSpec,
+                                        outcomeData
+                                    });
+                                    return isTargetFindingCommented({
+                                        resolvedTarget,
+                                        category: finding?.category,
+                                        openComments,
+                                        co: coObj,
+                                        ilo
+                                    });
+                                }
+                                : null;
                             return (
                                 <AiAlignmentPanel
                                     key={`align-${iloKey}`}
                                     title={`${ilo.co} · ${ilo.id} Alignment Scorecard`}
                                     result={alignState.result}
                                     onClose={() => setAlignmentOpenByIlo(prev => ({ ...prev, [iloKey]: false }))}
+                                    onCommentFinding={handleCommentOutputFinding}
+                                    isFindingCommented={isOutputFindingCommented}
                                 />
                             );
                         })}
@@ -842,6 +1034,7 @@ export default function AssessmentOutput({
                                 )
                             );
                             const canSelectOutputSection = Boolean(addingComment && onOutputSectionClick);
+                            const instFlags = alignmentFlagMaps.byOutputSection.instructions;
                             return (
                                 <div
                                     data-output-section="instructions"
@@ -857,12 +1050,15 @@ export default function AssessmentOutput({
                                 >
                                     {canSelectOutputSection && (
                                         <div className={layout.aoOutputCommentHint}>
-                                            Output Instructions · Click to comment on instructions
+                                            Click to comment on {spec.title ? `"${spec.title}"` : 'this output assessment'}
                                         </div>
                                     )}
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                                        <div style={{ fontSize: 14.5, fontWeight: 700, color: '#111827', lineHeight: 1.4 }}>
-                                            {spec.title || 'Performance / Output Assessment'}
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                                            <div style={{ fontSize: 14.5, fontWeight: 700, color: '#111827', lineHeight: 1.4 }}>
+                                                {spec.title || 'Performance / Output Assessment'}
+                                            </div>
+                                            {renderAlignFlags(instFlags)}
                                         </div>
                                         <span className={layout.aoDocPts}>{totalOutPts} {totalOutPts === 1 ? 'pt' : 'pts'}</span>
                                     </div>
@@ -890,6 +1086,7 @@ export default function AssessmentOutput({
                                 )
                             );
                             const canSelectOutputSection = Boolean(addingComment && onOutputSectionClick);
+                            const rubricFlags = alignmentFlagMaps.byOutputSection.rubric;
                             return (
                                 <div
                                     data-output-section="rubric"
@@ -906,6 +1103,12 @@ export default function AssessmentOutput({
                                     {canSelectOutputSection && (
                                         <div className={layout.aoOutputCommentHint}>
                                             Scoring Rubric · Click here to comment on the whole rubric, or select a criterion below
+                                        </div>
+                                    )}
+                                    {rubricFlags.length > 0 && (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: 11.5, fontWeight: 600, color: '#4B5563' }}>Scoring Rubric:</span>
+                                            {renderAlignFlags(rubricFlags)}
                                         </div>
                                     )}
                                     {rubricAtt && (
@@ -931,6 +1134,7 @@ export default function AssessmentOutput({
                                                     const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(crit.id);
                                                     const coObj = outcomeData.find(c => c.co === crit.co) || { co: crit.co };
                                                     const iloObj = coObj.ilos?.find(i => i.id === crit.ilo) || { id: crit.ilo };
+                                                    const critFlags = alignmentFlagMaps.byItemId[String(crit.id)] || [];
                                                     return (
                                                         <div
                                                             key={crit.id}
@@ -953,9 +1157,16 @@ export default function AssessmentOutput({
                                                                 }
                                                             }}
                                                         >
-                                                            <strong style={{ color: '#111827', lineHeight: 1.45 }}>
-                                                                {d.criterionName || crit.instruction || `Criterion ${ci + 1}`}
-                                                            </strong>
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+                                                                <strong style={{ color: '#111827', lineHeight: 1.45 }}>
+                                                                    {d.criterionName || crit.instruction || `Criterion ${ci + 1}`}
+                                                                </strong>
+                                                                {critFlags.length > 0 && (
+                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                                                                        {renderAlignFlags(critFlags)}
+                                                                    </div>
+                                                                )}
+                                                            </div>
                                                             <span style={{ color: '#374151', lineHeight: 1.5 }}>{d.description || '—'}</span>
                                                             <span style={{ whiteSpace: 'nowrap', color: '#4B5563' }}>{crit.co} · {crit.ilo}</span>
                                                             <span style={{ color: '#4338CA', fontWeight: 600, whiteSpace: 'nowrap' }}>{crit.cognitiveLevel || '—'}</span>
@@ -980,6 +1191,7 @@ export default function AssessmentOutput({
                                                     const isRowActive = !!activeScope && activeScope.rowId !== undefined && String(activeScope.rowId) === String(crit.id);
                                                     const coObj = outcomeData.find(c => c.co === crit.co) || { co: crit.co };
                                                     const iloObj = coObj.ilos?.find(i => i.id === crit.ilo) || { id: crit.ilo };
+                                                    const critFlags = alignmentFlagMaps.byItemId[String(crit.id)] || [];
                                                     return (
                                                         <div
                                                             key={crit.id}
@@ -1012,6 +1224,7 @@ export default function AssessmentOutput({
                                                                             {crit.cognitiveLevel}
                                                                         </span>
                                                                     )}
+                                                                    {renderAlignFlags(critFlags)}
                                                                 </div>
                                                             </div>
                                                             {lvls.map((lv, li) => (
@@ -1217,6 +1430,45 @@ export default function AssessmentOutput({
                                                             title="Pre-Submission Alignment Check"
                                                             result={aiState.result}
                                                             onClose={() => setAlignmentOpenByIlo(prev => ({ ...prev, [iloKey]: false }))}
+                                                            onCommentFinding={canCommentFromAlignment && onCommentFromAlignment ? (finding) => {
+                                                                const resolvedTarget = resolveFindingTarget({
+                                                                    finding,
+                                                                    co,
+                                                                    ilo,
+                                                                    iloBuilderItems,
+                                                                    iloFiles,
+                                                                    outputCriteria,
+                                                                    outputSpec,
+                                                                    outcomeData
+                                                                });
+                                                                onCommentFromAlignment({
+                                                                    resolvedTarget,
+                                                                    finding,
+                                                                    category: finding?.category || 'ilo',
+                                                                    draft: buildFindingCommentDraft(finding),
+                                                                    co,
+                                                                    ilo
+                                                                });
+                                                            } : null}
+                                                            isFindingCommented={canCommentFromAlignment ? (finding) => {
+                                                                const resolvedTarget = resolveFindingTarget({
+                                                                    finding,
+                                                                    co,
+                                                                    ilo,
+                                                                    iloBuilderItems,
+                                                                    iloFiles,
+                                                                    outputCriteria,
+                                                                    outputSpec,
+                                                                    outcomeData
+                                                                });
+                                                                return isTargetFindingCommented({
+                                                                    resolvedTarget,
+                                                                    category: finding?.category,
+                                                                    openComments,
+                                                                    co,
+                                                                    ilo
+                                                                });
+                                                            } : null}
                                                         />
                                                     </div>
                                                 )}
@@ -1227,11 +1479,12 @@ export default function AssessmentOutput({
                                                     <div className={layout.fileCardsList}>
                                                         {iloBuilderItems.length > 0 && (
                                                             <div className={layout.aoDocList} data-co={co.co} data-ilo={ilo.id}>
-                                                                {iloBuilderItems.map((item, idx) =>
-                                                                    isOpenEndedItemType(item.itemType)
-                                                                        ? renderTaskRow(item, idx + 1, taskList, co, ilo)
-                                                                        : renderObjectiveRow(item, idx + 1, co, ilo)
-                                                                )}
+                                                                {iloBuilderItems.map((item, idx) => {
+                                                                    const itemFlags = alignmentFlagMaps.byItemId[String(item.id)] || [];
+                                                                    return isOpenEndedItemType(item.itemType)
+                                                                        ? renderTaskRow(item, idx + 1, iloBuilderItems, co, ilo, itemFlags)
+                                                                        : renderObjectiveRow(item, idx + 1, co, ilo, itemFlags);
+                                                                })}
                                                             </div>
                                                         )}
 
@@ -1240,6 +1493,7 @@ export default function AssessmentOutput({
                                                             const filePoints = fileRows.reduce((sum, r) => sum + (Number(r.points) || 0), 0);
                                                             const sizeStr = formatFileSize(att.size);
                                                             const canPreview = canPreviewFile(att.filename || att.filepath);
+                                                            const fileFlags = alignmentFlagMaps.byFileId[String(att.id)] || [];
 
                                                             const isFileActive = activeScope && !activeScope.rowId && !activeScope.assessmentItemId && (
                                                                 (activeScope.fileId && Number(activeScope.fileId) === Number(att.id)) ||
@@ -1271,6 +1525,7 @@ export default function AssessmentOutput({
                                                                             </svg>
                                                                             <span className={layout.fileName}>{att.filename}</span>
                                                                             {sizeStr && <span className={layout.fileSize}>{sizeStr}</span>}
+                                                                            {renderAlignFlags(fileFlags)}
                                                                         </div>
                                                                         <div className={layout.fileCardRight}>
                                                                             <span className={layout.filePointsChip}>{filePoints} pts</span>

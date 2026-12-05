@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Inbox, Search, Clock, Flag } from "react-feather";
+import { stripOutcomeBrackets } from '../../../shared/outcomeText.js';
 
 const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
     const [iloData, setIloData] = useState({ course: null, courseOutcomes: [], ilos: [] });
@@ -129,8 +130,8 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
     const filteredIlos = iloData.ilos.filter(ilo => {
         if (!searchTerm) return true;
         const matchLabel = ilo.entryLabel.toLowerCase().includes(lowerSearch);
-        const matchDesc = (ilo.description || '').toLowerCase().includes(lowerSearch);
-        const matchCoDesc = (ilo.coDescription || '').toLowerCase().includes(lowerSearch);
+        const matchDesc = stripOutcomeBrackets(ilo.description || '').toLowerCase().includes(lowerSearch);
+        const matchCoDesc = stripOutcomeBrackets(ilo.coDescription || '').toLowerCase().includes(lowerSearch);
         return matchLabel || matchDesc || matchCoDesc;
     });
 
@@ -228,7 +229,7 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
                                                     </div>
                                                     {courseOrientation.description && (
                                                         <div className={styles.kickoffDesc}>
-                                                            {courseOrientation.description}
+                                                            {stripOutcomeBrackets(courseOrientation.description)}
                                                         </div>
                                                     )}
                                                 </div>
@@ -307,7 +308,7 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
                                                 <div className={styles.coZoneBody}>
                                                     {co.description && (
                                                         <div className={styles.coDescription}>
-                                                            {co.description}
+                                                            {stripOutcomeBrackets(co.description)}
                                                         </div>
                                                     )}
 
@@ -326,7 +327,7 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
                                                                     </span>
                                                                 </div>
                                                                 <div className={styles.iloRefDesc}>
-                                                                    {ilo.description}
+                                                                    {stripOutcomeBrackets(ilo.description)}
                                                                 </div>
                                                             </div>
                                                         ))}

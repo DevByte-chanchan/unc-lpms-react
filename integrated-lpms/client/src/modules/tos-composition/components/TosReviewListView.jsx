@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-    ChevronRight, Download, Eye, Clock, RotateCcw,
+    ChevronRight, ChevronDown, ChevronUp, Download, Eye, Clock, RotateCcw,
     CircleCheck as CheckCircle, CircleX as XCircle, TriangleAlert as AlertTriangle,
-    FileWarning, Mail
+    FileWarning, CircleQuestionMark as HelpCircle
 } from 'lucide-react';
-// Match Instructor TOS page (PAGE-02 header, Muted Slate-Blue course pills, inline Overdue badges, clean grid/list).
+// Match Instructor TOS & Learning Plan Approval pages (PAGE-02 header, Muted Slate-Blue course pills, inline Overdue badges, expandable details).
 import styles from '../../composition/styles/CoursesTable.module.sass';
 import Page02Header from '../../composition/components/Page02Header.jsx';
 import TableScrollRegion from '../../submissions/components/TableScrollRegion.jsx';
@@ -13,7 +13,8 @@ import EmptyState from '../../submissions/components/EmptyState.jsx';
 import dt, { TwoLine, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import tos from '../styles/TosCourseList.module.sass';
 import { TosRowBadges } from './TosStatusBadges.jsx';
-import ConfirmModal from './ConfirmModal.jsx';
+
+const formatDate = (dateString) => (dateString ? shortDate(dateString) : '-');
 
 const EMPTY_ICON = {
     draft: <FileWarning size={22} strokeWidth={1.6} />,
@@ -48,12 +49,11 @@ export default function TosReviewListView({
     semester,
     exportingRowId,
     onExport,
-    onIssueNte = null,
 }) {
     const fit = useTableFit();
-    const [nteTarget, setNteTarget] = useState(null);
-    const [nteSending, setNteSending] = useState(false);
-    const [nteFeedback, setNteFeedback] = useState(null); // { tone: 'ok' | 'error', text: string }
+    const [popup, setPopup] = useState({ open: false, row: null });
+    const openPopup = (row) => setPopup({ open: true, row });
+    const closePopup = () => setPopup({ open: false, row: null });
 
     const isDraftTab = selectedStatus === 'draft';
     const dateHeader = isDraftTab
@@ -74,54 +74,13 @@ export default function TosReviewListView({
         if (isDraftTab) return row.deadline || '';
         return selectedStatus === 'pending' ? row.dateSubmitted : row.dateStatus;
     };
+    const reviewerRoleLabel = reviewRole === 'dean' ? 'Dean' : 'Program Head';
     const actionLabel = (row) => (row.status === 'pending' ? 'Review' : row.status === 'returned' ? 'View Remarks' : 'View');
     const exportLabel = (row) => (exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code) ? 'Exporting…' : 'Export');
     const tosLink = (row) => ({
         to: `/${reviewRole}/tos/${row.pcOfferingId}?period=${encodeURIComponent(examType)}`,
         state: { pcOfferingId: row.pcOfferingId, courseCode: row.code, tosStatus: row.status, courseName: row.name, examType, schoolYear: row.schoolYear || schoolYear, semester: row.semester || semester, role: reviewRole },
     });
-
-    const handleConfirmNte = async () => {
-        if (!nteTarget || !onIssueNte || nteSending) return;
-        setNteSending(true);
-        setNteFeedback(null);
-        try {
-            const res = await onIssueNte(nteTarget);
-            const emailNote = res?.emailSent === false ? ' (recorded in-app; email delivery unavailable)' : ' with official UNC-FM-HR-45 form attached';
-            setNteFeedback({
-                tone: 'ok',
-                text: `Notice to Explain issued to ${nteTarget.instructor || 'instructor'} for ${nteTarget.code} (${examType})${emailNote}.`
-            });
-            setNteTarget(null);
-        } catch (err) {
-            setNteFeedback({
-                tone: 'error',
-                text: err?.message || 'Failed to issue Notice to Explain.'
-            });
-            setNteTarget(null);
-        } finally {
-            setNteSending(false);
-        }
-    };
-
-    const renderNteButton = (row, compact = false) => {
-        if (!onIssueNte || !row.canIssueNte) return null;
-        return (
-            <button
-                type="button"
-                className={compact ? styles.gridExportBtn : `${dt.btn} ${dt.btnOutline}`}
-                style={{
-                    borderColor: '#FECACA',
-                    color: '#B91C1C',
-                    background: '#FEF2F2',
-                }}
-                title="Send official UNC-FM-HR-45 Notice to Explain to the instructor"
-                onClick={() => setNteTarget(row)}
-            >
-                <Mail size={14} aria-hidden="true" /> Issue NTE
-            </button>
-        );
-    };
 
     const renderCourseCodeWithOverdue = (row) => {
         const dueLabel = row.deadline ? shortDate(row.deadline) : '';
@@ -157,7 +116,6 @@ export default function TosReviewListView({
         return (
             <div className={dt.rowActions}>
                 <TosRowBadges row={row} selectedStatus={selectedStatus} includeOverdue={false} includeLate={false} />
-                {renderNteButton(row, false)}
                 {!isDraftTab && (
                     <Link className={`${dt.btn} ${dt.btnOutline}`} to={link.to} state={link.state} style={{ textDecoration: 'none' }}>
                         <Eye size={14} aria-hidden="true" /> {actionLabel(row)}
@@ -168,6 +126,182 @@ export default function TosReviewListView({
                         disabled={Boolean(exportingRowId)} onClick={() => onExport(row)}>
                         <Download size={14} aria-hidden="true" /> {exportLabel(row)}
                     </button>
+                )}
+                {!isDraftTab && (
+                    <button type="button" onClick={() => openPopup(row)} className={styles.info} title="View details" aria-label="View approval details">
+                        <HelpCircle opacity={0.8} size={16} />
+                    </button>
+                )}
+            </div>
+        );
+    };
+
+    const ReviewDetailsPopup = ({ row, onClose }) => {
+        if (!row) return null;
+        return (
+            <div style={{
+                position: 'fixed',
+                right: 20,
+                top: 80,
+                width: 340,
+                background: '#fff',
+                border: '1px solid #ddd',
+                borderRadius: 6,
+                boxShadow: '0 6px 18px rgba(0,0,0,0.12)',
+                zIndex: 1200,
+                padding: 12
+            }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <strong>View details</strong>
+                    <button type="button" onClick={onClose} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }} aria-label="Close details">
+                        <XCircle size={18} />
+                    </button>
+                </div>
+
+                <div style={{ fontSize: 13, marginBottom: 4 }}>
+                    {row.instructor && (
+                        <div style={{ color: '#666', marginBottom: 8 }}>
+                            <strong>Instructor:</strong> {row.instructor}
+                        </div>
+                    )}
+                    <div style={{ color: '#666', marginBottom: 8 }}>
+                        <strong>Submitted:</strong> {formatDate(row.dateSubmitted)}
+                    </div>
+                    {row.deadline && (
+                        <div style={{ color: '#666', marginBottom: 8 }}>
+                            <strong>Due date:</strong> {formatDate(row.deadline)}
+                        </div>
+                    )}
+                    <div style={{ marginBottom: 10, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
+                        <div style={{ fontWeight: 600 }}>{reviewerRoleLabel}</div>
+                        <div style={{ fontSize: 13, color: '#333' }}>
+                            {row.status === 'approved' && <div>Approved: {formatDate(row.dateStatus || row.dateSubmitted)}</div>}
+                            {row.status === 'returned' && (
+                                <>
+                                    <div>Returned: {formatDate(row.dateStatus || row.dateSubmitted)}</div>
+                                    <div>
+                                        {row.openComments > 0
+                                            ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
+                                            : 'All comments resolved'}
+                                        {row.returnCount >= 2 ? ` · Return ${row.returnCount}` : ''}
+                                    </div>
+                                </>
+                            )}
+                            {row.status === 'pending' && (
+                                <div className={styles.pendingText}>
+                                    {row.returnCount >= 1 ? `Resubmitted (${row.returnCount} prior ${row.returnCount === 1 ? 'return' : 'returns'}) · Pending review` : 'Pending review'}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                    {row.nteIssuedAt && (
+                        <div style={{ color: '#666' }}>
+                            <strong>Notice to Explain:</strong> Issued {formatDate(row.nteIssuedAt)}
+                            {row.nteIssuedByName ? ` by ${row.nteIssuedByName}` : ''}
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    };
+
+    const TosReviewCard = ({ row }) => {
+        const [expanded, setExpanded] = useState(false);
+        const link = tosLink(row);
+        const showCardBadges = selectedStatus === 'returned'
+            || (selectedStatus === 'pending' && row.returnCount >= 1)
+            || Boolean(row.nteIssuedAt)
+            || (isDraftTab && !row.isOverdue);
+
+        return (
+            <div className={styles.gridCard}>
+                <div className={styles.cardMain}>
+                    <div className={styles.cardHeader}>
+                        {renderCourseCodeWithOverdue(row)}
+                        <span className={styles.cardDate} title={`${dateLabel}: ${formatDate(rowDate(row))}`}>
+                            {formatDate(rowDate(row))}
+                        </span>
+                    </div>
+                    <div className={styles.cardTitle} title={row.name}>{row.name}</div>
+                    {row.instructor && <div className={tos.cardMeta}>{row.instructor}</div>}
+                    {showCardBadges && (
+                        <div className={tos.cardBadges}>
+                            <TosRowBadges row={row} selectedStatus={selectedStatus} long includeOverdue={false} includeLate={false} />
+                        </div>
+                    )}
+                    <div className={styles.cardFooter}>
+                        <div className={styles.cardActionsGroup}>
+                            {!isDraftTab && (
+                                <Link className={styles.gridActionBtn} to={link.to} state={link.state}>
+                                    {actionLabel(row)} <ChevronRight size={16} />
+                                </Link>
+                            )}
+                            {selectedStatus === 'approved' && (
+                                <button type="button" className={styles.gridExportBtn} title="Export Table of Specifications"
+                                    disabled={Boolean(exportingRowId)} onClick={() => onExport(row)}>
+                                    {exportLabel(row)} <Download size={14} />
+                                </button>
+                            )}
+                        </div>
+                        {!isDraftTab && (
+                            <button
+                                type="button"
+                                className={styles.toggleDetailsBtn}
+                                onClick={() => setExpanded((v) => !v)}
+                                title={expanded ? 'Hide details' : 'Show details'}
+                                aria-expanded={expanded}
+                            >
+                                {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {!isDraftTab && expanded && (
+                    <div className={styles.cardDetails}>
+                        <div className={styles.detailsContent}>
+                            <div className={styles.detailRow}>
+                                <span style={{ fontWeight: 400 }}>Submitted</span>
+                                <span>{formatDate(row.dateSubmitted)}</span>
+                            </div>
+                            {row.deadline && (
+                                <div className={styles.detailRow}>
+                                    <span style={{ fontWeight: 400 }}>Due Date</span>
+                                    <span>{formatDate(row.deadline)}</span>
+                                </div>
+                            )}
+                            <div className={styles.detailRowApprover}>
+                                <div className={styles.approverTitle}>{reviewerRoleLabel}</div>
+                                <div className={styles.approverDates}>
+                                    {row.status === 'approved' && <div>Approved: {formatDate(row.dateStatus || row.dateSubmitted)}</div>}
+                                    {row.status === 'returned' && (
+                                        <>
+                                            <div>Returned: {formatDate(row.dateStatus || row.dateSubmitted)}</div>
+                                            <div>
+                                                {row.openComments > 0
+                                                    ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
+                                                    : 'All comments resolved'}
+                                                {row.returnCount >= 2 ? ` · Return ${row.returnCount}` : ''}
+                                            </div>
+                                        </>
+                                    )}
+                                    {row.status === 'pending' && (
+                                        <div className={styles.pendingText}>
+                                            {row.returnCount >= 1 ? 'Resubmitted · Pending review' : 'Pending review'}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            {row.nteIssuedAt && (
+                                <div className={styles.detailRowApprover}>
+                                    <div className={styles.approverTitle}>Notice to Explain</div>
+                                    <div className={styles.approverDates}>
+                                        <div>Issued: {formatDate(row.nteIssuedAt)}{row.nteIssuedByName ? ` by ${row.nteIssuedByName}` : ''}</div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 )}
             </div>
         );
@@ -217,35 +351,6 @@ export default function TosReviewListView({
             />
 
             <div className={styles.workspaceBody}>
-                {nteFeedback && (
-                    <div
-                        role="status"
-                        style={{
-                            marginBottom: 12,
-                            padding: '10px 14px',
-                            borderRadius: 8,
-                            border: `1px solid ${nteFeedback.tone === 'error' ? '#FECACA' : '#BBF7D0'}`,
-                            background: nteFeedback.tone === 'error' ? '#FEF2F2' : '#F0FDF4',
-                            color: nteFeedback.tone === 'error' ? '#991B1B' : '#166534',
-                            fontSize: 13,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 10
-                        }}
-                    >
-                        <span>{nteFeedback.text}</span>
-                        <button
-                            type="button"
-                            onClick={() => setNteFeedback(null)}
-                            style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}
-                            aria-label="Dismiss notice"
-                        >
-                            &times;
-                        </button>
-                    </div>
-                )}
-
                 {loading && <div style={{ padding: '0 10px', color: '#666' }}>Loading...</div>}
 
                 {!loading && viewMode === 'cards' && (
@@ -253,48 +358,9 @@ export default function TosReviewListView({
                         ? <table><tbody>{emptyRow(1)}</tbody></table>
                         : (
                             <div className={styles.gridContainer}>
-                                {filteredCourses.map((row, index) => {
-                                    const link = tosLink(row);
-                                    const showCardBadges = selectedStatus === 'returned'
-                                        || (selectedStatus === 'pending' && row.returnCount >= 1)
-                                        || Boolean(row.nteIssuedAt)
-                                        || (isDraftTab && !row.isOverdue);
-                                    return (
-                                        <div key={row.pcOfferingId || index} className={styles.gridCard}>
-                                            <div className={styles.cardMain}>
-                                                <div className={styles.cardHeader}>
-                                                    {renderCourseCodeWithOverdue(row)}
-                                                    <span className={styles.cardDate} title={`${dateLabel}: ${shortDate(rowDate(row))}`}>
-                                                        <span className={tos.dateLabel}>{dateLabel}</span>{shortDate(rowDate(row)) || '—'}
-                                                    </span>
-                                                </div>
-                                                <div className={styles.cardTitle} title={row.name}>{row.name}</div>
-                                                {row.instructor && <div className={tos.cardMeta}>{row.instructor}</div>}
-                                                {showCardBadges && (
-                                                    <div className={tos.cardBadges}>
-                                                        <TosRowBadges row={row} selectedStatus={selectedStatus} long includeOverdue={false} includeLate={false} />
-                                                    </div>
-                                                )}
-                                                <div className={styles.cardFooter}>
-                                                    <div className={styles.cardActionsGroup}>
-                                                        {renderNteButton(row, true)}
-                                                        {!isDraftTab && (
-                                                            <Link className={styles.gridActionBtn} to={link.to} state={link.state}>
-                                                                {actionLabel(row)} <ChevronRight size={16} />
-                                                            </Link>
-                                                        )}
-                                                        {selectedStatus === 'approved' && (
-                                                            <button type="button" className={styles.gridExportBtn} title="Export Table of Specifications"
-                                                                disabled={Boolean(exportingRowId)} onClick={() => onExport(row)}>
-                                                                {exportLabel(row)} <Download size={14} />
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
+                                {filteredCourses.map((row, index) => (
+                                    <TosReviewCard key={row.pcOfferingId || index} row={row} />
+                                ))}
                             </div>
                         )
                 )}
@@ -313,7 +379,7 @@ export default function TosReviewListView({
                             <tbody>
                             {!isEmpty && filteredCourses.map((row, index) => (
                                 <tr key={row.pcOfferingId || index}>
-                                    <td className={dt.cDate}>{shortDate(rowDate(row)) || '—'}</td>
+                                    <td className={dt.cDate}>{formatDate(rowDate(row))}</td>
                                     <td className={dt.cMain} title={`${row.code} — ${row.name}`}>
                                         <TwoLine primary={renderCourseCodeWithOverdue(row)} secondary={row.name} />
                                     </td>
@@ -326,20 +392,9 @@ export default function TosReviewListView({
                         </table>
                     </TableScrollRegion>
                 )}
-            </div>
 
-            <ConfirmModal
-                open={Boolean(nteTarget)}
-                tone="destructive"
-                title="Issue Notice to Explain (NTE)?"
-                message={nteTarget ? (
-                    `Send an official Notice to Explain (UNC-FM-HR-45) to ${nteTarget.instructor || 'the assigned instructor'} for ${nteTarget.code} — ${nteTarget.name} (${examType} TOS${nteTarget.deadline ? `, due ${shortDate(nteTarget.deadline)}` : ''})? The blank official HR form will be attached via email and an in-app notification will be sent. This can only be issued once per exam period.`
-                ) : ''}
-                confirmLabel={nteSending ? 'Sending…' : 'Send NTE'}
-                cancelLabel="Cancel"
-                onConfirm={handleConfirmNte}
-                onCancel={() => !nteSending && setNteTarget(null)}
-            />
+                {popup.open && <ReviewDetailsPopup row={popup.row} onClose={closePopup} />}
+            </div>
         </div>
     );
 }

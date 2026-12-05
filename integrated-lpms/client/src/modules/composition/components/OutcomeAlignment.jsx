@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
 import editStyles from '../styles/SectionEditActions.module.sass';
 import { Inbox } from "react-feather";
+import { stripOutcomeBrackets } from '../../../shared/outcomeText.js';
 
 const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson = defaultFetchJson, isReadOnly = false }) => {
     const [cpaData, setCpaData] = useState({
@@ -205,7 +206,7 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
                             cpaData.courseOutcomes.map((co, coIndex) => (
                                 <tr key={co.id} className={isEditing && emptyCoNumbers.includes(coIndex + 1) ? editStyles.rowInvalid : ''}>
                                     <td className={stylesB.descCell}>
-                                        {co.description}
+                                        {stripOutcomeBrackets(co.description)}
                                     </td>
                                     {(cpaData.programOutcomes.length > 0 ? cpaData.programOutcomes : Array(9).fill({key: 'PO?'})).map((po, poIndex) => (
                                         <td key={poIndex} className={stylesB.mappingCell} data-label={po.key}>

@@ -1,5 +1,6 @@
 import { escapeHtml, sanitizeUrl, signatureImageSrc } from './sanitize.js'
 import { DEFAULT_FORM_INFO } from './formInfo.js'
+import { stripOutcomeBrackets } from '../../../shared/outcomeText.js'
 const safe = (v, fallback = '—') => (v === null || v === undefined || v === '') ? fallback : escapeHtml(String(v))
 
 const fmtDate = (d) => {
@@ -372,7 +373,7 @@ function page5(syllabus, logo, pageNum, total) {
   const coRows = courseOutcomes.map(co => {
     const pm = co.poMappings || []
     return `<tr>
-      <td style="border:1px solid #000; padding:3px 5px; vertical-align:top; font-size:8pt;">${safe(co.description)}</td>
+      <td style="border:1px solid #000; padding:3px 5px; vertical-align:top; font-size:8pt;">${safe(stripOutcomeBrackets(co.description))}</td>
       ${activeCols.map(i =>
         `<td style="border:1px solid #000; text-align:center; vertical-align:middle; font-size:8.5pt; padding:2px 1px;">${pm[i] || ''}</td>`
       ).join('\n        ')}
@@ -600,7 +601,7 @@ function computeCoverageChunks(syllabus) {
       showCo: isFirst || !coId,
       coSpan,
       // each "ILOn:" on its own line (the plan stores a week's ILOs as one text)
-      iloText: safe(ilo.intendedLearningOutcome || ilo.description).replace(/\s+(?=ILO\s*\d+\s*:)/g, '<br>'),
+      iloText: safe(stripOutcomeBrackets(ilo.intendedLearningOutcome || ilo.description)).replace(/\s+(?=ILO\s*\d+\s*:)/g, '<br>'),
       topics: buildTopicsHtml(ilo),
       // the stored time may already read "(5 hrs)": one pair of parentheses only
       period: escapeHtml((ilo.deliveryWeek + (ilo.allocatedTime ? ' (' + String(ilo.allocatedTime).replace(/^\s*\(|\)\s*$/g, '').trim() + ')' : '')).trim()),
@@ -1579,7 +1580,7 @@ export function buildCoPoHtml(cos, courseCode, courseName, logoBase64, options =
   const coRows = cos.map(co => {
     const pm = co.poMappings || []
     return `<tr>
-      <td style="border:1px solid #000; padding:3px 5px; vertical-align:top; font-size:8pt;">${safe(co.description)}</td>
+      <td style="border:1px solid #000; padding:3px 5px; vertical-align:top; font-size:8pt;">${safe(stripOutcomeBrackets(co.description))}</td>
       ${activeCols.map(i =>
         `<td style="border:1px solid #000; text-align:center; vertical-align:middle; font-size:8.5pt; padding:2px 1px;">${pm[i] || ''}</td>`
       ).join('\n        ')}

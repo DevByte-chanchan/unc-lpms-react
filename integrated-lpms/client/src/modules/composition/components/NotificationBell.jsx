@@ -115,10 +115,18 @@ const normalizeWorkflowToItem = (w) => {
   };
 };
 
+const isTosNotification = (item) =>
+  /\/(?:instructor|program-head|dean)\/tos(?:\/|$|\?)|\/vpaa\/approved-tos/i.test(String(item?.link_url || item?.link || item?.target_url || '')) ||
+  /\bTOS\b|\bTable of Specifications\b/i.test(`${item?.title || ''} ${item?.message || ''}`);
+
 const normalizeBaseNotification = (n) => {
   const pcId = n.offering_id || n.pc_offering_id || null;
   const rawType = String(n.type || 'update').toLowerCase();
   const statusParam = rawType.includes('return') ? 'returned' : (rawType.includes('approv') ? 'approved' : 'draft');
+  const directLink = n.target_url || n.link || n.link_url || null;
+  const isTos = isTosNotification(n);
+  const periodMatch = /\b(Finals?|Midterm)\b/i.exec(`${n.title || ''} ${n.message || ''}`);
+  const period = periodMatch && /final/i.test(periodMatch[1]) ? 'Finals' : 'Midterm';
   return {
     key: `notif-${n.id}`,
     source: 'notif',
@@ -126,7 +134,7 @@ const normalizeBaseNotification = (n) => {
     type: rawType,
     title: n.title || '',
     message: n.message || n.body || '',
-    link_url: n.target_url || n.link || n.link_url || (pcId ? `/courses/${pcId}/1/${statusParam}` : null),
+    link_url: directLink || (isTos && pcId ? `/instructor/tos/${pcId}?period=${period}` : (pcId ? `/courses/${pcId}/1/${statusParam}` : null)),
     pc_offering_id: pcId,
     entity_id: n.entity_id || null,
     isRead: Boolean(n.is_read ?? n.isRead),
@@ -153,6 +161,17 @@ const describe = (item) => {
 const targetForNotification = (role, item) => {
   if (item.link_url && String(item.link_url).startsWith('/')) return item.link_url;
   const pcId = item.pc_offering_id || item.entity_id;
+  if (isTosNotification(item)) {
+    const periodMatch = /\b(Finals?|Midterm)\b/i.exec(`${item.title || ''} ${item.message || ''}`);
+    const period = periodMatch && /final/i.test(periodMatch[1]) ? 'Finals' : 'Midterm';
+    if (role === 'VPAA') return '/vpaa/approved-tos';
+    if (pcId) {
+      if (role === 'Instructor') return `/instructor/tos/${pcId}?period=${period}`;
+      if (role === 'Program Head') return `/program-head/tos/${pcId}?period=${period}`;
+      if (role === 'Dean') return `/dean/tos/${pcId}?period=${period}`;
+    }
+    return role === 'Instructor' ? '/instructor/assigned-tos' : (role === 'Dean' ? '/dean/tos' : '/program-head/tos');
+  }
   if (/reference|title_request/.test(item.type || '')) {
     return role === 'Director of Libraries' ? '/library/references' : null;
   }
@@ -169,11 +188,15 @@ const targetForNotification = (role, item) => {
 const linkLabel = (target) =>
   /^\/topics\/form\//i.test(target)
     ? 'View Comment'
-    : /reference/i.test(target)
-      ? 'View References'
-      : /\/(courses|submissions\/review|composition\/course)\//.test(target)
-        ? 'View Learning Plan'
-        : 'Open';
+    : /\/vpaa\/approved-tos/i.test(target)
+      ? 'View Approved TOS'
+      : /\/(?:instructor|program-head|dean)\/tos(?:\/|$|\?)/i.test(target)
+        ? 'View TOS'
+        : /reference/i.test(target)
+          ? 'View References'
+          : /\/(courses|submissions\/review|composition\/course)\//.test(target)
+            ? 'View Learning Plan'
+            : 'Open';
 
 const NotificationBell = () => {
   const navigate = useNavigate();

@@ -21,6 +21,33 @@ import aiStyles from '../styles/AiAssistant.module.sass';
 let _outUid = 0;
 const makeOutputUid = () => `out_${++_outUid}_${Math.random().toString(36).slice(2, 6)}`;
 
+const OUTPUT_AI_STORAGE_KEY = 'lpms.tos_ai_output_suggestions.v1';
+const OUTPUT_AI_MAX_ENTRIES = 30;
+const outputAiAccountId = () => {
+    try { return localStorage.getItem('userId') || '0'; } catch { return '0'; }
+};
+const readOutputAiStore = () => {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(OUTPUT_AI_STORAGE_KEY) || '{}');
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch { return {}; }
+};
+const outputAiCache = {
+    get(cacheId) {
+        const entry = readOutputAiStore()[`${outputAiAccountId()}|${cacheId}`];
+        return entry && entry.result ? entry : null;
+    },
+    set(cacheId, entry) {
+        try {
+            const store = readOutputAiStore();
+            store[`${outputAiAccountId()}|${cacheId}`] = { ...entry, savedAt: Date.now() };
+            const keys = Object.keys(store).sort((a, b) => (store[b].savedAt || 0) - (store[a].savedAt || 0));
+            for (const k of keys.slice(OUTPUT_AI_MAX_ENTRIES)) delete store[k];
+            localStorage.setItem(OUTPUT_AI_STORAGE_KEY, JSON.stringify(store));
+        } catch { /* ignore */ }
+    },
+};
+
 function formatFileSize(bytes) {
     if (!bytes) return '';
     return bytes > 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -321,6 +348,21 @@ export default function OutputAssessmentBuilder({
         });
     };
 
+    const handleScaleHeaderRename = (headerIdx, nextLabel) => {
+        if (readOnly) return;
+        const nextHeaders = scaleHeaders.map((lbl, i) => (i === headerIdx ? nextLabel : lbl));
+        updateSpec({ scaleHeaderLabels: nextHeaders });
+        if (onReplaceCriteria && criteriaItems.length > 0) {
+            const updatedCriteria = criteriaItems.map(c => {
+                const d = c.details || {};
+                const lvls = normalizeCriteriaLevels(d.levels, scaleCount, scaleHeaders);
+                const nextLvls = lvls.map((lv, i) => (i === headerIdx ? { ...lv, label: nextLabel } : lv));
+                return { ...c, details: { ...d, levels: nextLvls } };
+            });
+            onReplaceCriteria(updatedCriteria);
+        }
+    };
+
     const handleReorderInList = (scopedList, localIdx, delta) => {
         if (readOnly || !onReplaceCriteria) return;
         const swapLocal = localIdx + delta;
@@ -395,6 +437,18 @@ export default function OutputAssessmentBuilder({
             setAiApplyGuide((data?.generateScope || aiScope) !== 'rubric_only');
             const critCount = Array.isArray(data?.criteria) ? data.criteria.length : 0;
             setAiSelectedCritIdx(new Set(Array.from({ length: critCount }, (_, i) => i)));
+            const cacheId = `${pcOfferingId || courseCode || ''}|${examType || 'Finals'}`;
+            outputAiCache.set(cacheId, {
+                result: data,
+                settings: {
+                    aiScope,
+                    aiHint,
+                    aiFocus,
+                    aiIncludeScale,
+                    aiScale,
+                    selectedIloKeys: [...aiSelectedIloKeys]
+                }
+            });
         } catch (err) {
             setAiError(err.message || 'Could not generate suggestions right now.');
         } finally {
@@ -481,12 +535,34 @@ export default function OutputAssessmentBuilder({
     const totalOk = totalAllocated === totalTarget && validation.valid;
 
     const openAiModal = (defaultScope = 'both') => {
-        setAiScope(defaultScope);
-        setAiResult(null);
+        const cacheId = `${pcOfferingId || courseCode || ''}|${examType || 'Finals'}`;
+        const cached = outputAiCache.get(cacheId);
+        const allIloKeys = (outputIlos || []).map(i => `${i.co}|${i.id}`);
+        const validIloSet = new Set(allIloKeys);
         setAiError('');
-        setAiApplyGuide(defaultScope !== 'rubric_only');
-        setAiSelectedCritIdx(new Set());
-        setAiSelectedIloKeys(new Set((outputIlos || []).map(i => `${i.co}|${i.id}`)));
+        if (cached?.result) {
+            const s = cached.settings || {};
+            const restoredScope = s.aiScope || cached.result.generateScope || defaultScope;
+            const restoredIloKeys = Array.isArray(s.selectedIloKeys)
+                ? s.selectedIloKeys.filter(k => validIloSet.has(k))
+                : [];
+            setAiScope(restoredScope);
+            setAiHint(s.aiHint || '');
+            setAiFocus(s.aiFocus || '');
+            setAiIncludeScale(Boolean(s.aiIncludeScale));
+            if ([3, 4, 5].includes(Number(s.aiScale))) setAiScale(Number(s.aiScale));
+            setAiSelectedIloKeys(new Set(restoredIloKeys.length > 0 ? restoredIloKeys : allIloKeys));
+            setAiResult(cached.result);
+            setAiApplyGuide((cached.result.generateScope || restoredScope) !== 'rubric_only');
+            const critCount = Array.isArray(cached.result.criteria) ? cached.result.criteria.length : 0;
+            setAiSelectedCritIdx(new Set(Array.from({ length: critCount }, (_, i) => i)));
+        } else {
+            setAiScope(defaultScope);
+            setAiResult(null);
+            setAiApplyGuide(defaultScope !== 'rubric_only');
+            setAiSelectedCritIdx(new Set());
+            setAiSelectedIloKeys(new Set(allIloKeys));
+        }
         setShowAiModal(true);
     };
 
@@ -1027,15 +1103,27 @@ export default function OutputAssessmentBuilder({
                                                                         style={{ gridTemplateColumns: `repeat(${scaleHeaders.length}, minmax(145px, 1fr))` }}
                                                                     >
                                                                         {scaleHeaders.map((h, hi) => (
-                                                                            <span
+                                                                            <div
                                                                                 key={hi}
-                                                                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, color: '#374151' }}
+                                                                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, color: '#374151', minWidth: 0 }}
                                                                             >
-                                                                                <span>{h || defaultHeaders[hi]}</span>
-                                                                                {bandList[hi] && (
-                                                                                    <span className={styles.levelBand}>{bandList[hi]}</span>
+                                                                                {readOnly ? (
+                                                                                    <span>{h || defaultHeaders[hi]}</span>
+                                                                                ) : (
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        className={styles.matrixHeaderInput}
+                                                                                        style={{ minWidth: 0, flex: 1 }}
+                                                                                        value={h}
+                                                                                        placeholder={defaultHeaders[hi] || `Level ${hi + 1}`}
+                                                                                        aria-label={`Level ${hi + 1} label`}
+                                                                                        onChange={e => handleScaleHeaderRename(hi, e.target.value)}
+                                                                                    />
                                                                                 )}
-                                                                            </span>
+                                                                                {bandList[hi] && (
+                                                                                    <span className={styles.levelBand} style={{ flexShrink: 0 }}>{bandList[hi]}</span>
+                                                                                )}
+                                                                            </div>
                                                                         ))}
                                                                     </div>
                                                                     <div
