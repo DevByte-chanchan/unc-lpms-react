@@ -2,8 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Inbox } from 'react-feather';
 import CoreShell from '../../../shared/CoreShell.jsx';
-import TermBar from '../../../shared/TermBar.jsx';
-import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import Page02Header from '../../composition/components/Page02Header.jsx';
 import { ScopedPeriodProvider, usePeriod } from '../../course-assignment/services/period.jsx';
 import { DepartmentsAPI, ProgramsAPI } from '../../course-assignment/services/api.js';
 import { prettifyLabel } from '../../course-assignment/services/periodLabel.js';
@@ -241,69 +240,63 @@ function VpaaApprovedTosRepository() {
       flexDirection: 'column',
       gap: 16,
     }}>
-      {/* Page header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-        <div style={{ minWidth: 0 }}>
-          {selectedDept && (
-            <button
-              type="button"
-              onClick={backToGrid}
-              style={{
-                background: 'transparent', border: 'none', cursor: 'pointer',
-                color: SLATE_500, fontSize: 12, fontWeight: 500,
-                display: 'inline-flex', alignItems: 'center', gap: 4,
-                padding: 0, marginBottom: 6,
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.color = ACCENT; }}
-              onMouseLeave={(e) => { e.currentTarget.style.color = SLATE_500; }}
-            >
-              <ChevronLeft size={14} /> All Departments
-            </button>
+      {/* The same header as Approved Learning Plans (composition Page02Header): title and subtitle,
+          the approved-TOS count and the term picker on the right. */}
+      <div>
+        {selectedDept && (
+          <button
+            type="button"
+            onClick={backToGrid}
+            style={{
+              background: 'transparent', border: 'none', cursor: 'pointer',
+              color: SLATE_500, fontSize: 12, fontWeight: 500,
+              display: 'inline-flex', alignItems: 'center', gap: 4,
+              padding: 0, marginBottom: 6,
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = ACCENT; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = SLATE_500; }}
+          >
+            <ChevronLeft size={14} /> All Departments
+          </button>
+        )}
+        <Page02Header
+          title={(
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+              {selectedDept && selectedDeptLogo && (
+                <div style={{
+                  width: 34, height: 34, borderRadius: '50%',
+                  background: '#FFFFFF', border: '1px solid ' + SLATE_200,
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  overflow: 'hidden', flexShrink: 0,
+                }}>
+                  <img
+                    src={selectedDeptLogo}
+                    alt={`${selectedDept.code} logo`}
+                    style={{ maxWidth: '86%', maxHeight: '86%', objectFit: 'contain' }}
+                  />
+                </div>
+              )}
+              {selectedDept ? `Approved TOS · ${selectedDept.code || selectedDept.name}` : 'Approved TOS'}
+            </span>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {selectedDept && selectedDeptLogo && (
-              <div style={{
-                width: 34, height: 34, borderRadius: '50%',
-                background: '#FFFFFF', border: '1px solid ' + SLATE_200,
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                overflow: 'hidden', flexShrink: 0,
-              }}>
-                <img
-                  src={selectedDeptLogo}
-                  alt={`${selectedDept.code} logo`}
-                  style={{ maxWidth: '86%', maxHeight: '86%', objectFit: 'contain' }}
-                />
-              </div>
-            )}
-            <h1 className={titleClass}>
-              {selectedDept
-                ? `Approved TOS · ${selectedDept.code || selectedDept.name}`
-                : 'Approved TOS'}
-            </h1>
-          </div>
-          <div className={subtitleClass}>
-            {selectedDept
-              ? `${selectedDept.name || ''} · Showing Table of Specifications approved for ${periodLabel || 'this term'}.`
-              : 'Approved Table of Specifications submissions, organized by department. Click a card to view its files.'}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
-          <div style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            fontSize: 12, color: SLATE_500, fontWeight: 500,
-            background: '#FFFFFF', border: '1px solid ' + SLATE_200,
-            borderRadius: 9999, padding: '6px 12px',
-          }}>
-            <Inbox size={12} />
-            <strong style={{ color: SLATE_900 }}>{selectedDeptCount}</strong>{' '}
-            approved {selectedDeptCount === 1 ? 'file' : 'files'} this term
-          </div>
-        </div>
+          subtitle={selectedDept
+            ? `${selectedDept.name || ''} · Showing Tables of Specifications approved for ${periodLabel || 'this term'}.`
+            : 'Approved Table of Specifications submissions, organized by department. Click a card to view its TOS.'}
+          extra={(
+            <div style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              fontSize: 12, color: SLATE_500, fontWeight: 500,
+              background: '#FFFFFF', border: '1px solid ' + SLATE_200,
+              borderRadius: 9999, padding: '6px 12px',
+            }}>
+              <Inbox size={12} />
+              <strong style={{ color: SLATE_900 }}>{selectedDeptCount}</strong>{' '}
+              approved TOS this term
+            </div>
+          )}
+          showRail={false}
+        />
       </div>
-
-      {/* Current Term selector matching Approved Learning Plans */}
-      <TermBar compact style={{ marginBottom: 0 }} />
 
       {/* Body — cross-fades between Department Grid and ApprovedFileTable */}
       <div
@@ -318,7 +311,7 @@ function VpaaApprovedTosRepository() {
       >
         {!selectedDept && !tosLoading && totalApproved === 0 && departments.length > 0 && (
           <div role="status" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid ' + SLATE_200, color: SLATE_600, fontSize: 13 }}>
-            No approved Table of Specifications yet for {periodLabel || 'this term'}.
+            No submissions yet for {periodLabel || 'this term'}.
           </div>
         )}
         {!selectedDept ? (
@@ -328,7 +321,7 @@ function VpaaApprovedTosRepository() {
             onOpen={goToDept}
             onInsertLogo={(d) => setLogoDept(d)}
             logoRefreshKey={logoBump}
-            unitLabel={{ singular: 'file', plural: 'files' }}
+            unitLabel={{ singular: 'TOS', plural: 'TOS' }}
             emptyMessage={
               deptsLoading
                 ? 'Loading departments…'
