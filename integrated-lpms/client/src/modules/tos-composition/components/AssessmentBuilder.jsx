@@ -1753,9 +1753,9 @@ const AssessmentBuilder = ({
                                 <span>
                                     Sharing scoring rubric from{' '}
                                     <strong>
-                                        Task {builderItems.findIndex(t => String(t.id) === String(refTask.id)) + 1}
+                                        Item {builderItems.findIndex(t => String(t.id) === String(refTask.id)) + 1}
                                     </strong>{' '}
-                                    ({Number(refTask.points) || 0} pts · {effectiveScoringMethod === 'holistic' ? 'Holistic rubric' : effectiveScoringMethod === 'rubric_file' ? 'Rubric file' : `${criteria.length} criteria`}). Edits on that task update this one automatically.
+                                    ({Number(refTask.points) || 0} pts · {effectiveScoringMethod === 'holistic' ? 'Holistic rubric' : effectiveScoringMethod === 'rubric_file' ? 'Rubric file' : `${criteria.length} criteria`}). Edits on that item update this one automatically.
                                 </span>
                                 {!readOnly && (
                                     <button
@@ -1804,11 +1804,11 @@ const AssessmentBuilder = ({
                                             type="button"
                                             className={`${styles.optInRubricBtn} ${styles.optInRubricLinkBtn}`}
                                             onClick={() => handleCopyRubricFromSource(copyableRubrics[0])}
-                                            title="Copies this rubric so you can edit it independently without affecting the source task"
+                                            title="Copies this rubric so you can edit it independently without affecting the source item"
                                         >
                                             <Copy size={12} /> Copy from {copyableRubrics[0].isSameIlo
-                                                ? `Task ${copyableRubrics[0].taskNum}`
-                                                : `${copyableRubrics[0].co} · ${copyableRubrics[0].ilo} · Task ${copyableRubrics[0].taskNum}`}
+                                                ? `Item ${copyableRubrics[0].taskNum}`
+                                                : `${copyableRubrics[0].co} · ${copyableRubrics[0].ilo} · Item ${copyableRubrics[0].taskNum}`}
                                         </button>
                                     )}
                                     {copyableRubrics.length > 1 && (
@@ -1817,7 +1817,7 @@ const AssessmentBuilder = ({
                                             className={`${styles.optInRubricBtn} ${styles.optInRubricLinkBtn}`}
                                             aria-expanded={openCopyMenuId === itemKey}
                                             onClick={() => setOpenCopyMenuId(prev => prev === itemKey ? null : itemKey)}
-                                            title="Copy a rubric from any task in this TOS and customize it independently"
+                                            title="Copy a rubric from any item in this TOS and customize it independently"
                                         >
                                             <Copy size={12} /> Copy existing rubric
                                             {openCopyMenuId === itemKey ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
@@ -1827,7 +1827,7 @@ const AssessmentBuilder = ({
                                 {openCopyMenuId === itemKey && copyableRubrics.length > 1 && (
                                     <div className={styles.copyRubricPicker} role="menu" aria-label="Choose a rubric to copy">
                                         <div className={styles.copyRubricPickerHint}>
-                                            Copies criteria &amp; levels into this task so you can adjust points independently.
+                                            Copies criteria &amp; levels into this item so you can adjust points independently.
                                         </div>
                                         {copyableRubrics.map(src => {
                                             const methodLabel = src.scoringMethod === 'holistic'
@@ -1848,7 +1848,7 @@ const AssessmentBuilder = ({
                                                             {src.isSameIlo ? 'This ILO' : `${src.co} · ${src.ilo}`}
                                                         </span>
                                                         <strong className={styles.copyRubricTaskLabel}>
-                                                            Task {src.taskNum}{src.title ? ` · ${src.title}` : ''}
+                                                            Item {src.taskNum}{src.title ? ` · ${src.title}` : ''}
                                                         </strong>
                                                     </div>
                                                     <span className={styles.copyRubricMeta}>

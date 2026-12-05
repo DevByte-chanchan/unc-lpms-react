@@ -265,11 +265,13 @@ const TosSections = ({role = 'instructor'}) => {
 
     useEffect(() => {
         if (!pcOfferingId || dataLoaded) return;
+        const scopeKey = `${pcOfferingId}|${fromExamType}`;
         setDataLoaded(true);
 
         const pCourse = fetchCourse(pcOfferingId).then(course => {
+            if (loadedScopeRef.current && loadedScopeRef.current !== scopeKey) return;
             if (course?.code) setCourseCodeState(course.code);
-            if (course?.name && !courseNameState) setCourseName(course.name);
+            if (course?.name) setCourseName(course.name);
             if (course?.assessmentName) setAssessmentName(course.assessmentName);
             if (course?.instructor) setCourseInstructor(course.instructor);
             if (course?.reviewerRole) setCourseReviewerRole(course.reviewerRole);
@@ -1063,7 +1065,8 @@ const TosSections = ({role = 'instructor'}) => {
                 : (s.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
         );
         if (outputSection === 'instructions') {
-            return { location: 'Performance / Output', target: 'Output Instructions', level: '' };
+            const outputTitle = String(outputSpec?.title || '').trim() || 'Performance / Output Assessment';
+            return { location: 'Performance / Output', target: outputTitle, level: '' };
         }
         if (outputSection === 'rubric') {
             return { location: 'Performance / Output', target: 'Scoring Rubric', level: '' };
@@ -1078,23 +1081,22 @@ const TosSections = ({role = 'instructor'}) => {
             if (item?.source === 'builder') {
                 const isOutputCrit = item.modeBucket === 'output' || item.itemType === 'output_criterion';
                 if (isOutputCrit) {
-                    const outSiblings = activeQuestions.filter(q => q.modeBucket === 'output' || q.itemType === 'output_criterion');
+                    const outSiblings = questions.filter(q => q.modeBucket === 'output' || q.itemType === 'output_criterion');
                     const outIdx = outSiblings.findIndex(q => String(q.id) === String(item.id));
                     const critName = item.details?.criterionName || item.instruction || '';
                     const num = outIdx >= 0 ? outIdx + 1 : 1;
                     return { location, target: critName ? `Criterion ${num}: ${critName}` : `Criterion ${num}`, level };
                 }
-                const isEssay = item.itemType === 'essay' || item.itemType === 'essay_open_ended';
-                const isTask = item.itemType === 'non_objective_task' || item.itemType === 'rubric_criterion';
-                const siblings = activeQuestions.filter(q =>
+                const siblings = questions.filter(q =>
                     q.source === 'builder' &&
+                    (q.modeBucket || 'written') !== 'output' &&
+                    q.itemType !== 'output_criterion' &&
                     q.co === item.co &&
                     q.ilo === item.ilo
                 );
                 const idx = siblings.findIndex(q => String(q.id) === String(item.id));
                 const num = idx >= 0 ? idx + 1 : 1;
-                const kindLabel = isEssay ? 'Essay' : (isTask ? 'Task' : 'Item');
-                return { location, target: `${kindLabel} ${num}`, level };
+                return { location, target: `Item ${num}`, level };
             }
             const att = item
                 ? attachments.find(a => Number(a.id) === Number(item.attachmentId))
@@ -1138,8 +1140,37 @@ const TosSections = ({role = 'instructor'}) => {
         );
     };
 
+    const isCommentTargetParked = (s) => {
+        if (!s || fromExamType !== 'Finals') return false;
+        const outputSection = s.outputSection || (
+            s.cognitiveLevel === 'Output Instructions'
+                ? 'instructions'
+                : (s.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+        );
+        if (outputSection === 'instructions' || outputSection === 'rubric') {
+            return effectiveFormat === 'written';
+        }
+        const rowId = s.assessmentItemId || s.rowId;
+        if (rowId) {
+            const exists = questions.some(q => String(q.id) === String(rowId));
+            const isActive = activeQuestions.some(q => String(q.id) === String(rowId));
+            return exists && !isActive;
+        }
+        if (s.fileId) {
+            const att = attachments.find(a => Number(a.id) === Number(s.fileId));
+            if (att && (!att.role || att.role === 'assessment') && (att.modeBucket || 'written') !== 'output') {
+                const matchedIlo = (rows || []).flatMap(co => co.ilos || []).find(i => Number(i.iloDbId) === Number(att.iloId));
+                if (matchedIlo && getIloEffectiveMode(effectiveFormat, iloModes, matchedIlo) === 'output') {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
     const renderCommentHeader = (s) => {
         const { location, target, level } = parseCommentScope(s);
+        const parked = isCommentTargetParked(s);
         return (
             <>
                 <div className={layout.commentCardTopRow}>
@@ -1147,6 +1178,27 @@ const TosSections = ({role = 'instructor'}) => {
                     {level && <span className={layout.commentLevelPill}>{level}</span>}
                 </div>
                 {target && <div className={layout.commentTargetLine}>{target}</div>}
+                {parked && (
+                    <div
+                        title="This comment refers to an item from your previous Finals format. Switch back to view the item, or mark the comment resolved once addressed."
+                        style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            color: '#B45309',
+                            background: '#FFFBEB',
+                            border: '1px solid #FDE68A',
+                            borderRadius: 5,
+                            padding: '2px 7px',
+                            marginTop: 4,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4
+                        }}
+                    >
+                        <AlertTriangle size={11} style={{ flexShrink: 0 }} />
+                        <span>In another Finals format</span>
+                    </div>
+                )}
             </>
         );
     };
@@ -2087,21 +2139,6 @@ const TosSections = ({role = 'instructor'}) => {
                             )
                         ) : (
                         <>
-                        {isInstructorReturned && (
-                            <button
-                                type="button"
-                                ref={commentBtnRef}
-                                className={`${nav.btnGhost} ${showComment ? tosNav.btnActive : ''}`}
-                                onClick={toggleCommentPanel}
-                                title={showComment ? 'Hide review comments panel for wider editing space' : 'Show review comments panel'}
-                            >
-                                <MessageSquare size={14} strokeWidth={1.85} />
-                                <span>Comments</span>
-                                {comments.filter(c => !c.resolved).length > 0 && (
-                                    <span className={layout.commentCountBadge}>{comments.filter(c => !c.resolved).length}</span>
-                                )}
-                            </button>
-                        )}
                         {draftSaveState === 'error' ? (
                             <button
                                 type="button"
@@ -2125,6 +2162,21 @@ const TosSections = ({role = 'instructor'}) => {
                                 <Check size={13} strokeWidth={2.2} /> Saved
                             </span>
                         ) : null}
+                        {isInstructorReturned && (
+                            <button
+                                type="button"
+                                ref={commentBtnRef}
+                                className={`${nav.btnGhost} ${showComment ? tosNav.btnActive : ''}`}
+                                onClick={toggleCommentPanel}
+                                title={showComment ? 'Hide review comments panel for wider editing space' : 'Show review comments panel'}
+                            >
+                                <MessageSquare size={14} strokeWidth={1.85} />
+                                <span>Comments</span>
+                                {comments.filter(c => !c.resolved).length > 0 && (
+                                    <span className={layout.commentCountBadge}>{comments.filter(c => !c.resolved).length}</span>
+                                )}
+                            </button>
+                        )}
 
                         <div className={nav.submitWrapper} style={{ flexShrink: 0 }} title={!canSubmit ? getSubmitTooltipText() : undefined}>
                             <button
@@ -2471,7 +2523,7 @@ const TosSections = ({role = 'instructor'}) => {
                                     ) : addingComment && !showResolvedPH ? (
                                         <div className={layout.commentFormCard}>
                                             <div className={layout.selectionCard} style={{ marginBottom: 0 }}>
-                                                <div className={layout.selectionPrompt}>{phSection === 'Assessments' ? (effectiveFormat !== 'written' ? 'Select an item, output instructions, rubric, criterion, or file to comment on...' : 'Select a question, task, file, or point row to comment on...') : 'Select a cell to comment on...'}</div>
+                                                <div className={layout.selectionPrompt}>{phSection === 'Assessments' ? (effectiveFormat !== 'written' ? 'Select an item, output assessment, rubric, criterion, or file to comment on...' : 'Select an item, file, or point row to comment on...') : 'Select a cell to comment on...'}</div>
                                                 <button className={layout.selectionCancel} onClick={handleCancelComment}>Cancel</button>
                                             </div>
                                         </div>
@@ -2699,6 +2751,7 @@ const TosSections = ({role = 'instructor'}) => {
                                             showComments
                                             commentsOpen={showComment}
                                             openCommentsByIlo={openCommentsByIlo}
+                                            openComments={openComments}
                                             onAttachmentsChange={setAttachments}
                                         />
                                     </section>

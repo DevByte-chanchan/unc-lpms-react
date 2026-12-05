@@ -238,13 +238,18 @@ async function issueNte({ periodId, pcOfferingId, item, actor, renderPdf, send, 
   await record.update({ email_status: mail.status });
   if (person.user_id) {
     const { createNotification } = require('./notifyService');
+    const instructorNteLink = item === 'midterm_tos'
+      ? `/instructor/tos/${pcOfferingId}?period=Midterm`
+      : item === 'finals_tos'
+        ? `/instructor/tos/${pcOfferingId}?period=Finals`
+        : '/instructor/assigned-courses';
     await createNotification({
       recipientUserId: person.user_id,
       recipientRole: 'Instructor',
       type: 'nte',
       title: `Notice to Explain: ${course.course_no}`,
       message: `${actor.name} issued a Notice to Explain for ${course.course_no} — ${it.label}${dueText}. The form was sent to your email.`,
-      link: '/instructor/assigned-courses',
+      link: instructorNteLink,
       offeringId: pcOfferingId,
       academicPeriodId: periodId,
       actorRole: 'PROGRAM_HEAD',

@@ -4,7 +4,7 @@ import {Link, useLocation} from 'react-router-dom'
 import styles from '../../composition/styles/CoursesTable.module.sass';
 import Page02Header from '../../composition/components/Page02Header.jsx';
 import tos from '../styles/TosCourseList.module.sass';
-import { ChevronRight, Download, Edit, Eye, AlertTriangle } from 'react-feather';
+import { ChevronRight, ChevronDown, ChevronUp, Download, Edit, Eye, AlertTriangle, HelpCircle, XCircle } from 'react-feather';
 import { fetchCourses } from '../services/api.js';
 import dt, { TwoLine, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import { usePeriod } from '../../../shared/period.jsx';
@@ -12,6 +12,8 @@ import DocumentViewerModal from './DocumentViewerModal.jsx';
 import { TosRowBadges, LockedNote } from './TosStatusBadges.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
 import { isTosOverdue } from '../../../shared/deadlines.js';
+
+const formatDate = (dateString) => (dateString ? shortDate(dateString) : '-');
 
 const TOSCoursesTable = () => {
     const fit = useTableFit();
@@ -23,6 +25,7 @@ const TOSCoursesTable = () => {
     const [errorMsg, setErrorMsg] = useState(null);
     const [docFile, setDocFile] = useState(null);
     const [exportingRowId, setExportingRowId] = useState(null);
+    const [popup, setPopup] = useState({ open: false, row: null });
     const docFileRef = React.useRef(null);
     docFileRef.current = docFile;
     useEffect(() => () => { revokeExportFiles(docFileRef.current); }, []);
@@ -196,17 +199,20 @@ const TOSCoursesTable = () => {
     });
     const lockFor = (row) => (examType === 'Midterm' ? row.midtermLock : row.finalsLock);
     const reviewerOf = (row) => row.reviewerName || (row.reviewerRole === 'dean' ? row.deanName : row.programHeadName) || 'Reviewer';
+    const reviewerRoleLabel = (row) => (row.reviewerRole === 'dean' ? 'Dean' : 'Program Head');
     const actionLabel = (row) => (row.status === 'draft' ? 'Compose' : row.status === 'returned' ? 'Revise' : 'View');
     const exportLabel = (row) => (exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code) ? 'Exporting…' : 'Export');
+    const openPopup = (row) => setPopup({ open: true, row });
+    const closePopup = () => setPopup({ open: false, row: null });
 
-    // Row actions in the Learning Plan list's button style: the main action solid, View outlined.
+    // Row actions in the Learning Plan list's button style: the main action solid, View outlined, plus workflow details (?).
     const rowActions = (row) => {
         const lock = lockFor(row);
         const link = tosLink(row);
         const solid = row.status === 'draft' || row.status === 'returned';
         return (
             <div className={dt.rowActions}>
-                <TosRowBadges row={row} selectedStatus={selectedStatus} includeOverdue={false} />
+                <TosRowBadges row={row} selectedStatus={selectedStatus} includeOverdue={false} includeLate={false} />
                 {row.status === 'draft' && lock?.locked ? (
                     <LockedNote reason={lock.reason} />
                 ) : (
@@ -218,6 +224,11 @@ const TOSCoursesTable = () => {
                     <button type="button" className={`${dt.btn} ${dt.btnSolid}`} title="Export Table of Specifications"
                         disabled={Boolean(exportingRowId)} onClick={() => handleExportDemoPdf(row)}>
                         <Download size={14} aria-hidden="true" /> {exportLabel(row)}
+                    </button>
+                )}
+                {nonDraft && (
+                    <button type="button" onClick={() => openPopup(row)} className={styles.info} title="View workflow status" aria-label="View workflow status">
+                        <HelpCircle opacity={0.8} size={18} />
                     </button>
                 )}
             </div>
@@ -232,10 +243,12 @@ const TOSCoursesTable = () => {
 
     const renderCourseCodeWithOverdue = (row) => {
         const dueLabel = row.deadline ? shortDate(row.deadline) : '';
+        const showOverdue = selectedStatus !== 'approved' && row.isOverdue;
+        const showLate = !showOverdue && row.isSubmittedLate;
         return (
             <span className={styles.codeBadgeGroup}>
                 <span className={styles.cardCode}>{row.code}</span>
-                {row.isOverdue && (
+                {showOverdue && (
                     <span
                         className={styles.inlineOverduePill}
                         title={dueLabel ? `Due ${dueLabel}` : 'Past due date'}
@@ -244,7 +257,192 @@ const TOSCoursesTable = () => {
                         Overdue
                     </span>
                 )}
+                {showLate && (
+                    <span
+                        className={styles.inlineOverduePill}
+                        title={dueLabel ? `Submitted after due date (${dueLabel})` : 'Submitted late'}
+                    >
+                        <AlertTriangle size={11} aria-hidden="true" />
+                        Submitted Late
+                    </span>
+                )}
             </span>
+        );
+    };
+
+    const TosDetailsPopup = ({ row, onClose }) => {
+        if (!row) return null;
+        return (
+            <div style={{
+                position: 'fixed',
+                right: 20,
+                top: 80,
+                width: 340,
+                background: '#fff',
+                border: '1px solid #ddd',
+                borderRadius: 6,
+                boxShadow: '0 6px 18px rgba(0,0,0,0.12)',
+                zIndex: 1200,
+                padding: 12
+            }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <strong>View details</strong>
+                    <button type="button" onClick={onClose} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }} aria-label="Close details">
+                        <XCircle size={18} />
+                    </button>
+                </div>
+
+                <div style={{ fontSize: 13, marginBottom: 4 }}>
+                    <div style={{ color: '#666', marginBottom: 8 }}>
+                        <strong>Submitted:</strong> {formatDate(row.dateSubmitted)}
+                    </div>
+                    {row.deadline && (
+                        <div style={{ color: '#666', marginBottom: 8 }}>
+                            <strong>Due date:</strong> {formatDate(row.deadline)}
+                        </div>
+                    )}
+                    <div style={{ marginBottom: 10, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
+                        <div style={{ fontWeight: 600 }}>{reviewerRoleLabel(row)}</div>
+                        <div style={{ fontSize: 13, color: '#333' }}>
+                            <div>{reviewerOf(row)}</div>
+                            {row.status === 'approved' && <div>Approved: {formatDate(row.dateStatus || row.dateSubmitted)}</div>}
+                            {row.status === 'returned' && (
+                                <>
+                                    <div>Returned: {formatDate(row.dateStatus || row.dateSubmitted)}</div>
+                                    <div>
+                                        {row.openComments > 0
+                                            ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
+                                            : 'All comments resolved'}
+                                        {row.returnCount >= 2 ? ` · Return ${row.returnCount}` : ''}
+                                    </div>
+                                </>
+                            )}
+                            {row.status === 'pending' && (
+                                <div className={styles.pendingText}>
+                                    {row.returnCount >= 1 ? `Resubmitted (${row.returnCount} prior ${row.returnCount === 1 ? 'return' : 'returns'}) · Pending review` : 'Pending review'}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                    {row.nteIssuedAt && (
+                        <div style={{ color: '#666' }}>
+                            <strong>Notice to Explain:</strong> Issued {formatDate(row.nteIssuedAt)}
+                            {row.nteIssuedByName ? ` by ${row.nteIssuedByName}` : ''}
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    };
+
+    const TosCourseCard = ({ row }) => {
+        const [expanded, setExpanded] = useState(false);
+        const cardDate = !nonDraft
+            ? row.dateAssigned
+            : selectedStatus === 'pending'
+            ? row.dateSubmitted
+            : (row.dateStatus || row.dateSubmitted);
+        const lock = lockFor(row);
+        const link = tosLink(row);
+        const hasDetails = nonDraft;
+        const showInlineBadges = selectedStatus === 'returned'
+            || (selectedStatus === 'pending' && row.returnCount >= 1)
+            || Boolean(row.nteIssuedAt);
+
+        return (
+            <div className={styles.gridCard}>
+                <div className={styles.cardMain}>
+                    <div className={styles.cardHeader}>
+                        {renderCourseCodeWithOverdue(row)}
+                        <span className={styles.cardDate} title={`${dateLabel}: ${formatDate(cardDate)}`}>
+                            {formatDate(cardDate)}
+                        </span>
+                    </div>
+                    <div className={styles.cardTitle} title={row.name}>{row.name}</div>
+                    {showInlineBadges && (
+                        <div className={tos.cardBadges}>
+                            <TosRowBadges row={row} selectedStatus={selectedStatus} long includeOverdue={false} includeLate={false} />
+                        </div>
+                    )}
+                    <div className={styles.cardFooter}>
+                        <div className={styles.cardActionsGroup}>
+                            {row.status === 'draft' && lock?.locked ? (
+                                <LockedNote reason={lock.reason} card />
+                            ) : (
+                                <Link className={styles.gridActionBtn} to={link.to} state={link.state}>
+                                    {actionLabel(row)}
+                                    {row.status === 'returned' ? <Edit size={16} /> : <ChevronRight size={16} />}
+                                </Link>
+                            )}
+                            {selectedStatus === 'approved' && (
+                                <button type="button" className={styles.gridExportBtn} title="Export Table of Specifications"
+                                    disabled={Boolean(exportingRowId)} onClick={() => handleExportDemoPdf(row)}>
+                                    {exportLabel(row)}
+                                    <Download size={14} />
+                                </button>
+                            )}
+                        </div>
+                        {hasDetails && (
+                            <button
+                                type="button"
+                                className={styles.toggleDetailsBtn}
+                                onClick={() => setExpanded((v) => !v)}
+                                title={expanded ? 'Hide Details' : 'Show Details'}
+                                aria-expanded={expanded}
+                            >
+                                {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {hasDetails && expanded && (
+                    <div className={styles.cardDetails}>
+                        <div className={styles.detailsContent}>
+                            <div className={styles.detailRow}>
+                                <span style={{ fontWeight: 400 }}>Submitted</span>
+                                <span>{formatDate(row.dateSubmitted)}</span>
+                            </div>
+                            {row.deadline && (
+                                <div className={styles.detailRow}>
+                                    <span style={{ fontWeight: 400 }}>Due Date</span>
+                                    <span>{formatDate(row.deadline)}</span>
+                                </div>
+                            )}
+                            <div className={styles.detailRowApprover}>
+                                <div className={styles.approverTitle}>{reviewerRoleLabel(row)} · {reviewerOf(row)}</div>
+                                <div className={styles.approverDates}>
+                                    {row.status === 'approved' && <div>Approved: {formatDate(row.dateStatus || row.dateSubmitted)}</div>}
+                                    {row.status === 'returned' && (
+                                        <>
+                                            <div>Returned: {formatDate(row.dateStatus || row.dateSubmitted)}</div>
+                                            <div>
+                                                {row.openComments > 0
+                                                    ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
+                                                    : 'All comments resolved'}
+                                                {row.returnCount >= 2 ? ` · Return ${row.returnCount}` : ''}
+                                            </div>
+                                        </>
+                                    )}
+                                    {row.status === 'pending' && (
+                                        <div className={styles.pendingText}>
+                                            {row.returnCount >= 1 ? 'Resubmitted · Pending review' : 'Pending review'}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            {row.nteIssuedAt && (
+                                <div className={styles.detailRowApprover}>
+                                    <div className={styles.approverTitle}>Notice to Explain</div>
+                                    <div className={styles.approverDates}>
+                                        <div>Issued: {formatDate(row.nteIssuedAt)}{row.nteIssuedByName ? ` by ${row.nteIssuedByName}` : ''}</div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </div>
         );
     };
 
@@ -301,13 +499,13 @@ const TOSCoursesTable = () => {
                         <tbody>
                         {!errorMsg && filteredCourses.map((row, index) => (
                             <tr key={row.pcOfferingId || index}>
-                                <td className={dt.cDate}>{shortDate(nonDraft ? row.dateSubmitted : row.dateAssigned)}</td>
+                                <td className={dt.cDate}>{formatDate(nonDraft ? row.dateSubmitted : row.dateAssigned)}</td>
                                 <td className={dt.cMain} title={`${row.code} — ${row.name}`}>
                                     <TwoLine primary={renderCourseCodeWithOverdue(row)} secondary={row.name} />
                                 </td>
-                                {showReviewer && <td className={dt.cDate}>{shortDate(row.dateStatus || row.dateSubmitted)}</td>}
+                                {showReviewer && <td className={dt.cDate}>{formatDate(row.dateStatus || row.dateSubmitted)}</td>}
                                 {showReviewer && <td className={dt.cPerson} title={reviewerOf(row)}>{reviewerOf(row)}</td>}
-                                {!nonDraft && <td className={dt.cDate}>{shortDate(row.update)}</td>}
+                                {!nonDraft && <td className={dt.cDate}>{formatDate(row.update)}</td>}
                                 <td className={dt.cActions}>{rowActions(row)}</td>
                             </tr>
                         ))}
@@ -323,58 +521,16 @@ const TOSCoursesTable = () => {
 
             {!loading && viewMode === 'cards' && (
                 <div className={styles.gridContainer}>
-                    {!errorMsg && filteredCourses.map((row, index) => {
-                        const cardDate = !nonDraft
-                            ? row.dateAssigned
-                            : selectedStatus === 'pending'
-                            ? row.dateSubmitted
-                            : (row.dateStatus || row.dateSubmitted);
-                        const lock = lockFor(row);
-                        const link = tosLink(row);
-                        return (
-                            <div key={row.pcOfferingId || index} className={styles.gridCard}>
-                                <div className={styles.cardMain}>
-                                    <div className={styles.cardHeader}>
-                                        {renderCourseCodeWithOverdue(row)}
-                                        <span className={styles.cardDate} title={`${dateLabel}: ${shortDate(cardDate)}`}>
-                                            <span className={tos.dateLabel}>{dateLabel}</span>{shortDate(cardDate)}
-                                        </span>
-                                    </div>
-                                    <div className={styles.cardTitle} title={row.name}>{row.name}</div>
-                                    {showReviewer && (
-                                        <div className={tos.cardMeta}>{selectedStatus === 'returned' ? 'Returned by' : 'Approved by'} {reviewerOf(row)}</div>
-                                    )}
-                                    {(selectedStatus === 'returned' || (selectedStatus === 'pending' && row.returnCount >= 1) || row.isSubmittedLate || Boolean(row.nteIssuedAt)) && (
-                                        <div className={tos.cardBadges}><TosRowBadges row={row} selectedStatus={selectedStatus} long includeOverdue={false} /></div>
-                                    )}
-                                    <div className={styles.cardFooter}>
-                                        <div className={styles.cardActionsGroup}>
-                                            {row.status === 'draft' && lock?.locked ? (
-                                                <LockedNote reason={lock.reason} card />
-                                            ) : (
-                                                <Link className={styles.gridActionBtn} to={link.to} state={link.state}>
-                                                    {actionLabel(row)}
-                                                    <ChevronRight size={16} />
-                                                </Link>
-                                            )}
-                                            {selectedStatus === 'approved' && (
-                                                <button type="button" className={styles.gridExportBtn} title="Export Table of Specifications"
-                                                    disabled={Boolean(exportingRowId)} onClick={() => handleExportDemoPdf(row)}>
-                                                    {exportLabel(row)}
-                                                    <Download size={14} />
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })}
+                    {!errorMsg && filteredCourses.map((row, index) => (
+                        <TosCourseCard key={row.pcOfferingId || index} row={row} />
+                    ))}
                     {(errorMsg || filteredCourses.length === 0) && (
                         <div style={{ padding: '20px', color: errorMsg ? '#DC2626' : '#666', gridColumn: '1 / -1' }}>{emptyMessage}</div>
                     )}
                 </div>
             )}
+
+            {popup.open && <TosDetailsPopup row={popup.row} onClose={closePopup} />}
 
             {docFile && (
                 <DocumentViewerModal

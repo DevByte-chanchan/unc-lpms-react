@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { fetchCourses, issueTosNte } from '../services/api.js';
+import { fetchCourses } from '../services/api.js';
 import { usePeriod } from '../../../shared/period.jsx';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
 import TosReviewListView from './TosReviewListView.jsx';
@@ -95,14 +95,6 @@ const DeanTOSCoursesTable = () => {
                 deadline &&
                 new Date(tos.submittedAt).getTime() > new Date(deadline).getTime()
             );
-            const isOverdueUnsubmitted = status === 'draft' && isOverdue;
-            const isOverdueReturned = status === 'returned' && isOverdue;
-            const canIssueNte = Boolean(
-                isCurrentTermActive &&
-                !lock?.locked &&
-                !tos?.nteIssuedAt &&
-                (isOverdueUnsubmitted || isOverdueReturned || isSubmittedLate)
-            );
             const fmt = (ts) => {
                 if (!ts) return '';
                 const d = new Date(ts);
@@ -116,7 +108,6 @@ const DeanTOSCoursesTable = () => {
                 returnCount,
                 isOverdue,
                 isSubmittedLate,
-                canIssueNte,
                 nteIssuedAt: tos?.nteIssuedAt || null,
                 nteIssuedByName: tos?.nteIssuedByName || null,
                 dateSubmitted: tos ? fmt(tos.submittedAt) : '',
@@ -166,30 +157,12 @@ const DeanTOSCoursesTable = () => {
         }
     };
 
-    const handleIssueNte = async (row) => {
-        const res = await issueTosNte(row.pcOfferingId, examType);
-        const key = examType === 'Finals' ? 'finalsTos' : 'midtermTos';
-        setCourses(prev => prev.map(c => {
-            if (Number(c.pcOfferingId) !== Number(row.pcOfferingId)) return c;
-            return {
-                ...c,
-                [key]: {
-                    ...(c[key] || { status: row.status }),
-                    nteIssuedAt: res?.nteIssuedAt || new Date().toISOString(),
-                    nteIssuedByName: res?.nteIssuedByName || null,
-                    nteIssuedByRole: res?.nteIssuedByRole || 'Dean',
-                }
-            };
-        }));
-        return res;
-    };
-
     const statusTabs = isCurrentTermActive
         ? [
-            { value: 'draft', label: 'Not Submitted' },
             { value: 'pending', label: 'Pending' },
             { value: 'returned', label: 'Returned' },
-            { value: 'approved', label: 'Approved' }
+            { value: 'approved', label: 'Approved' },
+            { value: 'draft', label: 'Not Submitted' }
         ]
         : [{ value: 'approved', label: 'Approved' }];
 
@@ -217,7 +190,6 @@ const DeanTOSCoursesTable = () => {
                 semester={semester}
                 exportingRowId={exportingRowId}
                 onExport={handleExportDemoPdf}
-                onIssueNte={handleIssueNte}
             />
 
             {docFile && (

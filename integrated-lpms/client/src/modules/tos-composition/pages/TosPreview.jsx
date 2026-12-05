@@ -6,7 +6,43 @@ import AssessmentOutput from "../components/AssessmentOutput.jsx";
 import { GeminiStar } from "../components/AiAlignmentPanel.jsx";
 import { getAllowedCognitiveLevels } from "../utils/assessmentTool.js";
 import { trimBlankMcChoices } from "../utils/localAlignment.js";
-import { Send, X, CheckCircle, AlertTriangle, Loader, ChevronDown, ChevronUp } from 'react-feather';
+import { Send, X, CheckCircle, AlertTriangle, Loader, ChevronDown, ChevronUp, RefreshCw } from 'react-feather';
+
+const PRECHECK_STORAGE_KEY = 'lpms.tos_precheck_cache.v1';
+const PRECHECK_MAX_ENTRIES = 30;
+const preCheckAccountId = () => {
+    try { return localStorage.getItem('userId') || '0'; } catch { return '0'; }
+};
+const hashPreviewPayload = (obj) => {
+    const str = JSON.stringify(obj);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+    }
+    return `${(h >>> 0).toString(16).padStart(8, '0')}_${str.length}`;
+};
+const readPreCheckStore = () => {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(PRECHECK_STORAGE_KEY) || '{}');
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch { return {}; }
+};
+const preCheckCache = {
+    get(key) {
+        const entry = readPreCheckStore()[`${preCheckAccountId()}|${key}`];
+        return entry && entry.data && entry.hash ? entry : null;
+    },
+    set(key, hash, data) {
+        try {
+            const store = readPreCheckStore();
+            store[`${preCheckAccountId()}|${key}`] = { hash, data, savedAt: Date.now() };
+            const keys = Object.keys(store).sort((a, b) => (store[b].savedAt || 0) - (store[a].savedAt || 0));
+            for (const k of keys.slice(PRECHECK_MAX_ENTRIES)) delete store[k];
+            localStorage.setItem(PRECHECK_STORAGE_KEY, JSON.stringify(store));
+        } catch { /* ignore */ }
+    }
+};
 
 const TOSPreview = ({
     isOpen,
@@ -37,23 +73,10 @@ const TOSPreview = ({
     const [preCheckExpanded, setPreCheckExpanded] = useState(false);
     const navigate = useNavigate();
     const submittingRef = useRef(false);
+    const preCheckRunIdRef = useRef(0);
 
-    // Automatic advisory pre-submit constructive alignment check across all ILOs
-    useEffect(() => {
-        if (!isOpen) {
-            setPreCheck({ loading: false, data: null, error: '' });
-            setPreCheckExpanded(false);
-            setSubmitError('');
-            setShowConfirm(false);
-            setIsSubmitting(false);
-            submittingRef.current = false;
-            return;
-        }
+    const runPreCheck = ({ force = false } = {}) => {
         if (!outcomeData.length) return;
-        let cancelled = false;
-        setPreCheck({ loading: true, data: null, error: '' });
-        setPreCheckExpanded(false);
-
         const ilosPayload = outcomeData.flatMap(co => (co.ilos || []).map(ilo => {
             const iloItems = questions.filter(q =>
                 (q.co === co.co && q.ilo === ilo.id) ||
@@ -97,27 +120,66 @@ const TOSPreview = ({
             outputSpec?.rubricAttachmentId
         ].map(Number).filter(n => Number.isInteger(n) && n > 0);
 
+        const period = examType || ACTIVE_PERIOD;
+        const cacheKey = `${pcOfferingId || courseCode || ''}|${period}`;
+        const payloadHash = hashPreviewPayload({
+            assessmentFormat,
+            outputSpec: outputSpec || null,
+            outputAttachmentIds,
+            ilos: ilosPayload
+        });
+
+        if (!force) {
+            const cached = preCheckCache.get(cacheKey);
+            if (cached && cached.hash === payloadHash && cached.data && !cached.data.demoMode) {
+                setPreCheck({ loading: false, data: cached.data, error: '' });
+                setPreCheckExpanded(false);
+                return;
+            }
+        }
+
+        const runId = ++preCheckRunIdRef.current;
+        setPreCheck({ loading: true, data: null, error: '' });
+        setPreCheckExpanded(false);
+
         checkTosAlignment({
             pcOfferingId: pcOfferingId || courseCode,
             courseCode,
             courseName,
-            examPeriod: examType || ACTIVE_PERIOD,
+            examPeriod: period,
             assessmentFormat,
             outputSpec,
             outputAttachmentIds,
             ilos: ilosPayload
         }).then(data => {
-            if (cancelled) return;
+            if (preCheckRunIdRef.current !== runId) return;
+            if (data && !data.demoMode) {
+                preCheckCache.set(cacheKey, payloadHash, data);
+            }
             setPreCheck({ loading: false, data, error: '' });
-            // Keep banner collapsed by default so the TOS Report & Assessment tabs stay spacious;
-            // user can click "Details" whenever warnings exist.
             setPreCheckExpanded(false);
         }).catch(err => {
-            if (cancelled) return;
+            if (preCheckRunIdRef.current !== runId) return;
             setPreCheck({ loading: false, data: null, error: err.message || 'Check unavailable' });
         });
+    };
 
-        return () => { cancelled = true; };
+    // Automatic advisory pre-submit constructive alignment check across all ILOs
+    // (reuses cached result instantly when nothing changed since the last check)
+    useEffect(() => {
+        if (!isOpen) {
+            preCheckRunIdRef.current += 1;
+            setPreCheck({ loading: false, data: null, error: '' });
+            setPreCheckExpanded(false);
+            setSubmitError('');
+            setShowConfirm(false);
+            setIsSubmitting(false);
+            submittingRef.current = false;
+            return;
+        }
+        if (!outcomeData.length) return;
+        runPreCheck({ force: false });
+        return () => { preCheckRunIdRef.current += 1; };
     }, [isOpen]);
 
     const handleSubmitApproval = () => {
@@ -457,11 +519,39 @@ const TOSPreview = ({
                                                 : `${flaggedResults.length} ILO${flaggedResults.length === 1 ? '' : 's'} with alignment ${flaggedResults.length === 1 ? 'note' : 'notes'} — ${preCheck.data?.summary || 'review below before submitting.'}`}
                                 </span>
                             </div>
-                            {hasFlagged && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#4B5563', flexShrink: 0, marginTop: 1 }}>
-                                    <span>{preCheckExpanded ? 'Hide' : 'Details'}</span>
-                                    {preCheckExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                                </span>
+                            {!preCheck.loading && (
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexShrink: 0, marginTop: 1 }}>
+                                    <button
+                                        type="button"
+                                        onClick={e => {
+                                            e.stopPropagation();
+                                            runPreCheck({ force: true });
+                                        }}
+                                        title="Re-run pre-submit alignment check"
+                                        style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            padding: '2px 7px',
+                                            borderRadius: 6,
+                                            border: '1px solid rgba(0,0,0,0.12)',
+                                            background: 'rgba(255,255,255,0.75)',
+                                            color: '#374151',
+                                            fontSize: 11.5,
+                                            fontWeight: 500,
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        <RefreshCw size={11} />
+                                        <span>Re-check</span>
+                                    </button>
+                                    {hasFlagged && (
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#4B5563' }}>
+                                            <span>{preCheckExpanded ? 'Hide' : 'Details'}</span>
+                                            {preCheckExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                                        </span>
+                                    )}
+                                </div>
                             )}
                         </div>
                         {preCheckExpanded && hasFlagged && (

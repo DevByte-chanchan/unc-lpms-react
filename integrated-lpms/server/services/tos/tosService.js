@@ -5,6 +5,7 @@ const db = require('../../models');
 const { headsOfProgram, deanOfDepartment, reviewScope, inScope } = require('../../utils/reviewScope');
 const { deriveTosDeadline } = require('../../utils/deadlineHelper');
 const { extractBloomTag, getAllowedCognitiveLevels } = require('../../utils/tos/bloomUtils');
+const { computeCourseScheduleMeta, resolveEffectiveWeekHours } = require('../../utils/courseScheduleHelper');
 
 const FIXED_ILO_PERCENTAGES = [20, 30, 50];
 
@@ -313,18 +314,45 @@ function distributeItems(total, hoursList, percentages) {
   return counts;
 }
 
+function distributeHoursAcrossIlos(totalHours, count) {
+  if (count <= 0) return [];
+  const rawTotal = Number(totalHours) || 0;
+  if (rawTotal <= 0) return Array(count).fill(0);
+  const roundedTotal = Math.round(rawTotal);
+  if (Math.abs(rawTotal - roundedTotal) < 0.01) {
+    const base = Math.floor(roundedTotal / count);
+    const rem = roundedTotal - base * count;
+    // Match UNC LP distribution convention (e.g., 20 -> [6, 7, 7], 11 -> [3, 4, 4])
+    return Array.from({ length: count }, (_, i) => base + (i >= count - rem ? 1 : 0));
+  }
+  const base = Number((rawTotal / count).toFixed(1));
+  const arr = Array(count).fill(base);
+  const sumExceptLast = Number((base * (count - 1)).toFixed(1));
+  arr[count - 1] = Number((rawTotal - sumExceptLast).toFixed(1));
+  return arr;
+}
+
 async function buildPeriodOutcomes(pcOfferingId, examPeriod = 'Midterm') {
   const period = normalizeExamPeriod(examPeriod);
   const allowedIndices = getAllowedCoIndices(period);
 
-  const [allCos, outcomeConfigs, iloConfigs] = await Promise.all([
+  const [offering, allCos, outcomeConfigs, iloConfigs] = await Promise.all([
+    db.ProgramCourseOffering.findByPk(Number(pcOfferingId), {
+      include: [
+        {
+          model: db.Course,
+          as: 'Course',
+          attributes: ['course_id', 'course_no', 'course_title', 'credit', 'contact_hrs'],
+          required: false,
+        },
+      ],
+    }),
     db.CourseOutcome.findAll({
       where: { pc_offering_id: Number(pcOfferingId) },
       include: [
         {
           model: db.IntendedLearningOutcome,
           as: 'ilos',
-          where: { is_orientation: false },
           required: false,
         },
         {
@@ -354,6 +382,7 @@ async function buildPeriodOutcomes(pcOfferingId, examPeriod = 'Midterm') {
     }),
   ]);
 
+  const scheduleMeta = computeCourseScheduleMeta(offering?.Course || {}, offering);
   const ocMap = new Map(outcomeConfigs.map((r) => [Number(r.co_id), Number(r.total_items || 0)]));
   const icMap = new Map(iloConfigs.map((r) => [Number(r.ilo_id), Number(r.items || 0)]));
 
@@ -387,19 +416,45 @@ async function buildPeriodOutcomes(pcOfferingId, examPeriod = 'Midterm') {
       subtopics: [...subSet],
     }));
 
-    const sortedIlos = [...(coRow.ilos || [])].sort((a, b) => Number(a.ilo_id) - Number(b.ilo_id));
+    const allCoIlos = [...(coRow.ilos || [])].sort((a, b) => Number(a.ilo_id) - Number(b.ilo_id));
+    const orientationIlo = allCoIlos.find((i) => Boolean(i.is_orientation));
+    const sortedIlos = allCoIlos.filter((i) => !i.is_orientation);
     const totalItems = ocMap.has(Number(coRow.co_id)) ? ocMap.get(Number(coRow.co_id)) : 0;
     const pcts = sortedIlos.map((_, i) => FIXED_ILO_PERCENTAGES[i] ?? Math.round(100 / Math.max(1, sortedIlos.length)));
 
-    // Compute week-hours fallback if an ILO has null hours
-    const totalCoWeekHours = sortedWeeks.reduce((s, w) => s + (Number(w.hours) || 0), 0);
-    const defaultIloHours = sortedIlos.length > 0 && totalCoWeekHours > 0
-      ? Number((totalCoWeekHours / sortedIlos.length).toFixed(1))
-      : 6;
+    // Derive authoritative CO allotted hours directly from the approved Learning Plan schedule
+    // (matching iloController & courseCoverageController, including Week 1 Orientation deduction on CO1)
+    const orientationDeduction = (idx === 0 || orientationIlo)
+      ? (scheduleMeta.hasCourseScheduleData
+        ? scheduleMeta.orientationHours
+        : (orientationIlo ? Number(orientationIlo.hours) : scheduleMeta.orientationHours))
+      : 0;
+    const effectiveCoHours = sortedWeeks.reduce(
+      (s, w, wIdx) => s + resolveEffectiveWeekHours({
+        weekHours: w.hours,
+        scheduleMeta,
+        isOrientation: false,
+        isFirstWeekOfCourse: idx === 0 && wIdx === 0 && orientationDeduction > 0,
+      }),
+      0
+    );
 
-    const hoursList = sortedIlos.map((iloRow) => (
-      iloRow.hours != null && Number(iloRow.hours) > 0 ? Number(iloRow.hours) : defaultIloHours
+    const savedIloHours = sortedIlos.map((iloRow) => (
+      iloRow.hours != null && Number(iloRow.hours) > 0 ? Number(iloRow.hours) : 0
     ));
+    const allSavedPositive = savedIloHours.length > 0 && savedIloHours.every((h) => h > 0);
+    const savedHoursSum = savedIloHours.reduce((s, h) => s + h, 0);
+
+    let hoursList;
+    if (allSavedPositive && (effectiveCoHours <= 0 || Math.abs(savedHoursSum - effectiveCoHours) < 0.05)) {
+      // Exact per-ILO hours saved in the approved Learning Plan
+      hoursList = savedIloHours;
+    } else if (effectiveCoHours > 0) {
+      // Always align CO total hours with the approved Learning Plan's authoritative allotted hours
+      hoursList = distributeHoursAcrossIlos(effectiveCoHours, sortedIlos.length);
+    } else {
+      hoursList = savedIloHours.map((h) => (h > 0 ? h : 6));
+    }
     const fallbackItems = distributeItems(totalItems, hoursList, pcts);
 
     const ilos = sortedIlos.map((iloRow, i) => {

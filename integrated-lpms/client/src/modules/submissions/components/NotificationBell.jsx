@@ -55,7 +55,9 @@ const when = (iso) => (Date.now() - new Date(iso).getTime() < 7 * 86400000
   : new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))
 
 // Where the link goes, in words.
-const linkLabel = (target) => (/reference/i.test(target) ? 'View References'
+const linkLabel = (target) => (/\/vpaa\/approved-tos/i.test(target) ? 'View Approved TOS'
+  : /\/(?:instructor|program-head|dean)\/tos(?:\/|$|\?)/i.test(target) ? 'View TOS'
+  : /reference/i.test(target) ? 'View References'
   : /status=not-submitted|missing/i.test(target) ? 'View List'
     : /\/(courses|offerings)\/|pcId=/.test(target) ? 'View Learning Plan' : 'Open')
 

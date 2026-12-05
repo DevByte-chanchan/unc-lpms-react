@@ -86,9 +86,24 @@ const describe = (item) => {
   };
 };
 
+const isTosNotification = (item) =>
+  /\/(?:instructor|program-head|dean)\/tos(?:\/|$|\?)|\/vpaa\/approved-tos/i.test(String(item?.link_url || '')) ||
+  /\bTOS\b|\bTable of Specifications\b/i.test(`${item?.title || ''} ${item?.message || ''}`);
+
 const targetForNotification = (role, item) => {
   if (item.link_url && String(item.link_url).startsWith('/')) return item.link_url;
   const pcId = item.pc_offering_id || item.entity_id;
+  if (isTosNotification(item)) {
+    const periodMatch = /\b(Finals?|Midterm)\b/i.exec(`${item.title || ''} ${item.message || ''}`);
+    const period = periodMatch && /final/i.test(periodMatch[1]) ? 'Finals' : 'Midterm';
+    if (role === 'VPAA') return '/vpaa/approved-tos';
+    if (pcId) {
+      if (role === 'Instructor') return `/instructor/tos/${pcId}?period=${period}`;
+      if (role === 'Program Head') return `/program-head/tos/${pcId}?period=${period}`;
+      if (role === 'Dean') return `/dean/tos/${pcId}?period=${period}`;
+    }
+    return role === 'Instructor' ? '/instructor/assigned-tos' : (role === 'Dean' ? '/dean/tos' : '/program-head/tos');
+  }
   if (/reference|title_request/.test(item.type || '')) {
     return role === 'Director of Libraries' ? '/library/references' : null;
   }
@@ -109,11 +124,15 @@ const targetForNotification = (role, item) => {
 const linkLabel = (target) =>
   /^\/topics\/form\//i.test(target)
     ? 'View Comment'
-    : /reference/i.test(target)
-      ? 'View References'
-      : /\/(courses|submissions\/review)\//.test(target)
-        ? 'View Learning Plan'
-        : 'Open';
+    : /\/vpaa\/approved-tos/i.test(target)
+      ? 'View Approved TOS'
+      : /\/(?:instructor|program-head|dean)\/tos(?:\/|$|\?)/i.test(target)
+        ? 'View TOS'
+        : /reference/i.test(target)
+          ? 'View References'
+          : /\/(courses|submissions\/review)\//.test(target)
+            ? 'View Learning Plan'
+            : 'Open';
 
 const CoreNotificationBell = () => {
   const navigate = useNavigate();

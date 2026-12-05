@@ -237,6 +237,7 @@ const AssessmentsStep = ({
     targetScope = null,
     commentsOpen = false,
     openCommentsByIlo = {},
+    openComments = [],
     onAttachmentsChange = () => {}
 }) => {
     const scopeId = pcOfferingId || courseCode;
@@ -2801,6 +2802,57 @@ const AssessmentsStep = ({
                                     Your existing draft items stay saved if you switch back later.
                                 </div>
                             )}
+
+                            {(() => {
+                                if (isFirstSetup || !Array.isArray(openComments) || openComments.length === 0) return null;
+                                const allIlosList = (outcomeData || []).flatMap(co => (co.ilos || []).map(ilo => ({ ...ilo, co: co.co })));
+                                const parkedCount = openComments.filter(c => {
+                                    const s = c?.scope || {};
+                                    const outSec = s.outputSection || (
+                                        s.cognitiveLevel === 'Output Instructions'
+                                            ? 'instructions'
+                                            : (s.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+                                    );
+                                    if (outSec === 'instructions' || outSec === 'rubric') {
+                                        return draftFormat === 'written';
+                                    }
+                                    const rowId = s.assessmentItemId || s.rowId;
+                                    if (rowId) {
+                                        const item = (questions || []).find(q => String(q.id) === String(rowId));
+                                        if (!item) return false;
+                                        const isOutItem = item.modeBucket === 'output' || item.itemType === 'output_criterion';
+                                        const matchedIlo = allIlosList.find(i =>
+                                            (item.iloId && Number(i.iloDbId) === Number(item.iloId)) ||
+                                            (i.co === item.co && i.id === item.ilo)
+                                        );
+                                        if (!matchedIlo) return false;
+                                        const nextMode = getIloEffectiveMode(draftFormat, draftIloModes, matchedIlo);
+                                        return isOutItem ? nextMode !== 'output' : nextMode === 'output';
+                                    }
+                                    return false;
+                                }).length;
+                                if (parkedCount === 0) return null;
+                                return (
+                                    <div style={{
+                                        display: 'flex',
+                                        alignItems: 'flex-start',
+                                        gap: 8,
+                                        fontSize: 12,
+                                        lineHeight: 1.45,
+                                        color: '#92400E',
+                                        background: '#FFFBEB',
+                                        border: '1px solid #FDE68A',
+                                        borderRadius: 8,
+                                        padding: '8px 12px'
+                                    }}>
+                                        <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2, color: '#D97706' }} />
+                                        <span>
+                                            <strong>{parkedCount} open review {parkedCount === 1 ? 'comment' : 'comments'}</strong>{' '}
+                                            {parkedCount === 1 ? 'points' : 'point'} to items in your previous format. You can still resolve {parkedCount === 1 ? 'it' : 'them'} in the Comments panel after switching, or keep that format to edit those items directly.
+                                        </span>
+                                    </div>
+                                );
+                            })()}
                         </div>
 
                         {/* Mixed Split Summary Bar (pinned) + Scrollable Outcome List */}

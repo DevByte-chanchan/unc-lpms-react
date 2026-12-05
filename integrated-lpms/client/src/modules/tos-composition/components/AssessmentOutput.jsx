@@ -506,7 +506,7 @@ export default function AssessmentOutput({
         const ptsNum = Number(row.points) || 0;
 
         const methodBadgeLabel = refTaskIdx >= 0
-            ? `Shared rubric (Task ${refTaskIdx + 1})`
+            ? `Shared rubric (Item ${refTaskIdx + 1})`
             : scoringMethod === 'holistic'
                 ? 'Holistic rubric'
                 : scoringMethod === 'rubric_file'
@@ -553,7 +553,7 @@ export default function AssessmentOutput({
 
                     {refTaskIdx >= 0 ? (
                         <div style={{ fontSize: 12, color: '#4338CA', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                            <Link2 size={12} /> Uses scoring rubric from Task {refTaskIdx + 1}
+                            <Link2 size={12} /> Uses scoring rubric from Item {refTaskIdx + 1}
                         </div>
                     ) : scoringMethod === 'analytic' && criteria.length > 0 ? (
                         <div className={layout.aoSubTable}>
@@ -857,7 +857,7 @@ export default function AssessmentOutput({
                                 >
                                     {canSelectOutputSection && (
                                         <div className={layout.aoOutputCommentHint}>
-                                            Output Instructions · Click to comment on instructions
+                                            Click to comment on {spec.title ? `"${spec.title}"` : 'this output assessment'}
                                         </div>
                                     )}
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
@@ -1229,7 +1229,7 @@ export default function AssessmentOutput({
                                                             <div className={layout.aoDocList} data-co={co.co} data-ilo={ilo.id}>
                                                                 {iloBuilderItems.map((item, idx) =>
                                                                     isOpenEndedItemType(item.itemType)
-                                                                        ? renderTaskRow(item, idx + 1, taskList, co, ilo)
+                                                                        ? renderTaskRow(item, idx + 1, iloBuilderItems, co, ilo)
                                                                         : renderObjectiveRow(item, idx + 1, co, ilo)
                                                                 )}
                                                             </div>
