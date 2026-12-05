@@ -25,6 +25,14 @@ import {
     filterActiveModeItems
 } from '../utils/bloomUtils.js';
 import { isBuilderItemComplete, validateBuilderItem, trimBlankMcChoices, validateOutputAssessment } from '../utils/localAlignment.js';
+import {
+    ALIGNMENT_TAG_OPTIONS,
+    ALIGNMENT_TAG_LABELS,
+    ALIGNMENT_TAG_FULL,
+    encodeCommentType,
+    parseCommentType,
+    normalizeAlignmentTag
+} from '../utils/alignmentComment.js';
 import { fetchOutcomes, fetchItems, saveOutcomes, saveItems, fetchCourse, updateCourse, updateStatus, fetchStatus, fetchComments, createComment, deleteComment, resolveComment, fetchAttachments, ACTIVE_PERIOD } from '../services/api.js';
 import { useAuth } from '../../../shared/AuthContext.jsx';
 import { initialsOf } from '../../../shared/initials.js';
@@ -381,6 +389,7 @@ const TosSections = ({role = 'instructor'}) => {
                     const outputSection = c.cognitiveLevel === 'Output Instructions'
                         ? 'instructions'
                         : (c.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '');
+                    const { itemType: parsedItemType, alignmentTag } = parseCommentType(c.type);
                     return {
                         id: c.id,
                         scope: {
@@ -388,13 +397,14 @@ const TosSections = ({role = 'instructor'}) => {
                             ilo: c.ilo,
                             cognitiveLevel: c.cognitiveLevel,
                             outputSection,
+                            alignmentTag,
                             filename: (!outputSection && !BLOOM_LEVELS.includes(c.cognitiveLevel) && c.cognitiveLevel !== 'Points' && c.cognitiveLevel !== 'Number of Items') ? c.cognitiveLevel : '',
                             itemNumber: c.itemNumber,
                             courseOutcomeId: c.courseOutcomeId,
                             assessmentItemId: c.assessmentItemId,
                             returnNumber: c.returnNumber || 0
                         },
-                        type: c.type,
+                        type: parsedItemType,
                         body: c.body,
                         resolved: c.resolved || false,
                         authorName: c.authorName || '',
@@ -907,6 +917,7 @@ const TosSections = ({role = 'instructor'}) => {
     const [returnCount, setReturnCount] = useState(0);
     const [returnDates, setReturnDates] = useState([]);
     const [commentType, setCommentType] = useState('Question');
+    const [commentAlignmentTag, setCommentAlignmentTag] = useState('');
     const [commentBody, setCommentBody] = useState('');
     const [scrolledPastForm, setScrolledPastForm] = useState(false);
     const assessmentBodyRef = useRef(null);
@@ -1171,11 +1182,25 @@ const TosSections = ({role = 'instructor'}) => {
     const renderCommentHeader = (s) => {
         const { location, target, level } = parseCommentScope(s);
         const parked = isCommentTargetParked(s);
+        const alignTag = normalizeAlignmentTag(s?.alignmentTag);
+        const alignLabel = alignTag ? ALIGNMENT_TAG_LABELS[alignTag] : '';
         return (
             <>
                 <div className={layout.commentCardTopRow}>
                     {location ? <span className={layout.commentLocPill}>{location}</span> : <span />}
-                    {level && <span className={layout.commentLevelPill}>{level}</span>}
+                    {(alignLabel || level) && (
+                        <span className={layout.commentCardHeaderBadges}>
+                            {alignLabel && (
+                                <span
+                                    className={layout.commentAlignPill}
+                                    title={`Alignment: ${ALIGNMENT_TAG_FULL[alignTag] || alignLabel}`}
+                                >
+                                    {alignLabel}
+                                </span>
+                            )}
+                            {level && <span className={layout.commentLevelPill}>{level}</span>}
+                        </span>
+                    )}
                 </div>
                 {target && <div className={layout.commentTargetLine}>{target}</div>}
                 {parked && (
@@ -1273,6 +1298,7 @@ const TosSections = ({role = 'instructor'}) => {
         if (scopeKey === currentKey) return;
         setActiveScope({ co: co || '\u2014', ilo: ilo || '\u2014', cognitiveLevel: cognitiveLevel || '\u2014', itemNumber, courseOutcomeId: fks.courseOutcomeId || null, assessmentItemId: fks.assessmentItemId || null });
         setCommentType(itemNumber ? 'Question' : '');
+        setCommentAlignmentTag('');
         setCommentBody('');
     };
 
@@ -1292,6 +1318,7 @@ const TosSections = ({role = 'instructor'}) => {
                 assessmentItemId: null
             });
             setCommentType('');
+            setCommentAlignmentTag('');
             setCommentBody('');
         };
 
@@ -1315,6 +1342,7 @@ const TosSections = ({role = 'instructor'}) => {
             assessmentItemId: null
         });
         setCommentType('');
+        setCommentAlignmentTag('');
         setCommentBody('');
     };
 
@@ -1332,6 +1360,7 @@ const TosSections = ({role = 'instructor'}) => {
             assessmentItemId: Number.isInteger(row.id) ? row.id : null
         });
         setCommentType('');
+        setCommentAlignmentTag('');
         setCommentBody('');
     };
 
@@ -1350,11 +1379,98 @@ const TosSections = ({role = 'instructor'}) => {
             assessmentItemId: null
         });
         setCommentType('');
+        setCommentAlignmentTag('');
         setCommentBody('');
+    };
+
+    const handleStartCommentFromAlignment = ({ resolvedTarget, category, draft, co, ilo }) => {
+        if (!isProgramHead || effectiveStatus !== 'pending' || isWrongReviewerTier) return;
+        const proceed = () => {
+            let nextScope = null;
+            if (resolvedTarget?.kind === 'output_section') {
+                const secKind = resolvedTarget.outputSection === 'rubric' ? 'rubric' : 'instructions';
+                nextScope = {
+                    co: 'Performance / Output',
+                    ilo: '\u2014',
+                    cognitiveLevel: secKind === 'instructions' ? 'Output Instructions' : 'Scoring Rubric',
+                    outputSection: secKind,
+                    filename: '',
+                    fileId: null,
+                    itemNumber: '',
+                    courseOutcomeId: null,
+                    assessmentItemId: null
+                };
+            } else if (resolvedTarget?.kind === 'row' && resolvedTarget.row) {
+                const row = resolvedTarget.row;
+                const tCo = resolvedTarget.co || co || {};
+                const tIlo = resolvedTarget.ilo || ilo || {};
+                nextScope = {
+                    co: tCo.co || row.co || '\u2014',
+                    ilo: tIlo.id || row.ilo || '\u2014',
+                    cognitiveLevel: row.cognitiveLevel || '',
+                    filename: resolvedTarget.att?.filename || '',
+                    fileId: resolvedTarget.att?.id || null,
+                    itemNumber: '',
+                    rowId: row.id,
+                    courseOutcomeId: tCo.dbId || null,
+                    assessmentItemId: Number.isInteger(row.id) ? row.id : null
+                };
+            } else if (resolvedTarget?.kind === 'file' && resolvedTarget.att) {
+                const att = resolvedTarget.att;
+                const tCo = resolvedTarget.co || co || {};
+                const tIlo = resolvedTarget.ilo || ilo || {};
+                nextScope = {
+                    co: tCo.co || '\u2014',
+                    ilo: tIlo.id || '\u2014',
+                    cognitiveLevel: att.filename || '',
+                    filename: att.filename,
+                    fileId: att.id,
+                    itemNumber: '',
+                    courseOutcomeId: tCo.dbId || null,
+                    assessmentItemId: null
+                };
+            } else {
+                const tCo = resolvedTarget?.co || co || {};
+                const tIlo = resolvedTarget?.ilo || ilo || {};
+                nextScope = {
+                    co: tCo.co || '\u2014',
+                    ilo: tIlo.id || '\u2014',
+                    cognitiveLevel: '',
+                    filename: '',
+                    fileId: null,
+                    itemNumber: '',
+                    courseOutcomeId: tCo.dbId || null,
+                    assessmentItemId: null
+                };
+            }
+
+            setViewItemsTarget(null);
+            setShowComment(true);
+            setShowResolvedPH(false);
+            setAddingComment(true);
+            setActiveScope(nextScope);
+            setCommentType('');
+            setCommentAlignmentTag(normalizeAlignmentTag(category));
+            setCommentBody(String(draft || '').trim());
+            setTimeout(() => {
+                if (commentBodyRef.current) {
+                    commentBodyRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            }, 60);
+        };
+
+        if (commentBody.trim()) {
+            setPendingDiscardAction(() => proceed);
+            return;
+        }
+        proceed();
     };
 
     const handleAddComment = async () => {
         if (!activeScope || !commentBody.trim()) return;
+        const cleanItemType = activeScope.itemNumber ? commentType : '';
+        const cleanAlignTag = normalizeAlignmentTag(commentAlignmentTag);
+        const encodedType = encodeCommentType(cleanItemType, cleanAlignTag);
         const payload = {
             co: activeScope.co === '\u2014' ? '' : activeScope.co,
             ilo: activeScope.ilo === '\u2014' ? '' : activeScope.ilo,
@@ -1364,15 +1480,15 @@ const TosSections = ({role = 'instructor'}) => {
             courseOutcomeId: activeScope.courseOutcomeId || null,
             assessmentItemId: activeScope.assessmentItemId || null,
         };
-        if (activeScope.itemNumber) payload.type = commentType;
+        if (encodedType) payload.type = encodedType;
         payload.returnNumber = isProgramHead ? returnCount + 1 : returnCount;
         try {
             setActionError('');
             const saved = await createComment(pcOfferingId, fromExamType, payload);
             setComments(prev => [...prev, {
                 id: saved.id,
-                scope: { ...activeScope, returnNumber: payload.returnNumber },
-                type: activeScope.itemNumber ? commentType : '',
+                scope: { ...activeScope, alignmentTag: cleanAlignTag, returnNumber: payload.returnNumber },
+                type: cleanItemType,
                 body: commentBody.trim(),
                 authorName: authUser?.name || '',
                 authorRole: authUser?.activeRole || authUser?.role || '',
@@ -1381,6 +1497,7 @@ const TosSections = ({role = 'instructor'}) => {
             }]);
             setActiveScope(null);
             setAddingComment(false);
+            setCommentAlignmentTag('');
             setCommentBody('');
         } catch (err) {
             console.error('Failed to save comment:', err);
@@ -1401,6 +1518,7 @@ const TosSections = ({role = 'instructor'}) => {
         const proceed = () => {
             setActiveScope(null);
             setAddingComment(false);
+            setCommentAlignmentTag('');
             setCommentBody('');
         };
 
@@ -1415,6 +1533,7 @@ const TosSections = ({role = 'instructor'}) => {
         if (!showComment) {
             setAddingComment(false);
             setActiveScope(null);
+            setCommentAlignmentTag('');
             setCommentBody('');
         }
     }, [showComment]);
@@ -2437,6 +2556,9 @@ const TosSections = ({role = 'instructor'}) => {
                                         onOutputSectionClick={handleOutputSectionClick}
                                         attachments={attachments}
                                         enableAiCheck={effectiveStatus === 'pending'}
+                                        canCommentFromAlignment={isProgramHead && effectiveStatus === 'pending' && !isWrongReviewerTier}
+                                        openComments={openComments}
+                                        onCommentFromAlignment={handleStartCommentFromAlignment}
                                         allowDownload={effectiveStatus === 'pending'}
                                         allowInAppDownload={false}
                                         semester={displaySemester}
@@ -2514,6 +2636,27 @@ const TosSections = ({role = 'instructor'}) => {
                                                 <option value="Rubrics">Rubrics</option>
                                             </select>
                                             )}
+                                            <div className={layout.commentAlignTagBar}>
+                                                <span className={layout.commentAlignTagLabel}>Alignment tag (optional)</span>
+                                                <div className={layout.commentAlignTagRow} role="group" aria-label="Alignment tag">
+                                                    {ALIGNMENT_TAG_OPTIONS.map(opt => {
+                                                        const active = commentAlignmentTag === opt.key;
+                                                        return (
+                                                            <button
+                                                                key={opt.key}
+                                                                type="button"
+                                                                className={`${layout.commentAlignTagChip}${active ? ` ${layout.commentAlignTagChipActive}` : ''}`}
+                                                                aria-pressed={active}
+                                                                title={`${opt.fullName}${active ? ' (click to remove)' : ''}`}
+                                                                onClick={() => setCommentAlignmentTag(active ? '' : opt.key)}
+                                                            >
+                                                                <span>{opt.label}</span>
+                                                                {active && <X size={10} aria-hidden="true" />}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
                                             <AutoResizeTextarea className={layout.commentTextarea} value={commentBody} onChange={e => setCommentBody(e.target.value)} placeholder="Type your comment..." rows={1} />
                                             <div className={layout.commentFormActions}>
                                                 <button className={layout.commentCancelBtn} onClick={handleCancelComment}>Cancel</button>
@@ -3408,16 +3551,27 @@ const TosSections = ({role = 'instructor'}) => {
                                         The following {openComments.length === 1 ? 'open comment' : `${openComments.length} open comments`} will be discarded upon approval. Proceed?
                                     </p>
                                     <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, paddingRight: 4 }}>
-                                        {openComments.map(c => (
+                                        {openComments.map(c => {
+                                            const alignTag = normalizeAlignmentTag(c.scope?.alignmentTag);
+                                            const alignLabel = alignTag ? ALIGNMENT_TAG_LABELS[alignTag] : '';
+                                            return (
                                             <div key={c.id} style={{ padding: '10px 12px', borderRadius: 6, border: '1px solid #E5E7EB', background: '#F9FAFB', textAlign: 'left' }}>
-                                                <div style={{ fontSize: 12, fontWeight: 700, color: '#111827', marginBottom: 3, wordBreak: 'break-word' }}>
-                                                    {formatScopeText(c.scope)}
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 3 }}>
+                                                    <div style={{ fontSize: 12, fontWeight: 700, color: '#111827', wordBreak: 'break-word' }}>
+                                                        {formatScopeText(c.scope)}
+                                                    </div>
+                                                    {alignLabel && (
+                                                        <span className={layout.commentAlignPill} title={`Alignment: ${ALIGNMENT_TAG_FULL[alignTag] || alignLabel}`}>
+                                                            {alignLabel}
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 <div style={{ fontSize: 13, color: '#4B5563', lineHeight: 1.4, wordBreak: 'break-word' }}>
                                                     {c.body}
                                                 </div>
                                             </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             ) : (
@@ -3454,23 +3608,34 @@ const TosSections = ({role = 'instructor'}) => {
                                             The following {commentsToDisplay.length === 1 ? 'review comment' : `${commentsToDisplay.length} review comments`} will be sent with this return:
                                         </p>
                                         <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, paddingRight: 4 }}>
-                                            {commentsToDisplay.map(c => (
+                                            {commentsToDisplay.map(c => {
+                                                const alignTag = normalizeAlignmentTag(c.scope?.alignmentTag);
+                                                const alignLabel = alignTag ? ALIGNMENT_TAG_LABELS[alignTag] : '';
+                                                return (
                                                 <div key={c.id} style={{ padding: '10px 12px', borderRadius: 6, border: '1px solid #E5E7EB', background: '#F9FAFB', textAlign: 'left' }}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 3 }}>
                                                         <div style={{ fontSize: 12, fontWeight: 700, color: '#111827', wordBreak: 'break-word' }}>
                                                             {formatScopeText(c.scope)}
                                                         </div>
-                                                        {c.scope?.itemNumber && c.type && (
-                                                            <span style={{ fontSize: 11, fontWeight: 600, color: '#2563EB', background: '#EFF6FF', padding: '1px 6px', borderRadius: 4 }}>
-                                                                {c.type}
-                                                            </span>
-                                                        )}
+                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                                                            {alignLabel && (
+                                                                <span className={layout.commentAlignPill} title={`Alignment: ${ALIGNMENT_TAG_FULL[alignTag] || alignLabel}`}>
+                                                                    {alignLabel}
+                                                                </span>
+                                                            )}
+                                                            {c.scope?.itemNumber && c.type && (
+                                                                <span style={{ fontSize: 11, fontWeight: 600, color: '#2563EB', background: '#EFF6FF', padding: '1px 6px', borderRadius: 4 }}>
+                                                                    {c.type}
+                                                                </span>
+                                                            )}
+                                                        </span>
                                                     </div>
                                                     <div style={{ fontSize: 13, color: '#4B5563', lineHeight: 1.4, wordBreak: 'break-word' }}>
                                                         {c.body}
                                                     </div>
                                                 </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 ) : (
