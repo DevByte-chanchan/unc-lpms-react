@@ -113,18 +113,26 @@ const FormNavigation = ({
     const fallbackWeeks = getFallbackWeeks(coNumber, isOrientation);
     const isReturned = String(status).toLowerCase() === "returned";
 
-    // Calculate unresolved comment count for a specific week
-    const getWeekUnresolvedCount = (week) => {
+    // Calculate unresolved comment count for a specific week (scoped to orientation vs. regular content)
+    const getWeekUnresolvedCount = (week, targetIsOrientation = isOrientation) => {
         if (!isReturned || !week) return 0;
         const wid = Number(week.week_id);
-        if (wid === Number(activeWeekId)) {
+        const wantOrient = Boolean(targetIsOrientation);
+        const isCurrentBucket = wid === Number(activeWeekId) && wantOrient === Boolean(isOrientation);
+        const entry = weekCommentCounts ? weekCommentCounts[wid] : undefined;
+
+        if (isCurrentBucket) {
             const liveTotal = (stepCommentCounts || []).reduce((acc, n) => acc + (Number(n) || 0), 0);
-            if (liveTotal > 0 || weekCommentCounts[wid] !== undefined) {
+            if (liveTotal > 0 || entry !== undefined) {
                 return liveTotal;
             }
         }
-        if (weekCommentCounts && weekCommentCounts[wid] !== undefined) {
-            return Number(weekCommentCounts[wid]?.total) || 0;
+        if (entry !== undefined) {
+            const bucket = wantOrient ? entry.orientation : entry.regular;
+            if (bucket && bucket.total !== undefined) {
+                return Number(bucket.total) || 0;
+            }
+            return wantOrient ? 0 : (Number(entry.total) || 0);
         }
         return Number(week.unresolvedComments?.total) || 0;
     };
@@ -132,8 +140,9 @@ const FormNavigation = ({
     // Calculate unresolved comment count for a Course Outcome pill
     const getCoUnresolvedCount = (co) => {
         if (!isReturned || !co) return 0;
+        const coIsOrientation = Boolean(co.isOrientation || Number(co.coNumber) === 0);
         if (Array.isArray(co.weeks) && co.weeks.length > 0) {
-            return co.weeks.reduce((sum, w) => sum + getWeekUnresolvedCount(w), 0);
+            return co.weeks.reduce((sum, w) => sum + getWeekUnresolvedCount(w, coIsOrientation), 0);
         }
         return Number(co.unresolvedTotal) || 0;
     };

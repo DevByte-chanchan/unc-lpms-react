@@ -224,7 +224,7 @@ const ReferenceForm = forwardRef(({
 
                 const refsUrl = `/api/references?${queryParams.toString()}`;
                 const assignedUrl = `/api/ilo-references/${encodeURIComponent(iloId)}?isOrientation=${orientParam}`;
-                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/references`;
+                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/references?isOrientation=${orientParam}`;
 
                 const pRefs = fetchJson(refsUrl).catch(() => []);
                 const pAssigned = fetchJson(assignedUrl).catch(() => []);

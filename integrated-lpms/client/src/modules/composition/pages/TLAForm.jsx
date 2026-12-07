@@ -148,7 +148,7 @@ const TLAForm = forwardRef(({
             try {
                 const orientParam = isOrientation ? 'true' : 'false';
                 const tlaUrl = `/api/tlas/ilo/${iloId}?isOrientation=${orientParam}`;
-                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/tlas`;
+                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/tlas?isOrientation=${orientParam}`;
 
                 const pData = fetchJson(tlaUrl).catch(() => ({}));
                 const pComments = status === 'returned' ? fetchJson(commentsUrl).catch(() => []) : Promise.resolve([]);
