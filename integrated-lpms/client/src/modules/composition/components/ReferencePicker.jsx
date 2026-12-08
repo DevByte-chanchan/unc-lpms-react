@@ -117,6 +117,7 @@ const ReferencePicker = ({
             }
 
             return {
+                ...r,
                 reference_id: r.reference_id != null ? Number(r.reference_id) : null,
                 title: r.title || '',
                 type: rawType || '',
@@ -126,8 +127,7 @@ const ReferencePicker = ({
                 link: r.link || '',
                 publication_year: r.publication_year || r.year || null,
                 displayYear,
-                _temp_id: r._temp_id || null,
-                ...r
+                _temp_id: r._temp_id || null
             };
         });
     }, [options]);

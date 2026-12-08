@@ -126,7 +126,6 @@ const SyllabusSections = () => {
         return () => window.removeEventListener('focus', onFocus);
     }, [fetchWeeklyValidation, isEditableStatus]);
 
-    const invalidGroups = weeklyValidation.data?.invalidGroups || [];
     const invalidSlicesCount = Number(weeklyValidation.data?.invalidSlicesCount || 0);
     const totalSlices = Number(weeklyValidation.data?.totalSlices || 0);
     const unresolvedCommentCount = status === 'returned' ? Number(weeklyValidation.data?.unresolvedCommentCount || 0) : 0;
@@ -136,7 +135,7 @@ const SyllabusSections = () => {
     const handleSubmitMouseEnter = () => {
         if (!isSubmitDisabled || !submitBtnRef.current) return;
         const rect = submitBtnRef.current.getBoundingClientRect();
-        const tooltipW = 340;
+        const tooltipW = 388;
         const vw = window.innerWidth;
         let left = rect.right - tooltipW;
         if (left < 12) left = 12;
@@ -568,7 +567,7 @@ const SyllabusSections = () => {
 
             <Revisions isOpen={isRevisionsOpen} onClose={() => setIsRevisionsOpen(false)} pcId={offeringID} revNum={revisionNum} />
 
-            {/* Disabled Submit Hover Tooltip Portal */}
+            {/* Disabled Submit Hover Card Portal */}
             {submitTooltipPos && isSubmitDisabled && createPortal(
                 <div
                     className={styles.submitTooltipPortal}
@@ -576,58 +575,155 @@ const SyllabusSections = () => {
                     role="tooltip"
                 >
                     <div className={styles.submitTooltipHeader}>
-                        <span>Submission Unavailable</span>
-                        {!weeklyValidation.loading && !weeklyValidation.error && invalidSlicesCount > 0 && (
-                            <span className={styles.submitTooltipCount}>
-                                {invalidSlicesCount}/{totalSlices} invalid
+                        <div className={styles.submitTooltipTitleWrap}>
+                            <span className={styles.submitTooltipTitle}>Submit Requirements</span>
+                            <span className={styles.submitTooltipCaption}>
+                                Complete all weekly slices before submitting
+                            </span>
+                        </div>
+                        {!weeklyValidation.loading && !weeklyValidation.error && totalSlices > 0 && (
+                            <span
+                                className={`${styles.submitTooltipCount} ${invalidSlicesCount === 0 ? styles.submitTooltipCountDone : ''}`}
+                            >
+                                {totalSlices - invalidSlicesCount}/{totalSlices} ready
                             </span>
                         )}
                     </div>
+
+                    {!weeklyValidation.loading && !weeklyValidation.error && totalSlices > 0 && (
+                        <div className={styles.submitProgressTrack} aria-hidden="true">
+                            <div
+                                className={styles.submitProgressFill}
+                                style={{
+                                    width: `${Math.round(((totalSlices - invalidSlicesCount) / totalSlices) * 100)}%`
+                                }}
+                            />
+                        </div>
+                    )}
 
                     {weeklyValidation.loading ? (
                         <p className={styles.submitTooltipSub} style={{ marginBottom: 0 }}>
                             Checking weekly content validation across all Course Outcomes...
                         </p>
                     ) : weeklyValidation.error ? (
-                        <p className={styles.submitTooltipSub} style={{ marginBottom: 0 }}>
+                        <p className={styles.submitTooltipError}>
                             {weeklyValidation.error}
                         </p>
                     ) : (
                         <>
-                            {invalidGroups.length > 0 && (
-                                <>
-                                    <p className={styles.submitTooltipSub}>
-                                        Invalid weekly content found in the following Course Outcomes:
-                                    </p>
-                                    <ul className={styles.submitTooltipList}>
-                                        {invalidGroups.map((group) => {
-                                            const weekSummary = group.invalidWeeks.length <= 2
-                                                ? group.invalidWeeks
-                                                    .map((w) => {
-                                                        const cols = Array.isArray(w.invalidColumns) && w.invalidColumns.length > 0
-                                                            ? ` (${w.invalidColumns.join(', ')})`
-                                                            : '';
-                                                        return `${w.weekLabel}${cols}`;
-                                                    })
-                                                    .join(', ')
-                                                : group.invalidWeeks.map((w) => w.weekLabel).join(', ');
-                                            return (
-                                                <li key={group.key} className={styles.submitTooltipRow}>
-                                                    <span className={styles.submitTooltipCo}>{group.label}</span>
-                                                    <span className={styles.submitTooltipWeeks}>
-                                                        Invalid: {weekSummary}
-                                                    </span>
-                                                </li>
-                                            );
-                                        })}
-                                    </ul>
-                                </>
-                            )}
+                            {Array.isArray(weeklyValidation.data?.groups) && weeklyValidation.data.groups.length > 0 && (() => {
+                                const allGroups = weeklyValidation.data.groups;
+                                const orientGroup = allGroups.find((g) => g.isOrientation);
+                                const coGroups = allGroups.filter((g) => !g.isOrientation);
+                                const orientWeek = orientGroup?.weeks?.[0] || null;
+                                const orientMissing = Array.isArray(orientWeek?.invalidColumns) ? orientWeek.invalidColumns : [];
+
+                                return (
+                                    <div className={styles.submitGroupsWrap}>
+                                        {orientGroup && orientWeek && (
+                                            <div
+                                                className={`${styles.submitOrientCard} ${orientWeek.isValid ? styles.submitCardValid : styles.submitCardInvalid}`}
+                                            >
+                                                <div className={styles.submitOrientLeft}>
+                                                    <span
+                                                        className={`${styles.submitStatusDot} ${orientWeek.isValid ? styles.dotValid : styles.dotInvalid}`}
+                                                    />
+                                                    <span className={styles.submitOrientLabel}>Course Orientation</span>
+                                                </div>
+                                                <span
+                                                    className={`${styles.submitWeekChip} ${orientWeek.isValid ? styles.chipValid : styles.chipInvalid}`}
+                                                >
+                                                    W1
+                                                    {!orientWeek.isValid && orientMissing.length > 0 && orientMissing.length < 3
+                                                        ? ` · ${orientMissing.join(', ')}`
+                                                        : (orientWeek.isValid ? ' · Done' : ' · Empty')}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        <div className={styles.submitCoBoard}>
+                                            {coGroups.map((group) => {
+                                                const weeksList = Array.isArray(group.weeks) ? group.weeks : [];
+                                                const validCount = weeksList.filter((w) => w.isValid).length;
+                                                const totalCount = weeksList.length;
+                                                const isGroupDone = totalCount > 0 && validCount === totalCount;
+                                                const invalidWeeks = weeksList.filter((w) => !w.isValid);
+                                                const partialHint = invalidWeeks.length > 0 && invalidWeeks.length <= 2
+                                                    ? invalidWeeks
+                                                        .map((w) => {
+                                                            const cols = Array.isArray(w.invalidColumns) && w.invalidColumns.length > 0 && w.invalidColumns.length < 3
+                                                                ? ` (${w.invalidColumns.join(', ')})`
+                                                                : '';
+                                                            return `W${w.weekNumber}${cols}`;
+                                                        })
+                                                        .join(' · ')
+                                                    : '';
+
+                                                return (
+                                                    <div
+                                                        key={group.key}
+                                                        className={`${styles.submitCoRow} ${isGroupDone ? styles.submitCardValid : styles.submitCardInvalid}`}
+                                                    >
+                                                        <div className={styles.submitCoRowTop}>
+                                                            <div className={styles.submitCoTitleGroup}>
+                                                                <span className={styles.submitCoLabel}>
+                                                                    {String(group.label || '').replace(/^CO\s+/i, 'CO')}
+                                                                </span>
+                                                                <span
+                                                                    className={`${styles.submitCoFraction} ${isGroupDone ? styles.fractionValid : styles.fractionInvalid}`}
+                                                                >
+                                                                    {validCount}/{totalCount}
+                                                                </span>
+                                                            </div>
+                                                            <div className={styles.submitWeekChipsGrid}>
+                                                                {weeksList.map((w) => (
+                                                                    <span
+                                                                        key={w.week_id || w.weekNumber}
+                                                                        className={`${styles.submitWeekChip} ${w.isValid ? styles.chipValid : styles.chipInvalid}`}
+                                                                    >
+                                                                        <span
+                                                                            className={`${styles.submitChipDot} ${w.isValid ? styles.dotValid : styles.dotInvalid}`}
+                                                                        />
+                                                                        <span>W{w.weekNumber}</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                        {partialHint && (
+                                                            <div className={styles.submitCoHint}>
+                                                                Needs completion: {partialHint}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+
                             {unresolvedCommentCount > 0 && (
                                 <div className={styles.submitTooltipCommentWarn}>
-                                    {unresolvedCommentCount} unresolved review {unresolvedCommentCount === 1 ? 'comment' : 'comments'} must be addressed before resubmitting.
+                                    <span className={styles.submitWarnDot} />
+                                    <span>
+                                        <strong>{unresolvedCommentCount}</strong> unresolved review {unresolvedCommentCount === 1 ? 'comment' : 'comments'} must be addressed before resubmitting.
+                                    </span>
                                 </div>
                             )}
+
+                            <div className={styles.submitTooltipFooter}>
+                                <span className={styles.submitLegendItem}>
+                                    <span className={`${styles.submitStatusDot} ${styles.dotValid}`} />
+                                    Complete
+                                </span>
+                                <span className={styles.submitLegendItem}>
+                                    <span className={`${styles.submitStatusDot} ${styles.dotInvalid}`} />
+                                    Incomplete
+                                </span>
+                                <span className={styles.submitFooterTip}>
+                                    Open any red week tile in Course Coverage
+                                </span>
+                            </div>
                         </>
                     )}
                 </div>,

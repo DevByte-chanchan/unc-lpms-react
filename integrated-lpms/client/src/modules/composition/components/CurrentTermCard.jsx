@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Calendar, RotateCw, CheckCircle, Clock, AlertTriangle, Bookmark } from 'react-feather';
 import styles from '../styles/Dashboard.module.sass';
 import { fmtDate, formatSemester } from '../services/periodLabel.js';
@@ -53,38 +53,83 @@ const CurrentTermCard = ({ term, loading }) => {
     const [isFlipped, setIsFlipped] = useState(false);
     const [settledBack, setSettledBack] = useState(false);
     const [restoringFlip, setRestoringFlip] = useState(false);
+    const [animatedHeight, setAnimatedHeight] = useState(null);
+    const frontRef = useRef(null);
+    const frontHeightRef = useRef(null);
     const today = manilaToday();
+
+    const isStackedViewport = () => typeof window !== 'undefined' && window.innerWidth <= 1024;
+    const getStackedBackHeight = (frontH) => {
+        const base = frontH || 460;
+        const cap = typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.75) : 540;
+        return Math.max(base, Math.min(540, cap));
+    };
 
     const handleShowCalendar = () => {
         setRestoringFlip(false);
         setSettledBack(false);
+
+        if (isStackedViewport()) {
+            const startH = frontRef.current?.offsetHeight || frontHeightRef.current || 460;
+            frontHeightRef.current = startH;
+            const targetH = getStackedBackHeight(startH);
+            setAnimatedHeight(startH);
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    setAnimatedHeight(targetH);
+                    setIsFlipped(true);
+                });
+            });
+            return;
+        }
+
+        setAnimatedHeight(null);
         setIsFlipped(true);
     };
 
     const handleBackToTerm = () => {
+        const stacked = isStackedViewport();
+        const targetFrontH = frontHeightRef.current || 460;
+
         if (settledBack) {
             // Instantly re-engage 3D rotateY(180deg) with transition disabled for 1 frame,
-            // then animate smoothly from 180deg back to 0deg.
+            // then animate both the 180deg -> 0deg flip and height shrink together smoothly.
             setRestoringFlip(true);
             setSettledBack(false);
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => {
                     setRestoringFlip(false);
                     setIsFlipped(false);
+                    setAnimatedHeight(stacked ? targetFrontH : null);
                 });
             });
         } else {
             setIsFlipped(false);
+            setAnimatedHeight(stacked && animatedHeight !== null ? targetFrontH : null);
         }
     };
 
-    React.useEffect(() => {
+    useEffect(() => {
         if (!isFlipped) {
             setSettledBack(false);
-            return undefined;
+            if (animatedHeight === null) return undefined;
+            const releaseTimer = setTimeout(() => setAnimatedHeight(null), 620);
+            return () => clearTimeout(releaseTimer);
         }
         const timer = setTimeout(() => setSettledBack(true), 620);
         return () => clearTimeout(timer);
+    }, [isFlipped]);
+
+    useEffect(() => {
+        const onResize = () => {
+            if (!isStackedViewport()) {
+                setAnimatedHeight(null);
+            } else if (isFlipped) {
+                setAnimatedHeight(getStackedBackHeight(frontHeightRef.current));
+            }
+        };
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
     }, [isFlipped]);
 
     if (loading) {
@@ -120,9 +165,12 @@ const CurrentTermCard = ({ term, loading }) => {
 
     return (
         <div className={styles.flipCardContainer}>
-            <div className={`${styles.flipCardInner} ${isFlipped ? styles.isFlipped : ''} ${settledBack ? styles.settledBack : ''} ${restoringFlip ? styles.restoringFlip : ''}`}>
+            <div
+                className={`${styles.flipCardInner} ${isFlipped ? styles.isFlipped : ''} ${settledBack ? styles.settledBack : ''} ${restoringFlip ? styles.restoringFlip : ''} ${animatedHeight !== null ? styles.hasAnimatedHeight : ''}`}
+                style={animatedHeight !== null ? { height: `${animatedHeight}px` } : undefined}
+            >
                 {/* ════════════ FRONT FACE: CURRENT TERM ════════════ */}
-                <div className={`${styles.cardFace} ${styles.cardFront}`} aria-hidden={isFlipped}>
+                <div ref={frontRef} className={`${styles.cardFace} ${styles.cardFront}`} aria-hidden={isFlipped}>
                     {/* Desk Calendar Binder Rings & Punch Holes */}
                     <div className={styles.binderRingLeft} />
                     <div className={styles.binderHoleLeft} />

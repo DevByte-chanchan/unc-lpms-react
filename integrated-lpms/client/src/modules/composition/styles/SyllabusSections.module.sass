@@ -1252,74 +1252,262 @@
 .submitTooltipPortal
   position: fixed
   z-index: 4000
-  width: 340px
+  width: 388px
   max-width: calc(100vw - 24px)
-  background: #0f172a
-  color: #f8fafc
-  border-radius: 8px
-  padding: 12px 14px
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28)
-  font-size: 12.5px
-  line-height: 1.45
+  max-height: calc(100vh - 88px)
+  overflow-y: auto
+  background: #ffffff
+  color: #111827
+  border: 1px solid #e5e7eb
+  border-radius: 13px
+  padding: 13px 14px
+  box-shadow: 0 16px 36px -6px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.08)
+  font-family: 'Poppins', sans-serif
+  font-size: 12px
+  line-height: 1.4
   pointer-events: none
+  box-sizing: border-box
 
 .submitTooltipHeader
   display: flex
-  align-items: center
+  align-items: flex-start
   justify-content: space-between
-  gap: 8px
-  margin-bottom: 6px
-  padding-bottom: 6px
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14)
-  font-weight: 600
-  font-size: 12.5px
-  color: #ffffff
+  gap: 10px
+  margin-bottom: 9px
+
+.submitTooltipTitleWrap
+  display: flex
+  flex-direction: column
+  gap: 1px
+  min-width: 0
+
+.submitTooltipTitle
+  font-size: 13px
+  font-weight: 700
+  color: #111827
+  letter-spacing: -0.01em
+
+.submitTooltipCaption
+  font-size: 11px
+  color: #6b7280
 
 .submitTooltipCount
   font-size: 11px
-  font-weight: 500
-  background: rgba(239, 68, 68, 0.22)
-  color: #fecaca
-  padding: 1px 7px
-  border-radius: 999px
+  font-weight: 600
+  font-variant-numeric: tabular-nums
+  background: #fef2f2
+  color: #b91c1c
+  border: 1px solid #fecaca
+  padding: 2px 9px
+  border-radius: 9999px
   white-space: nowrap
+  flex-shrink: 0
+
+.submitTooltipCountDone
+  background: #f0fdf4
+  color: #15803d
+  border-color: #bbf7d0
+
+.submitProgressTrack
+  width: 100%
+  height: 5px
+  border-radius: 9999px
+  background: #f1f5f9
+  overflow: hidden
+  margin-bottom: 10px
+
+.submitProgressFill
+  height: 100%
+  border-radius: 9999px
+  background: linear-gradient(90deg, #2c4a70 0%, #16a34a 100%)
+  transition: width 0.2s ease
 
 .submitTooltipSub
   margin: 0 0 8px 0
   font-size: 11.5px
-  color: #cbd5e1
+  color: #6b7280
 
-.submitTooltipList
-  list-style: none
+.submitTooltipError
   margin: 0
-  padding: 0
+  padding: 8px 10px
+  border-radius: 8px
+  background: #fef2f2
+  border: 1px solid #fecaca
+  color: #b91c1c
+  font-size: 11.5px
+
+.submitGroupsWrap
+  display: flex
+  flex-direction: column
+  gap: 7px
+
+.submitOrientCard
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+  padding: 7px 10px
+  border-radius: 9px
+  border: 1px solid #e5e7eb
+  background: #fafbfc
+
+.submitOrientLeft
+  display: flex
+  align-items: center
+  gap: 7px
+  min-width: 0
+
+.submitOrientLabel
+  font-size: 12px
+  font-weight: 600
+  color: #1f2937
+
+.submitCoBoard
+  display: flex
+  flex-direction: column
+  gap: 6px
+
+.submitCoRow
   display: flex
   flex-direction: column
   gap: 5px
-  max-height: 220px
-  overflow-y: auto
+  padding: 7px 10px
+  border-radius: 9px
+  border: 1px solid #e5e7eb
+  background: #fafbfc
 
-.submitTooltipRow
+.submitCardValid
+  background: #fafdfc
+  border-color: #d1fae5
+
+.submitCardInvalid
+  background: #fffafa
+  border-color: #fee2e2
+
+.submitCoRowTop
   display: flex
-  flex-direction: column
-  gap: 1px
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+
+.submitCoTitleGroup
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  flex-shrink: 0
+
+.submitCoLabel
   font-size: 12px
-  color: #e2e8f0
+  font-weight: 700
+  color: #2c4a70
+  min-width: 28px
 
-.submitTooltipCo
+.submitCoFraction
+  font-size: 10.5px
   font-weight: 600
-  color: #fca5a5
+  font-variant-numeric: tabular-nums
+  padding: 1px 6px
+  border-radius: 9999px
 
-.submitTooltipWeeks
-  color: #e2e8f0
-  font-size: 11.5px
+.fractionValid
+  background: #dcfce7
+  color: #15803d
+
+.fractionInvalid
+  background: #fee2e2
+  color: #b91c1c
+
+.submitWeekChipsGrid
+  display: grid
+  grid-template-columns: repeat(4, minmax(0, 1fr))
+  gap: 5px
+  flex: 1
+  max-width: 236px
+
+.submitWeekChip
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  gap: 4px
+  padding: 3px 6px
+  border-radius: 6px
+  font-size: 10.5px
+  font-weight: 600
+  font-variant-numeric: tabular-nums
+  white-space: nowrap
+  border: 1px solid #e5e7eb
+  background: #ffffff
+
+.chipValid
+  background: #f0fdf4
+  border-color: #bbf7d0
+  color: #15803d
+
+.chipInvalid
+  background: #fef2f2
+  border-color: #fecaca
+  color: #b91c1c
+
+.submitStatusDot,
+.submitChipDot
+  width: 6px
+  height: 6px
+  border-radius: 50%
+  flex-shrink: 0
+
+.dotValid
+  background: #16a34a
+
+.dotInvalid
+  background: #ef4444
+
+.submitCoHint
+  font-size: 10.5px
+  color: #b91c1c
+  padding-left: 1px
+  line-height: 1.35
 
 .submitTooltipCommentWarn
+  display: flex
+  align-items: flex-start
+  gap: 7px
   margin-top: 8px
-  padding-top: 6px
-  border-top: 1px solid rgba(255, 255, 255, 0.14)
-  color: #fde68a
-  font-size: 11.5px
+  padding: 7px 10px
+  border-radius: 8px
+  background: #fffbeb
+  border: 1px solid #fde68a
+  color: #92400e
+  font-size: 11px
+  line-height: 1.4
+
+.submitWarnDot
+  width: 6px
+  height: 6px
+  border-radius: 50%
+  background: #d97706
+  margin-top: 4px
+  flex-shrink: 0
+
+.submitTooltipFooter
+  display: flex
+  align-items: center
+  gap: 10px
+  margin-top: 9px
+  padding-top: 8px
+  border-top: 1px solid #f1f5f9
+  font-size: 10.5px
+  color: #6b7280
+
+.submitLegendItem
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  font-weight: 500
+
+.submitFooterTip
+  margin-left: auto
+  color: #94a3b8
+  font-size: 10px
 
 
 // ============================================================

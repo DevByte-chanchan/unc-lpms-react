@@ -224,7 +224,7 @@ const ReferenceForm = forwardRef(({
 
                 const refsUrl = `/api/references?${queryParams.toString()}`;
                 const assignedUrl = `/api/ilo-references/${encodeURIComponent(iloId)}?isOrientation=${orientParam}`;
-                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/references`;
+                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/references?isOrientation=${orientParam}`;
 
                 const pRefs = fetchJson(refsUrl).catch(() => []);
                 const pAssigned = fetchJson(assignedUrl).catch(() => []);
@@ -537,13 +537,25 @@ const ReferenceForm = forwardRef(({
                         body: JSON.stringify(payload)
                     });
 
-                    const merged = { ...editingRef, ...updated };
+                    const {
+                        typeKey: _staleTypeKey,
+                        displayYear: _staleDisplayYear,
+                        year: _staleYear,
+                        ...baseEditingRef
+                    } = editingRef;
+                    const merged = { ...baseEditingRef, ...updated };
                     setAllReferences(prev => prev.map(r => (r.reference_id === editingRef.reference_id ? merged : r)));
                     setSelectedRefs(prev => prev.map(r => (r.reference_id === editingRef.reference_id ? merged : r)));
                 } else {
                     // Updating unpersisted temp reference
+                    const {
+                        typeKey: _staleTypeKey,
+                        displayYear: _staleDisplayYear,
+                        year: _staleYear,
+                        ...baseEditingRef
+                    } = editingRef;
                     const updatedDraft = {
-                        ...editingRef,
+                        ...baseEditingRef,
                         title: newRefDraft.title.trim(),
                         type,
                         author: newRefDraft.author.trim(),
@@ -1051,7 +1063,11 @@ const ReferenceForm = forwardRef(({
                     <Dropdown
                         label="Type"
                         value={newRefDraft.type}
-                        options={['Textbook', 'Open Educational Resources', 'Online Resources']}
+                        options={
+                            isEditing && editingRef?.reference_id && !isTextbookReference(editingRef)
+                                ? ['Open Educational Resources', 'Online Resources']
+                                : ['Textbook', 'Open Educational Resources', 'Online Resources']
+                        }
                         onChange={(v) => {
                             setNewRefDraft(prev => ({ ...prev, type: v }));
                             if (modalSubmitError) setModalSubmitError(null);

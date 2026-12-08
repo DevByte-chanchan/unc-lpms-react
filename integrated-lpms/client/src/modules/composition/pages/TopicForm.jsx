@@ -246,7 +246,7 @@ const TopicSubForm = forwardRef(({
                 const orientParam = isOrientation ? 'true' : 'false';
                 const availableUrl = `/api/topics/available?iloId=${encodeURIComponent(iloId)}&isOrientation=${orientParam}`;
                 const assignedUrl = `/api/topics/assigned/${encodeURIComponent(iloId)}?isOrientation=${orientParam}`;
-                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/topics`;
+                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/topics?isOrientation=${orientParam}`;
 
                 const pAvailable = fetchJson(availableUrl).catch(() => []);
                 const pAssigned = fetchJson(assignedUrl).catch(() => []);
@@ -943,17 +943,42 @@ const TopicForm = () => {
 
         if (effectiveWeekId) {
             const wid = Number(effectiveWeekId);
+            const bucketKey = isOrientation ? 'orientation' : 'regular';
+            const otherBucketKey = isOrientation ? 'regular' : 'orientation';
             setWeekContext(prev => {
-                const existingWeekCounts = prev.commentCountsByWeek[wid] || { topics: 0, tlas: 0, references: 0, total: 0 };
-                if (existingWeekCounts[typeKey] === count) return prev;
-                const updatedWeekCounts = {
-                    ...existingWeekCounts,
+                const existingWeekCounts = prev.commentCountsByWeek[wid] || {
+                    topics: 0,
+                    tlas: 0,
+                    references: 0,
+                    total: 0,
+                    orientation: { topics: 0, tlas: 0, references: 0, total: 0 },
+                    regular: { topics: 0, tlas: 0, references: 0, total: 0 }
+                };
+                const existingBucket = existingWeekCounts[bucketKey] || { topics: 0, tlas: 0, references: 0, total: 0 };
+                if (existingBucket[typeKey] === count) return prev;
+
+                const updatedBucket = {
+                    ...existingBucket,
                     [typeKey]: count
                 };
+                updatedBucket.total =
+                    (Number(updatedBucket.topics) || 0) +
+                    (Number(updatedBucket.tlas) || 0) +
+                    (Number(updatedBucket.references) || 0);
+
+                const otherBucket = existingWeekCounts[otherBucketKey] || { topics: 0, tlas: 0, references: 0, total: 0 };
+                const updatedWeekCounts = {
+                    ...existingWeekCounts,
+                    [bucketKey]: updatedBucket,
+                    [otherBucketKey]: otherBucket,
+                    topics: (Number(updatedBucket.topics) || 0) + (Number(otherBucket.topics) || 0),
+                    tlas: (Number(updatedBucket.tlas) || 0) + (Number(otherBucket.tlas) || 0),
+                    references: (Number(updatedBucket.references) || 0) + (Number(otherBucket.references) || 0)
+                };
                 updatedWeekCounts.total =
-                    (Number(updatedWeekCounts.topics) || 0) +
-                    (Number(updatedWeekCounts.tlas) || 0) +
-                    (Number(updatedWeekCounts.references) || 0);
+                    updatedWeekCounts.topics +
+                    updatedWeekCounts.tlas +
+                    updatedWeekCounts.references;
 
                 return {
                     ...prev,
@@ -964,7 +989,7 @@ const TopicForm = () => {
                 };
             });
         }
-    }, [effectiveWeekId]);
+    }, [effectiveWeekId, isOrientation]);
 
     const handleTopicUnresolved = useCallback((c) => updateStepCount(0, 'topics', c), [updateStepCount]);
     const handleTlaUnresolved = useCallback((c) => updateStepCount(1, 'tlas', c), [updateStepCount]);
@@ -1185,7 +1210,7 @@ const TopicForm = () => {
                             ilos: orientIlos,
                             weeks: orientWeeks,
                             firstWeekId: firstWeekId,
-                            unresolvedTotal: firstWeekObj?.unresolvedComments?.total || 0
+                            unresolvedTotal: ctx.commentCountsByWeek?.[firstWeekId]?.orientation?.total || 0
                         },
                         ...resolvedCourseOutcomes
                     ];

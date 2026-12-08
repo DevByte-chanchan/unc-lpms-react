@@ -2,7 +2,7 @@
 
 const { Op } = require('sequelize');
 const db = require('../../models');
-const { CANONICAL_REFERENCE_TYPES, normalizeReferenceType, describeReferenceTypes, missingRequiredFields } = require('../../config/referenceTypes');
+const { CANONICAL_REFERENCE_TYPES, normalizeReferenceType, describeReferenceTypes, missingRequiredFields, isTextbookType } = require('../../config/referenceTypes');
 const { normalizeIsbn, lookupIsbn } = require('../../utils/isbnLookup');
 const { notifyUsersByRole, createNotification } = require('../../services/notifyService');
 
@@ -315,15 +315,25 @@ exports.updateReference = async (req, res, next) => {
     const ref = await db.Reference.findByPk(id);
     if (!ref) return res.status(404).json({ error: 'Reference not found.' });
     // The library's own records are the Director of Libraries' (and the VPAA's). Anyone else (an instructor
-    // writing a plan) may only correct a title they added themselves, and never archive it or set its stock.
+    // writing a plan) may update Open Educational Resources / Online Resources (and Textbooks they added themselves),
+    // but never archive a reference, set its library stock, or modify a library-managed Textbook.
     const librarian = (req.user?.roles || []).some((r) => LIBRARY_ROLES.has(r));
+    const nextType = req.body?.type !== undefined ? normalizeReferenceType(req.body.type) : normalizeReferenceType(ref.type);
     if (!librarian) {
-      if (String(ref.created_by || '') !== String(req.user?.user_id || '')) return res.status(403).json({ error: 'Only the Director of Libraries can change this reference.' });
+      const isOwnRef = String(ref.created_by || '') !== '' && String(ref.created_by || '') === String(req.user?.user_id || '');
+      const touchesTextbook = isTextbookType(ref.type) || isTextbookType(nextType);
+      if (touchesTextbook && !isOwnRef) {
+        return res.status(403).json({ error: 'Only the Director of Libraries can change this reference.' });
+      }
       for (const key of ['archived', 'status', 'copies', 'category']) delete req.body?.[key];
     }
 
     const updates = {};
-    if (req.body?.title !== undefined) updates.title = String(req.body.title).trim();
+    if (req.body?.title !== undefined) {
+      const trimmedTitle = String(req.body.title).trim();
+      if (!trimmedTitle) return res.status(400).json({ error: 'Reference title is required.' });
+      updates.title = trimmedTitle;
+    }
     if (req.body?.type !== undefined) updates.type = normalizeReferenceType(req.body.type);
     if (req.body?.author !== undefined || req.body?.authors !== undefined) updates.author = req.body.author ?? req.body.authors;
     if (req.body?.isbn !== undefined) updates.isbn = req.body.isbn;
@@ -354,7 +364,9 @@ exports.updateReference = async (req, res, next) => {
     }
 
     await ref.update(updates);
-    return res.json(ref);
+    const json = ref.toJSON();
+    json.year = ref.publication_year ? new Date(ref.publication_year).getFullYear() : null;
+    return res.json(json);
   } catch (err) {
     return next(err);
   }
