@@ -11,11 +11,11 @@
  *   A new version is allowed only while no learning plan of that course (PO–PEO: of
  *   the program) has been submitted in the current term. lockReason() says why not.
  *
- *   The learning plan's CO–PO alignment comes from the uploaded CO–PO document, so
- *   the instructor can't change it once that document exists (coPoEditProblem).
+ *   Instructors remain allowed to edit the learning plan's CO–PO alignment matrix even
+ *   when the Program Head's uploaded CO–PO document is locked.
  *
  * Used by the Program Documents controllers (controllers/submissions/*Documents*,
- * programOutcomeFilesController) and the learning plan's CO–PO save.
+ * programOutcomeFilesController).
  */
 
 const db = require('../models');
@@ -99,12 +99,9 @@ async function versions({ kind, pcOfferingId = null, programId = null }) {
   });
 }
 
-/** The instructor's CO–PO change, refused once the CO–PO document is uploaded for the offering. */
-async function coPoEditProblem(pcOfferingId) {
-  const doc = await db.CourseDocument.findOne({ where: { pc_offering_id: pcOfferingId, kind: 'co-po' }, attributes: ['pc_offering_id'] });
-  return doc
-    ? 'The CO–PO alignment comes from the Program Head\'s uploaded CO–PO document and can\'t be edited in the learning plan. Ask the Program Head to upload a new version if it needs to change.'
-    : null;
+/** Instructors are allowed to edit CO–PO alignments even when a CO–PO document is uploaded/locked. */
+async function coPoEditProblem() {
+  return null;
 }
 
 module.exports = { courseDocumentLock, programDocumentLock, recordVersion, versions, coPoEditProblem };

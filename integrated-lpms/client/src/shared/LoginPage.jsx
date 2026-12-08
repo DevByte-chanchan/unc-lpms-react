@@ -11,7 +11,8 @@ const FALLBACK_ACCOUNTS = [
   { role: 'Dean', name: 'Edrian Lait', email: 'edrian.lait@unc.edu.ph', password: '12345678', note: 'Faculty, Programs, Dept VM, Final Approval' },
   { role: 'Program Head', name: 'Kristine San Lorenzo', email: 'kristine.sanlorenzo@unc.edu.ph', password: '12345678', note: 'Assignments, COAEP/CO-PO, Review (+ Instructor Switch)' },
   { role: 'Director of Libraries', name: 'Maria Santos', email: 'maria.santos@unc.edu.ph', password: 'Library@2026', note: 'Reference Repository & Reference Verification' },
-  { role: 'Instructor', name: 'Kristine San Lorenzo', email: 'kristine.sanlorenzo@unc.edu.ph', password: '12345678', note: 'Same account as Program Head: choose Instructor after signing in. Full HCI Composition Workspace' },
+  { role: 'Instructor', name: 'Rafael Mendoza', email: 'rafael.mendoza@unc.edu.ph', password: 'Instructor@2026', note: 'Primary Instructor — HCI, OOP & 2nd Sem Learning Plan Workspace' },
+  { role: 'Instructor', name: 'Juan Dela Cruz', email: 'juan.delacruz@unc.edu.ph', password: '12345678', note: 'Instructor — BIT205 Data Structures & TOS Workflow' },
   { role: 'Instructor', name: 'Edrian Lait', email: 'edrian.lait@unc.edu.ph', password: '12345678', note: 'Same account as Dean: choose Instructor after signing in.' },
   { role: 'Industry Consultant', name: 'Engr. Roberto Cruz', email: 'roberto.cruz@unc.edu.ph', password: 'Consultant@2026', note: 'Approved Plans Review, Suggestions & Sign-Off' },
 ];

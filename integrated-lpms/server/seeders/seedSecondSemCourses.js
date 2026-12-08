@@ -937,8 +937,8 @@ async function seedCourse(data, ctx, t) {
   }
 
   const instructorUser = (await findUserByEmail(data.meta.previousInstructorEmail, t))
-    || actors.fallbackInstructor
-    || (await findUserByEmail('kristine.sanlorenzo@unc.edu.ph', t));
+    || (await findUserByEmail('rafael.mendoza@unc.edu.ph', t))
+    || actors.fallbackInstructor;
   if (!instructorUser) throw new Error(`[${code}] could not resolve previous-term instructor`);
 
   const rev1Date = periodsByRev.get(1).spec.dates.assigned;
