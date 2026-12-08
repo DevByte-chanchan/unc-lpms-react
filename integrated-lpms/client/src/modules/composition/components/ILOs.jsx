@@ -217,6 +217,15 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
         const hasOrientation = Boolean(orientationSlice || orientationIlo);
         const isOrientationValid = validationData ? Boolean(orientationSlice?.isValid) : false;
 
+        const orientationWeekId = orientationSlice?.week_id
+            || iloData.courseOutcomes[0]?.weeks?.[0]?.week_id
+            || orientationIlo?.id
+            || null;
+        const orientationHours = orientationSlice?.hours
+            ?? orientationIlo?.hours
+            ?? iloData.course?.orientationHours
+            ?? (iloData.course?.courseHasLab === false ? 1 : 2);
+
         const groupByCoId = new Map();
         const groupByCoNumber = new Map();
         groups.forEach((g) => {
@@ -265,22 +274,21 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
             totalInstructionalWeeks += weekTiles.length;
             accomplishedWeeksCount += validWeeksInCo;
 
+            // Since Course Orientation is combined inside CO1's Week 1 tile on this board,
+            // include its Week 1 orientation hours in CO1's displayed total (e.g. 18 + 2 = 20 Hrs, or 11 + 1 = 12 Hrs).
+            const hasWeek1InCo = weekTiles.some((t) => t.isWeek1);
+            const totalCoHours = hasWeek1InCo
+                ? Math.round(((Number(co.hours) || 0) + (Number(orientationHours) || 0)) * 100) / 100
+                : (Number(co.hours) || 0);
+
             return {
                 ...co,
+                hours: totalCoHours,
                 weekTiles,
                 validWeeksInCo,
                 totalWeeksInCo: weekTiles.length
             };
         });
-
-        const orientationWeekId = orientationSlice?.week_id
-            || iloData.courseOutcomes[0]?.weeks?.[0]?.week_id
-            || orientationIlo?.id
-            || null;
-        const orientationHours = orientationSlice?.hours
-            ?? orientationIlo?.hours
-            ?? iloData.course?.orientationHours
-            ?? (iloData.course?.courseHasLab === false ? 1 : 2);
 
         return {
             coModels,
