@@ -237,7 +237,8 @@ async function seedIntegratedMaster() {
     ], { transaction: t, ignoreDuplicates: true });
 
     // ------------------------------------------------------------------
-    // 2. Unified Role Accounts (7 roles, 6 accounts: Kristine San Lorenzo is both Program Head and Instructor;
+    // 2. Unified Role Accounts (7 roles, 7 accounts: Rafael Mendoza is the primary Instructor
+    //    holding assigned learning plans; Kristine San Lorenzo is Program Head + Instructor;
     //    the Superuser is a system account for user management and the development-only Wipe & Reseed)
     // ------------------------------------------------------------------
     const saltRounds = 10;
@@ -248,6 +249,7 @@ async function seedIntegratedMaster() {
       deanHash,
       vpaaHash,
       superuserHash,
+      instructorHash,
     ] = await Promise.all([
       bcrypt.hash('12345678', saltRounds),
       bcrypt.hash('Library@2026', saltRounds),
@@ -255,6 +257,7 @@ async function seedIntegratedMaster() {
       bcrypt.hash('12345678', saltRounds),
       bcrypt.hash('Vpaa@2026', saltRounds),
       bcrypt.hash('Superuser@2026', saltRounds),
+      bcrypt.hash('Instructor@2026', saltRounds),
     ]);
 
     await db.User.bulkCreate([
@@ -324,6 +327,17 @@ async function seedIntegratedMaster() {
         status: 'Active',
         is_active: true,
       },
+      {
+        user_id: 7,
+        name: 'Rafael Mendoza',
+        email: 'rafael.mendoza@unc.edu.ph',
+        password_hash: instructorHash,
+        role: 'Instructor',
+        roles: ['Instructor'],
+        active_role: 'Instructor',
+        status: 'Active',
+        is_active: true,
+      },
     ], { transaction: t, ignoreDuplicates: true });
 
     // ------------------------------------------------------------------
@@ -347,11 +361,13 @@ async function seedIntegratedMaster() {
       { faculty_id: 3, faculty_no: 'FAC-1001', name: 'Edrian Lait', role: 'Dean', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'edrian.lait@unc.edu.ph', contact_number: '0917-555-0105', academic_period_id: 2 },
       { faculty_id: 4, faculty_no: 'FAC-0004', name: 'Juan Dela Cruz', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'juan.delacruz@unc.edu.ph', contact_number: '0917-555-0107', academic_period_id: 2 },
       { faculty_id: 5, faculty_no: 'FAC-0005', name: 'Elena Reyes', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Part-time', status: 'Active', email: 'elena.reyes@unc.edu.ph', contact_number: '0917-555-0108', academic_period_id: 2 },
+      { faculty_id: 6, faculty_no: 'FAC-1006', name: 'Rafael Mendoza', role: 'Instructor', department: 'School of Computer and Information Sciences', department_id: 3, employment_type: 'Full-time', status: 'Active', email: 'rafael.mendoza@unc.edu.ph', contact_number: '0917-555-0110', academic_period_id: 2 },
     ], { transaction: t, ignoreDuplicates: true });
 
     // Link faculty_id on Users
     await db.User.update({ faculty_id: 2 }, { where: { user_id: 2 }, transaction: t });
     await db.User.update({ faculty_id: 3 }, { where: { user_id: 5 }, transaction: t });
+    await db.User.update({ faculty_id: 6 }, { where: { user_id: 7 }, transaction: t });
 
     // ------------------------------------------------------------------
     // 5. Programs
@@ -809,9 +825,9 @@ async function seedIntegratedMaster() {
         course_code: 'BIT313L',
         course_name: 'Human and Computer Interaction',
         year_level: 'THIRD YEAR',
-        stakeholder_id: 2,
-        faculty_id: 2,
-        faculty_name: 'Kristine San Lorenzo',
+        stakeholder_id: 7,
+        faculty_id: 6,
+        faculty_name: 'Rafael Mendoza',
         contributors: [],
         sections: ['BSIT 3A', 'BSIT 3B'],
         status: 'Active',
@@ -830,9 +846,9 @@ async function seedIntegratedMaster() {
         course_code: 'BIT313L',
         course_name: 'Human and Computer Interaction',
         year_level: 'THIRD YEAR',
-        stakeholder_id: 2,
-        faculty_id: 2,
-        faculty_name: 'Kristine San Lorenzo',
+        stakeholder_id: 7,
+        faculty_id: 6,
+        faculty_name: 'Rafael Mendoza',
         contributors: ['Juan Dela Cruz'],
         sections: ['BSIT 3A', 'BSIT 3B'],
         status: 'Active',
@@ -847,7 +863,7 @@ async function seedIntegratedMaster() {
     await db.AssignmentWorkflowLog.bulkCreate([
       // Offering #1 full historical approval chain
       { log_id: 1, co_assign_id: 1, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ASSIGNED', is_viewed: true, createdAt: prevTermAssigned, updatedAt: prevTermAssigned },
-      { log_id: 2, co_assign_id: 1, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: prevTermSubmitted, updatedAt: prevTermSubmitted },
+      { log_id: 2, co_assign_id: 1, stakeholder_id: '7', actor_user_id: 7, actor_name: 'Rafael Mendoza', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: prevTermSubmitted, updatedAt: prevTermSubmitted },
       { log_id: 3, co_assign_id: 1, stakeholder_id: '3', actor_user_id: 3, actor_name: 'Maria Santos', actor_role: 'LIBRARY_DIRECTOR', action_type: 'ACCEPTED', is_viewed: true, createdAt: new Date('2025-06-11T10:00:00Z'), updatedAt: new Date('2025-06-11T10:00:00Z') },
       { log_id: 4, co_assign_id: 1, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ACCEPTED', is_viewed: true, createdAt: new Date('2025-06-12T14:00:00Z'), updatedAt: new Date('2025-06-12T14:00:00Z') },
       { log_id: 5, co_assign_id: 1, stakeholder_id: '5', actor_user_id: 5, actor_name: 'Edrian Lait', actor_role: 'DEAN', action_type: 'ACCEPTED', is_viewed: true, createdAt: prevTermApproved, updatedAt: prevTermApproved },
@@ -905,11 +921,11 @@ async function seedIntegratedMaster() {
       },
     ], { transaction: t, ignoreDuplicates: true });
 
-    // Initial welcome notification for Kristine San Lorenzo (as Instructor)
+    // Initial welcome notification for Rafael Mendoza (as Instructor)
     await db.Notification.bulkCreate([
       {
         id: 1,
-        recipient_user_id: 2,
+        recipient_user_id: 7,
         recipient_role: 'Instructor',
         academic_period_id: 2,
         type: 'assignment',
