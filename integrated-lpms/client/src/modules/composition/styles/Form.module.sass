@@ -226,7 +226,7 @@
   border: 1px solid #cbd5e1
   border-radius: 6px
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12)
-  z-index: 40
+  z-index: 20
   overflow: hidden
   display: flex
   flex-direction: column
@@ -1617,7 +1617,8 @@
   flex-direction: column
   align-items: stretch
   justify-content: stretch
-  z-index: 40
+  // Keep above column sticky headers (25) & sidebar menus (20), but below NavRail (40)
+  z-index: 30
   opacity: 1
   visibility: visible
   transition: opacity 0.22s ease, visibility 0s linear 0s
