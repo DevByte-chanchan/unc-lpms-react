@@ -16,6 +16,7 @@ import { resolveDeptLogo } from '../../course-assignment/services/deptLogos.js'
 import Page02Header from '../../composition/components/Page02Header.jsx'
 import DepartmentRepositoryGrid from '../../course-assignment/components/DepartmentRepositoryGrid.jsx'
 import LogoUploadModal from '../../course-assignment/components/LogoUploadModal.jsx'
+import { Bone } from '../components/LoadingSkeleton.jsx'
 
 const ACCENT = '#B91C1C'
 const SLATE_900 = '#0F172A'
@@ -78,7 +79,7 @@ const dedupeLatestApproved = (rows) => {
 }
 
 const VPAAApprovedPlansRepository = () => {
-  const { currentPeriod } = usePeriod()
+  const { currentPeriod, periodsLoaded } = usePeriod()
   const [searchParams, setSearchParams] = useSearchParams()
   const periodId = currentPeriod && currentPeriod.id
   const periodLabel = currentPeriod ? prettifyLabel(currentPeriod.label) : null
@@ -89,27 +90,35 @@ const VPAAApprovedPlansRepository = () => {
 
   // Master active department list
   const [departments, setDepartments] = useState([])
-  const [deptsLoading, setDeptsLoading] = useState(false)
+  // true from the first render: the grid fetches on mount, so it must not flash "No departments" first.
+  const [deptsLoading, setDeptsLoading] = useState(true)
+  const [deptsError, setDeptsError] = useState('')
 
+  // Waits for the terms (the skeleton stays): the departments are per term, and asking for "no term" first would
+  // show another term's list, or none, before the real one.
   const refreshDepts = useCallback(() => {
+    if (!periodsLoaded) return
     setDeptsLoading(true)
+    setDeptsError('')
     DepartmentsAPI.list(periodId || undefined)
       .then((rows) => {
         const safe = Array.isArray(rows) ? rows : []
         setDepartments(partitionByArchive(safe, 'department').main)
       })
-      .catch(() => setDepartments([]))
+      .catch((err) => { setDepartments([]); setDeptsError((err && err.message) || 'The departments could not be loaded.') })
       .finally(() => setDeptsLoading(false))
-  }, [periodId])
+  }, [periodId, periodsLoaded])
 
   useEffect(() => { refreshDepts() }, [refreshDepts])
 
   // Real Dean-approved learning plans for the selected term
   const [assignments, setAssignments] = useState([])
-  const [assignmentsLoading, setAssignmentsLoading] = useState(false)
+  const [assignmentsLoading, setAssignmentsLoading] = useState(true)
   const [assignmentsError, setAssignmentsError] = useState(false)
 
   const loadAssignments = useCallback(async () => {
+    // Terms not answered yet: keep the skeleton (no term means no year / semester to ask for).
+    if (!periodsLoaded) return
     setAssignmentsLoading(true)
     setAssignmentsError(false)
     try {
@@ -122,7 +131,7 @@ const VPAAApprovedPlansRepository = () => {
     } finally {
       setAssignmentsLoading(false)
     }
-  }, [selectedYear, selectedSem])
+  }, [selectedYear, selectedSem, periodsLoaded])
 
   useEffect(() => { loadAssignments() }, [loadAssignments])
 
@@ -148,6 +157,10 @@ const VPAAApprovedPlansRepository = () => {
     const upper = deptParam.trim().toUpperCase()
     return departments.find((d) => String(d.code || '').trim().toUpperCase() === upper) || null
   }, [deptParam, departments])
+  // Opened with ?dept= (a link, or back from a plan) while the departments are still loading: show the department's
+  // view with its table skeleton at once, rather than the card grid that is about to be replaced.
+  const deptPending = Boolean(deptParam) && !selectedDept && deptsLoading
+  const listDept = selectedDept || (deptPending ? { code: deptParam } : null)
 
   const [animKey, setAnimKey] = useState(0)
   const goToDept = (dept) => {
@@ -185,7 +198,7 @@ const VPAAApprovedPlansRepository = () => {
       {/* The same header as the instructor's and approvers' Learning Plans pages (composition Page02Header): title and
           subtitle, the approved-plan count and the term picker on the right. */}
       <div>
-          {selectedDept && (
+          {listDept && (
             <button
               type="button"
               onClick={backToGrid}
@@ -218,10 +231,14 @@ const VPAAApprovedPlansRepository = () => {
                 />
               </div>
             )}
-            {selectedDept ? `Approved Learning Plans · ${selectedDept.code || selectedDept.name}` : 'Approved Learning Plans'}
+            {deptPending
+              ? <Bone w={260} h={26} style={{ display: 'inline-block' }} />
+              : selectedDept ? `Approved Learning Plans · ${selectedDept.code || selectedDept.name}` : 'Approved Learning Plans'}
           </span>
         )}
-        subtitle={selectedDept
+        subtitle={deptPending
+          ? <Bone w={420} h={13} style={{ display: 'inline-block' }} />
+          : selectedDept
           ? `${selectedDept.name || ''} · Showing learning plans approved for ${periodLabel || `SY ${selectedYear}-${Number(selectedYear) + 1}`}.`
           : 'Approved learning plan submissions, organized by department. Click a card to view its learning plans.'}
         extra={(
@@ -232,7 +249,9 @@ const VPAAApprovedPlansRepository = () => {
             borderRadius: 9999, padding: '6px 12px',
           }}>
             <Inbox size={12} />
-            <strong style={{ color: SLATE_900 }}>{selectedDeptCount}</strong>{' '}
+            {assignmentsLoading
+              ? <Bone w={18} h={12} style={{ display: 'inline-block' }} />
+              : <strong style={{ color: SLATE_900 }}>{selectedDeptCount}</strong>}{' '}
             approved {selectedDeptCount === 1 ? 'plan' : 'plans'} this term
           </div>
         )}
@@ -243,7 +262,7 @@ const VPAAApprovedPlansRepository = () => {
 
       {/* Body — cross-fades between Department Grid and Department's Approved Learning Plans */}
       <div
-        key={selectedDept ? `dept-${selectedDept.code}-${animKey}` : `grid-${animKey}`}
+        key={listDept ? `dept-${listDept.code}-${animKey}` : `grid-${animKey}`}
         style={{
           flex: 1,
           minHeight: 0,
@@ -252,34 +271,35 @@ const VPAAApprovedPlansRepository = () => {
           animation: 'ovpaaRepoFade 220ms ease',
         }}
       >
-        {!selectedDept && !assignmentsLoading && !assignmentsError && totalApproved === 0 && departments.length > 0 && (
+        {!selectedDept && !deptsLoading && !assignmentsLoading && !assignmentsError && totalApproved === 0 && departments.length > 0 && (
           <div role="status" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid ' + SLATE_200, color: SLATE_600, fontSize: 13 }}>
             No submissions yet for {periodLabel || `SY ${selectedYear}-${Number(selectedYear) + 1}`}.
           </div>
         )}
-        {!selectedDept ? (
+        {!listDept ? (
           <DepartmentRepositoryGrid
+            // The cards and the counts on their badges come from two requests: show the skeleton until both are in,
+            // so the cards never appear with "0 plans" and then change.
+            loading={deptsLoading || assignmentsLoading}
+            error={deptsError}
+            onRetry={refreshDepts}
             departments={departments}
             counts={counts}
             onOpen={goToDept}
             onInsertLogo={(d) => setLogoDept(d)}
             logoRefreshKey={logoBump}
             unitLabel={{ singular: 'plan', plural: 'plans' }}
-            emptyMessage={
-              deptsLoading
-                ? 'Loading departments…'
-                : 'Add departments on the Department List page to populate this repository.'
-            }
+            emptyMessage="Add departments on the Department List page to populate this repository."
           />
         ) : (
           <ApprovalCoursesTable
             role="vpaa"
             embedded
-            department={selectedDept}
+            department={listDept}
             externalYear={selectedYear}
             externalSem={selectedSem}
             externalAssignments={assignments}
-            externalLoading={assignmentsLoading}
+            externalLoading={assignmentsLoading || deptPending}
             externalError={assignmentsError}
             onReload={loadAssignments}
             styleHooks={{

@@ -21,6 +21,7 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 import { ChevronDown, X } from 'react-feather';
 import dd from '../styles/DropdownMenu.module.sass';
+import { Bone, Loading } from './LoadingSkeleton.jsx';
 
 const YEAR_DEFS = [
   { n: 1, label: '1st Year' },
@@ -37,7 +38,8 @@ const yearLevelNum = (yearLvl) => {
   return null;
 };
 
-const CoursePicker = ({ value, onChange, courses = [], excludeCodes = [], placeholder = 'Search course code or title…', invalid = false }) => {
+// `loading`: the course list has not answered yet: the menu shows placeholder rows, not "No matching courses".
+const CoursePicker = ({ value, onChange, courses = [], excludeCodes = [], placeholder = 'Search course code or title…', invalid = false, loading = false }) => {
   const [query, setQuery] = React.useState('');
   const [open, setOpen] = React.useState(false);
   const [yearFilter, setYearFilter] = React.useState('all');
@@ -201,6 +203,15 @@ const CoursePicker = ({ value, onChange, courses = [], excludeCodes = [], placeh
               if (yearFilter !== 'all' && n !== yearFilter) return false;
               return (byYear[n] || []).length > 0;
             });
+            if (groups.length === 0 && loading) {
+              return (
+                <Loading label="Loading the courses…">
+                  <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px' }}>
+                    {[0, 1, 2, 3].map((i) => <span key={i} style={{ display: 'flex', gap: 10 }}><Bone w={64} h={12} /><Bone w={`${50 + (i % 3) * 12}%`} h={12} /></span>)}
+                  </div>
+                </Loading>
+              );
+            }
             if (groups.length === 0) {
               return <div style={{ padding: '10px 12px', fontSize: 13, color: '#6B7280' }}>No matching courses available.</div>;
             }

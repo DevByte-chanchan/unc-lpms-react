@@ -44,6 +44,7 @@ import { lastUpdatedText, fmtDay } from "../services/assignmentTracking.js";
 import OfficialCompareModal from "../components/OfficialCompareModal.jsx";
 import { progressOf, matchesProgress } from "../utils/assignmentProgress.js";
 import { downloadAssignmentsXlsx, downloadAssignmentsPdf } from "../utils/exportAssignments.js";
+import { Bone, Loading, SkeletonRows, ShimmerProgressBar } from "../components/LoadingSkeleton.jsx";
 
 // The sections this person handles on the course, from the official list
 // (row.sections = [{ faculty_id, faculty_name, sections }]) — matched by id, else name.
@@ -67,6 +68,7 @@ import styles from '../styles/CoursesTable.module.sass';
 import syllabusStyles from '../styles/SyllabusSections.module.sass';
 import { CourseOfferingAssignmentsAPI, CoursesAPI, FacultyAPI, CarryOverAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
+import { ListError, StaleListNotice } from '../components/useTermList.jsx';
 import { useHeadProgram } from '../services/useHeadProgram.js';
 import { statusPillStyle, partitionByArchive } from '../services/statusPolicy.js';
 import { sortRows, nextSort } from '../services/tableSort.js';
@@ -98,7 +100,7 @@ const yearLevelNum = (yearLvl) => {
 const YEAR_ORDINAL = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th' };
 
 const ProgramHeadCourseAssignment = () => {
-  const { currentPeriod, isCurrentTermActive } = usePeriod();
+  const { currentPeriod, isCurrentTermActive, periodsLoaded } = usePeriod();
   const periodId = currentPeriod && currentPeriod.id;
 
   // Which program is this Program Head assigned to? (same resolution as the
@@ -106,12 +108,13 @@ const ProgramHeadCourseAssignment = () => {
   const {
     currentProgram, programCode, programName,
     myPrograms, selectedProgramId, setSelectedProgramId,
-    hasMultiplePrograms, noProgramAssigned,
+    hasMultiplePrograms, noProgramAssigned, programsLoaded,
   } = useHeadProgram(periodId);
   const [programMenuOpen, setProgramMenuOpen] = React.useState(false);
 
   const [assignments, setAssignments]         = React.useState([]);
   const [courses, setCourses]                 = React.useState([]);
+  const [coursesFor, setCoursesFor]           = React.useState(null);   // which term's course list has answered
   const [faculty, setFaculty]                 = React.useState([]);
   const [searchQuery, setSearchQuery]         = React.useState('');
   const [yearFilter, setYearFilter]           = React.useState('all'); // 'all' | 1 | 2 | 3 | 4
@@ -137,14 +140,37 @@ const ProgramHeadCourseAssignment = () => {
   const [highlightCode, setHighlightCode] = React.useState(null);
   // Progress strip: the program's offerings this term, and the part clicked (a table filter).
   const [offered, setOffered]                 = React.useState(null);
+  // Which period's assignment list / (period, program)'s offered count / carry-over status has arrived (loaded or
+  // failed). Only for the skeleton: the table, progress strip and banners appear together, once all three are in.
+  const [listLoadedFor, setListLoadedFor]     = React.useState(null);
+  const [offeredLoadedFor, setOfferedLoadedFor] = React.useState(null);
+  const [carryLoadedFor, setCarryLoadedFor]   = React.useState(null);
   const [progressFilter, setProgressFilter]   = React.useState(null); // null | 'assigned' | 'notified' | 'not_notified'
   // The ⋯ menu (Re-validate, Download), and which file is being made ('xlsx' | 'pdf').
   const [moreOpen, setMoreOpen]               = React.useState(false);
   const [downloading, setDownloading]         = React.useState(null);
 
+  // The last list load that failed ({ period, error }); the rows this term already showed stay on screen.
+  const [listError, setListError] = React.useState(null);
+  // Only the latest load may write the list: a late answer for a term the user has left is ignored.
+  const listSeq = React.useRef(0);
+  const assignmentsPeriodRef = React.useRef(null);
+  assignmentsPeriodRef.current = assignmentsPeriod;
   const refresh = React.useCallback(() => {
-    if (!periodId) { setAssignments([]); setCourses([]); setFaculty([]); setAssignmentsPeriod(null); return; }
-    CourseOfferingAssignmentsAPI.list(periodId).then((rows) => { setAssignments(Array.isArray(rows) ? rows : []); setAssignmentsPeriod(periodId); }).catch(() => setAssignments([]));
+    const ticket = ++listSeq.current;
+    if (!periodId) { setAssignments([]); setCourses([]); setFaculty([]); setAssignmentsPeriod(null); return Promise.resolve(); }
+    const listDone = CourseOfferingAssignmentsAPI.list(periodId)
+      .then((rows) => {
+        if (ticket !== listSeq.current) return;
+        setAssignments(Array.isArray(rows) ? rows : []); setAssignmentsPeriod(periodId); setListError(null);
+      })
+      .catch((err) => {
+        if (ticket !== listSeq.current) return;
+        // Keep this term's rows from an earlier answer; a first load that fails shows the error, not the empty state.
+        if (assignmentsPeriodRef.current !== periodId) { setAssignments([]); setAssignmentsPeriod(periodId); }
+        setListError({ period: periodId, error: err });
+      })
+      .finally(() => { if (ticket === listSeq.current) setListLoadedFor(periodId); });
     // Courses come from the period-scoped curriculum catalog (the Courses
     // page), filtered to those that actually belong to THIS term's semester
     // (a 1st-Sem assignment must not offer a 2nd-Sem course), then normalised
@@ -153,8 +179,10 @@ const ProgramHeadCourseAssignment = () => {
       .then((rows) => setCourses(Array.isArray(rows)
         ? rows.filter((c) => courseMatchesPeriod(c, currentPeriod)).map((c) => ({ code: c.course_no, title: c.course_title, year_level: c.year_lvl }))
         : []))
-      .catch(() => setCourses([]));
+      .catch(() => setCourses([]))
+      .finally(() => setCoursesFor(periodId));
     FacultyAPI.list(periodId).then((rows) => setFaculty(Array.isArray(rows) ? rows : [])).catch(() => setFaculty([]));
+    return listDone;
   }, [periodId, currentPeriod]);
 
   React.useEffect(() => { refresh(); }, [refresh]);
@@ -165,7 +193,8 @@ const ProgramHeadCourseAssignment = () => {
     let cancelled = false;
     CourseOfferingAssignmentsAPI.offered(periodId, selectedProgramId)
       .then((r) => { if (!cancelled) setOffered(r && Number.isFinite(r.offered) ? r.offered : null); })
-      .catch(() => { if (!cancelled) setOffered(null); });
+      .catch(() => { if (!cancelled) setOffered(null); })
+      .finally(() => { if (!cancelled) setOfferedLoadedFor(periodId + ':' + selectedProgramId); });
     return () => { cancelled = true; };
   }, [periodId, selectedProgramId]);
 
@@ -185,6 +214,7 @@ const ProgramHeadCourseAssignment = () => {
       setCarry(s);
       if (s && s.assignments_copied) refresh();
     } catch { setCarry(null); }
+    finally { setCarryLoadedFor(periodId + ':' + selectedProgramId); }
   }, [periodId, selectedProgramId, refresh]);
   React.useEffect(() => { loadCarry(); }, [loadCarry]);
   const confirmAllCarried = async () => {
@@ -269,6 +299,13 @@ const ProgramHeadCourseAssignment = () => {
   }, [highlightCode]);
 
   const showTable = assignments.length > 0;
+  // Still waiting for the program, this term's rows, the offered count or the carry-over status: show one skeleton
+  // for the progress strip, filter bar and table instead of the empty state, then reveal them all at once.
+  const programKey = periodId + ':' + selectedProgramId;
+  // Also while the terms themselves are still loading (no term yet is not "no assignments").
+  const pageLoading = !periodsLoaded || (!!periodId && (!programsLoaded || listLoadedFor !== periodId
+    || (!!selectedProgramId && (offeredLoadedFor !== programKey || carryLoadedFor !== programKey))));
+  const shownListError = listError && listError.period === periodId ? listError.error : null;
 
   // Look up a course in the current period's catalog (used to pair the picked
   // code with its title before saving).
@@ -473,6 +510,7 @@ const ProgramHeadCourseAssignment = () => {
         onChange={(code) => onChange(code)}
         courses={courses}
         excludeCodes={assignedExcludeCodes}
+        loading={!!periodId && coursesFor !== periodId}
       />
     ),
   };
@@ -552,8 +590,8 @@ const ProgramHeadCourseAssignment = () => {
           <div style={{ minWidth: 0, display: 'flex', gap: 12 }}>
             <div style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: '#18191A', flexShrink: 0 }} />
             <div style={{ minWidth: 0 }}>
-              <h1 className={titleClass}>{programCode ? `${programCode}: Course Assignment` : 'Course Assignment'}</h1>
-              {programName && <div className={subtitleClass}>{programName}</div>}
+              <h1 className={titleClass}>{programCode ? `${programCode}: Course Assignment` : (periodId && !programsLoaded ? <Bone w={260} h={24} /> : 'Course Assignment')}</h1>
+              {programName ? <div className={subtitleClass}>{programName}</div> : (periodId && !programsLoaded && <div className={subtitleClass}><Bone w={220} h={13} style={{ marginTop: 6 }} /></div>)}
             </div>
           </div>
           {hasMultiplePrograms && programSwitcher}
@@ -567,6 +605,9 @@ const ProgramHeadCourseAssignment = () => {
                 icon={<GitPullRequest />}>Compare with official</HeaderButton>
             )}
             <UndoUploadButton entity="course_offering_assignments" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} hideWhenEmpty />
+            {(downloading || revalidating) && (
+              <ShimmerProgressBar inline width={56} label={revalidating ? 'Re-validating the assignments' : 'Preparing the download'} style={{ alignSelf: 'center' }} />
+            )}
             {showTable && (
               <div style={{ position: 'relative' }}>
                 <HeaderButton variant="icon" onClick={() => setMoreOpen((v) => !v)} aria-haspopup="menu" aria-expanded={moreOpen}
@@ -623,7 +664,7 @@ const ProgramHeadCourseAssignment = () => {
           <button type="button" onClick={() => setCarryNotice(null)} aria-label="Dismiss" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontSize: 16, lineHeight: 1 }}>×</button>
         </div>
       )}
-      {carry && carry.state === 'copied' && carry.pending > 0 && (
+      {!pageLoading && carry && carry.state === 'copied' && carry.pending > 0 && (
         <div role="status" style={{ marginBottom: 12, padding: '12px 14px', background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, color: '#1E3A8A', fontSize: 13, lineHeight: 1.45, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <span>
             These assignments were carried over from <strong>{carry.source ? carry.source.label : 'the previous school year'}</strong>. Review and confirm.
@@ -633,12 +674,12 @@ const ProgramHeadCourseAssignment = () => {
             )}
           </span>
           {isCurrentTermActive && (
-            <ActionBtn onClick={confirmAllCarried} disabled={carryBusy === 'all'} icon={<CheckCircle size={18} color="#FFFFFF" />} label={carryBusy === 'all' ? 'Confirming…' : `Confirm all (${carry.pending})`} />
+            <ActionBtn onClick={confirmAllCarried} disabled={carryBusy === 'all'} icon={<CheckCircle size={18} color="#FFFFFF" />} label={carryBusy === 'all' ? <>Confirming… <ShimmerProgressBar inline label="Confirming the carried-over assignments" style={{ marginLeft: 6 }} /></> : `Confirm all (${carry.pending})`} />
           )}
         </div>
       )}
       {/* "Copy from a previous term" sits beside Bulk Upload while the program has no assignments in this term. */}
-      {carry && (carry.state === 'no_source' || (carry.choices && carry.choices.length > 0)) && isCurrentTermActive && (
+      {!pageLoading && carry && (carry.state === 'no_source' || (carry.choices && carry.choices.length > 0)) && isCurrentTermActive && (
         <div role="status" style={{ marginBottom: 12, padding: '12px 14px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, color: '#334155', fontSize: 13, lineHeight: 1.45 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <span>{carry.state === 'no_source'
@@ -654,15 +695,40 @@ const ProgramHeadCourseAssignment = () => {
               <select id="carry-source" value={copySource} onChange={(e) => setCopySource(e.target.value)} style={{ height: 36, borderRadius: 6, border: '1px solid #D1D5DB', padding: '0 8px', fontSize: 13 }}>
                 {carry.choices.map((c) => <option key={c.academic_period_id} value={c.academic_period_id}>{c.label}</option>)}
               </select>
-              <ActionBtn onClick={copyFromTerm} disabled={carryBusy === 'copy'} icon={<Clipboard size={18} color="#FFFFFF" />} label={carryBusy === 'copy' ? 'Copying…' : 'Copy'} />
+              <ActionBtn onClick={copyFromTerm} disabled={carryBusy === 'copy'} icon={<Clipboard size={18} color="#FFFFFF" />} label={carryBusy === 'copy' ? <>Copying… <ShimmerProgressBar inline label="Copying the assignments" style={{ marginLeft: 6 }} /></> : 'Copy'} />
               <ActionBtn variant="white" onClick={() => setCopyOpen(false)} icon={null} label="Cancel" />
             </div>
           )}
         </div>
       )}
 
+      {pageLoading && (
+        <Loading label="Loading course assignments…">
+          <div aria-hidden="true" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, padding: '6px 12px', background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 9999, width: 'fit-content' }}>
+            <Bone w={150} h={14} /><Bone w={70} h={14} /><Bone w={96} h={14} />
+          </div>
+          <div aria-hidden="true" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <Bone w={360} h={40} style={{ borderRadius: 9999 }} /><Bone w={260} h={34} style={{ borderRadius: 9999 }} /><Bone w={110} h={12} />
+          </div>
+          <div className={`${styles['table-container']} ${dt.card}`}>
+            <table className={dt.table}>
+              <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
+                <tr>
+                  {ASSIGN_COLUMNS.map((col) => <th key={col.key} className={col.className}>{col.label}</th>)}
+                  <th className={dt.cActions} aria-label="Actions"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <SkeletonRows rows={8} cols={['text', 'text', 'text', 'two', 'text', 'text', 'text', 'text', 'actions']}
+                  classes={[...ASSIGN_COLUMNS.map((col) => col.className), dt.cActions]} />
+              </tbody>
+            </table>
+          </div>
+        </Loading>
+      )}
+
       {/* Progress strip: each part filters the table (utils/assignmentProgress.js). */}
-      {showTable && (() => {
+      {!pageLoading && showTable && (() => {
         const part = (key, text, tone) => {
           const active = progressFilter === key;
           return (
@@ -690,7 +756,8 @@ const ProgramHeadCourseAssignment = () => {
 
       {/* Filter bar directly above the table — left-aligned: search beside the
           year-level filter. */}
-      {showTable && (
+      {!pageLoading && showTable && shownListError && <StaleListNotice what="the course assignments" onRetry={refresh} />}
+      {!pageLoading && showTable && (
         <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div className={syllabusStyles['section-select']} style={{ display: 'flex', alignItems: 'center', padding: '6px 12px', height: 40, borderRadius: 9999, background: 'transparent', border: '1px solid #D1D5DB', flex: '0 1 360px', minWidth: 220, maxWidth: 420 }}>
             <Search size={16} style={{ marginRight: 8, color: '#374151' }} />
@@ -701,7 +768,7 @@ const ProgramHeadCourseAssignment = () => {
         </div>
       )}
 
-      {showTable && (
+      {!pageLoading && showTable && (
         <div className={`${styles['table-container']} ${dt.card}`}>
           {sortedAssignments.length === 0 ? (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '48px 20px', textAlign: 'center' }}>
@@ -828,7 +895,9 @@ const ProgramHeadCourseAssignment = () => {
         </div>
       )}
 
-      {!showTable && (
+      {!pageLoading && !showTable && shownListError && <ListError what="the course assignments" error={shownListError} onRetry={refresh} />}
+
+      {!pageLoading && !showTable && !shownListError && (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <div style={{ width: 92, height: 92, borderRadius: 12, background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Clipboard size={40} color="#9CA3AF" />

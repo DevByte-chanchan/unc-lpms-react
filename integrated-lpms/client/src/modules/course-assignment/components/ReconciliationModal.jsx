@@ -15,6 +15,7 @@
 import React from 'react';
 import { X } from 'react-feather';
 import DialogShell from './DialogShell.jsx';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import styles from '../styles/ReconciliationModal.module.sass';
 
 const ReconciliationModal = ({
@@ -101,6 +102,7 @@ const ReconciliationModal = ({
         <div className={styles.actions}>
           <button className={styles.btnOutline} disabled={saving} onClick={onKeepAll}>Keep Everything</button>
           <button className={styles.btnPrimary} disabled={saving} onClick={confirm}>
+            {saving && <ShimmerProgressBar inline width={28} label="Saving your selection" style={{ marginRight: 8 }} />}
             {saving ? 'Saving…' : 'Confirm Selection'}
           </button>
         </div>

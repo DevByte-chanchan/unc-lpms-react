@@ -22,7 +22,8 @@ import { DepartmentsAPI, DepartmentStatementsAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
 import useVmgoVersions from '../components/vmgo/useVmgoVersions.js';
 import { cx, same, versionMeta } from '../components/vmgo/vmgoUtils.js';
-import { Warn, Notice, CurrentText, ColumnHeads, EmptyState, HistoryPanel, PickerDialog, ReviewDialog, VersionDialog, RestoreConfirm } from '../components/vmgo/VmgoShared.jsx';
+import { Warn, Notice, CurrentText, ColumnHeads, EmptyState, HistoryPanel, PickerDialog, ReviewDialog, VersionDialog, RestoreConfirm, StatementsSkeleton } from '../components/vmgo/VmgoShared.jsx';
+import { Bone } from '../components/LoadingSkeleton.jsx';
 import styles from '../styles/VmgoStatements.module.sass';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
@@ -48,8 +49,10 @@ const toForm = (f) => ({ vision: f.vision || '', mission: f.mission || '' });
 const toPayload = (form, meta) => ({ vision: form.vision, mission: form.mission, ...meta });
 
 const DeanDepartmentStatements = ({ userName, departmentCode }) => {
-  const { activeTerm } = usePeriod();
+  const { activeTerm, periodsLoaded } = usePeriod();
   const termId = activeTerm && activeTerm.id;
+  // The terms are still loading: show the page's skeleton, not "No current term".
+  const termsPending = !periodsLoaded && !termId;
 
   const [departments, setDepartments] = React.useState(null);   // null = loading
   const [deptError, setDeptError] = React.useState(null);
@@ -111,8 +114,11 @@ const DeanDepartmentStatements = ({ userName, departmentCode }) => {
         <div>
           <h1 className={titleClass}>Department Vision & Mission</h1>
           {dept && <div className={subtitleClass}>{dept.name} ({code})</div>}
+          {(termId || termsPending) && !departments && !!assigned && <div className={subtitleClass}><Bone w={240} h={13} style={{ marginTop: 6 }} /></div>}
           {active && <div className={styles.meta}>{versionMeta(active)}</div>}
+          {(termId || termsPending) && loading && !notAssigned && !deptError && <div className={styles.meta}><Bone w={280} h={12} /></div>}
         </div>
+        {(termId || termsPending) && loading && !notAssigned && !deptError && <Bone w={230} h={40} style={{ borderRadius: 8 }} />}
         {active && (
           <HeaderActions>
             <HeaderButton variant="primary" onClick={vm.openPicker} icon={<Upload />}>Upload New Version (PDF)</HeaderButton>
@@ -120,7 +126,7 @@ const DeanDepartmentStatements = ({ userName, departmentCode }) => {
         )}
       </div>
 
-      {!termId && <div style={{ color: '#6B7280' }}>No current term — add one before uploading.</div>}
+      {!termId && !termsPending && <div style={{ color: '#6B7280' }}>No current term — add one before uploading.</div>}
       {deptError && <div className={styles.notice}><AlertTriangle size={16} />{deptError}</div>}
       {termId && notAssigned && (
         <div className={styles.notice}>
@@ -130,7 +136,7 @@ const DeanDepartmentStatements = ({ userName, departmentCode }) => {
             : 'No department is assigned to you, so there is no vision and mission to upload.'}
         </div>
       )}
-      {termId && loading && !notAssigned && !deptError && <div style={{ color: '#6B7280' }}>Loading…</div>}
+      {(termId || termsPending) && loading && !notAssigned && !deptError && <StatementsSkeleton label="Loading the department's vision and mission…" rows={TEXT_SECTIONS.length} />}
       {vm.loadError && <div className={styles.notice}><AlertTriangle size={16} />{vm.loadError}</div>}
 
       {!loading && code && !vm.loadError && !active && (

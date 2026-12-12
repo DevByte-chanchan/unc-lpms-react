@@ -11,6 +11,7 @@ import React from 'react';
 import { X } from 'react-feather';
 import DialogShell from './DialogShell.jsx';
 import { displayName } from '../utils/nameCase.js';
+import { Loading, BlockSkeleton } from './LoadingSkeleton.jsx';
 
 const C = { text: '#18191A', muted: '#6B7280', border: '#E5E7EB', bar: '#334155', over: '#B91C1C', track: '#F1F5F9' };
 
@@ -37,7 +38,7 @@ const TeachingLoadDialog = ({ open, onClose, load, error, title }) => {
       </div>
       <div style={{ overflowY: 'auto', padding: '6px 22px 18px' }}>
         {error && <div role="alert" style={{ color: C.over, fontSize: 13, padding: '12px 0' }}>{error}</div>}
-        {!error && !load && <div style={{ color: C.muted, fontSize: 13, padding: '12px 0' }}>Loading…</div>}
+        {!error && !load && <div style={{ padding: '12px 0' }}><Loading label="Loading the teaching load…"><BlockSkeleton rows={5} /></Loading></div>}
         {!error && load && people.length === 0 && <div style={{ color: C.muted, fontSize: 13, padding: '12px 0' }}>No Active assignments with a Lead yet.</div>}
         {people.map((p) => {
           const over = p.over_by > 0;

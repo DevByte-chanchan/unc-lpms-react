@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import { ChevronRight, Inbox, Search, Pen as Edit2, Clock, Flag } from "lucide-react";
 import { offeringKey, revisionOf } from '../utils/offeringKey.js'
 import { apiErrorMessage } from '../utils/api.js'
+import SectionSkeleton from './SectionSkeleton.jsx'
 
 const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
     const [iloData, setIloData] = useState({ course: null, courseOutcomes: [], ilos: [] });
-    const [loading, setLoading] = useState(false);
+    // True from the start when there is something to fetch, so the empty list never flashes first.
+    const [loading, setLoading] = useState(Boolean(offeringID));
     const [error, setError] = useState(null);
     const [commentCounts, setCommentCounts] = useState({});
 
@@ -133,7 +135,7 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
     };
 
     if (loading) {
-        return <div className={styles.loadingContainer}>Loading ILOs...</div>;
+        return <SectionSkeleton section="Intended Learning Outcomes" label="Loading the intended learning outcomes…" />;
     }
 
     if (error) {

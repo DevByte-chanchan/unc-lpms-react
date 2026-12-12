@@ -1,11 +1,12 @@
 import Select from './Select.jsx'
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { Search, X, Maximize, Minimize2, MessageSquare, Plus, RotateCcw, ChevronDown, Check, Book, Unlock, Globe } from 'lucide-react'
+import { Search, X, Maximize, Minimize2, MessageSquare, Plus, RotateCcw, ChevronDown, Check, Book, Unlock, Globe, TriangleAlert as AlertTriangle } from 'lucide-react'
 import { toast } from '../utils/toast.jsx'
 import { alertDialog, confirmDialog } from '../utils/appDialog.jsx'
 import styles from '../styles/ApprovalCommentBox.module.sass'
 import EmptyState from './EmptyState.jsx'
+import { Bone, Loading, ShimmerProgressBar } from './LoadingSkeleton.jsx'
 import SpellCheckArea from './SpellCheckArea.jsx'
 import { loadLibrary } from '../utils/referenceStore.js'
 import { getReviewerByRole, getReviewerSeedData, normalizeRoleKey } from '../utils/approvalHelpers.js'
@@ -360,6 +361,10 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
   const [refTypeFilter, setRefTypeFilter] = useState('')
   const [selectedRefs, setSelectedRefs] = useState([])
   const [libraryRefs, setLibraryRefs] = useState([])
+  // Until the library has answered, its list shows reference-card skeletons, not "The library is empty".
+  const [libraryLoaded, setLibraryLoaded] = useState(false)
+  // The library could not be loaded: say so, not "The library is empty".
+  const [libraryError, setLibraryError] = useState(false)
   const [commentedRefIds, setCommentedRefIds] = useState([])
   const [submitting, setSubmitting] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -422,8 +427,8 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
   useEffect(() => {
     let live = true
     loadLibrary()
-      .then(refs => { if (live) setLibraryRefs(refs.filter(ref => !ref.archived)) })
-      .catch(() => { if (live) setLibraryRefs([]) })
+      .then(refs => { if (live) { setLibraryRefs(refs.filter(ref => !ref.archived)); setLibraryError(false); setLibraryLoaded(true) } })
+      .catch(() => { if (live) { setLibraryRefs([]); setLibraryError(true); setLibraryLoaded(true) } })
     return () => { live = false }
   }, [])
 
@@ -644,7 +649,18 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
         </div>
       </div>
       <div className={styles.refList}>
-        {filteredLibraryGroups.length > 0 ? filteredLibraryGroups.map(group => (
+        {!libraryLoaded ? (
+          <Loading label="Loading the reference library…">
+            <div className={styles.libraryCategoryItems} aria-hidden="true">
+              {[0, 1, 2, 3].map(i => (
+                <div key={i} className={styles.refCard}>
+                  <Bone w={16} h={16} />
+                  <span className={styles.refInfo} style={{ flex: 1 }}><Bone w="80%" h={13} /><Bone w="45%" h={11} /><Bone w={70} h={18} style={{ borderRadius: 999 }} /></span>
+                </div>
+              ))}
+            </div>
+          </Loading>
+        ) : filteredLibraryGroups.length > 0 ? filteredLibraryGroups.map(group => (
           <div key={group.category} className={styles.libraryCategorySection}>
             <div className={styles.libraryCategoryHeader}>
               <span className={styles.planRefGroupTitle}>
@@ -673,7 +689,11 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
               })}
             </div>
           </div>
-        )) : (
+        )) : libraryError ? (
+          <EmptyState icon={<AlertTriangle size={22} strokeWidth={1.6} />}
+            title="Could not load the reference library"
+            hint="Close this window and open it again to retry." />
+        ) : (
           <EmptyState icon={<Search size={22} strokeWidth={1.6} />}
             title={searchTerm ? 'No matching references' : 'The library is empty'}
             hint={searchTerm ? 'Try another word or type.' : 'Add references in the Reference Library first.'} />
@@ -1041,6 +1061,7 @@ const ApprovalCommentBox = ({ show = false, onClose, onSubmit, courseOutcomes = 
                 : isDirector && <span className={styles.actionsHint}>{[directorFilled && `${directorFilled} comment${directorFilled > 1 ? 's' : ''}`, directorSuggested && `${directorSuggested} suggestion${directorSuggested > 1 ? 's' : ''}`].filter(Boolean).join(' · ')} ready to send</span>}
               <button type="button" onClick={handleClose} className="btn btn-secondary">Cancel</button>
               <button type="button" onClick={isDirector ? handleDirectorSubmit : handleSubmit} disabled={blocked || submitting} className="btn btn-primary">
+                {submitting && <ShimmerProgressBar inline width={32} label="Saving the comments" />}
                 {isDirector ? directorLabel : normalLabel}
               </button>
             </div>

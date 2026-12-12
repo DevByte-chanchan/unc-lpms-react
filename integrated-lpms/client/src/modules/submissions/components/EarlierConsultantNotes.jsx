@@ -5,15 +5,21 @@ import { fetchJson } from '../utils/api.js'
 // The Industry Consultant's comments on the earlier versions of this plan. The consultant is not part of the
 // approval; their comments are kept as the basis for the next version, so the person working on it sees
 // them here. Shows nothing for a first version, or when there are no such comments.
-const EarlierConsultantNotes = ({ pcId }) => {
+// onLoadingChange(loading): tells the page while the notes are being fetched (the review page shows them with the plan).
+const EarlierConsultantNotes = ({ pcId, onLoadingChange }) => {
   const [versions, setVersions] = useState([])
+  const [loading, setLoading] = useState(Boolean(pcId))
+  useEffect(() => { onLoadingChange?.(loading) }, [loading, onLoadingChange])
 
   useEffect(() => {
-    if (!pcId) return undefined
+    if (!pcId) { setLoading(false); return undefined }
     let on = true
+    setLoading(true)
+    setVersions([]) // another plan: not the last plan's notes while this one loads
     fetchJson(`/api/comments/earlier-consultant/${pcId}`)
       .then(body => { if (on) setVersions(Array.isArray(body?.versions) ? body.versions : []) })
       .catch(() => { if (on) setVersions([]) })
+      .finally(() => { if (on) setLoading(false) })
     return () => { on = false }
   }, [pcId])
 

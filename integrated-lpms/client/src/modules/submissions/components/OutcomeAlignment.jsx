@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { offeringKey } from '../utils/offeringKey.js'
 import { Inbox, LayoutGrid as Grid, TriangleAlert as AlertTriangle } from "lucide-react";
 import EmptyState from './EmptyState.jsx';
-import Spinner from './Spinner.jsx';
+import SectionSkeleton from './SectionSkeleton.jsx';
 import TableScrollRegion from './TableScrollRegion.jsx';
 import { describeCourseLoadError } from '../utils/courseLoadError.js';
 import { fetchJson as defaultFetchJson } from '../utils/api';
@@ -19,7 +19,8 @@ const OutcomeAlignment = ({ offeringID, revisionNum, stylesB, fetchJson = defaul
     const [editData, setEditData] = useState([]);
     const [isSaving, setIsSaving] = useState(false);
     
-    const [cpaLoading, setCpaLoading] = useState(false);
+    // True from the start when there is something to fetch, so "No outcome alignment recorded" never flashes first.
+    const [cpaLoading, setCpaLoading] = useState(Boolean(offeringID));
     const [cpaError, setCpaError] = useState(null);
     const apiFetch = fetchJson || defaultFetchJson;
 
@@ -97,7 +98,7 @@ const OutcomeAlignment = ({ offeringID, revisionNum, stylesB, fetchJson = defaul
     // red text, and — for empty — an alignment table with no rows in it, which
     // is the one that reads as a broken page rather than an empty one.
     if (cpaLoading) {
-        return <Spinner label="Loading alignment matrix…" minHeight={280} />;
+        return <SectionSkeleton section="Course and Program Outcome Alignment" label="Loading alignment matrix…" />;
     }
 
     if (cpaError) {

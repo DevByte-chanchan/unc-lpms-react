@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { X, Download, FileText, File, Columns2 as Columns, ZoomIn, ZoomOut, Maximize, Minimize2, Printer, ChevronLeft, ChevronRight } from 'lucide-react';
 import styles from '../styles/PDFViewerModal.module.sass';
 import useDialogFocus from '../utils/useDialogFocus.js';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 const ACCENT     = '#19282C';
 const SLATE_900  = '#0F172A';
@@ -321,7 +322,7 @@ const PDFViewerModal = ({ file, kind, onClose, children, layer = 0 }) => {
             <button type="button" className="app-icon-btn" onClick={handlePrint} disabled={exporting} title="Print"><Printer size={16} /></button>
             <button type="button" className="btn btn-primary" onClick={handleExportPDF} disabled={exporting}
               style={{ padding: '0 14px', fontSize: 13 }}>
-              <Download size={16} /> {exporting ? 'Exporting…' : 'Download PDF'}
+              {exporting ? <ShimmerProgressBar inline width={28} label="Exporting the PDF…" /> : <Download size={16} />} {exporting ? 'Exporting…' : 'Download PDF'}
             </button>
             <button type="button" className="app-icon-btn" onClick={toggleFullscreen} title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
               {isFullscreen ? <Minimize2 size={16} /> : <Maximize size={16} />}

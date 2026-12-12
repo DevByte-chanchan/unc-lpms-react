@@ -4,7 +4,9 @@
  *   <PeriodProvider>   (App.jsx) loads the real terms from /api/academic-periods
  *   usePeriod()        → { periods, currentPeriod (the chosen one), activeTerm (THE
  *                        current term), isCurrentTermActive (false = past term,
- *                        view only; true for the current and the upcoming term), setCurrentPeriodId, refreshPeriods, apiReachable }
+ *                        view only; true for the current and the upcoming term), setCurrentPeriodId, refreshPeriods, apiReachable,
+ *                        periodsLoaded (false until the first /api/academic-periods answer, success or error:
+ *                        pages show their skeleton instead of "no term" / empty states until then) }
  *   useTermFilter()    → the chosen term as { year: '2027', sem: '1st Sem' } for the
  *                        lists that ask the server by school year and semester
  *   termName(p)        → "1st Semester 2027–2028"
@@ -29,6 +31,7 @@ const PeriodContext = React.createContext({
   isCurrentTermActive: true,
   isEarlyNextTerm: false,
   apiReachable: true,
+  periodsLoaded: false,
   setCurrentPeriodId: () => {},
   refreshPeriods: () => {},
   openNextTerm: async () => null,
@@ -166,6 +169,9 @@ export const PeriodProvider = ({ children }) => {
   const [periods, setPeriods] = React.useState([]);
   const [apiReachable, setApiReachable] = React.useState(true);
   const [currentId, setCurrentId] = React.useState(readStored);
+  // True once the terms request has answered (success or error). Only read by pages that want to tell "terms still
+  // loading" from "there are no terms"; nothing else depends on it.
+  const [periodsLoaded, setPeriodsLoaded] = React.useState(false);
 
   const refreshPeriods = React.useCallback(async () => {
     let rows = [];
@@ -177,12 +183,14 @@ export const PeriodProvider = ({ children }) => {
       setApiReachable(true);
     } catch (err) {
       // 401: signed out. 403: this account may not read terms (the Superuser): not an outage.
-      if (err && (err.status === 401 || err.status === 403)) return;
+      if (err && (err.status === 401 || err.status === 403)) { setPeriodsLoaded(true); return; }
       console.warn('[periods] could not reach API:', err && err.message);
       setApiReachable(false);
+      setPeriodsLoaded(true);
       return;
     }
     setPeriods(rows);
+    setPeriodsLoaded(true);
     // Keep the chosen term while it exists; otherwise the current term.
     setCurrentId((prev) => {
       if (prev && rows.find((p) => p.id === prev)) return prev;
@@ -198,6 +206,7 @@ export const PeriodProvider = ({ children }) => {
   React.useEffect(() => {
     const onSignIn = () => {
       setCurrentId(null);
+      setPeriodsLoaded(false);
       try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* storage unavailable */ }
       refreshPeriods();
     };
@@ -234,11 +243,12 @@ export const PeriodProvider = ({ children }) => {
       isCurrentTermActive,
       isEarlyNextTerm,
       apiReachable,
+      periodsLoaded,
       setCurrentPeriodId: setCurrentId,
       refreshPeriods,
       openNextTerm,
     }),
-    [periods, currentPeriod, activeTerm, isCurrentTermActive, isEarlyNextTerm, apiReachable, refreshPeriods, openNextTerm]
+    [periods, currentPeriod, activeTerm, isCurrentTermActive, isEarlyNextTerm, apiReachable, periodsLoaded, refreshPeriods, openNextTerm]
   );
   return <PeriodContext.Provider value={value}>{children}</PeriodContext.Provider>;
 };
@@ -264,7 +274,7 @@ export const usePeriod = () => React.useContext(PeriodContext);
 
 /** The chosen term as the year / semester filter some lists send to the server. */
 export const useTermFilter = () => {
-  const { currentPeriod, activeTerm, isCurrentTermActive, periods } = usePeriod();
+  const { currentPeriod, activeTerm, isCurrentTermActive, periods, periodsLoaded } = usePeriod();
   const picked = currentPeriod || activeTerm;
   const f = termFilterOf(picked);
   return {
@@ -273,5 +283,6 @@ export const useTermFilter = () => {
     sem: f ? f.sem : null,
     isPastTerm: Boolean(picked) && !isCurrentTermActive,
     ready: Array.isArray(periods) && periods.length > 0 && Boolean(picked),
+    periodsLoaded,
   };
 };

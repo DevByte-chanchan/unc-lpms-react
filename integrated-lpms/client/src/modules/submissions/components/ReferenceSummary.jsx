@@ -6,6 +6,7 @@ import EmptyState from './EmptyState.jsx';
 import TableScrollRegion from './TableScrollRegion.jsx';
 import { sanitizeUrl } from '../utils/sanitize.js';
 import { describeCourseLoadError } from '../utils/courseLoadError.js';
+import SectionSkeleton from './SectionSkeleton.jsx';
 import { getCatalogSettings, refreshCatalogSettings } from '../utils/referenceCatalog.js';
 import { reviewReferences, reviewSummary } from '../utils/referenceReview.js';
 
@@ -19,7 +20,10 @@ const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, st
     const [viewType, setViewType] = useState('Textbook');
     const [selectOpen, setSelectOpen] = useState(false);
     const [referenceData, setReferenceData] = useState(null);
-    const [isReferencesLoading, setIsReferencesLoading] = useState(false);
+    // Which plan referenceData belongs to: another plan or revision shows the skeleton until its own list is in.
+    const [referenceFor, setReferenceFor] = useState(null);
+    // True from the start when there is something to fetch, so an empty reference list never flashes first.
+    const [isReferencesLoading, setIsReferencesLoading] = useState(Boolean(offeringID));
     // The catch below logged to the console and stopped there, so the screen
     // said "No references attached to this plan" whether the plan had none or
     // the server had never answered. Those need different words, and the
@@ -42,6 +46,7 @@ const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, st
 
                 if (!mounted) return;
                 setReferenceData(data);
+                setReferenceFor(`${offeringID}|${revisionNum}`);
                 setReferencesError('');
             } catch (err) {
                 console.error("Error fetching reference summary data:", err);
@@ -105,12 +110,10 @@ const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, st
     const activeReferences = reviewed.map(row => row.ref);
     const isTextbook = activeView.value === 'Textbook';
 
-    if (isReferencesLoading && !referenceData) {
+    if (isReferencesLoading && (!referenceData || referenceFor !== `${offeringID}|${revisionNum}`)) {
         return (
             <div className={stylesB.refContainer}>
-                <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '0.95rem' }}>
-                    Loading References Summary Matrix...
-                </div>
+                <SectionSkeleton section="References Summary" label="Loading references…" />
             </div>
         );
     }

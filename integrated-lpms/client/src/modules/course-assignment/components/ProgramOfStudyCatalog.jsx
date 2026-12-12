@@ -9,6 +9,7 @@
  * program's courses and the shared GE / PE / NSTP courses change.
  */
 import React from 'react';
+import { Loading, BlockSkeleton } from './LoadingSkeleton.jsx';
 import { Upload, FileText, Search } from 'react-feather';
 import SkeletonA from '../../submissions/layouts/SkeletonA.jsx';
 import HeaderA from '../../submissions/components/HeaderA.jsx';
@@ -78,7 +79,7 @@ const ProgramOfStudyCatalog = ({ tabs = null }) => {
       </div>
 
       {error && <div role="alert" style={{ color: '#B91C1C', fontSize: 14, margin: '8px 0' }}>{error}</div>}
-      {programs === null && <div style={{ color: SLATE5, fontSize: 14 }}>Loading…</div>}
+      {programs === null && <Loading label="Loading programs"><BlockSkeleton rows={3} /></Loading>}
       {programs && !programs.length && !error && (
         <div style={{ color: SLATE5, fontSize: 14 }}>You are not the Program Head of a program yet.</div>
       )}

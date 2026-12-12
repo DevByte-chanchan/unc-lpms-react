@@ -6,6 +6,7 @@ import { cleanSignatureFile } from '../utils/signatureCleanup.js'
 import { confirmDialog } from '../utils/appDialog.jsx'
 import { toast } from '../utils/toast.jsx'
 import styles from '../styles/SettingsModal.module.sass'
+import { Bone, Loading, ShimmerProgressBar } from './LoadingSkeleton.jsx'
 
 // Settings > Signature: the e-signature printed on the learning plans this person prepared or approved
 // (server: controllers/profileController.js, stored encrypted; utils/approverSignatures.js decides where it goes).
@@ -14,9 +15,10 @@ import styles from '../styles/SettingsModal.module.sass'
 const roleHeaders = () => { const role = actingRole(); return role ? { 'X-LPMS-Role': role } : {} }
 const checker = 'repeating-conic-gradient(#e5e7eb 0% 25%, #fff 0% 50%) 0 0 / 16px 16px'
 
-const Preview = ({ src, label }) => (
+// `loading`: a signature-sized bone in the frame while the picture is fetched or cleaned.
+const Preview = ({ src, label, loading = false }) => (
   <div style={{ background: checker, border: '1px solid var(--line)', borderRadius: 8, padding: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 110 }}>
-    {src ? <img src={src} alt={label} style={{ maxHeight: 90, maxWidth: '100%', mixBlendMode: 'multiply' }} /> : <span style={{ color: 'var(--ink-muted)', fontSize: 13 }}>{label}</span>}
+    {loading ? <Loading label={label}><Bone w="60%" h={70} style={{ margin: '0 auto' }} /></Loading> : src ? <img src={src} alt={label} style={{ maxHeight: 90, maxWidth: '100%', mixBlendMode: 'multiply' }} /> : <span style={{ color: 'var(--ink-muted)', fontSize: 13 }}>{label}</span>}
   </div>
 )
 
@@ -113,7 +115,7 @@ const SignatureTab = () => {
 
       <div>
         <div style={{ fontWeight: 600, marginBottom: 6 }}>Current signature</div>
-        <Preview src={typeof saved === 'string' ? saved : null} label={saved === undefined ? 'Loading…' : 'None yet'} />
+        <Preview src={typeof saved === 'string' ? saved : null} loading={saved === undefined} label={saved === undefined ? 'Loading your signature' : 'None yet'} />
         {typeof saved === 'string' && (
           <button type="button" className="btn btn-danger-outline btn-sm" style={{ marginTop: 8 }} onClick={remove} disabled={busy}>
             <Trash2 size={14} /> Remove
@@ -134,13 +136,14 @@ const SignatureTab = () => {
 
       {file && (
         <div style={{ display: 'grid', gap: 8 }}>
-          <Preview src={draft?.url} label="Cleaning…" />
+          <Preview src={draft?.url} loading={!draft && !error} label={draft ? 'Cleaned signature' : 'Cleaning the picture'} />
           <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
             <span>Background removal: lower removes more paper, higher keeps fainter strokes</span>
             <input type="range" min="0" max="100" value={strength} onChange={(e) => setStrength(Number(e.target.value))} aria-label="Background removal strength" />
           </label>
           <div>
             <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={busy || !draft}>
+              {busy && <ShimmerProgressBar inline width={28} label="Saving the signature" />}
               {busy ? 'Saving…' : 'Save signature'}
             </button>
           </div>

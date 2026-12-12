@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import useDialogFocus from '../utils/useDialogFocus.js'
 import Select from './Select.jsx'
+import { Loading, Bone, ShimmerProgressBar } from './LoadingSkeleton.jsx'
 import { fetchJson, apiErrorMessage } from '../utils/api.js'
 import { refreshCatalogSettings, settingsFromApi, setCatalogSettings } from '../utils/referenceCatalog.js'
 import styles from '../styles/DueDateDialog.module.sass'
@@ -59,7 +60,14 @@ const CatalogRulesDialog = ({ open, onClose, onSaved }) => {
           <button type="button" className="app-icon-close" aria-label="Close" onClick={onClose}><X size={16} strokeWidth={2} color="currentColor" /></button>
         </div>
         <div className={styles.body}>
-          {!form ? <p>Loading…</p> : (
+          {/* While the rules load: the shapes of the select and the two checkboxes, where they will be. */}
+          {!form ? (
+            <Loading label="Loading the reference rules…">
+              <div className={styles.field}><Bone w={260} h={13} /><Bone h={38} style={{ marginTop: 8 }} /></div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 14 }}><Bone w={14} h={14} /><Bone w="70%" h={13} /></div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 14 }}><Bone w={14} h={14} /><Bone w="75%" h={13} /></div>
+            </Loading>
+          ) : (
             <>
               <div className={styles.field}>
                 <div className={styles.label} id="rules-years-label">Books older than this are outdated</div>
@@ -83,7 +91,7 @@ const CatalogRulesDialog = ({ open, onClose, onSaved }) => {
         </div>
         <div className={styles.actions}>
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !form}>{saving ? 'Saving…' : 'Save'}</button>
+          <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !form}>{saving && <ShimmerProgressBar inline width={28} label="Saving the reference rules" />} {saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </>,

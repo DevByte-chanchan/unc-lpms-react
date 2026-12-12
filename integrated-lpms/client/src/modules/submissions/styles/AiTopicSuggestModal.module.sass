@@ -598,55 +598,6 @@
   padding: 24px 20px
   text-align: center
 
-.m3LoaderWrapper
-  position: relative
-  width: 76px
-  height: 76px
-  display: flex
-  align-items: center
-  justify-content: center
-  margin-bottom: 16px
-
-.m3SvgLoader
-  width: 100%
-  height: 100%
-  animation: m3Spin 2s cubic-bezier(0.4, 0, 0.2, 1) infinite
-
-@keyframes m3Spin
-  0%
-    transform: rotate(0deg)
-  100%
-    transform: rotate(360deg)
-
-.m3Arc1
-  stroke-dasharray: 120, 200
-  stroke-dashoffset: 0
-  animation: m3ArcMorph1 1.8s ease-in-out infinite alternate
-
-@keyframes m3ArcMorph1
-  0%
-    stroke-dasharray: 40, 200
-    stroke-dashoffset: 0
-  100%
-    stroke-dasharray: 140, 200
-    stroke-dashoffset: -40
-
-.m3CenterIcon
-  position: absolute
-  display: flex
-  align-items: center
-  justify-content: center
-  color: #8B5CF6
-  animation: pulseGlow 1.5s ease-in-out infinite alternate
-
-@keyframes pulseGlow
-  0%
-    transform: scale(0.85)
-    filter: drop-shadow(0 0 4px rgba(139, 92, 246, 0.4))
-  100%
-    transform: scale(1.15)
-    filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.7))
-
 .loadingTitle
   font-size: 16px
   font-weight: 800
@@ -1105,9 +1056,6 @@
   &:disabled
     opacity: 0.6
     cursor: not-allowed
-
-.loadMoreSpin
-  animation: m3Spin 1s linear infinite
 
 // Footer
 .modalFooter

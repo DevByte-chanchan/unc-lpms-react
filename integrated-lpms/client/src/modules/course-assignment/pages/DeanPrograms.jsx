@@ -1,6 +1,8 @@
 import React from "react";
 import { Link } from 'react-router-dom';
 import { ShowingCount } from '../../../shared/table/DataTable.jsx';
+import { Bone } from '../components/LoadingSkeleton.jsx';
+import useTermList, { ListError, StaleListNotice } from '../components/useTermList.jsx';
 import ProgramsTable from "../components/ProgramsTable.jsx";
 import TermBar from "../../../shared/TermBar.jsx";
 import AddRecordModal from "../components/AddRecordModal.jsx";
@@ -84,8 +86,13 @@ const DeanPrograms = () => {
   // while this is set — the commit only happens on "Confirm & Import".
   const [pendingFile, setPendingFile]   = React.useState(null);
   const [searchQuery, setSearchQuery]   = React.useState('');
-  const [programsList, setProgramsList] = React.useState([]);
-  const [faculty, setFaculty]           = React.useState([]);
+  // This term's programs and faculty (the Program Head picker): each shows a skeleton until the terms AND its list
+  // have answered; refetches keep the rows on screen until they answer.
+  const programsState = useTermList(periodId, (id) => ProgramsAPI.list(id));
+  const facultyState = useTermList(periodId, (id) => FacultyAPI.list(id));
+  const programsList = programsState.rows;
+  const setProgramsList = programsState.setRows;
+  const faculty = facultyState.rows;
   // Post-upload review state: { warnings: [{id, code, name, program_head}], index }
   const [unmatchedReview, setUnmatchedReview] = React.useState(null);
   const fileInputRef = React.useRef(null);
@@ -93,18 +100,16 @@ const DeanPrograms = () => {
   // Bumped on every successful upload so the Undo button re-reads its batch.
   const [uploadCount, setUploadCount]         = React.useState(0);
 
+  const reloadPrograms = programsState.refresh;
+  const reloadFaculty = facultyState.refresh;
+  const loadPosIds = React.useCallback(() => CurriculumDocumentsAPI.programsWithDocuments()
+    .then(setPosProgramIds)
+    .catch(() => setPosProgramIds(new Set())), []);
+  // Refetch everything; resolves when the lists have answered (the rows stay on screen meanwhile).
   const refresh = React.useCallback(() => {
-    if (!periodId) { setProgramsList([]); setFaculty([]); return; }
-    ProgramsAPI.list(periodId)
-      .then((rows) => setProgramsList(Array.isArray(rows) ? rows : []))
-      .catch(() => setProgramsList([]));
-    FacultyAPI.list(periodId)
-      .then((rows) => setFaculty(Array.isArray(rows) ? rows : []))
-      .catch(() => setFaculty([]));
-    CurriculumDocumentsAPI.programsWithDocuments()
-      .then(setPosProgramIds)
-      .catch(() => setPosProgramIds(new Set()));
-  }, [periodId]);
+    loadPosIds();
+    return Promise.all([reloadPrograms(), reloadFaculty()]);
+  }, [loadPosIds, reloadPrograms, reloadFaculty]);
 
   // Set of normalized faculty names available for matching the program_head
   // field. Active faculty only — Inactive/Emeritus shouldn't be
@@ -129,9 +134,13 @@ const DeanPrograms = () => {
       .map((f) => ({ value: f.name, label: f.name, sub: f.role || '' }))
   ), [faculty]);
 
-  React.useEffect(() => { refresh(); }, [refresh]);
+  React.useEffect(() => { loadPosIds(); }, [loadPosIds, periodId]);
 
   const showTable = programsList.length > 0;
+  // This term's programs and faculty are both in (or failed): until then the table shows skeleton rows and the
+  // setup notes (which depend on both lists) wait, so nothing flashes "No programs yet" or "No Active faculty".
+  const listLoading = programsState.loading || facultyState.loading;
+  const listError = programsState.error;
 
   // Drop whatever is in the picker, so re-opening it never shows a stale file
   // name from a run the user already abandoned.
@@ -304,18 +313,25 @@ const DeanPrograms = () => {
       </>} />
 
       {/* Setup order: Faculty list → Programs → one Program Head per program. */}
-      {periodId && facultyOptions.length === 0 && (
+      {periodId && !listLoading && !facultyState.error && facultyOptions.length === 0 && (
         <div role="note" style={{ marginBottom: 12, padding: '10px 14px', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8, color: '#92400E', fontSize: 13 }}>
           No Active faculty yet. <Link to="/dean/faculty" style={{ color: '#92400E', fontWeight: 600 }}>Upload the Faculty list</Link> first: each program's Program Head is chosen from it.
         </div>
       )}
-      {periodId && facultyOptions.length > 0 && programsList.some((p) => p.status === 'Active' && !p.program_head) && (
+      {periodId && !listLoading && facultyOptions.length > 0 && programsList.some((p) => p.status === 'Active' && !p.program_head) && (
         <div role="note" style={{ marginBottom: 12, padding: '10px 14px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, color: '#334155', fontSize: 13 }}>
           {programsList.filter((p) => p.status === 'Active' && !p.program_head).map((p) => p.code).join(', ')} {programsList.filter((p) => p.status === 'Active' && !p.program_head).length === 1 ? 'has' : 'have'} no Program Head yet: Edit the program and choose one (one per program). Their Program Head can then set up Course Offerings.
         </div>
       )}
 
       {/* Filter bar — search, left-aligned above the table. */}
+      {listLoading && (
+        <div aria-hidden="true" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <Bone w={360} h={40} style={{ borderRadius: 9999 }} />
+          <Bone w={110} h={12} />
+        </div>
+      )}
+      {showTable && listError && <StaleListNotice what="the programs" onRetry={refresh} />}
       {showTable && (
         <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div className={syllabusStyles['section-select']} style={{ display: 'flex', alignItems: 'center', padding: '6px 12px', height: 40, borderRadius: 9999, background: 'transparent', border: '1px solid #D1D5DB', flex: '0 1 360px', minWidth: 220, maxWidth: 420 }}>
@@ -326,8 +342,9 @@ const DeanPrograms = () => {
         </div>
       )}
 
-      {showTable && (
+      {(showTable || listLoading) && (
         <ProgramsTable
+          loading={listLoading}
           programs={visiblePrograms}
           onEdit={isCurrentTermActive ? (p) => setEditingProgram(p) : undefined}
           onArchive={isCurrentTermActive ? onArchiveRow : undefined}
@@ -341,7 +358,9 @@ const DeanPrograms = () => {
         />
       )}
 
-      {!showTable && (
+      {!showTable && !listLoading && listError && <ListError what="the programs" error={listError} onRetry={refresh} />}
+
+      {!showTable && !listLoading && !listError && (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
           <div style={{ width: 100, height: 100, borderRadius: 16, background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Clipboard size={48} color="#9CA3AF" />

@@ -14,12 +14,18 @@ import {
   safeNext,
 } from './authRules.js';
 import styles from './Login.module.sass';
+import { ShimmerProgressBar } from '../../modules/course-assignment/components/LoadingSkeleton.jsx';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 
+// While the session is checked (or another account's session is switched away): the university seal over the shimmer
+// progress bar, in place of a spinning ring. The name is kept because PasswordLinkPage imports it.
 export const FullPageSpinner = () => (
-  <div className={styles.screen} role="status" aria-label="Loading">
-    <span className={styles.spinnerDark} />
+  <div className={styles.screen}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
+      <img src={unclogo} alt="" aria-hidden="true" style={{ width: 64, height: 64, objectFit: 'contain' }} />
+      <ShimmerProgressBar label="Loading…" width={220} />
+    </div>
   </div>
 );
 
@@ -275,7 +281,7 @@ const Login = () => {
           <button type="submit" className={cx(styles.btn, styles.btnPrimary)} disabled={busy}>
             {busy ? (
               <>
-                <span className={styles.spinner} aria-hidden="true" />
+                <ShimmerProgressBar inline label="Signing in…" />
                 Signing in…
               </>
             ) : (

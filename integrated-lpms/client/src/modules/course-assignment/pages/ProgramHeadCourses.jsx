@@ -33,6 +33,7 @@ import { usePeriod } from '../services/period.jsx';
 import { useCurrentUser } from '../services/currentUser.jsx';
 import { courseSemesterOf, periodSemesterOf } from '../services/courseTerm.js';
 import TermOpenNote from "../components/TermOpenNote.jsx";
+import { Bone, Loading, ShimmerProgressBar } from "../components/LoadingSkeleton.jsx";
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 import { confirmDialog } from '../../../shared/shell/AppDialog.jsx';
@@ -288,6 +289,36 @@ const YearCard = ({ label, count, summary, onOpen }) => {
 //   course in a term, the curriculum or the catalog  → clickable (solid)
 //   course nowhere in the system                     → dashed, "Not in the system"
 //   text requirement ("3rd Year Standing")           → plain grey chip, not a link
+// Loading shapes in the exact frames of the year cards and course cards, so the grids keep their size.
+const YearCardSkeleton = () => (
+  <div aria-hidden="true" style={{ height: 312, background: '#FFFFFF', border: '1px solid ' + SLATE2, borderRadius: 14, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+    <div style={{ flex: '1 1 auto', padding: 22, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <Bone w={110} h={24} />
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} style={{ background: SLATE05, border: '1px solid ' + SLATE2, borderRadius: 10, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Bone w="60%" h={10} /><Bone w={40} h={20} />
+          </div>
+        ))}
+      </div>
+    </div>
+    <div style={{ flexShrink: 0, borderTop: '1px solid ' + SLATE2, padding: '16px 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: SLATE05 }}>
+      <Bone w={110} h={14} /><Bone w={16} h={16} />
+    </div>
+  </div>
+);
+
+const CourseCardSkeleton = () => (
+  <div aria-hidden="true" style={{ background: '#FFFFFF', border: '1px solid ' + SLATE2, borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 12, boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><Bone w={72} h={12} /><Bone w={70} h={22} style={{ borderRadius: 9999 }} /></div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minHeight: '2.7em', marginTop: 4 }}><Bone w="85%" h={15} /><Bone w="55%" h={15} /></div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+      <span style={{ display: 'flex', gap: 6 }}><Bone w={56} h={24} style={{ borderRadius: 9999 }} /><Bone w={110} h={24} style={{ borderRadius: 9999 }} /></span>
+      <Bone w={72} h={32} style={{ borderRadius: 8 }} />
+    </div>
+  </div>
+);
+
 const RequisiteChip = ({ item, onOpen }) => {
   if (item.kind === 'text') {
     return (
@@ -325,13 +356,20 @@ const RequisiteChip = ({ item, onOpen }) => {
 };
 
 const ProgramHeadCourses = () => {
-  const { currentPeriod, isCurrentTermActive, setCurrentPeriodId } = usePeriod();
+  const { periods, apiReachable, currentPeriod, isCurrentTermActive, setCurrentPeriodId, periodsLoaded } = usePeriod();
   const periodId = currentPeriod && currentPeriod.id;
 
   const [courses, setCourses]   = React.useState([]);
+  // Which term + program `courses` was last read for ("periodId|programId"): until it matches, the cards are skeletons.
+  const [coursesFor, setCoursesFor] = React.useState(null);
+  // The last course-list request failed (message), or null. A failed refresh keeps the list already shown.
+  const [coursesError, setCoursesError] = React.useState(null);
+  const coursesForRef = React.useRef(null);
+  coursesForRef.current = coursesFor;
   const [selectedYear, setSelectedYear] = React.useState(null); // level-1 year (1–4, 0=unassigned) or null=overview
   const [selectedId, setSelectedId] = React.useState(null);   // full-page detail (course_id)
   const [detail, setDetail]     = React.useState(null);       // fetched course + prereqs + offerings
+  const [detailFor, setDetailFor] = React.useState(null);     // which open course the detail was last read for
   const [sortOpen, setSortOpen]   = React.useState(false);
   const [sortField, setSortField] = React.useState('code'); // default: Code ↑
   const [sortDir, setSortDir]     = React.useState('asc');
@@ -358,6 +396,8 @@ const ProgramHeadCourses = () => {
   // and can be restored. Archiving itself is done from the Edit modal.
   const [archiveOpen, setArchiveOpen] = React.useState(false);
   const [archivedCourses, setArchivedCourses] = React.useState([]);
+  // "periodId|programId" the archived list belongs to: until it matches, the archive modal shows placeholders.
+  const [archivedFor, setArchivedFor] = React.useState(null);
   const [archiveBusyId, setArchiveBusyId] = React.useState(null);
 
   // The signed-in Program Head (stubbed in CurrentUser until real auth).
@@ -381,8 +421,19 @@ const ProgramHeadCourses = () => {
   const refresh = React.useCallback(() => {
     setRefreshTick((n) => n + 1);
     if (!periodId) { setCourses([]); setArchivedCourses([]); return; }
-    CoursesAPI.list(periodId, selectedProgramId).then((rows) => setCourses(Array.isArray(rows) ? rows : [])).catch(() => setCourses([]));
-    CoursesAPI.listArchived(periodId, selectedProgramId).then((rows) => setArchivedCourses(Array.isArray(rows) ? rows : [])).catch(() => setArchivedCourses([]));
+    const key = periodId + '|' + selectedProgramId;
+    CoursesAPI.list(periodId, selectedProgramId)
+      .then((rows) => { setCourses(Array.isArray(rows) ? rows : []); setCoursesFor(key); setCoursesError(null); })
+      .catch((err) => {
+        // Keep the list on screen when it is this term and program's (a refresh after an import or undo failed);
+        // otherwise there is nothing to keep. Either way say it failed, rather than "No courses yet".
+        if (coursesForRef.current !== key) setCourses([]);
+        setCoursesFor(key);
+        setCoursesError((err && err.message) || 'Could not load the courses.');
+      });
+    CoursesAPI.listArchived(periodId, selectedProgramId)
+      .then((rows) => { setArchivedCourses(Array.isArray(rows) ? rows : []); setArchivedFor(key); })
+      .catch(() => { setArchivedFor(key); });
   }, [periodId, selectedProgramId]);
   React.useEffect(() => { refresh(); }, [refresh]);
 
@@ -428,6 +479,14 @@ const ProgramHeadCourses = () => {
   // Settled with zero assignments → the "not assigned" blocked state.
   const noProgramAssigned = !!periodId && facultyLoaded && programsLoaded && myPrograms.length === 0;
 
+  // Still loading the page: the term list (shared/period.jsx periodsLoaded), the Program Head's programs, then that
+  // program's courses. One flag, so the title, the Program of Study line and the cards appear together.
+  const periodsPending = !periodsLoaded;
+  const coursesPending = periodsPending || (!!periodId && (
+    !facultyLoaded || !programsLoaded
+    || (!noProgramAssigned && (!selectedProgramId || coursesFor !== periodId + '|' + selectedProgramId))
+  ));
+
   // Page identity. The program code reads as the page's identity; null until a
   // program resolves (the plain "Course Offerings" title shows meanwhile).
   const programCode = currentProgram ? currentProgram.code : null;
@@ -454,13 +513,18 @@ const ProgramHeadCourses = () => {
   // The open course's prerequisite / co-requisite chips, each resolved across this program's
   // terms, its curriculum and the catalog (GET /courses/:id/requisites).
   const [requisites, setRequisites] = React.useState(null);
+  // The open course's key ("course|term|program"), and which key the requisites / the detail were last read for.
+  const openKey = selectedId == null ? null : selectedId + '|' + periodId + '|' + selectedProgramId;
+  const [requisitesFor, setRequisitesFor] = React.useState(null);
   React.useEffect(() => {
     if (selectedId == null) { setRequisites(null); return undefined; }
     let cancelled = false;
+    const key = selectedId + '|' + periodId + '|' + selectedProgramId;
     setRequisites(null);
     CoursesAPI.requisites(selectedId, periodId, selectedProgramId)
       .then((r) => { if (!cancelled) setRequisites(r); })
-      .catch(() => { if (!cancelled) setRequisites(null); });
+      .catch(() => { if (!cancelled) setRequisites(null); })
+      .finally(() => { if (!cancelled) setRequisitesFor(key); });
     return () => { cancelled = true; };
   }, [selectedId, periodId, selectedProgramId]);
 
@@ -499,10 +563,12 @@ const ProgramHeadCourses = () => {
   React.useEffect(() => {
     if (selectedId == null) { setDetail(null); return undefined; }
     let cancelled = false;
+    const key = selectedId + '|' + periodId + '|' + selectedProgramId;
     setDetail(null);
     CoursesAPI.get(selectedId, periodId, selectedProgramId)
       .then((row) => { if (!cancelled) setDetail(row); })
-      .catch(() => { if (!cancelled) setDetail(null); });
+      .catch(() => { if (!cancelled) setDetail(null); })
+      .finally(() => { if (!cancelled) setDetailFor(key); });
     return () => { cancelled = true; };
   }, [selectedId, periodId, selectedProgramId]);
 
@@ -857,10 +923,11 @@ const ProgramHeadCourses = () => {
         <div style={{ minWidth: 0, display: 'flex', gap: 12 }}>
           <div style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: '#18191A', flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
-            <h1 className={titleClass}>{programCode ? `${programCode}: Course Offerings` : 'Course Offerings'}</h1>
-            {programName && (
+            <h1 className={titleClass}>{programCode ? `${programCode}: Course Offerings` : coursesPending ? <Bone w={320} h={30} /> : 'Course Offerings'}</h1>
+            {programName ? (
               <div className={subtitleClass}>{programName}</div>
-            )}
+            ) : coursesPending && <div className={subtitleClass}><Bone w={260} h={14} style={{ marginTop: 4 }} /></div>}
+            {!selectedProgramId && coursesPending && <div style={{ marginTop: 8 }}><Bone w={300} h={30} style={{ borderRadius: 9999 }} /></div>}
             {selectedProgramId && (
               <div style={{ marginTop: 8 }}>
                 <ProgramOfStudyChip
@@ -905,7 +972,7 @@ const ProgramHeadCourses = () => {
           <span style={{ color: '#D1D5DB' }}>|</span>
           <span style={{ fontSize: 15 }}>
             <span style={{ fontWeight: 700, color: SLATE9 }}>{yearLabelOf(selectedYear)}</span>
-            <span style={{ fontWeight: 500, color: SLATE5 }}> ({yearCount} {yearCount === 1 ? 'course' : 'courses'})</span>
+            {coursesPending ? <Bone w={80} h={13} style={{ display: 'inline-block', marginLeft: 6 }} /> : <span style={{ fontWeight: 500, color: SLATE5 }}> ({yearCount} {yearCount === 1 ? 'course' : 'courses'})</span>}
           </span>
         </div>
       )}
@@ -930,7 +997,23 @@ const ProgramHeadCourses = () => {
         </div>
       )}
       <TermOpenNote what="this semester's course offerings" />
+      {coursesError && termCourses.length > 0 && (
+        <div role="alert" style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: 13 }}>
+          Couldn’t refresh the courses ({coursesError}). Showing the list as it was; reload the page to try again.
+        </div>
+      )}
     </>
+  );
+
+  // The course list could not be read (and there is none to keep): an error, not "No courses yet".
+  const coursesErrorState = (
+    <div role="alert" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'center' }}>
+      <div style={{ width: 92, height: 92, borderRadius: 12, background: '#FEF2F2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <AlertTriangle size={40} color="#B91C1C" />
+      </div>
+      <div style={{ fontSize: 18, fontWeight: 600, color: '#18191A' }}>Couldn’t load the courses</div>
+      <div style={{ color: SLATE5, maxWidth: 420 }}>{coursesError} Reload the page to try again.</div>
+    </div>
   );
 
   // Shared empty / no-term placeholder (year overview only).
@@ -1016,9 +1099,17 @@ const ProgramHeadCourses = () => {
   const yearOverview = (
     <>
       {pageHeader}
-      {!periodId ? emptyState
+      {coursesPending ? (
+        <div data-focus-inset style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingTop: 8, paddingBottom: 4 }}>
+          <Loading label="Loading the year levels">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(max(200px, (100% - 48px) / 4), 1fr))', gap: 16 }}>
+              {YEAR_DEFS.map((y) => <YearCardSkeleton key={y.n} />)}
+            </div>
+          </Loading>
+        </div>
+      ) : !periodId ? emptyState
         : noProgramAssigned ? blockedState
-        : termCourses.length === 0 ? emptyState : (
+        : termCourses.length === 0 ? (coursesError ? coursesErrorState : emptyState) : (
         <div data-focus-inset style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingTop: 8, paddingBottom: 4 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(max(200px, (100% - 48px) / 4), 1fr))', gap: 16 }}>
             {yearTiles.map((y) => (
@@ -1037,13 +1128,21 @@ const ProgramHeadCourses = () => {
       {pageHeader}
       {controlsBar}
 
-      {visibleCourses.length > 0 ? (
+      {coursesPending ? (
+        <div data-focus-inset style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingTop: 8, paddingBottom: 4 }}>
+          <Loading label="Loading the courses">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(max(230px, (100% - 48px) / 4), 1fr))', gap: 16, alignItems: 'start' }}>
+              {Array.from({ length: 8 }, (_, i) => <CourseCardSkeleton key={i} />)}
+            </div>
+          </Loading>
+        </div>
+      ) : visibleCourses.length > 0 ? (
         <div data-focus-inset style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', paddingTop: 8, paddingBottom: 4 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(max(230px, (100% - 48px) / 4), 1fr))', gap: 16, alignItems: 'start' }}>
             {visibleCourses.map((c) => <CourseCard key={c.course_id} course={c} onOpen={setSelectedId} />)}
           </div>
         </div>
-      ) : (
+      ) : (yearCount === 0 && coursesError) ? coursesErrorState : (
         <div style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '40px 20px', textAlign: 'center' }}>
           <div style={{ width: 84, height: 84, borderRadius: 12, background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {yearCount === 0 ? <Clipboard size={36} color="#9CA3AF" /> : <Search size={34} color="#9CA3AF" />}
@@ -1172,7 +1271,7 @@ const ProgramHeadCourses = () => {
               {descError && <div role="alert" style={{ color: '#B91C1C', fontSize: 13, marginTop: 6 }}>{descError}</div>}
               <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                 <button type="button" onClick={() => saveDescription(headerCourse)} disabled={descSaving}
-                  style={{ height: 32, padding: '0 14px', borderRadius: 8, border: 'none', background: '#18191A', color: '#FFFFFF', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>{descSaving ? 'Saving…' : 'Save'}</button>
+                  style={{ height: 32, padding: '0 14px', borderRadius: 8, border: 'none', background: '#18191A', color: '#FFFFFF', fontWeight: 600, fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>{descSaving && <ShimmerProgressBar inline width={28} label="Saving the description" />}{descSaving ? 'Saving…' : 'Save'}</button>
                 <button type="button" onClick={() => setDescEditing(false)} disabled={descSaving}
                   style={{ height: 32, padding: '0 14px', borderRadius: 8, border: '1px solid ' + SLATE3, background: '#FFFFFF', color: SLATE9, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>Cancel</button>
               </div>
@@ -1194,6 +1293,22 @@ const ProgramHeadCourses = () => {
           )}
         </div>
       </div>
+
+      {/* While the detail loads: the Numbers boxes' shape. */}
+      {!reference && openKey && detailFor !== openKey && (
+        <div style={{ marginTop: 24 }}>
+          <SectionTitle>Numbers</SectionTitle>
+          <Loading label="Loading the course's numbers">
+            <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: 10 }}>
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} style={{ border: '1px solid ' + SLATE2, borderRadius: 10, padding: '10px 12px', background: SLATE05, display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  <Bone w="45%" h={10} /><Bone w={50} h={18} /><Bone w="80%" h={11} />
+                </div>
+              ))}
+            </div>
+          </Loading>
+        </div>
+      )}
 
       {/* Numbers — every value implied by LEC / LAB / Hrs per week. */}
       {!reference && detail && detail.numbers && (
@@ -1222,6 +1337,16 @@ const ProgramHeadCourses = () => {
           const items = reference
             ? String(reference.prerequisites_text || '').split(/[,;|/\n]+/).map((t) => t.trim()).filter((t) => t && !/^(none|n\/?a|-+)$/i.test(t)).map((t) => ({ kind: 'text', code: t, label: t }))
             : (requisites ? requisites.prerequisites : prerequisites.map((p) => ({ kind: 'course', code: p.course_no, title: p.course_title, course_id: p.course_id, source: p.course_id != null ? 'term' : 'none' })));
+          // Nothing to show yet (the old list is empty too): chip-shaped placeholders, not "No prerequisites".
+          if (!reference && openKey && requisitesFor !== openKey && !items.length) {
+            return (
+              <Loading label="Loading prerequisites">
+                <div aria-hidden="true" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {[96, 128, 84].map((w) => <Bone key={w} w={w} h={36} style={{ borderRadius: 9999 }} />)}
+                </div>
+              </Loading>
+            );
+          }
           const coreqs = reference
             ? String(reference.corequisites_text || '').split(/[,;|/\n]+/).map((t) => t.trim()).filter(Boolean).map((t) => ({ kind: 'text', code: t, label: t }))
             : (requisites ? requisites.corequisites : []);
@@ -1252,7 +1377,17 @@ const ProgramHeadCourses = () => {
       {/* Full-width body so the card grids use all available horizontal space
           (the search input is independently capped, so it won't stretch). */}
       <div style={{ width: '100%', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {(selectedId != null || reference) ? detailView : (selectedYear == null ? yearOverview : yearDetail)}
+        {(selectedId != null || reference) ? (detailView || (openKey && detailFor !== openKey && (
+          // A course opened from another term has no list entry for the header: its shape until the detail arrives.
+          <Loading label="Loading the course">
+            <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 4 }}>
+              <Bone w={190} h={18} />
+              <div style={{ border: '1px solid ' + SLATE2, borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <Bone w={90} h={12} /><Bone w="50%" h={26} /><Bone w="80%" h={14} /><Bone w="65%" h={14} />
+              </div>
+            </div>
+          </Loading>
+        ))) : (selectedYear == null ? yearOverview : yearDetail)}
       </div>
 
       {/* Both panes of this dialog — pick a file, and the import summary that
@@ -1537,6 +1672,7 @@ const ProgramHeadCourses = () => {
                 <button onClick={onCancelResolve} disabled={uploading} style={{ height: 40, padding: '0 16px', borderRadius: 6, fontSize: 14, fontWeight: 500, background: '#FFFFFF', color: SLATE7, border: '1px solid ' + SLATE3, cursor: uploading ? 'not-allowed' : 'pointer' }}>Cancel</button>
                 <button onClick={onConfirmResolve} disabled={uploading || unresolvedCount > 0}
                   style={{ height: 40, padding: '0 18px', borderRadius: 6, fontSize: 14, fontWeight: 600, border: 'none', background: (uploading || unresolvedCount > 0) ? '#E5E7EB' : ACCENT, color: (uploading || unresolvedCount > 0) ? '#9CA3AF' : '#FFFFFF', cursor: (uploading || unresolvedCount > 0) ? 'not-allowed' : 'pointer' }}>
+                  {uploading && <ShimmerProgressBar inline width={28} label="Importing the courses" style={{ marginRight: 8 }} />}
                   {uploading ? 'Importing…' : 'Confirm & Import'}
                 </button>
               </div>
@@ -1566,7 +1702,18 @@ const ProgramHeadCourses = () => {
             </div>
 
             <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '6px 20px 12px' }}>
-              {archivedInTerm.length === 0 ? (
+              {archivedFor !== periodId + '|' + selectedProgramId ? (
+                <Loading label="Loading the archived courses">
+                  <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 8 }}>
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid #F1F5F9' }}>
+                        <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}><Bone w="40%" h={13} /><Bone w="65%" h={11} /></span>
+                        <Bone w={84} h={30} />
+                      </div>
+                    ))}
+                  </div>
+                </Loading>
+              ) : archivedInTerm.length === 0 ? (
                 <div style={{ padding: '28px 0', textAlign: 'center', color: SLATE5, fontSize: 14 }}>No archived courses for this term.</div>
               ) : (
                 archivedInTerm.map((c) => {
@@ -1590,7 +1737,7 @@ const ProgramHeadCourses = () => {
                         title={!isCurrentTermActive ? 'This term is closed — switch to an Active term to restore.' : undefined}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 34, padding: '0 14px', borderRadius: 6, fontSize: 13, fontWeight: 600, flexShrink: 0, border: '1px solid ' + ((!isCurrentTermActive || busy) ? SLATE2 : SLATE3), background: '#FFFFFF', color: (!isCurrentTermActive || busy) ? '#9CA3AF' : SLATE7, cursor: (!isCurrentTermActive || busy) ? 'not-allowed' : 'pointer' }}
                       >
-                        <RotateCcw size={14} /> {busy ? 'Restoring…' : 'Restore'}
+                        {busy ? <ShimmerProgressBar inline width={28} label="Restoring the course" /> : <RotateCcw size={14} />} {busy ? 'Restoring…' : 'Restore'}
                       </button>
                     </div>
                   );

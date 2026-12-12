@@ -13,6 +13,7 @@ import { X, Edit2 } from 'react-feather';
 import { ArchiveAPI } from '../services/api.js';
 import { statusPillStyle } from '../services/statusPolicy.js';
 import { usePeriod } from '../services/period.jsx';
+import { Loading, SkeletonRows, TableSkeleton, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import dt, { useTableFit } from '../../../shared/table/DataTable.jsx';
 import { prettifyLabel, formatSemester } from '../services/periodLabel.js';
 
@@ -166,14 +167,15 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
 
         <div style={{ padding: '16px 24px 24px', overflowY: 'auto' }}>
           {error && <div style={{ color: '#B91C1C', fontSize: 14 }}>{error}</div>}
-          {!rows && !error && <div style={{ color: '#6B7280', fontSize: 14 }}>Loading…</div>}
+          {!rows && !error && !cfg && <Loading label={'Loading archived ' + title.toLowerCase() + '…'}><TableSkeleton rows={5} cols={['1fr', 150, 130]} rowHeight={52} /></Loading>}
+          {!rows && !error && cfg && <Loading label={'Loading archived ' + title.toLowerCase() + '…'} />}
           {rows && !error && rows.length === 0 && (
             <div className={dt.card}><div className={dt.empty}>No archived {title.toLowerCase()}.</div></div>
           )}
-          {rows && !error && rows.length > 0 && cfg && (
+          {(!rows || rows.length > 0) && !error && cfg && (
             // The shared table layout (DataTable): real table, column types set the widths.
             <div className={dt.card}>
-            <table ref={fit} className={dt.table}>
+            <table ref={fit} className={dt.table} aria-busy={!rows || undefined}>
               <thead>
                 <tr>
                   {cfg.cols.map(([k, label, type]) => (
@@ -186,7 +188,12 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {!rows && (
+                  <SkeletonRows rows={5}
+                    cols={[...cfg.cols.map(() => 'text'), 'mark', ...(showActionColumn ? ['actions'] : [])]}
+                    classes={[...cfg.cols.map(([, , type]) => dt[type]), dt.cStatus, ...(showActionColumn ? [dt.cActions] : [])]} />
+                )}
+                {rows && rows.map((r) => (
                   <tr key={r.id}>
                     {cfg.cols.map(([k, , type]) => {
                       // The Academic Terms archive renders the row's own
@@ -210,7 +217,7 @@ const PageArchive = ({ moduleType, onClose, onEditStatus }) => {
                           title={DIRECT_RESTORE[moduleType] ? DIRECT_RESTORE[moduleType].label : 'Edit Status'}
                           className={`${dt.btn} ${DIRECT_RESTORE[moduleType] ? dt.btnSolid : dt.btnOutline}`}
                         >
-                          <Edit2 size={13} />
+                          {busyId === r.id ? <ShimmerProgressBar inline width={28} label="Saving the status" /> : <Edit2 size={13} />}
                           {busyId === r.id ? 'Saving…' : (DIRECT_RESTORE[moduleType] ? DIRECT_RESTORE[moduleType].label : 'Edit Status')}
                         </button>
                       </td>

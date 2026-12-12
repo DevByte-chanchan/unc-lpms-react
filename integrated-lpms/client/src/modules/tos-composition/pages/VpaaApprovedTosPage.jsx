@@ -14,6 +14,7 @@ import ApprovedFileTable from '../components/ApprovedFileTable.jsx';
 import DocumentViewerModal from '../components/DocumentViewerModal.jsx';
 import { fetchCourses as fetchTosCourses } from '../services/api.js';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
+import { Bone } from '../../submissions/components/LoadingSkeleton.jsx';
 
 const ACCENT = '#B91C1C';
 const SLATE_900 = '#0F172A';
@@ -76,20 +77,27 @@ const rowMatchesDept = (row, dept) => {
 };
 
 function VpaaApprovedTosRepository() {
-  const { currentPeriod } = usePeriod();
+  const { currentPeriod, periodsLoaded } = usePeriod();
   const [searchParams, setSearchParams] = useSearchParams();
   const periodId = currentPeriod && currentPeriod.id;
   const periodLabel = currentPeriod ? prettifyLabel(currentPeriod.label) : null;
 
   const [departments, setDepartments] = useState([]);
   const [programs, setPrograms] = useState([]);
-  const [deptsLoading, setDeptsLoading] = useState(false);
+  // Both start true: the page fetches on mount, so it must not show "No departments" or 0 counts first.
+  const [deptsLoading, setDeptsLoading] = useState(true);
+  const [deptsError, setDeptsError] = useState('');
 
   const [approvedRows, setApprovedRows] = useState([]);
-  const [tosLoading, setTosLoading] = useState(false);
+  const [tosLoading, setTosLoading] = useState(true);
+  const [tosError, setTosError] = useState('');
 
   const [docFile, setDocFile] = useState(null);
   const [buildingId, setBuildingId] = useState(null);
+  // The viewer opens on the click, with a page skeleton, while the TOS document is built (buildingId set).
+  // Closing it during the build drops that build's result instead of popping the viewer back open.
+  const [pendingDoc, setPendingDoc] = useState(null);
+  const buildRef = useRef(0);
   const [toast, setToast] = useState('');
   const docFileRef = useRef(null);
   docFileRef.current = docFile;
@@ -100,42 +108,58 @@ function VpaaApprovedTosRepository() {
     setDocFile((f) => { revokeExportFiles(f); return null; });
   }, []);
 
+  // Waits for the terms (the skeleton stays): departments are per term, and asking for "no term" first would show
+  // another term's list before the real one. A failed department request shows the grid's error state (with Try
+  // again), not "No departments"; the programs list only names the program filter, so it may fail quietly.
   const refreshDepts = useCallback(() => {
+    if (!periodsLoaded) return;
+    let live = true;
     setDeptsLoading(true);
+    setDeptsError('');
     Promise.all([
-      DepartmentsAPI.list(periodId || undefined).catch(() => []),
+      DepartmentsAPI.list(periodId || undefined),
       ProgramsAPI.list(periodId || undefined).catch(() => []),
     ])
       .then(([deptRows, progRows]) => {
+        if (!live) return;
         const safeDepts = Array.isArray(deptRows) ? deptRows : [];
         setDepartments(partitionByArchive(safeDepts, 'department').main);
         setPrograms(Array.isArray(progRows) ? progRows : []);
       })
-      .finally(() => setDeptsLoading(false));
-  }, [periodId]);
+      .catch((err) => {
+        if (!live) return;
+        setDepartments([]);
+        setDeptsError((err && err.message) || 'The departments could not be loaded.');
+      })
+      .finally(() => { if (live) setDeptsLoading(false); });
+    return () => { live = false; };
+  }, [periodId, periodsLoaded]);
 
-  useEffect(() => { refreshDepts(); }, [refreshDepts]);
+  useEffect(() => refreshDepts(), [refreshDepts]);
 
   const loadApprovedTos = useCallback(() => {
     if (!periodId) {
       setApprovedRows([]);
-      return;
+      // No term yet while the terms are still loading: keep the skeleton until they have answered.
+      if (periodsLoaded) setTosLoading(false);
+      return undefined;
     }
     let cancelled = false;
     setTosLoading(true);
+    setTosError('');
     fetchTosCourses({ scope: 'vpaa', academicPeriodId: periodId, roleHeader: 'VPAA' })
       .then((courses) => {
         if (!cancelled) setApprovedRows(flattenApprovedTosRows(courses));
       })
       .catch((err) => {
         console.error('Error loading VPAA approved TOS:', err);
-        if (!cancelled) setApprovedRows([]);
+        if (!cancelled) { setApprovedRows([]); setTosError('The approved TOS for this term could not be loaded.'); }
       })
       .finally(() => {
         if (!cancelled) setTosLoading(false);
       });
     return () => { cancelled = true; };
-  }, [periodId]);
+  }, [periodId, periodsLoaded]);
 
   useEffect(() => loadApprovedTos(), [loadApprovedTos]);
 
@@ -158,6 +182,10 @@ function VpaaApprovedTosRepository() {
     const upper = deptParam.trim().toUpperCase();
     return departments.find((d) => String(d.code || '').trim().toUpperCase() === upper) || null;
   }, [deptParam, departments]);
+  // Opened with ?dept= while the departments are still loading: show the department's file list skeleton at once,
+  // rather than the card grid that is about to be replaced.
+  const deptPending = Boolean(deptParam) && !selectedDept && deptsLoading;
+  const inDeptView = Boolean(selectedDept) || deptPending;
 
   const deptRows = useMemo(
     () => (selectedDept ? approvedRows.filter((row) => rowMatchesDept(row, selectedDept)) : []),
@@ -200,10 +228,13 @@ function VpaaApprovedTosRepository() {
     [selectedDept, logoBump]
   );
   const selectedDeptCount = selectedDept ? (counts[selectedDept.code] || 0) : totalApproved;
+  const repoLoading = deptsLoading || tosLoading;
 
   const openRow = async (row) => {
     if (buildingId) return;
+    const build = ++buildRef.current;
     setBuildingId(row.id);
+    setPendingDoc({ title: [row.raw_course_code, row.course_name].filter(Boolean).join(' — ') });
     setToast('');
     try {
       const file = await buildTosExportFiles({
@@ -220,14 +251,17 @@ function VpaaApprovedTosRepository() {
         submittedAt: row.submission_date,
         approvedAt: row.approved_date,
       });
-      setDocFile(file);
+      if (build === buildRef.current) setDocFile(file);
+      else revokeExportFiles(file);
     } catch (err) {
       console.error('Failed to open approved TOS:', err);
-      setToast('Could not build the Table of Specifications preview. Please try again.');
+      if (build === buildRef.current) setToast('Could not build the Table of Specifications preview. Please try again.');
     } finally {
       setBuildingId(null);
+      setPendingDoc(null);
     }
   };
+  const cancelPending = () => { buildRef.current += 1; setPendingDoc(null); };
 
   return (
     <div style={{
@@ -243,7 +277,7 @@ function VpaaApprovedTosRepository() {
       {/* The same header as Approved Learning Plans (composition Page02Header): title and subtitle,
           the approved-TOS count and the term picker on the right. */}
       <div>
-        {selectedDept && (
+        {inDeptView && (
           <button
             type="button"
             onClick={backToGrid}
@@ -276,10 +310,14 @@ function VpaaApprovedTosRepository() {
                   />
                 </div>
               )}
-              {selectedDept ? `Approved TOS · ${selectedDept.code || selectedDept.name}` : 'Approved TOS'}
+              {deptPending
+                ? <Bone w={200} h={26} style={{ display: 'inline-block' }} />
+                : selectedDept ? `Approved TOS · ${selectedDept.code || selectedDept.name}` : 'Approved TOS'}
             </span>
           )}
-          subtitle={selectedDept
+          subtitle={deptPending
+            ? <Bone w={420} h={13} style={{ display: 'inline-block' }} />
+            : selectedDept
             ? `${selectedDept.name || ''} · Showing Tables of Specifications approved for ${periodLabel || 'this term'}.`
             : 'Approved Table of Specifications submissions, organized by department. Click a card to view its TOS.'}
           extra={(
@@ -290,7 +328,9 @@ function VpaaApprovedTosRepository() {
               borderRadius: 9999, padding: '6px 12px',
             }}>
               <Inbox size={12} />
-              <strong style={{ color: SLATE_900 }}>{selectedDeptCount}</strong>{' '}
+              {repoLoading
+                ? <Bone w={18} h={12} style={{ display: 'inline-block' }} />
+                : <strong style={{ color: SLATE_900 }}>{tosError ? '—' : selectedDeptCount}</strong>}{' '}
               approved TOS this term
             </div>
           )}
@@ -300,7 +340,7 @@ function VpaaApprovedTosRepository() {
 
       {/* Body — cross-fades between Department Grid and ApprovedFileTable */}
       <div
-        key={selectedDept ? `dept-${selectedDept.code}-${animKey}` : `grid-${animKey}`}
+        key={inDeptView ? `dept-${deptParam}-${animKey}` : `grid-${animKey}`}
         style={{
           flex: 1,
           minHeight: 0,
@@ -309,29 +349,36 @@ function VpaaApprovedTosRepository() {
           animation: 'ovpaaRepoFade 220ms ease',
         }}
       >
-        {!selectedDept && !tosLoading && totalApproved === 0 && departments.length > 0 && (
+        {tosError && !repoLoading && (
+          <div role="alert" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: 13, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ flex: 1 }}>{tosError}</span>
+            <button type="button" onClick={loadApprovedTos} style={{ background: 'transparent', border: '1px solid #FCA5A5', borderRadius: 6, color: '#991B1B', padding: '4px 10px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Try again</button>
+          </div>
+        )}
+        {!inDeptView && !repoLoading && !deptsError && !tosError && totalApproved === 0 && departments.length > 0 && (
           <div role="status" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid ' + SLATE_200, color: SLATE_600, fontSize: 13 }}>
             No submissions yet for {periodLabel || 'this term'}.
           </div>
         )}
-        {!selectedDept ? (
+        {!inDeptView ? (
           <DepartmentRepositoryGrid
+            // The cards and their counts come from two requests: one skeleton until both are in.
+            loading={repoLoading}
+            error={deptsError}
+            onRetry={refreshDepts}
             departments={departments}
             counts={counts}
             onOpen={goToDept}
             onInsertLogo={(d) => setLogoDept(d)}
             logoRefreshKey={logoBump}
             unitLabel={{ singular: 'TOS', plural: 'TOS' }}
-            emptyMessage={
-              deptsLoading
-                ? 'Loading departments…'
-                : 'Add departments on the Department List page to populate this repository.'
-            }
+            emptyMessage="Add departments on the Department List page to populate this repository."
           />
         ) : (
           <ApprovedFileTable
             rows={deptRows}
             programs={deptPrograms}
+            loading={repoLoading}
             onView={openRow}
             busyId={buildingId}
           />
@@ -347,11 +394,20 @@ function VpaaApprovedTosRepository() {
         />
       )}
 
+      {pendingDoc && !docFile && (
+        <DocumentViewerModal
+          loading
+          file={pendingDoc}
+          kind="Table of Specifications"
+          onClose={cancelPending}
+        />
+      )}
       {docFile && (
         <DocumentViewerModal
           file={docFile}
           kind="Table of Specifications"
           onClose={closeDoc}
+          progressBar
         />
       )}
 
@@ -378,8 +434,7 @@ function VpaaApprovedTosRepository() {
         '@keyframes ovpaaRepoFade {' +
         '  from { opacity: 0; transform: translateY(6px); }' +
         '  to   { opacity: 1; transform: translateY(0);   }' +
-        '}' +
-        '@keyframes aftSpin { to { transform: rotate(360deg); } }'
+        '}'
       }</style>
     </div>
   );

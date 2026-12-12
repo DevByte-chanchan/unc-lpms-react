@@ -6,6 +6,7 @@ import { sortRows, statusRank, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
 import SortableTh from './SortableTh.jsx'
 import AccessChip, { AccessLegend, inviteRowAction } from './AccessChip.jsx'
+import { Loading, SkeletonRows } from './LoadingSkeleton.jsx';
 import dt, { EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
 /**
@@ -29,7 +30,7 @@ const COLUMNS = [
 ];
 const ACCESS_COLUMN = { key: 'access', label: 'ACCESS', className: dt.cAccess, type: 'text', sortable: false, extra: <AccessLegend /> };
 
-const ProgramsTable = ({ programs = [], onView, onEdit, onArchive, onViewProgramOfStudy, hasProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null }) => {
+const ProgramsTable = ({ programs = [], onView, onEdit, onArchive, onViewProgramOfStudy, hasProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null, loading = false }) => {
   const columns = showAccess ? [...COLUMNS, ACCESS_COLUMN] : COLUMNS;
   const isUnmatched = (head) => {
     if (!facultyNameSet || !normalizeFacultyName) return false;
@@ -43,7 +44,8 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onArchive, onViewProgram
 
   return (
     <div className={`${styles['table-container']} ${dt.card}`}>
-      <table ref={fit} className={dt.table}>
+      {loading && <Loading label="Loading programs…" />}
+      <table ref={fit} aria-busy={loading || undefined} className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
             {columns.map((col) => (
@@ -53,7 +55,8 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onArchive, onViewProgram
           </tr>
         </thead>
         <tbody>
-          {rows.map((p) => {
+          {loading && <SkeletonRows rows={6} cols={[...columns.map((c) => (c.key === 'status' || c.key === 'access' ? 'mark' : 'text')), 'actions']} classes={[...columns.map((c) => c.className), dt.cActions]} />}
+          {!loading && rows.map((p) => {
             const status = p.status || 'Active';
             const head = headOf(p);
             const unmatched = isUnmatched(head);
@@ -100,7 +103,7 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onArchive, onViewProgram
             </tr>
             );
           })}
-          {rows.length === 0 && <EmptyTable colSpan={8}>No programs match the search.</EmptyTable>}
+          {!loading && rows.length === 0 && <EmptyTable colSpan={8}>No programs match the search.</EmptyTable>}
         </tbody>
       </table>
     </div>

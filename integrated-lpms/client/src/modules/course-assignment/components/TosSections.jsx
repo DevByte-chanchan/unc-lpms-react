@@ -1,4 +1,5 @@
 import styles from '../styles/SyllabusSections.module.sass'
+import { Loading, BlockSkeleton } from './LoadingSkeleton.jsx';
 import {ChevronLeft} from 'react-feather';
 import React, {useEffect, useState} from "react";
 import {useNavigate, useSearchParams} from "react-router-dom";
@@ -223,9 +224,7 @@ const TosSections = () => {
                 <div className={styles['dynamic-sections']}>
 
                     {isLoading ? (
-                        <div className={styles.loadingContainer}>
-                            <div className={styles.spinner}></div>
-                        </div>
+                        <Loading label="Loading the section…"><div style={{ padding: '24px 0' }}><BlockSkeleton rows={8} /></div></Loading>
                     ) : (
                     <>
                     {selectedSection === 'Outcome Overview' &&
@@ -344,9 +343,7 @@ const TosSections = () => {
                                 )}
 
                                 {isAssessmentLoading && (
-                                    <div className={styles.loadingContainer}>
-                                        <div className={styles.spinner}></div>
-                                    </div>
+                                    <Loading label="Loading the assessment…"><div style={{ padding: '24px 0' }}><BlockSkeleton rows={8} /></div></Loading>
                                 )}
 
                                 {assessmentMode && !isAssessmentLoading && (

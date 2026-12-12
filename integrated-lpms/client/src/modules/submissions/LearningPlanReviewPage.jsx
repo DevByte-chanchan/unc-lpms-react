@@ -6,6 +6,42 @@ import Skeleton from './layouts/Skeleton.jsx';
 import ApprovalSyllabusSections from './components/ApprovalSyllabusSections.jsx';
 import { fetchJson } from './utils/api.js';
 import pageStyles from './styles/ApprovalSyllabus.module.sass';
+import reviewStyles from './styles/ApprovalSyllabusSections.module.sass';
+import previewStyles from './styles/SyllabusPreview.module.sass';
+import { Bone, Loading } from './components/LoadingSkeleton.jsx';
+import { SectionShape } from './components/SectionSkeleton.jsx';
+import { ApprovalChainSkeleton } from './components/ApprovalChainStatus.jsx';
+import CommentsSidebar from './components/CommentsSidebar.jsx';
+
+// The review page's own frame while the offering is looked up: the back button and course title, the action
+// buttons, the section tabs, the approval chain, the plan and the comments panel, where the real ones will be.
+const ReviewPageSkeleton = () => (
+  <Loading label="Loading learning plan review…">
+    <div className={reviewStyles.container} aria-hidden="true">
+      <nav className={reviewStyles.nav04}>
+        <div className={reviewStyles.nav04Top}>
+          <div className={reviewStyles.nav04Crumb}>
+            <span className={reviewStyles.btnBackSquare} />
+            <div className={reviewStyles.crumbText}><Bone w={72} h={14} /><Bone w={220} h={14} /><Bone w={96} h={22} style={{ borderRadius: 999 }} /></div>
+          </div>
+          <div className={reviewStyles.nav04Actions}><Bone w={132} h={34} /><Bone w={104} h={34} /><Bone w={34} h={34} /></div>
+        </div>
+        <div className={reviewStyles.nav04Bottom}>
+          {[120, 230, 130, 96, 150].map((w, i) => <Bone key={i} w={w} h={14} style={{ margin: '12px 10px' }} />)}
+        </div>
+      </nav>
+      <div className={reviewStyles['chain-strip']}><ApprovalChainSkeleton /></div>
+      <div className={reviewStyles['review-workspace']}>
+        <div className={reviewStyles['plan-pane']}>
+          <div className={`${reviewStyles['dynamic-sections']} ${previewStyles.syllabusSkin}`}>
+            <SectionShape section="Course Details" />
+          </div>
+        </div>
+        <CommentsSidebar loading collapsed={typeof window !== 'undefined' && window.innerWidth <= 1024} onToggle={() => {}} />
+      </div>
+    </div>
+  </Loading>
+);
 
 function roleToKey(role) {
   const s = String(role || '').toLowerCase();
@@ -23,23 +59,22 @@ export default function LearningPlanReviewPage() {
   const [searchParams] = useSearchParams();
   const { activeRole } = useAuth();
 
-  // If opened on the native Submissions route (/role/:approver/courses/:code), render verbatim ApprovalSyllabus directly.
-  if (params.approver && params.code) {
-    return <ApprovalSyllabus />;
-  }
+  // Opened on the native Submissions route (/role/:approver/courses/:code): ApprovalSyllabus renders it (below).
+  // Every hook runs before that return, so switching between the two routes never changes the hook count.
+  const nativeRoute = Boolean(params.approver && params.code);
 
   // Otherwise opened via unified /submissions/review/:pcId — resolve courseCode & revNum from workflow endpoint.
   const pcId = params.pcId || searchParams.get('pcId') || '';
   const queryCode = searchParams.get('code') || '';
   const queryRev = searchParams.get('revNum') || '';
   const [meta, setMeta] = useState({
-    loading: Boolean(pcId && !queryCode),
+    loading: !nativeRoute && Boolean(pcId && !queryCode),
     code: queryCode,
     revNum: queryRev,
   });
 
   useEffect(() => {
-    if (!pcId || queryCode) return undefined;
+    if (nativeRoute || !pcId || queryCode) return undefined;
     let alive = true;
     fetchJson(`/api/assignments/offering/${encodeURIComponent(pcId)}`)
       .then((res) => {
@@ -54,7 +89,11 @@ export default function LearningPlanReviewPage() {
         if (alive) setMeta((prev) => ({ ...prev, loading: false }));
       });
     return () => { alive = false; };
-  }, [pcId, queryCode, queryRev]);
+  }, [nativeRoute, pcId, queryCode, queryRev]);
+
+  if (nativeRoute) {
+    return <ApprovalSyllabus />;
+  }
 
   const roleKey = roleToKey(activeRole);
 
@@ -62,8 +101,8 @@ export default function LearningPlanReviewPage() {
     return (
       <Skeleton bleed
         content={
-          <div style={{ padding: 32, color: '#6b7280', fontSize: 14 }}>
-            Loading learning plan review…
+          <div className={pageStyles.page}>
+            <ReviewPageSkeleton />
           </div>
         }
       />
