@@ -41,7 +41,7 @@ const { removeUploads, hasPdfMagic } = require('../../../middleware/upload');
 const { parseSheet, pick, canonicalize } = require('../../../utils/m1/excelParser');
 const { isPreviewRequest, PreviewRows, previewResponse } = require('../../../utils/m1/importPreview');
 const { looksLikeSubjectOfferings, parseSubjectOfferings, offeringRowsFromSubjectOfferings, leftOutCourses } = require('../../../utils/m1/teachingAssignmentParser');
-const { programCoursePrefixes, programKeyFromPrefixes, matchesPrefixes } = require('../../../utils/m1/courseCodeRules');
+const { programCoursePrefixes, programImportPrefixes, programKeyFromPrefixes, matchesPrefixes } = require('../../../utils/m1/courseCodeRules');
 const { parseProgramOfStudyPdf, yearLabel, semesterLabel } = require('../../../utils/m1/programOfStudyParser');
 const { checkProgramOfStudy, numbersOfRow } = require('../../../utils/m1/programOfStudyChecks');
 const { formatCredit, formatContactHrs } = require('../../../utils/m1/courseNumbers');
@@ -220,7 +220,7 @@ async function uploadSheet(req, res, { period, program, file }) {
   let sheetTerm = null;
   let otherProgramCount = 0;
   let leftOut = [];
-  const prefixes = programCoursePrefixes(program.code);
+  const prefixes = programImportPrefixes(program.code, program.department && program.department.code);
   try {
     if (looksLikeSubjectOfferings(file.path)) {
       sheetLayout = 'subject-offerings';
@@ -559,7 +559,7 @@ async function uploadProgramOfStudy(req, res, { period, program, files, workbook
   const wbByCode = new Map((wb ? wb.courses : []).map((c) => [codeKey(c.course_code), c]));
   const pdfs = parsed.map((x) => x.parsed);
   const allCourses = pdfs.flatMap((p) => p.courses);
-  const prefixes = programCoursePrefixes(program.code);
+  const prefixes = programImportPrefixes(program.code, program.department && program.department.code);
   const catalogOf = await catalogResolver();
   // Both semesters are read: each course goes to its own semester's term (services/courseTermService.js).
   const sorted = [...allCourses].sort((a, b) => (a.semester - b.semester) || (a.year - b.year));
