@@ -274,7 +274,13 @@ function writeDictionary({ tables, rels, mig, schema }) {
 
 async function main() {
   const cfg = getConfig();
-  const conn = await mysql.createConnection({ host: cfg.host, port: cfg.port, user: cfg.username, password: cfg.password });
+  const conn = await mysql.createConnection({
+    host: cfg.host,
+    port: cfg.port,
+    user: cfg.username,
+    password: cfg.password,
+    ...(cfg.dialectOptions?.ssl ? { ssl: cfg.dialectOptions.ssl } : {}),
+  });
   try {
     const { tables, fks } = await readSchema(conn, cfg.database);
     if (!tables.size) throw new Error(`Database "${cfg.database}" has no tables. Run npm run db:migrate first.`);
