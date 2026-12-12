@@ -344,8 +344,14 @@ function CalendarPreview({ preview, bbox, label }) {
           {bbox && (
             <div aria-hidden="true" style={{
               position: 'absolute', left: bbox.x * 100 + '%', top: bbox.y * 100 + '%', width: bbox.w * 100 + '%', height: bbox.h * 100 + '%',
-              border: '2px solid #2563EB', borderRadius: 4, boxShadow: '0 0 0 9999px rgba(15,23,42,0.28)', pointerEvents: 'none',
-            }} />
+              border: '2px solid #7C3AED', borderRadius: 4, boxShadow: '0 0 0 9999px rgba(15,23,42,0.32)', pointerEvents: 'none',
+            }}>
+              <span style={{
+                position: 'absolute', left: -2, bottom: '100%', marginBottom: 2, whiteSpace: 'nowrap',
+                background: '#7C3AED', color: '#FFFFFF', fontSize: 10.5, fontWeight: 600, lineHeight: 1,
+                padding: '4px 7px', borderRadius: '4px 4px 4px 0',
+              }}>Scanned area</span>
+            </div>
           )}
         </div>
       </div>

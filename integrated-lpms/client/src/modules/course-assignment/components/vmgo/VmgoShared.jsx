@@ -301,7 +301,7 @@ export const VersionDialog = ({ vm, renderDocument }) => {
       open={!!viewing}
       onBackdropClick={() => setViewing(null)}
       ariaLabel="View version"
-      panelStyle={{ width: 900, maxWidth: '94vw', maxHeight: '88vh', padding: 24, background: '#FFFFFF', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 10px 30px rgba(0,0,0,0.15)' }}
+      panelStyle={{ width: 1240, maxWidth: '96vw', maxHeight: '90vh', padding: 24, background: '#FFFFFF', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 10px 30px rgba(0,0,0,0.15)' }}
     >
       {viewing && (
         <>

@@ -574,9 +574,9 @@ export const CourseOfferingAssignmentsAPI = {
   uploadPreview: (file, periodId, programId) => uploadPreview('/course-assignments/upload', file, periodId, { program_id: programId }),
   // Re-check every assignment against the offerings and faculty list: { total, changed, summary }.
   revalidate: (periodId) => request('/course-assignments/revalidate', { method: 'POST', body: { period_id: periodId } }),
-  history: async (id, periodId) => {
-    const rows = await request('/course-assignments/history', { query: { academic_period_id: periodId } });
-    return { course_code: '', entries: Array.isArray(rows) ? rows : [] };
+  history: async (id, periodId, courseCode) => {
+    const rows = await request('/course-assignments/history', { query: { academic_period_id: periodId, course_code: courseCode } });
+    return { course_code: courseCode || '', entries: (Array.isArray(rows) ? rows : []).map((r) => ({ ...r, id: r.id ?? r.course_assignment_history_id, created_at: r.created_at ?? r.createdAt })) };
   },
   // The registrar's official Subject Offerings vs. the pre-assignment. `decisions` absent → dry run
   // (rows grouped by case); present → the commit: [{ course_code, action, lead_name? }] (one undoable batch).

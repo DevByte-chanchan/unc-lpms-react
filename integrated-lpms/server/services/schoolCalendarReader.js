@@ -407,6 +407,10 @@ const AI_SCHEMA = {
           title: { type: 'STRING', description: 'The block title exactly as written, e.g. "FIRST SEMESTER SY 2026-2027".' },
           semester: { type: 'STRING', enum: ['1st', '2nd', 'Summer', 'other'] },
           rangeText: { type: 'STRING', description: 'The date-range line under the title, exactly as written, or "".' },
+          box_2d: {
+            type: 'ARRAY', nullable: true, items: { type: 'INTEGER' },
+            description: 'Where the whole block (title, range line and table) is in the picture: [ymin, xmin, ymax, xmax], each 0-1000 of the picture height/width.',
+          },
           rows: {
             type: 'ARRAY',
             items: {
@@ -432,7 +436,16 @@ const AI_INSTRUCTION = [
   'which semester it is, the date-range line under the title exactly as written, and every row of the',
   'block as { dateText, event } copied exactly as written: same abbreviations, no years added, no dates',
   'converted, no rows merged or skipped. Ignore boxes that only count school days per month.',
+  'Also give each block\'s box_2d: [ymin, xmin, ymax, xmax] on a 0-1000 scale, covering its title and its whole table.',
 ].join(' ');
+
+/** The model's box_2d ([ymin, xmin, ymax, xmax], 0-1000) as { x, y, w, h } (0-1), or null. */
+function boxOf(v) {
+  if (!Array.isArray(v) || v.length !== 4 || !v.every((n) => Number.isFinite(Number(n)))) return null;
+  const [y0, x0, y1, x1] = v.map((n) => Math.min(1000, Math.max(0, Number(n))) / 1000);
+  if (x1 - x0 < 0.02 || y1 - y0 < 0.02) return null;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
 
 /** Keep only well-formed strings from the model's answer (it is untrusted input). */
 function cleanAiTranscript(raw) {
@@ -444,6 +457,7 @@ function cleanAiTranscript(raw) {
       title: str(b && b.title, 120),
       semester: ['1st', '2nd', 'Summer'].includes(b && b.semester) ? b.semester : undefined,
       rangeText: str(b && b.rangeText, 120),
+      bbox: boxOf(b && b.box_2d),
       rows: (Array.isArray(b && b.rows) ? b.rows.slice(0, 80) : []).map((r) => ({ dateText: str(r && r.dateText, 80), event: str(r && r.event, 200) })),
     })).filter((b) => b.title || b.semester),
   };

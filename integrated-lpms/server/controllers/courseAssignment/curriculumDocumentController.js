@@ -12,9 +12,9 @@
 
 const fs = require('fs');
 const db = require('../../models');
-const { listForProgram, storedPath, presentDocument } = require('../../services/curriculumDocuments');
+const { listForProgram, storedPath, extOf, MIME_OF_EXT, presentDocument } = require('../../services/curriculumDocuments');
 
-const MISSING = 'This PDF is no longer on the server.';
+const MISSING = 'This file is no longer on the server.';
 const headerName = (name) => String(name || 'program-of-study.pdf').replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
 
 exports.listDocuments = async (req, res, next) => {
@@ -43,14 +43,16 @@ exports.sendFile = async (req, res, next) => {
     if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: MISSING });
     const row = await db.CurriculumDocument.findByPk(id);
     if (!row || ['removed', 'undone'].includes(row.status)) return res.status(404).json({ error: MISSING });
-    const file = storedPath(row.sha256);
+    const ext = extOf(row.original_name);
+    const file = storedPath(row.sha256, ext);
     if (!file) return res.status(404).json({ error: MISSING });
     let stat;
     try { stat = await fs.promises.stat(file); } catch { return res.status(404).json({ error: MISSING }); }
-    const disposition = ['1', 'true', 'yes'].includes(String(req.query.download || '').toLowerCase()) ? 'attachment' : 'inline';
+    // A workbook / Word file can't be shown in the browser: always a download.
+    const disposition = ext !== 'pdf' || ['1', 'true', 'yes'].includes(String(req.query.download || '').toLowerCase()) ? 'attachment' : 'inline';
     const name = headerName(row.original_name);
     res.set({
-      'Content-Type': 'application/pdf',
+      'Content-Type': MIME_OF_EXT[ext] || 'application/pdf',
       'Content-Length': String(stat.size),
       'Content-Disposition': `${disposition}; filename="${name}"; filename*=UTF-8''${encodeURIComponent(row.original_name || name)}`,
       'X-Content-Type-Options': 'nosniff',
