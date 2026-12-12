@@ -8,6 +8,7 @@ const sequelize = new Sequelize(cfg.database, cfg.username, cfg.password, {
   host: cfg.host,
   port: cfg.port,
   dialect: cfg.dialect,
+  dialectOptions: cfg.dialectOptions,
   logging: cfg.logging,
   pool: cfg.pool,
   timezone: cfg.timezone,
