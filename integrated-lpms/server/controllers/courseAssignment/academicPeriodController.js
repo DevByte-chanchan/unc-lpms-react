@@ -5,7 +5,7 @@ const db = require('../../models');
 const { carryOverAllPrograms } = require('../../services/carryOverService');
 const { fillTermFromPending } = require('../../services/courseTermService');
 const { currentTerm, upcomingTerm, plannedTerm, rollTerms, hasEnded, coversDate, manilaToday } = require('../../services/termGuard');
-const { termDeadlines, saveTermDeadlines } = require('../../services/termDueDates');
+const { computeDeadlines, termDeadlines, saveTermDeadlines } = require('../../services/termDueDates');
 const curricula = require('../../services/curriculumService');
 
 /**
@@ -80,9 +80,12 @@ exports.getCurrentPeriod = async (_req, res, next) => {
   try {
     await rollQuietly();
     const active = await currentTerm();
-    if (active) return res.json(active);
-    const latest = await db.AcademicPeriod.findOne({ order: [['academic_period_id', 'DESC']] });
-    return res.json(latest || null);
+    const row = active || await db.AcademicPeriod.findOne({ order: [['academic_period_id', 'DESC']] });
+    if (!row) return res.json(null);
+    return res.json({
+      ...row.toJSON(),
+      deadlines: computeDeadlines(row),
+    });
   } catch (err) {
     return next(err);
   }

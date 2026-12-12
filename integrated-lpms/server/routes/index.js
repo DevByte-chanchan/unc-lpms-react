@@ -86,11 +86,9 @@ router.post('/auth/login', authCtrl.login);
 router.post('/auth/logout', authCtrl.logout);
 router.get('/auth/me', authCtrl.getMe);
 router.get('/auth/session', authCtrl.getSession);
-// Superuser only, development server only (the controller checks both).
+// Superuser UI reset & secret-key wipe/reseed (controller strictly enforces LPMS_SHOW_DEMO_ACCOUNTS=1 or local dev).
 router.post('/auth/reset-database', requireAuth, requireRole('Superuser'), authCtrl.resetDatabase);
-if (process.env.NODE_ENV !== 'production') {
-  router.post('/dev/reset-database', authCtrl.devResetDatabase);
-}
+router.post('/dev/reset-database', authCtrl.devResetDatabase);
 router.post('/auth/switch-role', requireAuth, authCtrl.switchRole);
 router.post('/auth/change-password', requireAuth, authCtrl.changePassword);
 router.post('/auth/forgot-password', authCtrl.forgotPassword);
