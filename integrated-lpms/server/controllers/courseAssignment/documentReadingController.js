@@ -27,7 +27,7 @@ const { generateJsonWithFallback, getProviderCapabilities } = require('../../ser
 const {
   parseUniversityStatementsPdf, parseDepartmentStatementsPdf, readPdfItems, ExtractionError,
 } = require('../../utils/m1/universityStatementParser');
-const { storeCalendar, latestForYear, presentCalendar, storedPath, UploadError, CalendarReadError } = require('../../services/schoolCalendars');
+const { storeCalendar, latestForYear, ensureBoxes, presentCalendar, storedPath, UploadError, CalendarReadError } = require('../../services/schoolCalendars');
 
 const MISSING = 'This calendar file is no longer on the server.';
 const purposeOf = (v) => (String(v || '').toLowerCase() === 'edit' ? 'edit' : 'create');
@@ -44,6 +44,7 @@ exports.uploadCalendar = async (req, res, next) => {
     const { row, reused } = await storeCalendar({
       file: req.file, schoolYear: req.body.school_year, actorId: req.user.user_id, ai: req.app.locals.calendarAiReader,
     });
+    if (reused) await ensureBoxes(row, { ai: req.app.locals.calendarAiReader });
     return res.status(reused ? 200 : 201).json({
       ...presentCalendar(row, { semester: req.body.semester, schoolYear: req.body.school_year, purpose: purposeOf(req.body.purpose) }),
       reused,
@@ -62,6 +63,7 @@ exports.latestCalendar = async (req, res, next) => {
   try {
     const row = await latestForYear(req.query.school_year);
     if (!row) return res.json({ calendar: null });
+    await ensureBoxes(row, { ai: req.app.locals.calendarAiReader });
     return res.json({ calendar: presentCalendar(row, { semester: req.query.semester, schoolYear: req.query.school_year, purpose: purposeOf(req.query.purpose) }) });
   } catch (err) {
     return next(err);

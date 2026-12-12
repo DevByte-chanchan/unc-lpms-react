@@ -63,15 +63,15 @@ const deltaChip = (c, added) => (
   </span>
 );
 
-export function HistoryTimeline({ assignmentId, periodId }) {
+export function HistoryTimeline({ assignmentId, periodId, courseCode }) {
   const [state, setState] = React.useState({ loading: true, entries: [], error: null });
   React.useEffect(() => {
     let alive = true;
-    CourseOfferingAssignmentsAPI.history(assignmentId, periodId)
+    CourseOfferingAssignmentsAPI.history(assignmentId, periodId, courseCode)
       .then((r) => { if (alive) setState({ loading: false, entries: (r && r.entries) || [], error: null }); })
       .catch((err) => { if (alive) setState({ loading: false, entries: [], error: (err && err.message) || 'Could not load the history.' }); });
     return () => { alive = false; };
-  }, [assignmentId, periodId]);
+  }, [assignmentId, periodId, courseCode]);
 
   if (state.loading) return <div style={{ fontSize: 13, color: '#6B7280' }}>Loading history…</div>;
   if (state.error) return <div role="alert" style={{ fontSize: 13, color: '#B91C1C' }}>{state.error}</div>;
