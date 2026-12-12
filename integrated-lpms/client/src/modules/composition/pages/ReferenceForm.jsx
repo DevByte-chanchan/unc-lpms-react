@@ -14,6 +14,7 @@ import {
 import { X, AlertCircle, BookOpen } from 'react-feather';
 import { fetchJson } from "../utils/api.js";
 import styles from '../styles/Form.module.sass';
+import { WeeklyColumnSkeleton } from '../components/LoadingSkeleton.jsx';
 
 export function InlineModal({ isOpen, title, onClose, children, actions }) {
     if (!isOpen) return null;
@@ -162,11 +163,12 @@ const ReferenceForm = forwardRef(({
     onCommentsChange,
     onValidationStateChange,
     courseCode,
-    pcOfferingId
+    pcOfferingId,
+    onLoadingChange
 }, ref) => {
     const [allReferences, setAllReferences] = useState([]);
     const [selectedRefs, setSelectedRefs] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(iloId));
     const [modalSubmitError, setModalSubmitError] = useState(null);
     const [isSubmittingDraft, setIsSubmittingDraft] = useState(false);
     const [touchedFields, setTouchedFields] = useState({});
@@ -206,9 +208,14 @@ const ReferenceForm = forwardRef(({
     }, []);
 
     useEffect(() => {
-        if (!iloId) return;
+        if (!iloId) {
+            setLoading(false);
+            if (onLoadingChange) onLoadingChange(false);
+            return;
+        }
         let mounted = true;
         setLoading(true);
+        if (onLoadingChange) onLoadingChange(true);
         initialRefsRef.current = null;
         initialCommentsRef.current = null;
         initialOpenCommentIdsRef.current = new Set();
@@ -282,7 +289,10 @@ const ReferenceForm = forwardRef(({
             } catch (err) {
                 console.error('Load initial targets failure: ', err);
             } finally {
-                if (mounted) setLoading(false);
+                if (mounted) {
+                    setLoading(false);
+                    if (onLoadingChange) onLoadingChange(false);
+                }
             }
         }
 
@@ -1019,7 +1029,7 @@ const ReferenceForm = forwardRef(({
         );
     };
 
-    if (loading) return <div className={styles.emptyChecklist} style={{padding: '20px'}}>Loading Target Environment...</div>;
+    if (loading) return <WeeklyColumnSkeleton kind="references" label="Loading weekly references..." />;
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, minHeight: 0 }}>

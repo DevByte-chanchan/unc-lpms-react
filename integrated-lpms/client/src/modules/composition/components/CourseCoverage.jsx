@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { stripOutcomeBrackets } from '../../../shared/outcomeText.js';
+import { CourseCoverageTableSkeleton } from './LoadingSkeleton.jsx';
 
 const TlaGroup = ({ title, tlas, stylesB }) => {
     if (!tlas || tlas.length === 0) return null;
@@ -91,9 +92,7 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
     if (isMatrixLoading) {
         return (
             <div className={stylesB.ccContainer}>
-                <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '0.95rem' }}>
-                    Loading Course Coverage Data Matrix...
-                </div>
+                <CourseCoverageTableSkeleton rows={5} />
             </div>
         );
     }

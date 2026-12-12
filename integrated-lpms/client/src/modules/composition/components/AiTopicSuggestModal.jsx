@@ -19,6 +19,7 @@ import {
 } from 'react-feather';
 import styles from '../styles/AiTopicSuggestModal.module.sass';
 import { fetchJson } from '../utils/api.js';
+import { ShimmerProgressBar, TocVerificationSkeleton } from './LoadingSkeleton.jsx';
 
 // Sparkle / 4-pointed AI Star SVG
 export const GeminiStar = ({ size = 16, className, style }) => (
@@ -1329,9 +1330,11 @@ const AiTopicSuggestModal = ({
                                 </div>
 
                                 {tocState.loading ? (
-                                    <div className={styles.tocLoadingBox}>
-                                        <RefreshCw size={16} className={styles.loadMoreSpin} />
-                                        <span>Automatically retrieving and verifying Tables of Contents for this course&apos;s Textbooks and supporting resources...</span>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                        <div style={{ fontSize: 12, color: '#64748b' }}>
+                                            Automatically retrieving and verifying Tables of Contents for this course&apos;s Textbooks and supporting resources...
+                                        </div>
+                                        <TocVerificationSkeleton count={3} />
                                     </div>
                                 ) : tocState.error ? (
                                     <div className={`${styles.guardBanner} ${styles.guardBannerDanger}`}>
@@ -1518,52 +1521,15 @@ const AiTopicSuggestModal = ({
                         </div>
                     )}
 
-                    {/* LOADING PHASE: Step-by-Step Action Loading Screen (No mention of specific AI brand/model) */}
+                    {/* LOADING PHASE: Step-by-Step Action Loading Screen (Shimmer progress bar + step tracker) */}
                     {phase === 'loading' && (
                         <div className={styles.loadingContainer}>
-                            <div className={styles.m3LoaderWrapper}>
-                                <svg
-                                    className={styles.m3SvgLoader}
-                                    viewBox="0 0 100 100"
-                                    xmlns="http://www.w3.org/2000/svg"
-                                >
-                                    <defs>
-                                        <linearGradient id="m3CurvedGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                            <stop offset="0%" stopColor="#3B82F6" />
-                                            <stop offset="50%" stopColor="#8B5CF6" />
-                                            <stop offset="100%" stopColor="#EC4899" />
-                                        </linearGradient>
-                                    </defs>
-                                    <circle
-                                        cx="50"
-                                        cy="50"
-                                        r="38"
-                                        fill="none"
-                                        stroke="#F1F5F9"
-                                        strokeWidth="8"
-                                    />
-                                    <circle
-                                        className={styles.m3Arc1}
-                                        cx="50"
-                                        cy="50"
-                                        r="38"
-                                        fill="none"
-                                        stroke="url(#m3CurvedGradient)"
-                                        strokeWidth="8"
-                                        strokeLinecap="round"
-                                    />
-                                </svg>
-                                <div className={styles.m3CenterIcon}>
-                                    <GeminiStar size={24} />
-                                </div>
+                            <div style={{ width: '100%', maxWidth: 420, marginBottom: 8 }}>
+                                <ShimmerProgressBar
+                                    label="Synthesizing Textbook-Grounded Topics & Subtopics"
+                                    sublabel={`Calibrating verified chapter subtopics to fill the remaining ${formatMinutesToDuration(remainingBudgetMins)} (${remainingBudgetMins} mins) for Week ${weekNumber}...`}
+                                />
                             </div>
-
-                            <div className={styles.loadingTitle}>
-                                Synthesizing Textbook-Grounded Topics &amp; Subtopics
-                            </div>
-                            <p className={styles.loadingDescription}>
-                                Calibrating verified chapter subtopics to fill the remaining {formatMinutesToDuration(remainingBudgetMins)} ({remainingBudgetMins} mins) for Week {weekNumber}...
-                            </p>
 
                             <div className={styles.stepTrackerList}>
                                 {loadingSteps.map((step, idx) => {
