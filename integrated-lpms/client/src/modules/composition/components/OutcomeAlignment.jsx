@@ -4,6 +4,7 @@ import { fetchJson as defaultFetchJson } from '../utils/api';
 import editStyles from '../styles/SectionEditActions.module.sass';
 import { Inbox } from "react-feather";
 import { stripOutcomeBrackets } from '../../../shared/outcomeText.js';
+import { OutcomeAlignmentSkeleton } from './LoadingSkeleton.jsx';
 
 const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson = defaultFetchJson, isReadOnly = false }) => {
     const [cpaData, setCpaData] = useState({
@@ -15,7 +16,7 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
     const [showConfirm, setShowConfirm] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     
-    const [cpaLoading, setCpaLoading] = useState(false);
+    const [cpaLoading, setCpaLoading] = useState(Boolean(offeringID && revisionNum));
     const [cpaError, setCpaError] = useState(null);
     const apiFetch = fetchJson || defaultFetchJson;
 
@@ -114,7 +115,7 @@ const OutcomeAlignment = ({ offeringID, revisionNum, styles, stylesB, fetchJson 
         }
     };
 
-    if (cpaLoading) return <div className={stylesB.loadingContainer}>Loading alignment matrix...</div>;
+    if (cpaLoading) return <OutcomeAlignmentSkeleton showAction={!isReadOnly} />;
     if (cpaError) return <div className={stylesB.errorContainer}>Error: {cpaError}</div>;
 
     const renderCell = (co, coIndex, poIndex) => {

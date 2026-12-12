@@ -9,6 +9,7 @@ import { Activity, Plus, Award, X, Edit2, PlusCircle, Search } from "react-feath
 import { fetchJson } from "../utils/api.js";
 import styles from "../styles/Form.module.sass";
 import tStyles from "../styles/TopicSelector.module.sass";
+import { WeeklyColumnSkeleton } from "../components/LoadingSkeleton.jsx";
 
 // Serialization helpers for deep change detection
 const serializeTlas = (items) => {
@@ -57,9 +58,10 @@ const TLAForm = forwardRef(({
     label,
     isSingleColumn = false,
     courseHasLab = true,
-    hasLoadedCourseMeta = false
+    hasLoadedCourseMeta = false,
+    onLoadingChange
 }, ref) => {
-    const [isLoading, setIsLoading] = useState(true);
+    const [isLoading, setIsLoading] = useState(Boolean(iloId));
     const [errors, setErrors] = useState({});
     const [tlas, setTlas] = useState([]);
     const [searchQuery, setSearchQuery] = useState('');
@@ -134,9 +136,14 @@ const TLAForm = forwardRef(({
     };
 
     useEffect(() => {
-        if (!iloId) return;
+        if (!iloId) {
+            setIsLoading(false);
+            if (onLoadingChange) onLoadingChange(false);
+            return;
+        }
         let mounted = true;
         setIsLoading(true);
+        if (onLoadingChange) onLoadingChange(true);
         setSearchQuery('');
         setErrors({});
         initialTlasRef.current = null;
@@ -183,7 +190,10 @@ const TLAForm = forwardRef(({
             } catch (error) {
                 console.error("Error fetching TLA data components:", error);
             } finally {
-                if (mounted) setIsLoading(false);
+                if (mounted) {
+                    setIsLoading(false);
+                    if (onLoadingChange) onLoadingChange(false);
+                }
             }
         };
         fetchTlaData();
@@ -561,7 +571,7 @@ const TLAForm = forwardRef(({
         )
         : tlas;
 
-    if (isLoading) return <div className={styles.emptyChecklist}>Loading TLA Configurations...</div>;
+    if (isLoading) return <WeeklyColumnSkeleton kind="tlas" label="Loading teaching and learning activities..." />;
 
     const emptySpots = trimmedSearch ? 0 : (Math.max(2, tlas.length) - tlas.length);
     const placeholderCards = Array.from({ length: emptySpots }).map((_, i) => {

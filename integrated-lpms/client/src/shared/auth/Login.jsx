@@ -1,8 +1,7 @@
 import React from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, AlertCircle, ChevronRight, ChevronDown } from 'react-feather';
+import { Eye, EyeOff, AlertCircle, ChevronRight } from 'react-feather';
 import unclogo from '../../assets/unclogo.png';
-import { AuthAPI } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import {
   ALLOWED_EMAIL_DOMAIN,
@@ -13,21 +12,40 @@ import {
   isAllowedEmail,
   safeNext,
 } from './authRules.js';
+import AuthSplitLayout from './AuthSplitLayout.jsx';
+import UatOnboarding from './UatOnboarding.jsx';
+import { buildUatRoleOptions, fetchDemoConfig, getCachedDemoConfig } from './demoConfig.js';
 import styles from './Login.module.sass';
 import { ShimmerProgressBar } from '../../modules/course-assignment/components/LoadingSkeleton.jsx';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 
-// While the session is checked (or another account's session is switched away): the university seal over the shimmer
-// progress bar, in place of a spinning ring. The name is kept because PasswordLinkPage imports it.
-export const FullPageSpinner = () => (
-  <div className={styles.screen}>
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
-      <img src={unclogo} alt="" aria-hidden="true" style={{ width: 64, height: 64, objectFit: 'contain' }} />
-      <ShimmerProgressBar label="Loading…" width={220} />
+export const FullPageSpinner = () => {
+  const [slowBoot, setSlowBoot] = React.useState(false);
+
+  React.useEffect(() => {
+    const t = setTimeout(() => setSlowBoot(true), 3500);
+    return () => clearTimeout(t);
+  }, []);
+
+  return (
+    <div className={cx('lpms-auth-scope', styles.screen)} role="status" aria-label="Loading">
+      <div className={styles.bootCard}>
+        <img className={styles.logo} src={unclogo} alt="University of Nueva Caceres logo" />
+        <div className={styles.bootTitle}>University of Nueva Caceres</div>
+        <div className={styles.bootSub}>Learning Plan Management System</div>
+        <div className={styles.bootProgressTrack} aria-hidden="true">
+          <div className={styles.bootProgressBar} />
+        </div>
+        {slowBoot && (
+          <p className={styles.bootSlowHint}>
+            Waking up the temporary testing server… This can take up to 50 seconds after periods of inactivity.
+          </p>
+        )}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const Brand = () => (
   <div className={styles.brand}>
@@ -38,32 +56,30 @@ export const Brand = () => (
 );
 
 export const ContinueAs = ({ roles, onPick, busyRole = null }) => (
-  <div className={styles.screen}>
-    <div className={styles.card}>
-      <Brand />
-      <div>
-        <h2 className={styles.title}>Continue as…</h2>
-        <p className={styles.lead}>Your account has more than one role. You can switch later from the menu.</p>
-      </div>
-      <div className={styles.roleList}>
-        {roles.map((role) => (
-          <button
-            key={role}
-            type="button"
-            className={styles.roleOption}
-            disabled={Boolean(busyRole)}
-            onClick={() => onPick(role)}
-          >
-            <span className={styles.roleText}>
-              <span className={styles.roleName}>{role}</span>
-              <span className={styles.roleDesc}>{ROLE_DESCRIPTIONS[role]}</span>
-            </span>
-            <ChevronRight size={18} color="#6B7280" />
-          </button>
-        ))}
-      </div>
+  <AuthSplitLayout rightAriaLabel="Choose Role">
+    <Brand />
+    <div className={styles.pageIntro}>
+      <h2 className={styles.title}>Continue as…</h2>
+      <p className={styles.lead}>Your account has more than one role. You can switch later from the menu.</p>
     </div>
-  </div>
+    <div className={styles.roleList}>
+      {roles.map((role) => (
+        <button
+          key={role}
+          type="button"
+          className={styles.roleOption}
+          disabled={Boolean(busyRole)}
+          onClick={() => onPick(role)}
+        >
+          <span className={styles.roleText}>
+            <span className={styles.roleName}>{role}</span>
+            <span className={styles.roleDesc}>{ROLE_DESCRIPTIONS[role]}</span>
+          </span>
+          <ChevronRight size={18} color="#6B7280" />
+        </button>
+      ))}
+    </div>
+  </AuthSplitLayout>
 );
 
 const Login = () => {
@@ -84,6 +100,7 @@ const Login = () => {
     setEmail(linkEmail);
     logout({ redirectTo: `/login?email=${encodeURIComponent(linkEmail)}` });
   }, [otherUser]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [password, setPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [emailError, setEmailError] = React.useState(null);
@@ -91,51 +108,63 @@ const Login = () => {
   const [busy, setBusy] = React.useState(false);
   const [chooseFrom, setChooseFrom] = React.useState(null);
   const [busyRole, setBusyRole] = React.useState(null);
-  const [showDemos, setShowDemos] = React.useState(false);
-  const [demoAccounts, setDemoAccounts] = React.useState([]);
-  const [demosLoaded, setDemosLoaded] = React.useState(false);
+
+  // UAT Demo Onboarding state (enabled strictly when backend LPMS_SHOW_DEMO_ACCOUNTS=1)
+  const initialDemo = getCachedDemoConfig();
+  const [demoConfig, setDemoConfig] = React.useState(initialDemo);
+  const [demoLoaded, setDemoLoaded] = React.useState(Boolean(initialDemo));
+  const [uatCompleted, setUatCompleted] = React.useState(false);
+  const [revealAnimated, setRevealAnimated] = React.useState(false);
+  const [autoTarget, setAutoTarget] = React.useState(null); // { id, label, account }
+  const [typingStage, setTypingStage] = React.useState(null); // 'preparing' | 'email' | 'password' | 'clicking' | 'submitting' | null
+
   const passwordRef = React.useRef(null);
+  const emailRef = React.useRef(null);
+  const performLoginRef = React.useRef(null);
+
   // The browser's saved login (e.g. an old ovpaa@… entry) must not fill the
   // form by itself after signing out. The fields stay read-only until the user
   // focuses one, which browsers don't autofill into; the email field is focused
   // a moment after the page loads, once the browser's autofill pass is over.
-  const emailRef = React.useRef(null);
   const [locked, setLocked] = React.useState(true);
   const unlock = () => setLocked(false);
+
+  // Load demo/UAT flag from backend once
   React.useEffect(() => {
-    const t = setTimeout(() => { const el = linkEmail ? passwordRef.current : emailRef.current; if (el) el.focus(); }, 300);
-    return () => clearTimeout(t);
+    let cancelled = false;
+    fetchDemoConfig().then((cfg) => {
+      if (!cancelled) {
+        setDemoConfig(cfg);
+        setDemoLoaded(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const toggleDemos = async () => {
-    const nextOpen = !showDemos;
-    setShowDemos(nextOpen);
-    if (nextOpen) await loadDemos();
-  };
-  // Fetched every time the list is opened, so a server that was restarting (or
-  // a database that was just reset) doesn't leave it stuck on "none".
-  const [demosError, setDemosError] = React.useState(false);
-  const loadDemos = async () => {
-    setDemosError(false);
-    try {
-      const res = await AuthAPI.demoAccounts();
-      setDemoAccounts(Array.isArray(res?.accounts) ? res.accounts : []);
-    } catch {
-      setDemoAccounts([]);
-      setDemosError(true);
-    } finally {
-      setDemosLoaded(true);
-    }
-  };
+  const roleOptions = React.useMemo(
+    () => buildUatRoleOptions(demoConfig?.accounts || []),
+    [demoConfig]
+  );
 
-  if (loading) return <FullPageSpinner />;
+  const shouldShowUatOnboarding = Boolean(
+    demoLoaded &&
+    demoConfig?.demoMode &&
+    roleOptions.length > 0 &&
+    !linkEmail &&
+    !uatCompleted
+  );
 
-  if (otherUser) return <FullPageSpinner />;
-
-  if (user && !chooseFrom && !busy) {
-    if (user.must_change_password) return <Navigate to="/change-password" replace />;
-    return <Navigate to={safeNext(next, user.roles) || homeFor(activeRole)} replace />;
-  }
+  // Focus email/password automatically only when on the normal manual Login view (not during UAT wizard or auto-typing)
+  React.useEffect(() => {
+    if (loading || !demoLoaded || shouldShowUatOnboarding || autoTarget) return undefined;
+    const t = setTimeout(() => {
+      const el = linkEmail ? passwordRef.current : emailRef.current;
+      if (el) el.focus();
+    }, 300);
+    return () => clearTimeout(t);
+  }, [loading, demoLoaded, shouldShowUatOnboarding, autoTarget, linkEmail]);
 
   const continueAs = async (role) => {
     setBusyRole(role);
@@ -176,11 +205,15 @@ const Login = () => {
       } else if (roles.length === 1) {
         navigate(homeFor(roles[0]), { replace: true });
       } else if (roles.length > 1) {
+        // Stop auto-login flow here so dual-role accounts (e.g. Program Head/Instructor,
+        // Dean/Instructor) manually choose which role to continue as.
+        setTypingStage(null);
         setChooseFrom(roles);
       } else {
         navigate(homeFor(u?.activeRole), { replace: true });
       }
     } catch (err) {
+      setTypingStage(null);
       setPassword('');
       setError(err.status ? err.message : 'Could not reach the server. Check your connection and try again.');
       if (err.status === 400 && /email/i.test(err.message)) setEmailError(err.message);
@@ -189,157 +222,245 @@ const Login = () => {
     }
   };
 
+  performLoginRef.current = performLogin;
+
+  // Character-by-character auto-typing & auto-sign-in after completing UAT onboarding
+  React.useEffect(() => {
+    if (!uatCompleted || !autoTarget?.account) return undefined;
+
+    let cancelled = false;
+    const timers = [];
+    const wait = (ms) =>
+      new Promise((resolve) => {
+        const id = setTimeout(resolve, ms);
+        timers.push(id);
+      });
+
+    const targetEmail = String(autoTarget.account.email || '');
+    const targetPassword = String(autoTarget.account.demo_password || autoTarget.account.password || '');
+
+    const runSequence = async () => {
+      setLocked(false);
+      setEmail('');
+      setPassword('');
+      setEmailError(null);
+      setError(null);
+      setTypingStage('preparing');
+
+      // Let the login split card entrance animation settle so the user clearly sees the page
+      await wait(440);
+      if (cancelled) return;
+
+      // Type email character-by-character (~24ms/char)
+      setTypingStage('email');
+      for (let i = 1; i <= targetEmail.length; i += 1) {
+        if (cancelled) return;
+        setEmail(targetEmail.slice(0, i));
+        await wait(24);
+      }
+
+      await wait(140);
+      if (cancelled) return;
+
+      // Type password character-by-character (~34ms/char)
+      setTypingStage('password');
+      for (let i = 1; i <= targetPassword.length; i += 1) {
+        if (cancelled) return;
+        setPassword(targetPassword.slice(0, i));
+        await wait(34);
+      }
+
+      await wait(200);
+      if (cancelled) return;
+
+      // Brief visual press on the Sign In button before submitting
+      setTypingStage('clicking');
+      await wait(190);
+      if (cancelled) return;
+
+      setTypingStage('submitting');
+      if (performLoginRef.current) {
+        await performLoginRef.current(targetEmail, targetPassword);
+      }
+    };
+
+    runSequence();
+
+    return () => {
+      cancelled = true;
+      timers.forEach((id) => clearTimeout(id));
+    };
+  }, [uatCompleted, autoTarget]);
+
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || (typingStage && typingStage !== 'submitting')) return;
     await performLogin(email, password);
   };
 
-  const onQuickFill = (acc) => {
-    setEmail(acc.email || '');
-    setPassword(acc.demo_password || acc.password || '');
+  const handleUatComplete = (selectedOption) => {
+    setAutoTarget(selectedOption);
+    setRevealAnimated(true);
+    setUatCompleted(true);
+  };
+
+  const handleReturnToRolePicker = () => {
+    setAutoTarget(null);
+    setTypingStage(null);
+    setRevealAnimated(false);
+    setUatCompleted(false);
+    setEmail('');
+    setPassword('');
     setEmailError(null);
     setError(null);
   };
 
+  if (loading || otherUser || (!demoLoaded && !linkEmail)) return <FullPageSpinner />;
+
+  if (user && !chooseFrom && !busy) {
+    if (user.must_change_password) return <Navigate to="/change-password" replace />;
+    return <Navigate to={safeNext(next, user.roles) || homeFor(activeRole)} replace />;
+  }
+
   if (chooseFrom) return <ContinueAs roles={chooseFrom} onPick={continueAs} busyRole={busyRole} />;
 
+  if (shouldShowUatOnboarding) {
+    return <UatOnboarding roleOptions={roleOptions} onComplete={handleUatComplete} />;
+  }
+
+  const isAutoInProgress = Boolean(autoTarget && typingStage);
+
   return (
-    <div className={cx('lpms-auth-scope', styles.screen)}>
-      <div className={styles.card}>
-        <Brand />
-        {switchedFrom && (
-          <div role="status" style={{ margin: '0 0 14px', padding: '10px 12px', background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, color: '#1E3A8A', fontSize: 13, lineHeight: 1.45 }}>
-            {switchedFrom} was signed out on this browser. Sign in as <strong>{linkEmail}</strong>.
-          </div>
-        )}
-        <form className={styles.form} onSubmit={onSubmit} noValidate autoComplete="off">
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="login-email">Email</label>
-            <input
-              id="login-email"
-              className={cx(styles.input, emailError && styles.inputInvalid)}
-              ref={emailRef}
-              type="email"
-              name="lpms-login-email"
-              autoComplete="off"
-              readOnly={locked}
-              onFocus={unlock}
-              placeholder={`name@${ALLOWED_EMAIL_DOMAIN}`}
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (emailError) setEmailError(null);
-              }}
-              onBlur={() => setEmail((v) => completeEmail(v))}
-              aria-invalid={!!emailError}
-              aria-describedby={emailError ? 'login-email-error' : 'login-email-help'}
-            />
-            {emailError ? (
-              <span id="login-email-error" className={styles.fieldError}>{emailError}</span>
-            ) : (
-              <span id="login-email-help" className={styles.help}>
-                Use your UNC email (@{ALLOWED_EMAIL_DOMAIN}).
-              </span>
+    <AuthSplitLayout
+      scopeClass="lpms-auth-scope"
+      rightAriaLabel="Sign In Form"
+      animateReveal={revealAnimated}
+    >
+      <Brand />
+
+      {isAutoInProgress && (
+        <div role="status" className={styles.autoLoginBanner}>
+          <span className={styles.autoLoginDot} aria-hidden="true" />
+          <span>
+            Logging in as <strong>{autoTarget.label}</strong>…
+          </span>
+        </div>
+      )}
+
+      {switchedFrom && (
+        <div role="status" className={styles.infoBanner}>
+          {switchedFrom} was signed out on this browser. Sign in as <strong>{linkEmail}</strong>.
+        </div>
+      )}
+
+      <form className={styles.form} onSubmit={onSubmit} noValidate autoComplete="off">
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="login-email">Email</label>
+          <input
+            id="login-email"
+            className={cx(
+              styles.input,
+              emailError && styles.inputInvalid,
+              typingStage === 'email' && styles.autoTypingActive
             )}
-          </div>
-
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="login-password">Password</label>
-            <div className={styles.inputWrap}>
-              <input
-                id="login-password"
-                ref={passwordRef}
-                className={cx(styles.input, styles.inputWithToggle)}
-                type={showPassword ? 'text' : 'password'}
-                name="lpms-login-password"
-                autoComplete="new-password"
-                readOnly={locked}
-                onFocus={unlock}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <button
-                type="button"
-                className={styles.toggle}
-                onClick={() => setShowPassword((s) => !s)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                aria-pressed={showPassword}
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          </div>
-
-          {error && (
-            <div className={styles.alert} role="alert">
-              <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <button type="submit" className={cx(styles.btn, styles.btnPrimary)} disabled={busy}>
-            {busy ? (
-              <>
-                <ShimmerProgressBar inline label="Signing in…" />
-                Signing in…
-              </>
-            ) : (
-              'Sign in'
-            )}
-          </button>
-        </form>
-
-        <button type="button" className={styles.linkBtn} onClick={() => navigate('/forgot-password')}>
-          Forgot password?
-        </button>
-
-        {/* Subtle collapsible QA helper — hidden by default so authentic Login card is untouched */}
-        <div className={styles.demoFooter}>
-          <button
-            type="button"
-            className={styles.demoToggle}
-            onClick={toggleDemos}
-            aria-expanded={showDemos}
-          >
-            <span>Demo accounts</span>
-            <ChevronDown
-              size={13}
-              style={{ transform: showDemos ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }}
-            />
-          </button>
-
-          {showDemos && (
-            <div className={styles.demoDrawer}>
-              <div className={styles.demoHint}>Click a seeded account to fill credentials</div>
-              <div className={styles.demoList}>
-                {demoAccounts.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    className={styles.demoItem}
-                    onClick={() => onQuickFill(acc)}
-                  >
-                    <span className={styles.demoRole}>
-                      {Array.isArray(acc.roles) && acc.roles.length > 0 ? acc.roles.join(' / ') : acc.role}
-                    </span>
-                    <span className={styles.demoEmail}>{acc.email}</span>
-                  </button>
-                ))}
-                {demosLoaded && demoAccounts.length === 0 && (
-                  <div className={styles.demoHint}>
-                    {demosError
-                      ? 'Could not reach the server. Make sure it is running, then '
-                      : 'No demo accounts in the database. Run npm run db:reset (or npm run demo:passwords), then '}
-                    <button type="button" onClick={loadDemos} style={{ background: 'none', border: 'none', padding: 0, color: '#2563EB', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>try again</button>.
-                  </div>
-                )}
-              </div>
-            </div>
+            ref={emailRef}
+            type="email"
+            name="lpms-login-email"
+            autoComplete="off"
+            readOnly={locked || isAutoInProgress}
+            onFocus={unlock}
+            placeholder={`name@${ALLOWED_EMAIL_DOMAIN}`}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (emailError) setEmailError(null);
+            }}
+            onBlur={() => setEmail((v) => completeEmail(v))}
+            aria-invalid={!!emailError}
+            aria-describedby={emailError ? 'login-email-error' : 'login-email-help'}
+          />
+          {emailError ? (
+            <span id="login-email-error" className={styles.fieldError}>{emailError}</span>
+          ) : (
+            <span id="login-email-help" className={styles.help}>
+              Use your UNC email (@{ALLOWED_EMAIL_DOMAIN}).
+            </span>
           )}
         </div>
+
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="login-password">Password</label>
+          <div className={styles.inputWrap}>
+            <input
+              id="login-password"
+              ref={passwordRef}
+              className={cx(
+                styles.input,
+                styles.inputWithToggle,
+                typingStage === 'password' && styles.autoTypingActive
+              )}
+              type={showPassword ? 'text' : 'password'}
+              name="lpms-login-password"
+              placeholder="••••••••"
+              autoComplete="new-password"
+              readOnly={locked || isAutoInProgress}
+              onFocus={unlock}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              className={styles.toggle}
+              onClick={() => setShowPassword((s) => !s)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              disabled={isAutoInProgress}
+            >
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className={styles.alert} role="alert">
+            <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          className={cx(
+            styles.btn,
+            styles.btnPrimary,
+            typingStage === 'clicking' && styles.btnAutoClick
+          )}
+          disabled={busy}
+        >
+          {busy ? (
+            <>
+              <ShimmerProgressBar inline label="Signing in…" />
+              Signing in…
+            </>
+          ) : (
+            'Sign In'
+          )}
+        </button>
+      </form>
+
+      <div className={styles.loginLinks}>
+        {!isAutoInProgress && (
+          <button type="button" className={styles.linkBtn} onClick={() => navigate('/forgot-password')}>
+            Forgot password?
+          </button>
+        )}
+        {!isAutoInProgress && demoConfig?.demoMode && roleOptions.length > 0 && error && (
+          <button type="button" className={styles.linkBtn} onClick={handleReturnToRolePicker}>
+            Back to role selection
+          </button>
+        )}
       </div>
-    </div>
+    </AuthSplitLayout>
   );
 };
 

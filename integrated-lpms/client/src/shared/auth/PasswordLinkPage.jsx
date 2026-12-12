@@ -4,6 +4,7 @@ import { AlertCircle } from 'react-feather';
 import { AuthAPI } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { homeFor, newPasswordChecks } from './authRules.js';
+import AuthSplitLayout from './AuthSplitLayout.jsx';
 import { Brand, ContinueAs, FullPageSpinner } from './Login.jsx';
 import { PasswordField, PasswordChecklist } from './PasswordFields.jsx';
 import styles from './Login.module.sass';
@@ -77,22 +78,20 @@ const PasswordLinkPage = ({ mode = 'invite' }) => {
 
   if (gone) {
     return (
-      <div className={styles.screen}>
-        <div className={styles.card}>
-          <Brand />
-          <div className={styles.alert} role="alert">
-            <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>{gone}</span>
-          </div>
-          <button
-            type="button"
-            className={cx(styles.btn, styles.btnPrimary)}
-            onClick={() => navigate(mode === 'reset' ? '/forgot-password' : '/login', { replace: true })}
-          >
-            {mode === 'reset' ? 'Forgot password' : 'Go to login'}
-          </button>
+      <AuthSplitLayout rightAriaLabel={mode === 'reset' ? 'Reset Link Expired' : 'Invitation Link Expired'}>
+        <Brand />
+        <div className={styles.alert} role="alert">
+          <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>{gone}</span>
         </div>
-      </div>
+        <button
+          type="button"
+          className={cx(styles.btn, styles.btnPrimary)}
+          onClick={() => navigate(mode === 'reset' ? '/forgot-password' : '/login', { replace: true })}
+        >
+          {mode === 'reset' ? 'Forgot password' : 'Go to login'}
+        </button>
+      </AuthSplitLayout>
     );
   }
 
@@ -136,116 +135,114 @@ const PasswordLinkPage = ({ mode = 'invite' }) => {
   const toggle = () => setShow((s) => !s);
 
   return (
-    <div className={styles.screen}>
-      <div className={styles.card}>
-        <Brand />
-        {someoneElse ? (
-          <div className={styles.notice} role="alert">
-            <span>
-              You&apos;re signed in as <strong>{user.display_name}</strong>. Continue to{' '}
-              {mode === 'invite' ? 'set a password' : 'reset the password'} for{' '}
-              <strong>{info.display_name || info.email}</strong>? You&apos;ll be signed out of{' '}
-              {firstName(user.display_name)}&apos;s account.
-            </span>
-            <div className={styles.noticeActions}>
-              <button
-                type="button"
-                className={cx(styles.btn, styles.btnPrimary)}
-                disabled={switching}
-                onClick={async () => {
-                  setSwitching(true);
-                  try {
-                    // Sign the current person out but stay here, so this link can be used.
-                    await logout({ redirectTo: null });
-                  } finally {
-                    setSwitching(false);
-                  }
-                }}
-              >
-                {switching ? 'Signing out…' : 'Continue'}
-              </button>
-              <button
-                type="button"
-                className={cx(styles.btn, styles.btnSecondary)}
-                disabled={switching}
-                onClick={() => navigate(homeFor(activeRole), { replace: true })}
-              >
-                Cancel
-              </button>
-            </div>
+    <AuthSplitLayout rightAriaLabel={mode === 'invite' ? 'Account Setup Form' : 'Reset Password Form'}>
+      <Brand />
+      {someoneElse ? (
+        <div className={styles.notice} role="alert">
+          <span>
+            You&apos;re signed in as <strong>{user.display_name}</strong>. Continue to{' '}
+            {mode === 'invite' ? 'set a password' : 'reset the password'} for{' '}
+            <strong>{info.display_name || info.email}</strong>? You&apos;ll be signed out of{' '}
+            {firstName(user.display_name)}&apos;s account.
+          </span>
+          <div className={styles.noticeActions}>
+            <button
+              type="button"
+              className={cx(styles.btn, styles.btnPrimary)}
+              disabled={switching}
+              onClick={async () => {
+                setSwitching(true);
+                try {
+                  // Sign the current person out but stay here, so this link can be used.
+                  await logout({ redirectTo: null });
+                } finally {
+                  setSwitching(false);
+                }
+              }}
+            >
+              {switching ? 'Signing out…' : 'Continue'}
+            </button>
+            <button
+              type="button"
+              className={cx(styles.btn, styles.btnSecondary)}
+              disabled={switching}
+              onClick={() => navigate(homeFor(activeRole), { replace: true })}
+            >
+              Cancel
+            </button>
           </div>
-        ) : (
-          <>
-            <div>
-              <h2 className={styles.title}>
-                {mode === 'invite'
-                  ? `Welcome, ${info.display_name || info.name || info.email}`
-                  : 'Choose a new password'}
-              </h2>
-              {mode === 'invite' && (
-                <p className={styles.lead}>Choose a password to finish setting up your LPMS account.</p>
-              )}
+        </div>
+      ) : (
+        <>
+          <div className={styles.pageIntro}>
+            <h2 className={styles.title}>
+              {mode === 'invite'
+                ? `Welcome, ${info.display_name || info.name || info.email}`
+                : 'Choose a new password'}
+            </h2>
+            {mode === 'invite' && (
+              <p className={styles.lead}>Choose a password to finish setting up your LPMS account.</p>
+            )}
+          </div>
+
+          {info.email && (
+            <div className={styles.field}>
+              <span className={styles.label}>Email</span>
+              <div className={styles.readonly}>{info.email}</div>
             </div>
+          )}
 
-            {info.email && (
-              <div className={styles.field}>
-                <span className={styles.label}>Email</span>
-                <div className={styles.readonly}>{info.email}</div>
+          {mode === 'invite' && Array.isArray(info.roles) && info.roles.length > 0 && (
+            <div className={styles.field}>
+              <span className={styles.label}>Your access</span>
+              <div className={styles.chips}>
+                {info.roles.map((r) => (
+                  <span key={r} className={styles.chip}>{r}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form className={styles.form} onSubmit={onSubmit} noValidate>
+            <PasswordField
+              id="pl-new"
+              label="New password"
+              value={next}
+              onChange={setNext}
+              autoComplete="new-password"
+              autoFocus
+              show={show}
+              onToggle={toggle}
+            />
+            <PasswordField
+              id="pl-confirm"
+              label="Confirm new password"
+              value={confirm}
+              onChange={setConfirm}
+              autoComplete="new-password"
+              show={show}
+              onToggle={toggle}
+            />
+            <PasswordChecklist checks={checks} emailClash={emailClash} />
+            {error && (
+              <div className={styles.alert} role="alert">
+                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>{error}</span>
               </div>
             )}
-
-            {mode === 'invite' && Array.isArray(info.roles) && info.roles.length > 0 && (
-              <div className={styles.field}>
-                <span className={styles.label}>Your access</span>
-                <div className={styles.chips}>
-                  {info.roles.map((r) => (
-                    <span key={r} className={styles.chip}>{r}</span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <form className={styles.form} onSubmit={onSubmit} noValidate>
-              <PasswordField
-                id="pl-new"
-                label="New password"
-                value={next}
-                onChange={setNext}
-                autoComplete="new-password"
-                autoFocus
-                show={show}
-                onToggle={toggle}
-              />
-              <PasswordField
-                id="pl-confirm"
-                label="Confirm new password"
-                value={confirm}
-                onChange={setConfirm}
-                autoComplete="new-password"
-                show={show}
-                onToggle={toggle}
-              />
-              <PasswordChecklist checks={checks} emailClash={emailClash} />
-              {error && (
-                <div className={styles.alert} role="alert">
-                  <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span>{error}</span>
-                </div>
-              )}
-              <button type="submit" className={cx(styles.btn, styles.btnPrimary)} disabled={!valid || busy}>
-                {busy
-                  ? mode === 'invite'
-                    ? 'Setting password…'
-                    : 'Saving…'
-                  : mode === 'invite'
-                    ? 'Set password'
-                    : 'Save new password'}
-              </button>
-            </form>
-          </>
-        )}
-      </div>
-    </div>
+            <button type="submit" className={cx(styles.btn, styles.btnPrimary)} disabled={!valid || busy}>
+              {busy
+                ? mode === 'invite'
+                  ? 'Setting password…'
+                  : 'Saving…'
+                : mode === 'invite'
+                  ? 'Set password'
+                  : 'Save new password'}
+            </button>
+          </form>
+        </>
+      )}
+    </AuthSplitLayout>
   );
 };
 

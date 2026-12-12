@@ -16,6 +16,7 @@ import { initialsOf } from "../../../shared/initials.js";
 
 import TLAForm from "./TLAForm.jsx";
 import ReferenceForm from "./ReferenceForm.jsx";
+import { WeeklyColumnSkeleton, WeeklyPlannerSkeleton } from "../components/LoadingSkeleton.jsx";
 
 const formatApproverRoleLabel = (rawRole) => {
     const map = {
@@ -204,12 +205,13 @@ const TopicSubForm = forwardRef(({
     previousWeekFrontendTopics,
     onTopicsChangeForWeek,
     onOpenAiSuggest,
-    isSingleColumn = false
+    isSingleColumn = false,
+    onLoadingChange
 }, ref) => {
     const [availableTopics, setAvailableTopics] = useState([]);
     const [selectedTopics, setSelectedTopics] = useState([]);
     const [previousWeekTopics, setPreviousWeekTopics] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(iloId));
     const [reviewComments, setReviewComments] = useState([]);
     const [whitelistVersion, setWhitelistVersion] = useState(0);
     const [savedVersion, setSavedVersion] = useState(0);
@@ -233,9 +235,14 @@ const TopicSubForm = forwardRef(({
     }, [onTopicsChangeForWeek, iloId, isOrientation]);
 
     useEffect(() => {
-        if (!iloId) return;
+        if (!iloId) {
+            setLoading(false);
+            if (onLoadingChange) onLoadingChange(false);
+            return;
+        }
         let mounted = true;
         setLoading(true);
+        if (onLoadingChange) onLoadingChange(true);
         initialTopicsStateRef.current = null;
         initialCommentsStateRef.current = null;
         initialOpenCommentIdsRef.current = new Set();
@@ -307,7 +314,10 @@ const TopicSubForm = forwardRef(({
             } catch (err) {
                 console.error("Failed to load initial topics configurations:", err);
             } finally {
-                if (mounted) setLoading(false);
+                if (mounted) {
+                    setLoading(false);
+                    if (onLoadingChange) onLoadingChange(false);
+                }
             }
         }
 
@@ -722,7 +732,7 @@ const TopicSubForm = forwardRef(({
         clearSearch: () => setClearSearchSignal(s => s + 1)
     }));
 
-    if (loading) return <div style={{padding: '20px 20px 100px 20px', color: '#666'}}>Loading Core Subjects Topology...</div>;
+    if (loading) return <WeeklyColumnSkeleton kind="topics" label="Loading weekly topics..." />;
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
@@ -1132,22 +1142,27 @@ const TopicForm = () => {
     }, [columnValidations, columnsMissingContentChanges, hasUnsavedChanges, isSaving]);
 
     const [isInitialLoading, setIsInitialLoading] = useState(true);
-    const [isWeekSwitching, setIsWeekSwitching] = useState(false);
-    const weekSwitchTimerRef = useRef(null);
-    const isFormLoading = isInitialLoading || isWeekSwitching;
+    const [columnsLoading, setColumnsLoading] = useState({
+        topics: true,
+        tlas: true,
+        references: true
+    });
 
-    useEffect(() => {
-        return () => {
-            if (weekSwitchTimerRef.current) clearTimeout(weekSwitchTimerRef.current);
-        };
+    const handleTopicLoadingChange = useCallback((isColLoading) => {
+        setColumnsLoading(prev => (prev.topics === isColLoading ? prev : { ...prev, topics: isColLoading }));
+    }, []);
+    const handleTlaLoadingChange = useCallback((isColLoading) => {
+        setColumnsLoading(prev => (prev.tlas === isColLoading ? prev : { ...prev, tlas: isColLoading }));
+    }, []);
+    const handleRefLoadingChange = useCallback((isColLoading) => {
+        setColumnsLoading(prev => (prev.references === isColLoading ? prev : { ...prev, references: isColLoading }));
     }, []);
 
+    // Keep all 3 columns synchronized under a single skeleton until context + all 3 columns finish fetching
+    const isFormLoading = isInitialLoading || columnsLoading.topics || columnsLoading.tlas || columnsLoading.references;
+
     const triggerWeekSwitchLoading = useCallback(() => {
-        setIsWeekSwitching(true);
-        if (weekSwitchTimerRef.current) clearTimeout(weekSwitchTimerRef.current);
-        weekSwitchTimerRef.current = setTimeout(() => {
-            setIsWeekSwitching(false);
-        }, 150);
+        setColumnsLoading({ topics: true, tlas: true, references: true });
     }, []);
 
     useEffect(() => {
@@ -1157,9 +1172,11 @@ const TopicForm = () => {
     useEffect(() => {
         let mounted = true;
         setIsInitialLoading(true);
+        setColumnsLoading({ topics: true, tlas: true, references: true });
 
         if (!iloId) {
             setIsInitialLoading(false);
+            setColumnsLoading({ topics: false, tlas: false, references: false });
             return () => {
                 mounted = false;
             };
@@ -1989,6 +2006,7 @@ const TopicForm = () => {
                         isSaveDisabled={isSaveDisabled}
                         saveDisabledReason={saveDisabledReason}
                         blockedUnpinStep={blockedUnpinStep}
+                        isContextLoading={isInitialLoading}
                     />
 
                     <div className={styles.mainCont} style={{ position: 'relative', flex: 1, minHeight: 0, height: 'auto' }}>
@@ -1999,7 +2017,10 @@ const TopicForm = () => {
                             aria-label="Loading weekly content form"
                             aria-hidden={!isFormLoading}
                         >
-                            <div className={styles.formLoadingSpinner}></div>
+                            <WeeklyPlannerSkeleton
+                                pinnedSteps={pinnedSteps}
+                                showReviewSidebar={status === 'returned' && isCommentsOpen}
+                            />
                         </div>
 
                         {/* -------------------- 3-Column Pinned Sub-Forms Wrapper -------------------- */}
@@ -2038,6 +2059,7 @@ const TopicForm = () => {
                                             onTopicsChangeForWeek={handleTopicsChangeForWeek}
                                             onOpenAiSuggest={handleOpenAiSuggest}
                                             isSingleColumn={pinnedSteps.filter(Boolean).length === 1}
+                                            onLoadingChange={handleTopicLoadingChange}
                                         />
                                     </div>
 
@@ -2063,6 +2085,7 @@ const TopicForm = () => {
                                             isSingleColumn={pinnedSteps.filter(Boolean).length === 1}
                                             courseHasLab={courseHasLab}
                                             hasLoadedCourseMeta={hasLoadedCourseMeta}
+                                            onLoadingChange={handleTlaLoadingChange}
                                         />
                                     </div>
 
@@ -2084,6 +2107,7 @@ const TopicForm = () => {
                                             pcOfferingId={weekContext.pc_offering_id}
                                             onCommentsChange={handleRefCommentsChange}
                                             onValidationStateChange={handleRefValidationChange}
+                                            onLoadingChange={handleRefLoadingChange}
                                         />
                                     </div>
                                 </div>

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Inbox, Search } from "react-feather";
 import { stripOutcomeBrackets } from '../../../shared/outcomeText.js';
 import covStyles from '../styles/ILOs.module.sass';
+import { CourseCoverageBoardSkeleton } from './LoadingSkeleton.jsx';
 
 const CalendarIcon = () => (
     <svg className={`${covStyles.icon} ${covStyles.iconXs}`} viewBox="0 0 24 24" aria-hidden="true">
@@ -31,7 +32,7 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
     const navigate = useNavigate();
     const [iloData, setIloData] = useState({ course: null, courseOutcomes: [], ilos: [] });
     const [validationData, setValidationData] = useState(null);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(offeringID && revisionNum));
     const [error, setError] = useState(null);
     const [commentCounts, setCommentCounts] = useState({});
     const [weekCommentBreakdown, setWeekCommentBreakdown] = useState({});
@@ -305,7 +306,11 @@ const ILOs = ({ offeringID, revisionNum, status, styles, fetchJson }) => {
     }, [iloData, validationData, status]);
 
     if (loading) {
-        return <div className={styles.loadingContainer}>Loading ILOs...</div>;
+        return (
+            <section className={covStyles.plannerRoot}>
+                <CourseCoverageBoardSkeleton cards={3} />
+            </section>
+        );
     }
 
     if (error) {
