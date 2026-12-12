@@ -5,13 +5,15 @@ import { statusPillStyle } from '../services/statusPolicy.js';
 import { displayName } from '../utils/nameCase.js';
 import RowActionsMenu from './RowActionsMenu.jsx';
 import AccessChip, { AccessLegend, inviteRowAction } from './AccessChip.jsx';
+import { Loading, SkeletonRows } from './LoadingSkeleton.jsx';
 import dt, { TwoLine, EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
-const DepartmentsTable = ({ departments = [], onEdit, onArchive, onInvite, invitingId = null }) => {
+const DepartmentsTable = ({ departments = [], onEdit, onArchive, onInvite, invitingId = null, loading = false }) => {
   const fit = useTableFit();
   return (
     <div className={`${styles['table-container']} ${dt.card}`}>
-      <table ref={fit} className={dt.table}>
+      {loading && <Loading label="Loading departments…" />}
+      <table ref={fit} aria-busy={loading || undefined} className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
             <th className={dt.cMain}>NAME</th>
@@ -23,7 +25,8 @@ const DepartmentsTable = ({ departments = [], onEdit, onArchive, onInvite, invit
           </tr>
         </thead>
         <tbody>
-          {departments.map((d) => {
+          {loading && <SkeletonRows rows={6} cols={['two', 'text', 'two', 'mark', 'mark', 'actions']} classes={[dt.cMain, dt.cCode, dt.cHead, dt.cStatus, dt.cAccess, dt.cActions]} />}
+          {!loading && departments.map((d) => {
             const status = d.status || 'Active';
             const busy = invitingId === d.id;
             // A Dean with an email but no account yet can be given one; a Dean who hasn't signed in can get a new temporary password.
@@ -59,7 +62,7 @@ const DepartmentsTable = ({ departments = [], onEdit, onArchive, onInvite, invit
               </tr>
             );
           })}
-          {departments.length === 0 && <EmptyTable colSpan={8}>No departments match the search.</EmptyTable>}
+          {!loading && departments.length === 0 && <EmptyTable colSpan={8}>No departments match the search.</EmptyTable>}
         </tbody>
       </table>
     </div>

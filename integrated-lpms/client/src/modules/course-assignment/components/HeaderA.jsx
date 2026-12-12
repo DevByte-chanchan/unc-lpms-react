@@ -17,6 +17,7 @@ import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronDown, Check, Bell } from 'react-feather'
 import { useCurrentUser } from '../services/currentUser.jsx'
+import { Bone, Loading } from './LoadingSkeleton.jsx'
 import { homeFor, ROLE_DESCRIPTIONS } from '../services/roles.js'
 import { NotificationsAPI } from '../services/api.js'
 import { resolveTarget } from '../services/notificationTarget.js'
@@ -188,7 +189,20 @@ const NotificationBell = () => {
                     </div>
                     <div className={styles.bellList}>
                         {error && <div className={styles.bellError}>{error}</div>}
-                        {!error && items === null && <div className={styles.bellEmpty}>Loading…</div>}
+                        {!error && items === null && (
+                            <Loading label="Loading notifications…">
+                                {[0, 1, 2].map((i) => (
+                                    <div key={i} className={styles.item} aria-hidden="true" style={{ cursor: 'default' }}>
+                                        <Bone w={8} h={8} round style={{ marginTop: 6, flex: '0 0 auto' }} />
+                                        <span className={styles.itemText} style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
+                                            <Bone w={i === 1 ? '60%' : '75%'} h={13} />
+                                            <Bone w="90%" h={11} />
+                                            <Bone w={90} h={10} />
+                                        </span>
+                                    </div>
+                                ))}
+                            </Loading>
+                        )}
                         {!error && items && items.length === 0 && <div className={styles.bellEmpty}>No notifications yet</div>}
                         {!error && items && items.map((n) => {
                             const isUnread = !n.read_at

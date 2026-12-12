@@ -6,6 +6,7 @@ import { fetchJson, apiErrorMessage } from '../utils/api.js'
 import { toast } from '../utils/toast.jsx'
 import styles from '../styles/DueDateDialog.module.sass'
 import useDialogFocus from '../utils/useDialogFocus.js'
+import { Bone, Loading, ShimmerProgressBar } from './LoadingSkeleton.jsx'
 
 // The Program Head's window for this course's industry consultant: who is assigned, assign another, remove one.
 // The server allows it only for the head of a program that offers the course, and assigning only once the course has a
@@ -17,6 +18,9 @@ const ConsultantDialog = ({ open, onClose, courseCode, pcId, approved = false })
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The first load after opening: the window shows its fields as skeletons, not "Only this course's Program Head…",
+  // until the server has said whether this course is the viewer's.
+  const [opening, setOpening] = useState(true)
 
   const load = useCallback(async () => {
     setError('')
@@ -34,7 +38,13 @@ const ConsultantDialog = ({ open, onClose, courseCode, pcId, approved = false })
   const windowRef = useRef(null)
   useDialogFocus(windowRef, open)
 
-  useEffect(() => { if (open) { setPick(''); load() } }, [open, load])
+  useEffect(() => {
+    if (!open) return undefined
+    let live = true
+    setPick(''); setOpening(true)
+    load().finally(() => { if (live) setOpening(false) })
+    return () => { live = false }
+  }, [open, load])
 
   useEffect(() => {
     if (!open) return undefined
@@ -71,8 +81,16 @@ const ConsultantDialog = ({ open, onClose, courseCode, pcId, approved = false })
         </div>
 
         <div className={styles.body}>
-          {!course && !error && <div className={styles.hint}>Only this course's Program Head can assign its consultant.</div>}
-          {course && (
+          {opening && (
+            <Loading label="Loading the consultants…">
+              <div className={styles.field} aria-hidden="true"><Bone w={70} h={12} /><Bone w="60%" h={14} /></div>
+              <div className={styles.field} aria-hidden="true"><Bone w={110} h={12} />
+                <div style={{ display: 'flex', gap: 10 }}><Bone h={36} /><Bone w={80} h={36} /></div>
+              </div>
+            </Loading>
+          )}
+          {!opening && !course && !error && <div className={styles.hint}>Only this course's Program Head can assign its consultant.</div>}
+          {!opening && course && (
             <>
               <div className={styles.field}>
                 <div className={styles.label}>Assigned</div>
@@ -98,6 +116,7 @@ const ConsultantDialog = ({ open, onClose, courseCode, pcId, approved = false })
               </div>
             </>
           )}
+          {busy && <ShimmerProgressBar label="Saving" />}
           {error && <div role="alert" className={styles.error}>{error}</div>}
         </div>
       </div>

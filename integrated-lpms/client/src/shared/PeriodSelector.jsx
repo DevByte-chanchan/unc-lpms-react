@@ -28,6 +28,7 @@ import { manilaToday } from '../modules/course-assignment/services/termCalendar.
 import { showToast } from '../modules/course-assignment/services/appToast.js';
 import styles from './PeriodSelector.module.sass';
 import TermPicker, { TermStatus } from './TermPicker.jsx';
+import { Bone } from '../modules/course-assignment/components/LoadingSkeleton.jsx';
 
 const TERMS_PAGE = '/vpaa/academic-terms';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
@@ -59,6 +60,7 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false, variant = 'l
     isEarlyNextTerm,
     setCurrentPeriodId,
     openNextTerm,
+    periodsLoaded,
   } = usePeriod();
   const empty = !Array.isArray(periods) || periods.length === 0;
   const { activeRole } = useAuth() || {};
@@ -183,6 +185,23 @@ const PeriodSelector = ({ prominent = true, enableNextTerm = false, variant = 'l
       setOpeningNext(false);
     }
   };
+
+  // Terms not answered yet: a placeholder the size of the picker, not "No terms yet" (which is only true once loaded).
+  if (empty && !periodsLoaded) {
+    const pill = <Bone w={variant === 'compact' ? 236 : 200} h={variant === 'compact' ? 38 : 34} style={{ borderRadius: 8 }} />;
+    return (
+      <div className={styles.wrapper} role="status" aria-live="polite">
+        <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap' }}>Loading terms…</span>
+        {variant !== 'compact' && (
+          <span className={styles.label} style={prominent ? { fontWeight: 700, color: '#18191A' } : undefined} aria-hidden="true">
+            <Calendar size={prominent ? 16 : 14} color="#374151" aria-hidden="true" />
+            Current Term:
+          </span>
+        )}
+        {pill}
+      </div>
+    );
+  }
 
   const buttonLabel = empty
     ? (isVpaa ? 'No terms yet' : "No terms yet — the OVPAA hasn't added one")

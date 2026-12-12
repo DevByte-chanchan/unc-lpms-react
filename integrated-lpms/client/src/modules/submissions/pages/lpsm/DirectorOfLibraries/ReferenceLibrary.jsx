@@ -32,7 +32,7 @@ import cards from '../../../styles/CoursesTable.module.sass';
 
 import ImportPreviewModal from '../../../components/ImportPreviewModal.jsx';
 import { loadLibrary, loadReferenceTypes, setArchived, serverId } from '../../../utils/referenceStore.js';
-import { Bone } from '../../../components/LoadingSkeleton.jsx';
+import { Bone, Loading } from '../../../components/LoadingSkeleton.jsx';
 import { typeLabel, unavailableReason, getCatalogSettings, refreshCatalogSettings } from '../../../utils/referenceCatalog.js';
 import { healthSummary, healthIssues } from '../../../utils/referenceHealth.js';
 
@@ -133,15 +133,18 @@ const ReferenceLibrary = () => {
   const [editRef, setEditRef] = useState(null);
   // Instructors' requests for titles the library lacks (approver plan 4.4); ?requests=1 (a notification) opens them.
   const [searchParams, setSearchParams] = useSearchParams();
-  const [titleRequests, setTitleRequests] = useState([]);
+  // null until the first answer: the Requests window shows placeholders, not "No open requests", until then.
+  const [titleRequests, setTitleRequests] = useState(null);
+  const [titleRequestsError, setTitleRequestsError] = useState('');
   const [requestsOpen, setRequestsOpen] = useState(() => searchParams.get('requests') === '1');
   const [requestToAdd, setRequestToAdd] = useState(null);
   const requestPrefill = useMemo(() => (requestToAdd ? { title: requestToAdd.title, authors: requestToAdd.authors || '' } : null), [requestToAdd]);
   const loadRequests = React.useCallback(() => fetchJson('/api/title-requests')
-    .then(data => setTitleRequests(data?.requests || []))
-    .catch(() => setTitleRequests([])), []);
+    .then(data => { setTitleRequests(data?.requests || []); setTitleRequestsError(''); })
+    // A failed reload keeps the requests already shown; a failed first load says so in the window.
+    .catch(err => { setTitleRequests(prev => prev || []); setTitleRequestsError(apiErrorMessage(err, 'The title requests could not be loaded.')); }), []);
   useEffect(() => { loadRequests(); }, [loadRequests]);
-  const pendingRequests = titleRequests.filter(r => r.status === 'pending').length;
+  const pendingRequests = (titleRequests || []).filter(r => r.status === 'pending').length;
   const closeRequests = () => {
     setRequestsOpen(false);
     if (searchParams.get('requests')) setSearchParams(p => { const next = new URLSearchParams(p); next.delete('requests'); return next; }, { replace: true });
@@ -174,6 +177,8 @@ const ReferenceLibrary = () => {
   const [filtersOpen, setFiltersOpen] = useState(false);
   // References filed per course (server: /api/course-references). Sir wants them per course, not per department.
   const [courseTree, setCourseTree] = useState([]);
+  // true until the course tree has answered, so "No courses yet" does not flash while it loads.
+  const [treeLoading, setTreeLoading] = useState(true);
   const [openDept, setOpenDept] = useState('');
   const [openProgram, setOpenProgram] = useState('');
   const [filterCourse, setFilterCourse] = useState(null); // { id, code }
@@ -204,9 +209,12 @@ const ReferenceLibrary = () => {
 
   useEffect(() => { reload(); }, [reload]);
 
+  // treeError: the courses could not be loaded (said instead of "No courses yet").
+  const [treeError, setTreeError] = useState(false);
   const loadCourseTree = React.useCallback(() => fetchJson('/api/course-references/tree')
-    .then(data => setCourseTree(data.departments || []))
-    .catch(() => setCourseTree([])), []);
+    .then(data => { setCourseTree(data.departments || []); setTreeError(false); })
+    .catch(() => { setCourseTree([]); setTreeError(true); })
+    .finally(() => setTreeLoading(false)), []);
   useEffect(() => { loadCourseTree(); }, [loadCourseTree]);
   const allCourses = useMemo(() => {
     const byId = new Map();
@@ -630,7 +638,8 @@ const ReferenceLibrary = () => {
 
           <div className={styles.facetGroup}>
             <h3 className={styles.facetGroupTitle}>Department / Program / Course</h3>
-            {courseTree.length === 0 && <p className={styles.facetEmpty}>No courses yet</p>}
+            {treeLoading && <Loading label="Loading the courses…">{[78, 64, 70].map((w, i) => <Bone key={i} w={`${w}%`} h={28} style={{ margin: '4px 0' }} />)}</Loading>}
+            {!treeLoading && courseTree.length === 0 && <p className={styles.facetEmpty}>{treeError ? 'The courses could not be loaded' : 'No courses yet'}</p>}
             {courseTree.map(dept => (
               <React.Fragment key={dept.id}>
                 <button className={`${styles.facetOption} ${openDept === String(dept.id) ? styles.facetOptionActive : ''}`} type="button" aria-expanded={openDept === String(dept.id)}
@@ -660,26 +669,41 @@ const ReferenceLibrary = () => {
 
           <div className={styles.facetGroup}>
             <h3 className={styles.facetGroupTitle}>Reference type</h3>
+            {loadState.loading && <Loading label="Loading the filters…">{[70, 55, 62, 48].slice(0, 4).map((w, i) => <Bone key={i} w={`${w}%`} h={28} style={{ margin: '4px 0' }} />)}</Loading>}
             {facets.types.filter(item => item.count > 0 || filterType === item.value).map(item => <button key={item.value} className={`${styles.facetOption} ${filterType === item.value ? styles.facetOptionActive : ''}`} type="button" aria-pressed={filterType === item.value} onClick={() => setFilterType(current => current === item.value ? '' : item.value)}><span>{typeLabel(item.value)}</span><span className={styles.facetCount}>{item.count}</span></button>)}
           </div>
 
           <div className={styles.facetGroup}>
             <h3 className={styles.facetGroupTitle}>Publication year</h3>
+            {loadState.loading && <Loading label="Loading the filters…">{[70, 55, 62, 48].slice(0, 3).map((w, i) => <Bone key={i} w={`${w}%`} h={28} style={{ margin: '4px 0' }} />)}</Loading>}
             {/* An option with nothing under it narrows nothing: hidden unless it is the one selected. */}
             {facets.years.filter(item => item.count > 0 || filterYear === item.value).map(item => <button key={item.value} className={`${styles.facetOption} ${filterYear === item.value ? styles.facetOptionActive : ''}`} type="button" aria-pressed={filterYear === item.value} onClick={() => setFilterYear(current => current === item.value ? '' : item.value)}><span>{YEAR_LABELS[item.value]}</span><span className={styles.facetCount}>{item.count}</span></button>)}
           </div>
 
           <div className={styles.facetGroup}>
             <h3 className={styles.facetGroupTitle}>Record status</h3>
-            <button className={`${styles.facetOption} ${tab === 'active' && !recentOnly ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'active' && !recentOnly} onClick={() => chooseStatus('active')}><span>Active</span><span className={styles.facetCount}>{activeRefs.length}</span></button>
-            <button className={`${styles.facetOption} ${tab === 'active' && recentOnly ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'active' && recentOnly} onClick={() => chooseStatus('recent')}><span>Recent additions</span><span className={styles.facetCount}>{recentCount}</span></button>
+            <button className={`${styles.facetOption} ${tab === 'active' && !recentOnly ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'active' && !recentOnly} onClick={() => chooseStatus('active')}><span>Active</span><span className={styles.facetCount}>{loadState.loading ? <Bone w={14} h={10} style={{ display: 'inline-block' }} /> : activeRefs.length}</span></button>
+            <button className={`${styles.facetOption} ${tab === 'active' && recentOnly ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'active' && recentOnly} onClick={() => chooseStatus('recent')}><span>Recent additions</span><span className={styles.facetCount}>{loadState.loading ? <Bone w={14} h={10} style={{ display: 'inline-block' }} /> : recentCount}</span></button>
             {(archivedRefs.length > 0 || tab === 'archived') && <button className={`${styles.facetOption} ${tab === 'archived' ? styles.facetOptionActive : ''}`} type="button" aria-pressed={tab === 'archived'} onClick={() => chooseStatus('archived')}><span>Archived</span><span className={styles.facetCount}>{archivedRefs.length}</span></button>}
           </div>
         </aside>
 
         <section data-focus-inset className={styles.resultsPane} aria-label="Reference results">
           {layoutMode === 'courses' ? (
-            gridPrograms.length === 0 ? <p style={{ color: 'var(--ink-muted)' }}>{query.trim() ? 'No course matches the search.' : 'No course has a learning plan yet.'}</p> : (
+            treeLoading ? (
+              <Loading label="Loading the courses…">
+                <div className={styles.courseGrid}>
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <div key={i} className={styles.courseCard} aria-hidden="true" style={{ cursor: 'default' }}>
+                      <span className={styles.courseCardTop}><Bone w={72} h={18} /></span>
+                      <Bone w="80%" h={14} />
+                      <Bone w="45%" h={12} />
+                      <Bone w="65%" h={11} />
+                    </div>
+                  ))}
+                </div>
+              </Loading>
+            ) : gridPrograms.length === 0 ? <p style={{ color: treeError ? 'var(--danger)' : 'var(--ink-muted)' }} role={treeError ? 'alert' : undefined}>{treeError ? 'The courses could not be loaded. Reload the page to try again.' : query.trim() ? 'No course matches the search.' : 'No course has a learning plan yet.'}</p> : (
               <div className={styles.courseSections}>
                 <p className={styles.courseIntro}>Open a course to see its references.</p>
                 {gridPrograms.map(program => (
@@ -705,7 +729,8 @@ const ReferenceLibrary = () => {
             )
           ) : (<>
           <TableScrollRegion label="Reference Library" minWidth={0} className={`${styles.tableWrapper} app-table ${dt.card}`}>
-            <table ref={fit} className={dt.table}>
+            {loadState.loading && <Loading label="Loading the library…" />}
+            <table ref={fit} className={dt.table} aria-busy={loadState.loading || undefined}>
               <thead><tr>{REFERENCE_LIBRARY_COLUMNS.map(column => <SortableTh key={column.key} col={column} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={handleSort} />)}</tr></thead>
               <tbody ref={setTbodyEl}>
                 {pageResult.items.length > 0 ? pageResult.items.map(ref => (
@@ -725,15 +750,26 @@ const ReferenceLibrary = () => {
                 )) : loadState.loading ? (
                   Array.from({ length: 8 }, (_, row) => (
                     <tr key={`sk-${row}`} aria-hidden="true">
-                      {[90, 60, 50, 40].map((w, col) => <td key={col}><Bone w={`${w}%`} h={14} /></td>)}
+                      {[90, 60, 50, 40].map((w, col) => <td key={col} className={columnClass(['title', 'authors', 'type', 'year'][col])}><Bone w={`${w}%`} h={14} /></td>)}
                     </tr>
                   ))
+                ) : loadState.error ? (
+                  // Not loaded: the error (above the table) is the answer, not "No references in the library yet".
+                  <tr className={styles.emptyRow}>
+                    <td colSpan={4}>
+                      <div className={styles.emptyBlock} role="alert">
+                        <div className={styles.emptyTitle}>The library could not be loaded</div>
+                        <div className={styles.emptyHint}>{loadState.error}</div>
+                        <button type="button" className={`btn btn-secondary ${styles.emptyAction}`} onClick={() => { setLoadState({ loading: true, error: '' }); reload(); }}>Try again</button>
+                      </div>
+                    </td>
+                  </tr>
                 ) : (
                   <tr className={styles.emptyRow}>
                     <td colSpan={4}>
                       <div className={styles.emptyBlock}>
                         <BookOpen size={24} strokeWidth={1.6} aria-hidden="true" className={styles.emptyIcon} />
-                        <div className={styles.emptyTitle}>{hasDiscoveryCriteria ? 'No references match this search' : tab === 'archived' ? 'Nothing has been archived' : loadState.loading ? 'Loading the library…' : 'No references in the library yet'}</div>
+                        <div className={styles.emptyTitle}>{hasDiscoveryCriteria ? 'No references match this search' : tab === 'archived' ? 'Nothing has been archived' : 'No references in the library yet'}</div>
                         <div className={styles.emptyHint}>{hasDiscoveryCriteria ? 'Change the search or the filters.' : tab === 'archived' ? 'References you archive are kept here and can be restored later.' : 'Use Add to enter one reference, or many at once from a CSV file.'}</div>
                         {(appliedFilterCount > 0 || recentOnly) && (
                           <button type="button" className={`btn btn-secondary ${styles.emptyAction}`} onClick={resetDiscovery}>Reset filters</button>
@@ -747,7 +783,10 @@ const ReferenceLibrary = () => {
           </TableScrollRegion>
 
           <div className={styles.pagination}>
-            <span>Showing {pageResult.start}–{pageResult.end} of {pageResult.total}</span>
+            {/* Before the first answer there is no count to give: a placeholder, not "0 of 0". A reload keeps the counts. */}
+            {loadState.loading && pageResult.total === 0
+              ? <span role="status"><Bone w={120} h={12} style={{ display: 'inline-block', verticalAlign: 'middle' }} /></span>
+              : <span>Showing {pageResult.start}–{pageResult.end} of {pageResult.total}</span>}
             <div className={styles.paginationControls}>
               <button
                 className={styles.paginationBtn}
@@ -758,7 +797,9 @@ const ReferenceLibrary = () => {
               >
                 <ChevronLeft size={16} />
               </button>
-              <span>Page {pageResult.page} of {pageResult.pageCount}</span>
+              {loadState.loading && pageResult.total === 0
+                ? <Bone w={64} h={12} style={{ display: 'inline-block', verticalAlign: 'middle' }} />
+                : <span>Page {pageResult.page} of {pageResult.pageCount}</span>}
               <button
                 className={styles.paginationBtn}
                 type="button"
@@ -807,7 +848,9 @@ const ReferenceLibrary = () => {
               <section className={styles.previewCourses} aria-label="Courses">
                 <h3 className={styles.previewSectionTitle}>Courses</h3>
                 <div className={styles.courseLinks}>
-                  {previewCourses === null ? 'Loading…' : previewCourses.length === 0 ? <span className={styles.previewMuted}>Not filed under a course yet</span> : previewCourses.map(c => (
+                  {previewCourses === null
+                    ? <Loading label="Loading the courses…"><span style={{ display: 'flex', gap: 6 }}><Bone w={64} h={22} style={{ borderRadius: 9999 }} /><Bone w={72} h={22} style={{ borderRadius: 9999 }} /></span></Loading>
+                    : previewCourses.length === 0 ? <span className={styles.previewMuted}>Not filed under a course yet</span> : previewCourses.map(c => (
                     <span key={c.course_id} className={styles.courseChecking} title={c.course_title}>
                       {c.course_no}{' '}
                       <button type="button" className="app-icon-close" style={{ width: 18, height: 18, minHeight: 18, padding: 0 }} disabled={filing}
@@ -888,6 +931,7 @@ const ReferenceLibrary = () => {
         open={requestsOpen}
         onClose={closeRequests}
         requests={titleRequests}
+        error={titleRequestsError}
         onAdd={(request) => { closeRequests(); setEditRef(null); setRequestToAdd(request); setAddRefOpen(true); }}
         onDecline={declineRequest}
       />

@@ -96,7 +96,7 @@ const DialogShell = ({
         className={cx(leaving ? motion.panelLeaving : motion.panelEntering, panelClassName)}
         style={panelStyle}
         // Guard the target: animationend bubbles, and any animated descendant
-        // (a spinner, a row) would otherwise tear the dialog down mid-flight.
+        // (a shimmer, a row) would otherwise tear the dialog down mid-flight.
         onAnimationEnd={(e) => { if (e.target === e.currentTarget) finishRef.current(); }}
       >
         {leaving ? lastChildren.current : children}

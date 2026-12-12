@@ -4,6 +4,7 @@ import { confirmDiscard } from '../utils/appDialog.jsx';
 import { X, Maximize, Minimize2 } from 'lucide-react';
 import ReferenceFields from './ReferenceFields.jsx';
 import { useReferenceForm } from './useReferenceForm.js';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import styles from '../styles/AddReferenceModal.module.sass';
 
 // Add / edit one reference in a dialog. The fields come from the server's type definitions and the
@@ -86,7 +87,7 @@ const AddReferenceModal = ({ show, onClose, refToEdit = null, onSaved, prefill =
         <div className={styles.actions}>
           <button onClick={() => closeRef.current()} className="btn btn-secondary">Cancel</button>
           <button onClick={handleSave} disabled={form.saving || !form.typesReady || !form.values?.type} className="btn btn-primary">
-            {form.saving ? 'Saving…' : (isEditMode ? 'Update' : 'Save')}
+            {form.saving && <ShimmerProgressBar inline width={28} label="Saving the reference" />} {form.saving ? 'Saving…' : (isEditMode ? 'Update' : 'Save')}
           </button>
         </div>
       </div>

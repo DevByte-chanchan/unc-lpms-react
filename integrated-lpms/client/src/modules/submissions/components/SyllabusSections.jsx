@@ -24,7 +24,8 @@ import ILOs from "./ILOs";
 import CriteriaForGrading from "./CriteriaForGrading";
 import CourseCoverage from "./CourseCoverage";
 import ReferenceSummary from "./ReferenceSummary";
-import Spinner from './Spinner.jsx';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
+import SectionSkeleton from './SectionSkeleton.jsx';
 import { alertDialog } from '../utils/appDialog.jsx';
 
 
@@ -61,15 +62,21 @@ const SyllabusSections = () => {
     // The reviewers' comments on this plan, from the server (which decides what the instructor may read; a Dean
     // return still with the Program Head keeps the Dean's new ones back). Shown in the sidebar on every section.
     const [planComments, setPlanComments] = useState([])
+    // Whether the first comments request has answered: until then the panel shows skeleton cards, not "No comments yet".
+    const [commentsLoaded, setCommentsLoaded] = useState(false)
+    // The comments request failed: the panel says so instead of "No comments yet".
+    const [commentsError, setCommentsError] = useState('')
     const [commentsCollapsed, setCommentsCollapsed] = useState(
         () => typeof window !== 'undefined' && window.innerWidth <= 1024
     )
     useEffect(() => {
-        if (!offeringID) return
+        if (!offeringID) { setCommentsError(''); setCommentsLoaded(true); return }
+        // Another plan or revision: its skeleton again until its own comments are in.
+        setCommentsLoaded(false)
         let cancelled = false
         fetchJson(`/api/comments/course/${offeringKey(offeringID, revisionNum)}`)
-            .then(rows => { if (!cancelled) setPlanComments(toPanelComments(rows, resolvedCode)) })
-            .catch(err => { if (!cancelled) { console.warn('Could not load the comments for this plan:', err); setPlanComments([]) } })
+            .then(rows => { if (!cancelled) { setPlanComments(toPanelComments(rows, resolvedCode)); setCommentsError(''); setCommentsLoaded(true) } })
+            .catch(err => { if (!cancelled) { console.warn('Could not load the comments for this plan:', err); setPlanComments([]); setCommentsError('The comments could not be loaded. Reload the page to try again.'); setCommentsLoaded(true) } })
         return () => { cancelled = true }
     }, [offeringID, revisionNum, resolvedCode])
     // The comments the instructor sees (one for the Program Head that is still open stays with them), and
@@ -104,7 +111,8 @@ const SyllabusSections = () => {
     // Exportable once the Director of Libraries and the Program Head have accepted, even before the Dean.
     const exportInfo = exportEligibility(workflow)
 
-    const [isLoading, setIsLoading] = useState(false);
+    // Starts true: the section effect below sets it on mount anyway, and starting false painted the plan for a frame first.
+    const [isLoading, setIsLoading] = useState(true);
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [isRevisionsOpen, setIsRevisionsOpen] = useState(false);
     const [previewFile, setPreviewFile] = useState(null)
@@ -325,8 +333,9 @@ const SyllabusSections = () => {
 
             <div className={styles['plan-with-comments']}>
             <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`}>
-                {isLoading ? (
-                    <Spinner label="Loading the learning plan…" minHeight={320} />
+                {/* The plan and the comments panel appear together: the section's skeleton until both are ready. */}
+                {isLoading || !commentsLoaded ? (
+                    <SectionSkeleton section={selectedSection} label="Loading the learning plan…" />
                 ) : (
                     <>
                         {selectedSection === 'Course Details' &&
@@ -378,6 +387,8 @@ const SyllabusSections = () => {
             <CommentsSidebar
                 panelId="plan-comments-panel"
                 comments={sidebarComments}
+                loading={isLoading || !commentsLoaded}
+                error={commentsError}
                 collapsed={commentsCollapsed}
                 onToggle={() => setCommentsCollapsed(value => !value)}
                 emptyHint="Comments from your reviewers will appear here once they have looked at your plan."
@@ -388,6 +399,18 @@ const SyllabusSections = () => {
             />
             </div>
 
+            {/* Export / Review record build the document before the viewer opens: show that at once. */}
+            {exportingPdf && !previewFile && (
+                <div className={styles.submitOverlay}>
+                    <div className={styles.submitModal}>
+                        <div className={styles.waitingBodyCenter}>
+                            <ShimmerProgressBar label="Preparing the document" width={220} />
+                            <div className={styles.waitingTextSmall}>Preparing the document…</div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* --- Custom Submission Modals --- */}
             {submitPhase !== 'IDLE' && (
                 <div className={styles.submitOverlay}>
@@ -396,7 +419,7 @@ const SyllabusSections = () => {
                     {submitPhase === 'CHECKING' && (
                         <div className={styles.submitModal}>
                             <div className={styles.waitingBodyCenter}>
-                                <Spinner inline size={32} label="Checking hours and ILO alignment" />
+                                <ShimmerProgressBar label="Checking hours and ILO alignment" width={220} />
                                 <div className={styles.waitingTextSmall}>Checking hours and ILO alignment…</div>
                             </div>
                         </div>
@@ -445,7 +468,7 @@ const SyllabusSections = () => {
                     {submitPhase === 'SUBMITTING' && (
                         <div className={styles.submitModal}>
                             <div className={styles.waitingBodyCenter}>
-                                <Spinner inline size={32} label="Processing submission" />
+                                <ShimmerProgressBar label="Processing submission" width={220} />
                                 <div className={styles.waitingTextSmall}>Processing submission…</div>
                             </div>
                         </div>

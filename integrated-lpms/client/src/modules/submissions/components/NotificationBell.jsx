@@ -7,6 +7,7 @@ import { POLL_MS, loadUnreadCount, loadNotifications, markRead, markAllRead } fr
 import { notificationPath, timeAgo } from '../utils/notificationLinks.js'
 import headerStyles from '../styles/Header.module.sass'
 import styles from '../styles/NotificationPanel.module.sass'
+import { Loading, Bone } from './LoadingSkeleton.jsx'
 
 // Notifications: the round bell of the top bar (unread badge, polled every 45 s while the tab is visible) opening a
 // drop-down under it: "Notifications · N New" and Mark all as read, an All / Unread switch with counts, then the
@@ -69,6 +70,8 @@ const NotificationBell = () => {
   const [filter, setFilter] = useState('all')
   const [items, setItems] = useState([])
   const [failed, setFailed] = useState(false)
+  // true while the panel's list is fetched after opening: rows' shapes, not "No notifications yet".
+  const [listLoading, setListLoading] = useState(false)
   const [pos, setPos] = useState({ top: 0, right: 0 })
   const trigger = useRef(null)
   const panel = useRef(null)
@@ -125,7 +128,12 @@ const NotificationBell = () => {
   }, [open, close])
 
   const toggle = () => {
-    if (!open) { setFilter('all'); refreshList() }
+    if (!open) {
+      setFilter('all')
+      // Only the first fill shows the skeleton: once items are there, a refresh keeps them on screen.
+      if (items.length === 0) setListLoading(true)
+      refreshList().finally(() => setListLoading(false))
+    }
     setOpen(!open)
   }
 
@@ -181,7 +189,21 @@ const NotificationBell = () => {
                 <button type="button" className={styles.markAll} onClick={refreshList}>Try again</button>
               </div>
             )}
-            {!failed && shown.length === 0 && (
+            {listLoading && (
+              <Loading label="Loading notifications…">
+                {Array.from({ length: 4 }, (_, i) => (
+                  <div key={i} className={styles.item} aria-hidden="true" style={{ cursor: 'default' }}>
+                    <Bone w={32} h={32} />
+                    <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><Bone w="55%" h={13} /><Bone w={44} h={11} /></span>
+                      <Bone w="90%" h={12} />
+                      <Bone w={96} h={11} />
+                    </span>
+                  </div>
+                ))}
+              </Loading>
+            )}
+            {!listLoading && !failed && shown.length === 0 && (
               <div className={styles.empty}>
                 <Bell size={22} strokeWidth={1.6} aria-hidden="true" />
                 <strong>{filter === 'unread' ? 'Nothing unread' : 'No notifications yet'}</strong>

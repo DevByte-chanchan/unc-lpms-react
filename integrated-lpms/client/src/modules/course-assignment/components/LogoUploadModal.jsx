@@ -17,6 +17,7 @@
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import { X, UploadCloud, Trash2, Lock, Check } from 'react-feather';
 import {
   getLogoLibrary, getBundledLogos, addToLogoLibrary, removeFromLogoLibrary,
@@ -190,9 +191,10 @@ const LogoUploadModal = ({ dept, departments, onClose, onSaved }) => {
 
           {/* Upload dropzone */}
           <div
-            onClick={() => inputRef.current && inputRef.current.click()}
+            onClick={() => !busy && inputRef.current && inputRef.current.click()}
             onDragOver={(e) => { e.preventDefault(); }}
-            onDrop={(e) => { e.preventDefault(); handleFiles(e.dataTransfer.files); }}
+            onDrop={(e) => { e.preventDefault(); if (!busy) handleFiles(e.dataTransfer.files); }}
+            aria-busy={busy || undefined}
             style={{
               border: '2px dashed ' + SLATE_300, borderRadius: 12,
               padding: 22, display: 'flex', alignItems: 'center', gap: 14,
@@ -213,9 +215,13 @@ const LogoUploadModal = ({ dept, departments, onClose, onSaved }) => {
               <div style={{ fontSize: 14, fontWeight: 600, color: SLATE_900 }}>
                 Upload a new logo
               </div>
-              <div style={{ fontSize: 12, color: SLATE_500, marginTop: 2 }}>
-                Drop a PNG, JPG, SVG, or WebP file here, or click to browse. Max 2 MB.
-              </div>
+              {busy ? (
+                <ShimmerProgressBar label="Uploading the logo" style={{ marginTop: 8 }} />
+              ) : (
+                <div style={{ fontSize: 12, color: SLATE_500, marginTop: 2 }}>
+                  Drop a PNG, JPG, SVG, or WebP file here, or click to browse. Max 2 MB.
+                </div>
+              )}
             </div>
             <input ref={inputRef} type="file" accept="image/*"
               style={{ display: 'none' }}

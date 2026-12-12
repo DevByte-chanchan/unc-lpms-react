@@ -7,9 +7,10 @@ import { sortRows, statusRank, nextSort } from '../services/tableSort.js';
 import RowActionsMenu from './RowActionsMenu.jsx';
 import SortableTh from './SortableTh.jsx';
 import AccessChip, { AccessLegend, ACCESS_RANK, inviteRowAction } from './AccessChip.jsx';
+import { Loading, SkeletonRows } from './LoadingSkeleton.jsx';
 import dt, { EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
-const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, invitingId = null, hideDepartment = false, showAccess = false }) => {
+const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, invitingId = null, hideDepartment = false, showAccess = false, loading = false }) => {
   const columns = React.useMemo(() => [
     { key: 'name', label: 'NAME', className: dt.cMain, type: 'text' },
     { key: 'faculty_no', label: 'FACULTY ID', className: dt.cId, type: 'text' },
@@ -26,7 +27,8 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, invit
 
   return (
     <div className={`${styles['table-container']} ${dt.card}`}>
-      <table ref={fit} className={dt.table}>
+      {loading && <Loading label="Loading faculty…" />}
+      <table ref={fit} aria-busy={loading || undefined} className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
             {columns.map((col) => (
@@ -36,7 +38,8 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, invit
           </tr>
         </thead>
         <tbody>
-          {rows.map((f, idx) => {
+          {loading && <SkeletonRows rows={6} cols={[...columns.map((c) => (c.key === 'status' || c.key === 'access' ? 'mark' : 'text')), 'actions']} classes={[...columns.map((c) => c.className), dt.cActions]} />}
+          {!loading && rows.map((f, idx) => {
             const status = f.status || 'Active';
             return (
               <tr key={f.id || idx}>
@@ -68,7 +71,7 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, invit
               </tr>
             );
           })}
-          {rows.length === 0 && <EmptyTable colSpan={8}>No faculty match the search or filter.</EmptyTable>}
+          {!loading && rows.length === 0 && <EmptyTable colSpan={8}>No faculty match the search or filter.</EmptyTable>}
         </tbody>
       </table>
     </div>

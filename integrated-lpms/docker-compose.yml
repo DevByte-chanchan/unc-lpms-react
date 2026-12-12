@@ -1,0 +1,39 @@
+# UNC-LPMS integrated app in Docker.
+# Uses the MySQL already running in the lpms-shared-mysql container (host port 3306),
+# so the existing unc_lpms_integrated data is kept.
+#   Start:  docker compose up -d --build     Open: http://localhost:5173
+#   Logs:   docker compose logs -f api       Stop: docker compose stop
+# Source folders are mounted: client edits hot-reload; after server edits run
+#   docker compose restart api
+name: integrated-lpms
+services:
+  api:
+    build: ./server
+    container_name: lpms-api
+    env_file: ./server/.env
+    environment:
+      DB_HOST: host.docker.internal
+      DB_SSL: "false"
+      MAIL_CAPTURE_HOST: host.docker.internal
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+  web:
+    build: ./client
+    container_name: lpms-web
+    environment:
+      VITE_API_PROXY: http://api:5000
+      VITE_USE_POLLING: ${VITE_USE_POLLING-1}
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+    depends_on:
+      - api
+    restart: unless-stopped

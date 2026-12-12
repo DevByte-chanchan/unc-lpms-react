@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search, Check } from 'lucide-react'
 import styles from '../styles/CoursePicker.module.sass'
+import { Bone } from './LoadingSkeleton.jsx'
 
 // The course picker of the Program Documents tabs: a button with the chosen course, and a panel with a search
 // box (code, title, school year), status filters when `status` is given, and the list. Arrow keys move, Enter
@@ -57,7 +58,9 @@ const CoursePicker = ({ options = [], value, onChange, status = null, loading = 
         <span className={styles.prefix}>Course:</span>
         {current ? (
           <span className={styles.value}><strong>{current.code}</strong> {current.name}<span className={styles.term}>{termOf(current)}</span></span>
-        ) : <span className={styles.value}>{loading ? 'Loading…' : 'Select…'}</span>}
+        ) : loading
+          ? <span className={styles.value} role="status"><span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)' }}>Loading the courses…</span><Bone w={180} h={13} style={{ display: 'inline-block', verticalAlign: 'middle' }} /></span>
+          : <span className={styles.value}>Select…</span>}
         <ChevronDown size={16} aria-hidden="true" className={styles.chevron} />
       </button>
 

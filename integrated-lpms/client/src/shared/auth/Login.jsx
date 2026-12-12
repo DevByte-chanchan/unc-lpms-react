@@ -16,6 +16,7 @@ import AuthSplitLayout from './AuthSplitLayout.jsx';
 import UatOnboarding from './UatOnboarding.jsx';
 import { buildUatRoleOptions, fetchDemoConfig, getCachedDemoConfig } from './demoConfig.js';
 import styles from './Login.module.sass';
+import { ShimmerProgressBar } from '../../modules/course-assignment/components/LoadingSkeleton.jsx';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 
@@ -438,7 +439,7 @@ const Login = () => {
         >
           {busy ? (
             <>
-              <span className={styles.spinner} aria-hidden="true" />
+              <ShimmerProgressBar inline label="Signing in…" />
               Signing in…
             </>
           ) : (

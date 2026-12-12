@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { offeringKey } from '../utils/offeringKey.js'
 import { FileText, TriangleAlert as AlertTriangle } from 'lucide-react';
 import EmptyState from './EmptyState.jsx';
-import Spinner from './Spinner.jsx';
+import SectionSkeleton from './SectionSkeleton.jsx';
 import TableScrollRegion from './TableScrollRegion.jsx';
 import { describeCourseLoadError } from '../utils/courseLoadError.js';
 import { fetchJson as defaultFetchJson, apiErrorMessage } from '../utils/api';
@@ -18,7 +18,8 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     
-    const [courseDetailsLoading, setCourseDetailsLoading] = useState(false);
+    // True from the start when there is something to fetch, so "No course details recorded" never flashes first.
+    const [courseDetailsLoading, setCourseDetailsLoading] = useState(Boolean(offeringID));
     const [courseDetailsError, setCourseDetailsError] = useState(null);
 
     const apiFetch = fetchJson || defaultFetchJson;
@@ -97,7 +98,7 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
     };
 
     if (courseDetailsLoading) {
-        return <Spinner label="Loading course details…" minHeight={280} />;
+        return <SectionSkeleton section="Course Details" label="Loading course details…" />;
     }
 
     if (courseDetailsError) {

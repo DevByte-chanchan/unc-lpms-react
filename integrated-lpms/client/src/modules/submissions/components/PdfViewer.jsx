@@ -160,7 +160,6 @@ const PdfViewer = ({ bytes, fileName = 'document.pdf', kind = 'PDF', title, deta
         {!doc && !error && (
           <Loading label="Loading the document…">
             <SheetLines className={`${styles.page} ${styles.sheet}`} />
-            <p className={styles.sheetLabel}>Loading the document…</p>
           </Loading>
         )}
         {doc && scale > 0 && Array.from({ length: pages }, (_, i) => (

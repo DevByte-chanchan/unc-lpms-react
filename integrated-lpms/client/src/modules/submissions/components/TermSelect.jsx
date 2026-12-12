@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { usePeriod, rankPeriod, termName, isEarlyNextPeriod, nextTermSpec, sameTermIdentity, isFinalExamEnded } from '../../../shared/period.jsx'
 import TermPicker, { TermStatus } from '../../../shared/TermPicker.jsx'
+import { Bone, ShimmerProgressBar } from './LoadingSkeleton.jsx'
 
 // The term beside the Program Documents pickers (Program Head): the TOS-style term pill
 // (shared/TermPicker.jsx), like every Course Assignment page. It sets the app-wide Current Term
@@ -9,13 +10,21 @@ import TermPicker, { TermStatus } from '../../../shared/TermPicker.jsx'
 // current term's final exam has passed, then opened on first pick (POST /academic-periods/open-next,
 // the one early-opened period; DevByte-chanchan, a9e4cf8).
 const TermSelect = () => {
-  const { periods, currentPeriod, activeTerm, setCurrentPeriodId, openNextTerm } = usePeriod()
+  const { periods, currentPeriod, activeTerm, setCurrentPeriodId, openNextTerm, periodsLoaded } = usePeriod()
   const [opening, setOpening] = useState(false)
   const ordered = useMemo(() => {
     const list = Array.isArray(periods) ? periods : []
     const rest = list.filter(p => !activeTerm || p.id !== activeTerm.id).sort((a, b) => rankPeriod(b) - rankPeriod(a))
     return activeTerm ? [activeTerm, ...rest] : rest
   }, [periods, activeTerm])
+  // Terms not answered yet: a placeholder the size of the pill (nothing at all is right only once there are no terms).
+  if (!ordered.length && !periodsLoaded) {
+    return (
+      <span role="status" aria-live="polite" aria-label="Loading the terms" style={{ display: 'inline-flex' }}>
+        <Bone w={236} h={38} style={{ borderRadius: 8 }} />
+      </span>
+    )
+  }
   if (!ordered.length) return null
   const selected = currentPeriod || activeTerm
   const status = (p) => {
@@ -42,7 +51,9 @@ const TermSelect = () => {
       label: termName(nextSpec),
       disabled: opening || !unlocked,
       title: unlocked ? "Open for early setup — OVPAA hasn't set calendar dates yet" : "Unlocks after the current term's Final Exam",
-      right: <TermStatus>{opening ? 'Opening…' : (unlocked ? 'Upcoming · not yet set by OVPAA' : 'Locked')}</TermStatus>,
+      right: <TermStatus>{opening
+        ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><ShimmerProgressBar inline width={28} label="Opening the next term" />Opening…</span>
+        : (unlocked ? 'Upcoming · not yet set by OVPAA' : 'Locked')}</TermStatus>,
       onSelect: async () => {
         setOpening(true)
         try { await openNextTerm() } finally { setOpening(false) }

@@ -7,7 +7,22 @@ import styles from "../styles/Revisions.module.sass";
 import stylesB from "../styles/SyllabusPreview.module.sass";
 import { RevisionsModalShell, RevisionAccordion, RevisionTimeline, PaneNote } from "../../../shared/revisions/RevisionsModal.jsx";
 
+import { Bone, Loading } from "./LoadingSkeleton.jsx";
 import CourseDetails from "./CourseDetails";
+
+// The revision log while it loads: closed revision rows (title and term, then the status pill).
+const RevisionLogSkeleton = () => (
+    <Loading label="Loading the revision history…">
+        <div style={{ display: "grid", gap: 10 }} aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", border: "1px solid var(--line)", borderRadius: 10, background: "#fff" }}>
+                    <span style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1 }}><Bone w={96} h={13} /><Bone w={150} h={11} /></span>
+                    <Bone w={78} h={22} style={{ borderRadius: 999 }} />
+                </div>
+            ))}
+        </div>
+    </Loading>
+);
 import OutcomeAlignment from "./OutcomeAlignment";
 import CourseCoverage from "./CourseCoverage";
 import ReferenceSummary from "./ReferenceSummary";
@@ -36,6 +51,8 @@ const Revisions = ({ isOpen = true, onClose, pcId: propPcId, revNum: propRevNum 
 
     const [revisionsData, setRevisionsData] = useState([]);
     const [loading, setLoading] = useState(true);
+    // The list could not be loaded: say so, not "No revision history available".
+    const [loadError, setLoadError] = useState(false);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -51,6 +68,7 @@ const Revisions = ({ isOpen = true, onClose, pcId: propPcId, revNum: propRevNum 
         const loadRevisions = async () => {
             try {
                 setLoading(true);
+                setLoadError(false);
                 const data = await fetchJson(`/api/revisions/${currentPcId}`);
                 const revs = Array.isArray(data?.revisions) ? data.revisions : [];
                 setRevisionsData(revs);
@@ -63,6 +81,7 @@ const Revisions = ({ isOpen = true, onClose, pcId: propPcId, revNum: propRevNum 
             } catch (err) {
                 console.error("Failed to load live revisions:", err);
                 setRevisionsData([]);
+                setLoadError(true);
             } finally {
                 setLoading(false);
             }
@@ -123,7 +142,7 @@ const Revisions = ({ isOpen = true, onClose, pcId: propPcId, revNum: propRevNum 
             activeLabel={loading ? null : activeLabel}
             onClose={onClose}
             logsTitle="Revision Logs"
-            logsCount={loading ? null : revisionsData.length}
+            logsCount={loading || loadError ? null : revisionsData.length}
             sectionSelector={
                 <Select
                     value={selectedSection}
@@ -141,7 +160,9 @@ const Revisions = ({ isOpen = true, onClose, pcId: propPcId, revNum: propRevNum 
             }
             logs={
                 loading ? (
-                    <PaneNote>Loading history...</PaneNote>
+                    <RevisionLogSkeleton />
+                ) : loadError ? (
+                    <PaneNote>The revision history could not be loaded. Close this window and open it again to retry.</PaneNote>
                 ) : revisionsData.length === 0 ? (
                     <PaneNote>No revision history available.</PaneNote>
                 ) : (

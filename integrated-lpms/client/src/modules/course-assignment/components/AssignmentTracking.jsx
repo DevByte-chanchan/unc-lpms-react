@@ -6,6 +6,7 @@ import React from 'react';
 import { CourseOfferingAssignmentsAPI } from '../services/api.js';
 import { fmtDayTime } from '../services/assignmentTracking.js';
 import { displayName } from '../utils/nameCase.js';
+import { Bone, Loading } from './LoadingSkeleton.jsx';
 
 const SOURCE_LABEL = { manual: 'manual', upload: 'upload', undo: 'undo', official_match: 'official match' };
 const nameOf = (p) => (p && displayName(p.faculty_name)) || null;
@@ -73,7 +74,20 @@ export function HistoryTimeline({ assignmentId, periodId, courseCode }) {
     return () => { alive = false; };
   }, [assignmentId, periodId, courseCode]);
 
-  if (state.loading) return <div style={{ fontSize: 13, color: '#6B7280' }}>Loading history…</div>;
+  // The timeline's shape (dot, date line, a shorter note) while the history loads.
+  if (state.loading) return (
+    <Loading label="Loading the assignment history…">
+      <ol aria-hidden="true" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {[0, 1, 2].map((i) => (
+          <li key={i} style={{ position: 'relative', padding: '0 0 14px 18px' }}>
+            <Bone w={8} h={8} round style={{ position: 'absolute', left: 0, top: 5 }} />
+            <Bone w={i === 1 ? '70%' : '85%'} h={13} />
+            <Bone w="40%" h={11} style={{ marginTop: 6 }} />
+          </li>
+        ))}
+      </ol>
+    </Loading>
+  );
   if (state.error) return <div role="alert" style={{ fontSize: 13, color: '#B91C1C' }}>{state.error}</div>;
   if (!state.entries.length) {
     return <div style={{ fontSize: 13, color: '#6B7280' }}>No changes recorded yet. Changes are recorded from now on — every new assignment, Lead change, upload and undo.</div>;

@@ -10,6 +10,7 @@ import navStyles from '../../../styles/FormNavigation.module.sass';
 import { loadReference } from '../../../utils/referenceStore.js';
 import { apiErrorMessage } from '../../../utils/api.js';
 import { toast } from '../../../utils/toast.jsx';
+import { ShimmerProgressBar } from '../../../components/LoadingSkeleton.jsx';
 import { titleClass } from '../../../../../shared/PageTitle.jsx';
 
 // Add (no id in the route) or edit (/edit-reference/:id) a reference. The fields shown come from the
@@ -62,7 +63,7 @@ const AddReference = () => {
               disabled={saveDisabled}
               style={{ fontFamily: 'inherit' }}
             >
-              {form.saving ? 'Saving…' : 'Save'}
+              {form.saving && <ShimmerProgressBar inline width={28} label="Saving the reference" />} {form.saving ? 'Saving…' : 'Save'}
             </button>
           );
         })()}

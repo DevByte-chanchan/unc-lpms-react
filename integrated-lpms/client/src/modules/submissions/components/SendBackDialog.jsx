@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import SpellCheckArea from './SpellCheckArea.jsx'
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx'
 import useDialogFocus from '../utils/useDialogFocus.js'
 import { confirmDiscard } from '../utils/appDialog.jsx'
 import styles from '../styles/DueDateDialog.module.sass'
@@ -55,9 +56,10 @@ const SendBackDialog = ({ open, onClose, onSend, courseCode }) => {
               placeholder="For example: CO2's ILOs already cover this; the assessment matches the outcome." />
           </div>
           {error && <div role="alert" className={styles.error}>{error}</div>}
+          {busy && <ShimmerProgressBar label="Sending the plan back to the Dean" />}
         </div>
         <div className={styles.actions}>
-          <button type="button" className="btn btn-secondary" onClick={() => closeRef.current()}>Cancel</button>
+          <button type="button" className="btn btn-secondary" onClick={() => closeRef.current()} disabled={busy}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={send} disabled={busy}>{busy ? 'Sending…' : 'Send back to the Dean'}</button>
         </div>
       </div>

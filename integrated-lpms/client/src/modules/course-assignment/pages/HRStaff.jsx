@@ -7,6 +7,8 @@
  */
 import React from "react";
 import { ShowingCount } from '../../../shared/table/DataTable.jsx';
+import { Bone } from '../components/LoadingSkeleton.jsx';
+import useTermList, { ListError, StaleListNotice } from '../components/useTermList.jsx';
 import DepartmentsTable from "../components/DepartmentsTable.jsx";
 import TermBar from "../../../shared/TermBar.jsx";
 import AddRecordModal from "../components/AddRecordModal.jsx";
@@ -50,7 +52,12 @@ const HRStaff = () => {
   // while this is set — the commit only happens on "Confirm & Import".
   const [pendingFile, setPendingFile]         = React.useState(null);
   const [searchQuery, setSearchQuery]         = React.useState('');
-  const [departments, setDepartments]         = React.useState([]);
+  // This term's departments. Skeleton until the terms AND this term's list have answered (not "No departments yet"
+  // while the term is still unknown); a refetch after an import or edit keeps the rows on screen until it answers.
+  const deptList = useTermList(periodId, (id) => DepartmentsAPI.list(id));
+  const departments = deptList.rows;
+  const setDepartments = deptList.setRows;
+  const refresh = deptList.refresh;
   const fileInputRef = React.useRef(null);
   // What Create account / Send new temporary password answered: { text, tone: 'ok' | 'warn' | 'error' }.
   const [notice, setNotice]                   = React.useState(null);
@@ -64,16 +71,9 @@ const HRStaff = () => {
   // Bumped on every successful upload so the Undo button re-reads its batch.
   const [uploadCount, setUploadCount]         = React.useState(0);
 
-  const refresh = React.useCallback(() => {
-    if (!periodId) { setDepartments([]); return; }
-    DepartmentsAPI.list(periodId)
-      .then((rows) => setDepartments(Array.isArray(rows) ? rows : []))
-      .catch(() => setDepartments([]));
-  }, [periodId]);
-
-  React.useEffect(() => { refresh(); }, [refresh]);
-
   const showTable = departments.length > 0;
+  const listLoading = deptList.loading;
+  const listError = deptList.error;
 
   // Drop whatever is in the picker, so re-opening it never shows a stale file
   // name from a run the user already abandoned.
@@ -220,6 +220,13 @@ const HRStaff = () => {
           </>} />
 
           {/* Filter bar — search, left-aligned above the table. */}
+          {listLoading && (
+            <div aria-hidden="true" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <Bone w={360} h={40} style={{ borderRadius: 9999 }} />
+              <Bone w={110} h={12} />
+            </div>
+          )}
+          {showTable && listError && <StaleListNotice what="the departments" onRetry={refresh} />}
           {showTable && (
             <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <div className={syllabusStyles['section-select']} style={{ display: 'flex', alignItems: 'center', padding: '6px 12px', height: 40, borderRadius: 9999, background: 'transparent', border: '1px solid #D1D5DB', flex: '0 1 360px', minWidth: 220, maxWidth: 420 }}>
@@ -230,8 +237,9 @@ const HRStaff = () => {
             </div>
           )}
 
-          {showTable && (
+          {(showTable || listLoading) && (
             <DepartmentsTable
+              loading={listLoading}
               departments={visibleRows}
               onEdit={isCurrentTermActive ? (d) => setEditingDept(d) : undefined}
               onArchive={isCurrentTermActive ? onArchiveRow : undefined}
@@ -240,7 +248,9 @@ const HRStaff = () => {
             />
           )}
 
-          {!showTable && (
+          {!showTable && !listLoading && listError && <ListError what="the departments" error={listError} onRetry={refresh} />}
+
+          {!showTable && !listLoading && !listError && (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
               <div style={{ width: 100, height: 100, borderRadius: 16, background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Upload size={48} color="#9CA3AF" />

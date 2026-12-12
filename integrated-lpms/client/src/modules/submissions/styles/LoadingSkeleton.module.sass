@@ -154,3 +154,43 @@
   .side
     flex-basis: 72px
     padding: 10px
+
+// ShimmerProgressBar: the bone shimmer as its track, with a darker band sliding across it, so it reads as "working"
+// without a spinning ring. Same colours and timing as the bones.
+@keyframes progressSlide
+  0%
+    transform: translateX(-100%)
+  100%
+    transform: translateX(250%)
+
+.progress, .progressInline
+  position: relative
+  display: block
+  height: 6px
+  overflow: hidden
+  border-radius: 999px
+  background: linear-gradient(90deg, #edf0f3 25%, #EFF2F5 28.75%, #F1F4F6 32.5%, #F4F6F8 36.25%, #f6f8fa 40%, #F4F6F8 45%, #F1F4F6 50%, #EFF2F5 55%, #edf0f3 60%)
+  background-size: 400% 100%
+  animation: shimmer 1.4s ease-in-out infinite
+
+.progressInline
+  display: inline-block
+  flex: 0 0 auto
+  height: 4px
+  vertical-align: middle
+
+.progressFill
+  position: absolute
+  top: 0
+  left: 0
+  width: 40%
+  height: 100%
+  border-radius: inherit
+  background: linear-gradient(90deg, rgba(201, 206, 213, 0), #c9ced5 50%, rgba(201, 206, 213, 0))
+  animation: progressSlide 1.4s ease-in-out infinite
+
+@media (prefers-reduced-motion: reduce)
+  .progress, .progressInline, .progressFill
+    animation: none
+  .progressFill
+    left: 30%

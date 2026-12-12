@@ -16,6 +16,7 @@ import { usePeriod } from '../services/period.jsx';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import dt, { shortDate, TwoLine, RowButton, TableToolbar, SearchBox, EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 import tableStyles from '../styles/CoursesTable.module.sass';
+import { Bone, SkeletonRows, ShimmerProgressBar } from '../components/LoadingSkeleton.jsx';
 
 const SLATE900 = '#0F172A';
 const SLATE700 = '#334155';
@@ -72,7 +73,7 @@ const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
 };
 
 const FacultyCompliance = () => {
-  const { currentPeriod } = usePeriod();
+  const { currentPeriod, periodsLoaded } = usePeriod();
   const periodId = currentPeriod && currentPeriod.id;
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState(null);
@@ -84,14 +85,32 @@ const FacultyCompliance = () => {
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState(null);
   const fit = useTableFit();
+  // Which (term, program, department) the table shows. Only for the skeleton: a new term or filter shows skeleton
+  // rows until its answer arrives; reloading the same one (after an NTE) keeps the rows.
+  const viewKey = periodId + '|' + programId + '|' + deptId;
+  const [loadedKey, setLoadedKey] = React.useState(null);
 
+  // Only the latest request may write: a late answer for a term or filter already left is ignored.
+  const loadSeq = React.useRef(0);
+  const loadedKeyRef = React.useRef(null);
+  loadedKeyRef.current = loadedKey;
   const load = React.useCallback(() => {
     if (!periodId) return;
+    const ticket = ++loadSeq.current;
     setError(null);
+    const key = periodId + '|' + programId + '|' + deptId;
     ComplianceAPI.get({ period_id: periodId, program_id: programId || undefined, dept_id: deptId || undefined })
-      .then((d) => { setData(d); if (!deptId && d.dept_id) setDeptId(String(d.dept_id)); })
-      .catch((err) => { setData(null); setError(err.message || 'Could not load Faculty Compliance.'); });
+      .then((d) => { if (ticket !== loadSeq.current) return; setData(d); if (!deptId && d.dept_id) setDeptId(String(d.dept_id)); })
+      .catch((err) => {
+        if (ticket !== loadSeq.current) return;
+        // Reloading the same view (after an NTE) keeps its rows; a new view that fails shows only the error.
+        if (loadedKeyRef.current !== key) setData(null);
+        setError(err.message || 'Could not load Faculty Compliance.');
+      })
+      .finally(() => { if (ticket === loadSeq.current) setLoadedKey(key); });
   }, [periodId, programId, deptId]);
+  // Skeleton while the terms load too (no term yet is not "nobody assigned").
+  const tableLoading = (!periodsLoaded && !periodId) || (!!periodId && loadedKey !== viewKey && !error);
   React.useEffect(() => { load(); }, [load]);
 
   const q = query.trim().toLowerCase();
@@ -144,6 +163,7 @@ const FacultyCompliance = () => {
             </button>
           ))}
         </div>
+        {tableLoading && !data && <Bone w={220} h={36} style={{ borderRadius: 8 }} />}
         {data && data.departments && (
           <select value={deptId} onChange={(e) => { setDeptId(e.target.value); setProgramId(''); }} aria-label="Department"
             style={{ height: 36, borderRadius: 8, border: '1px solid #D1D5DB', padding: '0 10px', fontSize: 13 }}>
@@ -165,19 +185,25 @@ const FacultyCompliance = () => {
           {notice.text}
         </div>
       )}
+      {busy && (
+        <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: SLATE700 }}>
+          Issuing the Notice to Explain
+          <ShimmerProgressBar width={160} label="Issuing the Notice to Explain and emailing it" />
+        </div>
+      )}
       {error && <div role="alert" style={{ color: RED, fontSize: 14 }}>{error}</div>}
-      {data && !data.tos_readable && (
+      {!tableLoading && data && !data.tos_readable && (
         <div role="note" style={{ fontSize: 13, color: '#92400E', marginBottom: 8 }}>The TOS data could not be read, so the TOS columns show —.</div>
       )}
-      {data && data.due && !data.due.learning_plan && (
+      {!tableLoading && data && data.due && !data.due.learning_plan && (
         <div role="note" style={{ fontSize: 13, color: SLATE700, marginBottom: 8 }}>
           No learning plan due date yet: the VPAA sets the deadlines on Academic Terms, and the school calendar needs a Start of classes date.
         </div>
       )}
 
-      {data && (
+      {(data || tableLoading) && (
         <div className={`${tableStyles['table-container']} ${dt.card}`}>
-          <table ref={fit} className={dt.table} aria-label="Faculty compliance">
+          <table ref={fit} className={dt.table} aria-label="Faculty compliance" aria-busy={tableLoading || undefined}>
             <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
               <tr>
                 <th className={dt.cHead}>NAME</th>
@@ -186,7 +212,8 @@ const FacultyCompliance = () => {
               </tr>
             </thead>
             <tbody>
-              {rows.flatMap((f) => f.courses.map((c, idx) => (
+              {tableLoading && <SkeletonRows rows={8} cols={['two', 'two', ...ITEMS.map(() => 'text')]} classes={[dt.cHead, dt.cMain]} />}
+              {!tableLoading && rows.flatMap((f) => f.courses.map((c, idx) => (
                 <tr key={f.key + '-' + c.pc_offering_id}>
                   {idx === 0 && (
                     <td className={dt.cHead} rowSpan={f.courses.length} style={{ verticalAlign: 'middle' }}>
@@ -203,7 +230,7 @@ const FacultyCompliance = () => {
                   ))}
                 </tr>
               )))}
-              {!rows.length && (
+              {!tableLoading && !rows.length && (
                 <EmptyTable colSpan={5}>
                   {data.faculty.length ? 'Nobody matches this filter.' : (data.departments && !deptId ? 'Choose a department.' : 'No faculty are assigned in this term yet. Course Assignment assigns them.')}
                 </EmptyTable>

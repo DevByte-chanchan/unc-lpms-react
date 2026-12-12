@@ -1,5 +1,6 @@
 
 import styles from '../styles/SyllabusSections.module.sass'
+import { Loading, BlockSkeleton } from './LoadingSkeleton.jsx';
 import {ChevronLeft, ChevronRight, Plus, Search, Inbox} from 'react-feather';
 import { Info } from 'react-feather';
 import React, {useEffect, useState} from "react";
@@ -118,9 +119,7 @@ const SyllabusSections = () => {
             <div className={styles['dynamic-sections']}>
 
                 {isLoading ? (
-                    <div className={styles.loadingContainer}>
-                        <div className={styles.spinner}></div>
-                    </div>
+                    <Loading label="Loading the section…"><div style={{ padding: '24px 0' }}><BlockSkeleton rows={8} /></div></Loading>
                 ) : (
                     <>
 

@@ -30,10 +30,11 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, Download, FileText, Columns, File, ZoomIn, ZoomOut, Maximize, Minimize2, Printer,
-  ChevronLeft, ChevronRight, Loader, AlertCircle,
+  ChevronLeft, ChevronRight, AlertCircle,
 } from 'react-feather';
 import styles from '../styles/PDFViewerModal.module.sass';
 import useDialogFocus from '../utils/useDialogFocus.js';
+import { Bone, Loading, BlockSkeleton } from './LoadingSkeleton.jsx';
 import { loadPdfjs, CSS_UNITS } from '../utils/pdfjs.js';
 
 const MIN_ZOOM = 0.25;
@@ -136,7 +137,9 @@ const PdfPage = React.memo(function PdfPage({ page, base, scale, near, number, s
 });
 
 // ─────────────────────────────── viewer ───────────────────────────────
-const PDFViewerModal = ({ file, kind, onClose, eyebrow, details, actions, initialTab = 0 }) => {
+// `loading` (opt-in, default off): the caller is still fetching the file's URL. The modal opens at once and shows the
+// page skeleton instead of "No file is attached", which is only true once the caller has answered.
+const PDFViewerModal = ({ file, kind, onClose, eyebrow, details, actions, initialTab = 0, loading = false }) => {
   const [tab, setTab] = React.useState(initialTab || 0);
   const [status, setStatus] = React.useState('idle'); // idle | loading | ready | error
   const [doc, setDoc] = React.useState(null); // { pdf, pages, bases }
@@ -478,7 +481,7 @@ const PDFViewerModal = ({ file, kind, onClose, eyebrow, details, actions, initia
         </div>
 
         <div ref={paneRef} className={styles.pane} onScroll={onScroll}>
-          {!hasUrl && (
+          {!hasUrl && !loading && (
             <div className={styles.center}>
               <div className={styles.card}>
                 <FileText size={26} color="#19282C" />
@@ -500,13 +503,21 @@ const PDFViewerModal = ({ file, kind, onClose, eyebrow, details, actions, initia
             </div>
           )}
 
-          {hasUrl && status === 'loading' && (
-            <div className={styles.center} role="status">
-              <div className={styles.message}>
-                <Loader size={26} className={styles.spinner} />
-                Opening document…
+          {((hasUrl && (status === 'loading' || status === 'idle')) || (!hasUrl && loading)) && (
+            // A blank Letter-size sheet at the current zoom, where the first page will appear.
+            <Loading label="Opening document…">
+              <div className={styles.stack} aria-hidden="true">
+                <div className={styles.sheet} style={{ width: Math.round(612 * zoom * CSS_UNITS), height: Math.round(792 * zoom * CSS_UNITS), maxWidth: '100%', padding: Math.round(56 * zoom), boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 18 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <Bone w={48} h={48} round />
+                    <span style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}><Bone w="55%" h={14} /><Bone w="35%" h={11} /></span>
+                  </div>
+                  <Bone w="40%" h={18} style={{ alignSelf: 'center' }} />
+                  <BlockSkeleton rows={6} />
+                  <BlockSkeleton rows={5} />
+                </div>
               </div>
-            </div>
+            </Loading>
           )}
 
           {hasUrl && status === 'error' && (

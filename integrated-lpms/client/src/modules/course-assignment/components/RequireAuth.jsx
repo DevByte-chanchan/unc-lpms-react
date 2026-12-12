@@ -15,17 +15,15 @@ import { Lock } from 'react-feather';
 import { useCurrentUser } from '../services/currentUser.jsx';
 import { homeFor, SEGMENT_ROLES } from '../services/roles.js';
 import styles from '../styles/Login.module.sass';
+import { PageSkeleton } from './LoadingSkeleton.jsx';
 
-export const FullPageSpinner = () => (
-  <div className={styles.screen} role="status" aria-label="Loading">
-    <div className={styles.spinnerDark} />
-  </div>
-);
+// The page frame in skeleton form while the session is checked.
+export const FullPageSkeleton = () => <PageSkeleton />;
 
 export const RequireAuth = ({ allowPasswordChange = false, children }) => {
   const { user, loading } = useCurrentUser();
   const location = useLocation();
-  if (loading) return <FullPageSpinner />;
+  if (loading) return <FullPageSkeleton />;
   if (!user) {
     const next = location.pathname + location.search;
     return <Navigate to={'/login?next=' + encodeURIComponent(next)} replace />;
