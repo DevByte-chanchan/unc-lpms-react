@@ -3,6 +3,7 @@ import { usePeriod, useTermFilter } from '../../../shared/period.jsx';
 import { useNavigate } from 'react-router-dom';
 import { ChevronRight, ChevronDown, ChevronUp, Edit, Lock, AlertTriangle, Download } from 'react-feather';
 import DashPanelHeader from './DashPanelHeader.jsx';
+import { MiniCardGridSkeleton } from './LoadingSkeleton.jsx';
 import styles from '../styles/Dashboard.module.sass';
 import { useCurrentUser } from '../services/currentUser.jsx';
 import { fetchCourses as fetchTosCourses } from '../../tos-composition/services/api.js';
@@ -314,7 +315,7 @@ const MiniAssignedTOS = () => {
             {/* Content Body */}
             <div className={styles.blockBody}>
                 {loading ? (
-                    <div className={styles.emptyState}>Loading assigned table of specifications...</div>
+                    <MiniCardGridSkeleton count={2} label="Loading assigned table of specifications..." />
                 ) : filteredRows.length > 0 ? (
                     <div className={styles.miniGridContainer}>
                         {filteredRows.map((row) => (

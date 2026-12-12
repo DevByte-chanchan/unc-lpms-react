@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { BookOpen, Activity, Bookmark, X, Check, Award } from 'react-feather';
 import { fetchJson } from '../utils/api.js';
 import styles from '../styles/ImportPreviousModal.module.sass';
+import { ImportPreviousSkeleton } from './LoadingSkeleton.jsx';
 
 const getTopicKey = (t, idx) => String(t?.topic_id ?? t?.title ?? idx);
 const getTlaKey = (t, idx) => String(t?.sourceTlaId ?? t?.tlaName ?? idx);
@@ -42,7 +43,7 @@ const ImportPreviousModal = ({
     existingRefs = [],
     onImportSelected
 }) => {
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(isOpen && weekId));
     const [prevTopics, setPrevTopics] = useState([]);
     const [prevTlas, setPrevTlas] = useState([]);
     const [prevRefs, setPrevRefs] = useState([]);
@@ -206,7 +207,7 @@ const ImportPreviousModal = ({
 
                 {/* 3-Column Body */}
                 {loading ? (
-                    <div className={styles.loadingState}>Loading previous term content...</div>
+                    <ImportPreviousSkeleton />
                 ) : (
                     <div className={styles.columnsGrid}>
                         {/* COLUMN 1: TOPICS */}

@@ -12,6 +12,7 @@ import {
 } from "react-feather";
 import styles from "../styles/FormNavigation.module.sass";
 import { stripOutcomeBrackets } from "../../../shared/outcomeText.js";
+import { Bone } from "./LoadingSkeleton.jsx";
 
 const PushPinIcon = () => (
     <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -72,7 +73,8 @@ const FormNavigation = ({
     weekCommentCounts = {},
     isSaveDisabled = false,
     saveDisabledReason = "",
-    blockedUnpinStep = null
+    blockedUnpinStep = null,
+    isContextLoading = false
 }) => {
     const [isExpanded, setIsExpanded] = useState(false);
 
@@ -182,6 +184,18 @@ const FormNavigation = ({
                 <div className={styles.plannerTopRow}>
                     <div className={styles.calendarSection}>
                         {/* Recognizable CO # + Examination Period Toggler Button (COMP-007) */}
+                        {isContextLoading && weeks.length === 0 ? (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                                <Bone w={138} h={34} radius={8} />
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                    <Bone w={46} h={36} radius={7} />
+                                    <Bone w={46} h={36} radius={7} />
+                                    <Bone w={46} h={36} radius={7} />
+                                    <Bone w={46} h={36} radius={7} />
+                                </div>
+                            </div>
+                        ) : (
+                        <>
                         <button
                             type="button"
                             className={`${styles.coToggleBtn} ${isExpanded ? styles.coToggleBtnActive : ""}`}
@@ -270,6 +284,8 @@ const FormNavigation = ({
                                 ))
                             )}
                         </div>
+                        </>
+                        )}
                     </div>
 
                     <div className={styles.barDivider} />

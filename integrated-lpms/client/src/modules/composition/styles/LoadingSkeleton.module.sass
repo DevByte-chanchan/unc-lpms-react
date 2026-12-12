@@ -1,0 +1,670 @@
+@keyframes shimmer
+  0%
+    background-position: 100% 0
+  100%
+    background-position: 0 0
+
+@keyframes progressSlide
+  0%
+    transform: translateX(-100%)
+  100%
+    transform: translateX(300%)
+
+.bone
+  display: block
+  background: linear-gradient(90deg, #edf0f3 25%, #eff2f5 28.75%, #f1f4f6 32.5%, #f4f6f8 36.25%, #f6f8fa 40%, #f4f6f8 45%, #f1f4f6 50%, #eff2f5 55%, #edf0f3 60%)
+  background-size: 400% 100%
+  animation: shimmer 1.4s ease-in-out infinite
+  flex-shrink: 0
+
+.boneInline
+  display: inline-block
+  vertical-align: middle
+
+@media (prefers-reduced-motion: reduce)
+  .bone
+    animation: none
+  .progressIndeterminateBar
+    animation: none
+
+.srOnly
+  position: absolute
+  width: 1px
+  height: 1px
+  padding: 0
+  margin: -1px
+  overflow: hidden
+  clip: rect(0, 0, 0, 0)
+  white-space: nowrap
+  border: 0
+
+.statusWrap
+  width: 100%
+  display: flex
+  flex-direction: column
+  min-width: 0
+
+.statusWrapFill
+  width: 100%
+  height: 100%
+  flex: 1
+  min-height: 0
+  display: flex
+  flex-direction: column
+  min-width: 0
+
+// ───── Indeterminate Shimmer Progress Bar (replaces circular spinners) ─────
+.progressWrap
+  width: 100%
+  display: flex
+  flex-direction: column
+  gap: 10px
+  padding: 6px 2px
+
+.progressTrack
+  width: 100%
+  height: 6px
+  border-radius: 9999px
+  background: #edf0f3
+  overflow: hidden
+  position: relative
+
+.progressIndeterminateBar
+  position: absolute
+  top: 0
+  left: 0
+  width: 38%
+  height: 100%
+  border-radius: 9999px
+  background: linear-gradient(90deg, #cbd5e1 0%, #2c4a70 50%, #cbd5e1 100%)
+  animation: progressSlide 1.35s ease-in-out infinite
+
+.progressLabel
+  font-size: 13px
+  font-weight: 500
+  color: #475569
+  text-align: center
+
+// ───── Generic Block & Table Grids (matching Program Documents) ─────
+.block
+  display: flex
+  flex-direction: column
+  gap: 12px
+  width: 100%
+
+.formTable
+  display: grid
+  width: 100%
+  border-top: 1px solid #d9dde2
+  border-left: 1px solid #d9dde2
+  background: #ffffff
+  box-sizing: border-box
+
+.formHead,
+.formCell
+  display: flex
+  flex-direction: column
+  gap: 8px
+  padding: 12px 10px
+  border-right: 1px solid #d9dde2
+  border-bottom: 1px solid #d9dde2
+  box-sizing: border-box
+  min-width: 0
+
+.formHead
+  align-items: center
+  justify-content: center
+  min-height: 44px
+  background: #efefef
+
+.table
+  display: flex
+  flex-direction: column
+  width: 100%
+  border: 1px solid #e5e7eb
+  border-radius: 10px
+  overflow: hidden
+  background: #ffffff
+
+.tableHead
+  display: grid
+  align-items: center
+  gap: 12px
+  padding: 13px 16px
+  background: #edeff2
+
+.tableRow
+  display: grid
+  align-items: center
+  gap: 12px
+  padding: 14px 16px
+  border-top: 1px solid #eef0f2
+
+// ───── Dashboard: Current Term Desk Calendar Skeleton ─────
+.termSkeletonCard
+  position: relative
+  width: 100%
+  height: 100%
+  flex: 1
+  min-height: 420px
+  border-radius: 14px
+  background: #ffffff
+  border: 1px solid #e2e8f0
+  display: flex
+  flex-direction: column
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 0 -1px #f8fafc, 0 4px 0 0 #e2e8f0, 0 8px 0 -2px #ffffff, 0 8px 0 -1px #e2e8f0
+  box-sizing: border-box
+
+.termSkeletonHead
+  display: flex
+  align-items: center
+  justify-content: space-between
+  padding: 24px 20px 18px
+  background: #f8fafc
+  border-bottom: 1px solid #e2e8f0
+  border-top-left-radius: 13px
+  border-top-right-radius: 13px
+
+.termSkeletonBody
+  flex: 1
+  min-height: 0
+  display: flex
+  flex-direction: column
+  justify-content: space-between
+  gap: 16px
+  padding: 24px 20px 20px
+  background-color: #ffffff
+  background-image: radial-gradient(rgba(148, 163, 184, 0.25) 1.2px, transparent 1.2px)
+  background-size: 18px 18px
+  border-bottom-left-radius: 13px
+  border-bottom-right-radius: 13px
+
+.termSkeletonCenter
+  display: flex
+  flex-direction: column
+  align-items: center
+  gap: 12px
+  padding: 14px 0
+  margin: auto 0
+
+.termSkeletonBox
+  display: flex
+  flex-direction: column
+  gap: 8px
+  padding: 12px 14px
+  border-radius: 12px
+  background: #f8fafc
+  border: 1px solid #e2e8f0
+
+.termSkeletonRow
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+
+// ───── Dashboard Mini Cards & Courses Grid Skeleton ─────
+.miniGrid
+  display: grid
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr))
+  grid-auto-rows: min-content
+  align-content: start
+  gap: 12px
+  width: 100%
+
+.miniCard
+  display: flex
+  flex-direction: column
+  gap: 12px
+  min-height: 126px
+  padding: 14px
+  border-radius: 8px
+  border: 1px solid #ebebeb
+  background: #ffffff
+  box-sizing: border-box
+
+.cardTopRow
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+
+.cardFooterRow
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  margin-top: auto
+
+.courseGrid
+  display: grid
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))
+  gap: 14px
+  width: 100%
+
+.courseCard
+  display: flex
+  flex-direction: column
+  gap: 14px
+  min-height: 142px
+  padding: 16px
+  border-radius: 10px
+  border: 1px solid #e5e7eb
+  background: #ffffff
+  box-sizing: border-box
+
+// ───── Syllabus: Course Details Document Table Skeleton ─────
+.detailsWrapper
+  width: 100%
+  display: flex
+  flex-direction: column
+  gap: 12px
+
+.sectionActionRow
+  display: flex
+  justify-content: flex-end
+  width: 100%
+
+.detailsTable
+  width: 100%
+  border-collapse: collapse
+  border: 1px solid #d9dde2
+  background: #ffffff
+
+  td
+    padding: 11px 12px
+    border: 1px solid #d9dde2
+    vertical-align: top
+
+.detailsLabelTd
+  width: 22%
+  background: #f4f5f7
+
+.detailsValTd
+  width: 28%
+  background: #ffffff
+
+// ───── Syllabus: Outcome Alignment Skeleton ─────
+.alignmentWrapper
+  width: 100%
+  display: flex
+  flex-direction: column
+  gap: 14px
+
+.alignmentTopBar
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 12px
+  flex-wrap: wrap
+
+.alignmentLegend
+  display: flex
+  align-items: center
+  gap: 14px
+
+// ───── Syllabus: Course Coverage Draft Board Skeleton (COV13-D) ─────
+.boardSkeletonWrap
+  width: 100%
+  display: flex
+  flex-direction: column
+  gap: 14px
+
+.boardSearchRow
+  display: flex
+  align-items: center
+  margin-bottom: 2px
+
+.boardStatusStrip
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 12px
+  padding: 11px 15px
+  border: 1px solid #e5e7eb
+  border-radius: 10px
+  background: #fafbfc
+
+.boardSplitCard
+  border: 1px solid #e5e7eb
+  border-radius: 13px
+  background: #ffffff
+  display: grid
+  grid-template-columns: 280px minmax(0, 1fr)
+  width: 100%
+  overflow: hidden
+  box-sizing: border-box
+
+.boardSplitLeft
+  padding: 16px
+  border-right: 1px solid #e5e7eb
+  background: #f9fafc
+  display: flex
+  flex-direction: column
+  justify-content: center
+  gap: 12px
+  box-sizing: border-box
+
+.boardHeadStrip
+  display: flex
+  align-items: center
+  justify-content: space-between
+  padding: 8px 11px
+  background: #ffffff
+  border: 1px solid #e5e7eb
+  border-radius: 8px
+
+.boardTileGrid
+  display: grid
+  grid-template-columns: repeat(2, minmax(0, 1fr))
+  gap: 10px
+
+.boardTile
+  min-height: 74px
+  border: 1px solid #e2e8f0
+  border-radius: 10px
+  background: #ffffff
+  padding: 14px 10px 11px
+  display: flex
+  flex-direction: column
+  align-items: center
+  justify-content: center
+  gap: 6px
+  box-sizing: border-box
+
+.boardSplitRight
+  padding: 18px 22px
+  display: flex
+  flex-direction: column
+  justify-content: center
+  gap: 14px
+  min-width: 0
+
+.boardIloGrid
+  display: grid
+  grid-template-columns: repeat(3, minmax(0, 1fr))
+  gap: 10px
+
+.boardIloBox
+  padding: 11px 12px
+  border: 1px solid #eceff3
+  border-radius: 9px
+  background: #ffffff
+  display: flex
+  flex-direction: column
+  gap: 7px
+
+.boardMilestoneBar
+  padding: 10px 18px
+  border-radius: 10px
+  border: 1px solid #e5e7eb
+  background: #fafbfc
+  display: flex
+  align-items: center
+  justify-content: space-between
+
+@media (max-width: 1024px)
+  .boardSplitCard
+    grid-template-columns: 1fr
+  .boardSplitLeft
+    border-right: none
+    border-bottom: 1px solid #e5e7eb
+  .boardIloGrid
+    grid-template-columns: 1fr
+
+// ───── Syllabus: Reference Summary Skeleton ─────
+.refSummaryWrap
+  width: 100%
+  display: flex
+  flex-direction: column
+  gap: 14px
+
+.refSummaryBar
+  display: flex
+  align-items: center
+  justify-content: flex-start
+
+// ───── Weekly Content Form: Synchronized 3-Column Skeleton ─────
+.plannerSkeletonOuter
+  width: 100%
+  height: 100%
+  flex: 1
+  min-height: 0
+  display: flex
+  flex-direction: row
+  gap: 0
+  box-sizing: border-box
+  background: #ffffff
+
+.plannerSkeletonMain
+  flex: 1
+  min-width: 0
+  min-height: 0
+  height: 100%
+  display: flex
+  flex-direction: column
+  padding: 16px 18px 24px 18px
+  box-sizing: border-box
+
+.plannerSkeletonSidebar
+  width: 340px
+  flex-shrink: 0
+  height: 100%
+  border-left: 1px solid #e5e7eb
+  background: #fafbfc
+  display: flex
+  flex-direction: column
+  padding: 14px
+  gap: 12px
+  box-sizing: border-box
+
+@media (max-width: 1024px)
+  .plannerSkeletonSidebar
+    display: none
+
+.plannerSkeletonGrid
+  display: flex
+  gap: 14px
+  width: 100%
+  height: 100%
+  flex: 1
+  min-height: 0
+
+.plannerSkeletonCol
+  flex: 1 1 0
+  min-width: 0
+  min-height: 0
+  height: 100%
+  border: 1px solid #dbe4f0
+  border-radius: 12px
+  background: #ffffff
+  display: flex
+  flex-direction: column
+  overflow: hidden
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04)
+
+.plannerColHead
+  padding: 12px 14px
+  background: #f3f7fc
+  border-bottom: 1px solid #dbe4f0
+  display: flex
+  flex-direction: column
+  gap: 10px
+  flex-shrink: 0
+
+.plannerColHeadTop
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+
+.plannerColHeadActions
+  display: flex
+  align-items: center
+  gap: 8px
+
+.plannerColBody
+  flex: 1
+  min-height: 0
+  padding: 12px
+  display: flex
+  flex-direction: column
+  gap: 10px
+  overflow: hidden
+  background: #ffffff
+
+.plannerSearchItem
+  padding: 9px 12px
+  border: 1px solid #e5e7eb
+  border-radius: 8px
+  background: #fafbfc
+  display: flex
+  align-items: center
+  gap: 8px
+
+.plannerCardItem
+  border: 1px solid #e5e7eb
+  border-radius: 10px
+  overflow: hidden
+  background: #ffffff
+  display: flex
+  flex-direction: column
+
+.plannerCardItemHead
+  padding: 9px 12px
+  background: #f8fafc
+  border-bottom: 1px solid #eef2f6
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+
+.plannerCardItemBody
+  padding: 11px 12px
+  display: flex
+  flex-direction: column
+  gap: 8px
+
+.plannerRefTabs
+  display: flex
+  gap: 6px
+
+.plannerRefRow
+  padding: 10px 12px
+  border: 1px solid #eef2f6
+  border-radius: 8px
+  display: flex
+  align-items: center
+  gap: 10px
+
+// Standalone single column skeleton inside TopicSubForm / TLAForm / ReferenceForm
+.singleColSkeleton
+  width: 100%
+  height: 100%
+  flex: 1
+  min-height: 260px
+  display: flex
+  flex-direction: column
+  border: 1px solid #dbe4f0
+  border-radius: 12px
+  background: #ffffff
+  overflow: hidden
+
+// ───── Import Previous 3-Column Modal Skeleton ─────
+.importModalGrid
+  display: grid
+  grid-template-columns: repeat(3, minmax(0, 1fr))
+  gap: 14px
+  padding: 16px 20px
+  flex: 1
+  min-height: 320px
+  box-sizing: border-box
+
+.importModalCol
+  border: 1px solid #e2e8f0
+  border-radius: 10px
+  background: #ffffff
+  display: flex
+  flex-direction: column
+  overflow: hidden
+
+.importModalColHead
+  padding: 10px 12px
+  background: #f8fafc
+  border-bottom: 1px solid #e2e8f0
+  display: flex
+  align-items: center
+  justify-content: space-between
+
+.importModalColBody
+  padding: 10px
+  display: flex
+  flex-direction: column
+  gap: 8px
+
+.importModalCard
+  padding: 10px
+  border: 1px solid #eef2f6
+  border-radius: 8px
+  display: flex
+  align-items: flex-start
+  gap: 9px
+
+@media (max-width: 900px)
+  .plannerSkeletonGrid
+    flex-direction: column
+  .importModalGrid
+    grid-template-columns: 1fr
+
+// ───── Revisions Logs, Future Suggestions, Notifications, AI TOC Skeletons ─────
+.accordionStack
+  display: flex
+  flex-direction: column
+  gap: 10px
+  padding: 6px 2px
+
+.accordionCard
+  border: 1px solid #e5e7eb
+  border-radius: 10px
+  background: #ffffff
+  padding: 12px 14px
+  display: flex
+  flex-direction: column
+  gap: 10px
+
+.suggestionCard
+  border: 1px solid #e2e8f0
+  border-radius: 8px
+  background: #f8fafc
+  padding: 12px
+  display: flex
+  flex-direction: column
+  gap: 8px
+
+.notifList
+  display: flex
+  flex-direction: column
+  gap: 2px
+  padding: 6px 0
+
+.notifRow
+  display: flex
+  align-items: flex-start
+  gap: 11px
+  padding: 11px 14px
+  border-bottom: 1px solid #f1f5f9
+
+.tocSkeletonList
+  display: flex
+  flex-direction: column
+  gap: 8px
+  width: 100%
+
+.tocSkeletonCard
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 12px
+  padding: 10px 12px
+  border: 1px solid #e2e8f0
+  border-radius: 8px
+  background: #ffffff

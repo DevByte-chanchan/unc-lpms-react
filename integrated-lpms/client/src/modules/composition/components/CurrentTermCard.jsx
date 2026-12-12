@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Calendar, RotateCw, CheckCircle, Clock, AlertTriangle, Bookmark } from 'react-feather';
 import styles from '../styles/Dashboard.module.sass';
+import { TermCardSkeleton } from './LoadingSkeleton.jsx';
 import { fmtDate, formatSemester } from '../services/periodLabel.js';
 import { shortDate } from '../../../shared/table/DataTable.jsx';
 import {
@@ -134,8 +135,8 @@ const CurrentTermCard = ({ term, loading }) => {
 
     if (loading) {
         return (
-            <div className={styles.termCardLoading}>
-                <div className={styles.loadingText}>Loading current term...</div>
+            <div className={styles.flipCardContainer}>
+                <TermCardSkeleton />
             </div>
         );
     }

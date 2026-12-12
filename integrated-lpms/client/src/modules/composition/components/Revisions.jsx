@@ -6,6 +6,7 @@ import { fetchJson } from "../utils/api";
 import styles from '../styles/Revisions.module.sass';
 import stylesB from "../styles/SyllabusPreview.module.sass";
 import { RevisionsModalShell, RevisionAccordion, RevisionTimeline, PaneNote } from "../../../shared/revisions/RevisionsModal.jsx";
+import { RevisionHistorySkeleton } from "./LoadingSkeleton.jsx";
 
 import CourseDetails from "./CourseDetails";
 import OutcomeAlignment from './OutcomeAlignment';
@@ -140,7 +141,7 @@ const Revisions = ({ isOpen, onClose, pcId: propPcId, revNum: propRevNum }) => {
             }
             logs={
                 loading ? (
-                    <PaneNote>Loading history...</PaneNote>
+                    <RevisionHistorySkeleton count={3} />
                 ) : revisionsData.length === 0 ? (
                     <PaneNote>No revision history available.</PaneNote>
                 ) : (

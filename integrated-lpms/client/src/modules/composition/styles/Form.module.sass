@@ -1604,14 +1604,8 @@
     animation: none
 
 // =============================================
-// --- FORM INITIAL LOADING OVERLAY ---
+// --- FORM SYNCHRONIZED SKELETON OVERLAY ---
 // =============================================
-@keyframes formSpinnerSpin
-  0%
-    transform: rotate(0deg)
-  100%
-    transform: rotate(360deg)
-
 .formLoadingOverlay
   position: absolute
   inset: 0
@@ -1620,8 +1614,9 @@
   min-height: 300px
   background: #FFFFFF
   display: flex
-  justify-content: center
-  align-items: center
+  flex-direction: column
+  align-items: stretch
+  justify-content: stretch
   z-index: 40
   opacity: 1
   visibility: visible
@@ -1632,14 +1627,6 @@
   visibility: hidden
   pointer-events: none
   transition: opacity 0.22s ease, visibility 0s linear 0.22s
-
-.formLoadingSpinner
-  width: 40px
-  height: 40px
-  border: 4px solid rgba(0, 0, 0, 0.1)
-  border-left-color: #19282C
-  border-radius: 50%
-  animation: formSpinnerSpin 0.8s linear infinite
 
 // =============================================
 // --- 3-COLUMN VALIDATION NOTICE MODAL ---
