@@ -1,0 +1,28 @@
+.button
+  display: none
+  flex: 0 0 auto
+  width: 40px
+  height: 40px
+  align-items: center
+  justify-content: center
+  margin-right: 8px
+  padding: 0
+  border: 1px solid var(--line, #E5E7EB)
+  border-radius: 8px
+  background: #FFFFFF
+  color: #374151
+  cursor: pointer
+
+  &:focus-visible
+    outline: 2px solid var(--accent, #2563EB)
+    outline-offset: 2px
+
+// Where hover doesn't exist (touch screens).
+@media (hover: none)
+  .button
+    display: inline-flex
+
+// Phones, by width too (some touch browsers still report hover).
+@media (max-width: 720px)
+  .button
+    display: inline-flex

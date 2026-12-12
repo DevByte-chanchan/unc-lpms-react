@@ -1,0 +1,525 @@
+// Revisions Tracking / History Log large modal — "Option 4" design.
+// Shared by the Learning Plan Revisions (instructor and approver) and the TOS History Log.
+// Only the shell, the left pane wrapper + section selector, and the right "Revision Logs" panel
+// are styled here; the content shown inside the left pane keeps its own styles.
+
+$bg-modal: #ffffff
+$bg-canvas: #f8fafc
+$border-subtle: #e2e8f0
+$border-input: #cbd5e1
+$text-primary: #0f172a
+$text-secondary: #475569
+$text-muted: #64748b
+$accent-indigo: #4f46e5
+
+// ─── shell ───
+.backdrop
+  position: fixed
+  inset: 0
+  background: rgba(15, 23, 42, 0.52)
+  backdrop-filter: blur(3px)
+  display: flex
+  align-items: center
+  justify-content: center
+  padding: 20px
+  // Same layer as the former Revisions overlay, so the section dropdown's popover still opens above it.
+  z-index: 2000
+
+.dialog
+  width: 94vw
+  max-width: 1440px
+  height: 90vh
+  max-height: 920px
+  background: $bg-modal
+  border-radius: 16px
+  border: 1px solid $border-subtle
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.22)
+  display: grid
+  grid-template-columns: 1.28fr 1fr
+  overflow: hidden
+  text-align: left
+
+  @media (max-width: 1024px)
+    grid-template-columns: 1fr
+    height: 94vh
+    overflow-y: auto
+
+// ─── left pane ───
+.left
+  display: flex
+  flex-direction: column
+  height: 100%
+  min-width: 0
+  min-height: 0
+  overflow-y: auto
+  background: $bg-canvas
+  border-right: 1px solid $border-subtle
+  padding: 0 28px 24px
+
+  @media (max-width: 1024px)
+    height: auto
+    overflow: visible
+    border-right: none
+    border-bottom: 1px solid $border-subtle
+
+.leftStickyTop
+  position: sticky
+  top: 0
+  z-index: 20
+  flex-shrink: 0
+  background: $bg-canvas
+  margin: 0 -28px 16px
+  padding: 24px 28px 14px
+
+.leftHeader
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 12px
+  margin-bottom: 18px
+
+.titleGroup
+  display: flex
+  align-items: center
+  gap: 10px
+  min-width: 0
+
+.title
+  margin: 0
+  font-size: 1.15rem
+  font-weight: 700
+  color: $text-primary
+  letter-spacing: -0.01em
+
+.activePill
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  padding: 4px 10px
+  border-radius: 999px
+  font-size: 0.72rem
+  font-weight: 600
+  background: #eef2ff
+  color: #4338ca
+  border: 1px solid #c7d2fe
+  white-space: nowrap
+
+  &::before
+    content: ""
+    width: 6px
+    height: 6px
+    border-radius: 50%
+    background: $accent-indigo
+
+// Section selector: a white card around whatever dropdown the page uses.
+.sectionSelector
+  margin-bottom: 0
+  position: relative
+
+  > div, > div > div
+    width: 100%
+
+  button[aria-haspopup]
+    width: 100%
+    min-height: 44px
+    padding: 11px 14px
+    font-size: 0.875rem
+    font-weight: 500
+    color: $text-primary
+    background-color: $bg-modal
+    border: 1px solid $border-input
+    border-radius: 10px
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04)
+    cursor: pointer
+    transition: border-color 0.15s ease, box-shadow 0.15s ease
+
+    &:hover
+      border-color: #94a3b8
+
+    &:focus, &:focus-visible
+      outline: none
+      border-color: $accent-indigo
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12)
+
+// Mount point for the unchanged plan / TOS content
+.contentMount
+  flex: 1
+  min-height: 0
+
+// ─── right pane ───
+.right
+  display: flex
+  flex-direction: column
+  height: 100%
+  min-width: 0
+  min-height: 0
+  overflow-y: auto
+  background: $bg-canvas
+  padding: 0 24px 24px
+
+  @media (max-width: 1024px)
+    height: auto
+    overflow: visible
+
+// Cards keep their height; the pane scrolls (a flex column would otherwise squash an open card).
+.right > *
+  flex-shrink: 0
+
+.rightHeader
+  position: sticky
+  top: 0
+  z-index: 2
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+  margin: 0 -24px 16px
+  padding: 20px 24px 14px
+  background: $bg-canvas
+  border-bottom: 1px solid $border-subtle
+
+.rightTitleWrap
+  display: flex
+  align-items: center
+  gap: 8px
+
+.rightTitle
+  margin: 0
+  font-size: 1rem
+  font-weight: 700
+  color: $text-primary
+
+.countBadge
+  font-size: 0.72rem
+  font-weight: 600
+  color: $text-secondary
+  background: #e2e8f0
+  padding: 2px 8px
+  border-radius: 999px
+
+.closeBtn
+  width: 32px
+  height: 32px
+  border-radius: 8px
+  border: 1px solid transparent
+  background: transparent
+  color: $text-muted
+  font-size: 1.2rem
+  line-height: 1
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  cursor: pointer
+  transition: all 0.15s ease
+
+  &:hover
+    background: #e2e8f0
+    color: $text-primary
+
+.paneNote
+  padding: 16px
+  text-align: center
+  font-size: 0.82rem
+  color: $text-muted
+
+// ─── accordion ───
+.accordion
+  background: $bg-modal
+  border: 1px solid $border-subtle
+  border-radius: 12px
+  margin-bottom: 12px
+  overflow: hidden
+  transition: border-color 0.2s ease, box-shadow 0.2s ease
+
+.accordionExpanded
+  border-color: #c7d2fe
+  box-shadow: 0 6px 20px -4px rgba(15, 23, 42, 0.06)
+
+.trigger
+  width: 100%
+  padding: 13px 16px
+  background: $bg-modal
+  border: none
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+  cursor: pointer
+  text-align: left
+  font: inherit
+  transition: background-color 0.15s ease
+
+  &:hover
+    background: #f8fafc
+
+  .accordionExpanded &
+    background: #f8faff
+    border-bottom: 1px solid $border-subtle
+
+.triggerTitle
+  font-size: 0.85rem
+  font-weight: 600
+  color: $text-primary
+  display: flex
+  align-items: center
+  flex-wrap: wrap
+  gap: 8px
+  min-width: 0
+
+.triggerMeta
+  font-size: 0.75rem
+  font-weight: 500
+  color: $text-muted
+
+.statusTag
+  font-size: 0.68rem
+  font-weight: 700
+  padding: 2px 8px
+  border-radius: 999px
+  background: #f1f5f9
+  color: $text-secondary
+  text-transform: uppercase
+  letter-spacing: 0.02em
+
+.statusTag_approved
+  background: #dcfce7
+  color: #15803d
+
+.statusTag_returned
+  background: #fef2f2
+  color: #dc2626
+
+.statusTag_pending, .statusTag_submitted
+  background: #eff6ff
+  color: #1d4ed8
+
+.statusTag_draft
+  background: #f1f5f9
+  color: $text-secondary
+
+.chevron
+  color: $text-muted
+  flex-shrink: 0
+  transition: transform 0.2s ease
+
+  .accordionExpanded &
+    transform: rotate(180deg)
+    color: $accent-indigo
+
+.accordionBody
+  padding: 16px
+
+// ─── filter pills ───
+.filterBar
+  display: flex
+  flex-wrap: wrap
+  gap: 6px
+  margin-bottom: 16px
+  padding-bottom: 12px
+  border-bottom: 1px dashed $border-subtle
+
+.filterPill
+  padding: 5px 11px
+  font-size: 0.72rem
+  font-weight: 600
+  font-family: inherit
+  border-radius: 999px
+  border: 1px solid $border-subtle
+  background: $bg-canvas
+  color: $text-secondary
+  cursor: pointer
+  transition: all 0.15s ease
+
+  &:hover
+    border-color: #cbd5e1
+    color: $text-primary
+
+.filterPillActive
+  background: $text-primary
+  border-color: $text-primary
+  color: #ffffff
+
+  &:hover
+    color: #ffffff
+
+// ─── timeline ───
+.timeline
+  position: relative
+  padding-left: 22px
+
+  &::before
+    content: ""
+    position: absolute
+    left: 6px
+    top: 8px
+    bottom: 8px
+    width: 2px
+    background: $border-subtle
+    border-radius: 2px
+
+.logItem
+  position: relative
+  margin-bottom: 14px
+
+  &:last-child
+    margin-bottom: 0
+
+.dot
+  position: absolute
+  left: -21px
+  top: 14px
+  width: 12px
+  height: 12px
+  border-radius: 50%
+  background: $bg-modal
+  border: 3px solid #94a3b8
+  box-shadow: 0 0 0 2px $bg-modal
+  box-sizing: border-box
+
+.dot_assigned
+  border-color: #6366f1
+
+.dot_submitted
+  border-color: #3b82f6
+
+.dot_returned
+  border-color: #ef4444
+
+.dot_endorsed
+  border-color: #10b981
+
+.dot_approved
+  border-color: #059669
+
+.dot_suggestion
+  border-color: #f59e0b
+
+.logCard
+  background: $bg-modal
+  border: 1px solid $border-subtle
+  border-radius: 10px
+  padding: 12px 14px
+  transition: border-color 0.15s ease
+
+  &:hover
+    border-color: #cbd5e1
+
+.logTop
+  display: flex
+  align-items: flex-start
+  justify-content: space-between
+  gap: 8px
+  margin-bottom: 6px
+
+.actor
+  font-size: 0.82rem
+  font-weight: 700
+  color: $text-primary
+  line-height: 1.25
+
+.role
+  font-size: 0.72rem
+  color: $text-muted
+
+.desc
+  margin: 4px 0 6px
+  font-size: 0.78rem
+  color: $text-secondary
+  line-height: 1.45
+
+.date
+  font-size: 0.7rem
+  font-weight: 500
+  color: #94a3b8
+
+// ─── badges ───
+.badge
+  display: inline-flex
+  align-items: center
+  padding: 3px 8px
+  border-radius: 6px
+  font-size: 0.64rem
+  font-weight: 700
+  letter-spacing: 0.03em
+  text-transform: uppercase
+  white-space: nowrap
+  background: #f1f5f9
+  color: $text-secondary
+
+.badge_assigned
+  background: #eef2ff
+  color: #4338ca
+
+.badge_submitted
+  background: #eff6ff
+  color: #1d4ed8
+
+.badge_returned
+  background: #fef2f2
+  color: #dc2626
+
+.badge_endorsed
+  background: #ecfdf5
+  color: #047857
+
+.badge_approved
+  background: #dcfce7
+  color: #15803d
+
+.badge_suggestion
+  background: #fffbeb
+  color: #b45309
+
+// ─── nested review comments ───
+.commentsDrawer
+  margin-top: 10px
+  padding: 10px
+  background: $bg-canvas
+  border: 1px solid $border-subtle
+  border-radius: 8px
+  display: flex
+  flex-direction: column
+  gap: 8px
+
+.commentCard
+  background: $bg-modal
+  border: 1px solid $border-subtle
+  border-left: 3px solid #f43f5e
+  border-radius: 7px
+  padding: 9px 11px
+
+.commentCardSuggestion
+  border-left-color: #f59e0b
+
+.commentHeader
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  margin-bottom: 4px
+
+.commentTitle
+  font-size: 0.76rem
+  font-weight: 700
+  color: $text-primary
+
+.commentTag
+  font-size: 0.62rem
+  font-weight: 700
+  padding: 2px 6px
+  border-radius: 4px
+  text-transform: uppercase
+  background: #ffe4e6
+  color: #be123c
+  white-space: nowrap
+
+.commentTagSuggestion
+  background: #fef3c7
+  color: #b45309
+
+.commentQuote
+  margin: 0
+  font-size: 0.75rem
+  font-style: italic
+  color: $text-secondary
+  line-height: 1.45

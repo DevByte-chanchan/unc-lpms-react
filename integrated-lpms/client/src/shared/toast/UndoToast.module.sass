@@ -1,0 +1,132 @@
+// The one upload / undo card (UndoToast.jsx): white, bottom-right, light border,
+// soft shadow, a thin bar that shrinks over the undo window.
+// z-index 3400: above the dialogs an upload opens right after it lands (their
+// dim would otherwise swallow Undo), below the sign-out confirmation.
+
+.card
+  position: fixed
+  right: 20px
+  bottom: 20px
+  z-index: 3400
+  width: min(380px, calc(100vw - 32px))
+  box-sizing: border-box
+  display: grid
+  grid-template-columns: auto 1fr auto
+  align-items: center
+  column-gap: 12px
+  padding: 14px 10px 16px 16px
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  border-radius: 12px
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06)
+  color: #0F172A
+  overflow: hidden
+  animation: cardIn 0.18s ease-out
+
+  @media (max-width: 480px)
+    right: 16px
+    bottom: 16px
+
+@keyframes cardIn
+  from
+    opacity: 0
+    transform: translateY(8px)
+  to
+    opacity: 1
+    transform: translateY(0)
+
+.icon
+  align-self: start
+  margin-top: 1px
+  color: #16A34A
+  flex-shrink: 0
+
+.error .icon
+  color: #B91C1C
+
+.text
+  min-width: 0
+
+.message
+  display: block
+  font-size: 14px
+  font-weight: 600
+  line-height: 1.35
+  color: #0F172A
+
+.detail
+  margin-top: 3px
+  font-size: 12.5px
+  line-height: 1.4
+  color: #64748B
+
+.actions
+  display: inline-flex
+  align-items: center
+  gap: 4px
+
+.undo
+  height: 30px
+  padding: 0 10px
+  border: none
+  border-radius: 6px
+  background: transparent
+  color: #B91C1C
+  font: inherit
+  font-size: 13.5px
+  font-weight: 600
+  cursor: pointer
+
+  &:hover:not(:disabled)
+    background: #FEF2F2
+
+  &:disabled
+    opacity: 0.6
+    cursor: default
+
+  &:focus-visible
+    outline: 2px solid #2563EB
+    outline-offset: 1px
+
+.close
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 28px
+  height: 28px
+  // The module base styles pad every button; at 28px that padding squeezed the icon to nothing.
+  padding: 0
+  flex-shrink: 0
+  border: none
+  border-radius: 6px
+  background: transparent
+  color: #64748B
+  cursor: pointer
+
+  svg
+    flex-shrink: 0
+    width: 16px
+    height: 16px
+    stroke: currentColor
+
+  &:hover
+    background: #F1F5F9
+    color: #0F172A
+
+  &:focus-visible
+    outline: 2px solid #2563EB
+    outline-offset: 1px
+
+.track
+  position: absolute
+  left: 0
+  right: 0
+  bottom: 0
+  height: 3px
+  background: #F1F5F9
+
+.bar
+  height: 100%
+  background: #16A34A
+  transform-origin: left center
+  transition: transform 0.2s linear

@@ -1,0 +1,135 @@
+// The sidebar: the seal, the system's name, the page links, and Log Out at the bottom.
+// Who is signed in, the role switch, Settings and the bell are in the top bar.
+//
+// ONE layout for both states. The rail (NavRail.module.sass) is 72px wide when
+// collapsed and 288px when open, and only reveals more of this layout:
+//   - the seal and every icon are centred on x = 36px in both states;
+//   - the name block always takes the same space;
+//   - labels never wrap (nowrap + overflow hidden) and only fade:
+//     in 120ms after the nav starts opening, out at once when it closes.
+// So nothing moves, wraps or mounts while it opens or closes.
+
+$center: 36px          // half the collapsed rail
+$inset: 12px           // the list's side margin
+$icon: 18px
+
+.container
+  // As wide as the rail (72px closed, 288px open), so every item keeps its 12px
+  // side margins in both states: the selected highlight never touches the edge.
+  // Labels don't wrap (nowrap + overflow hidden), so nothing reflows as it opens.
+  width: 100%
+  min-width: 0
+  height: 100%
+  display: flex
+  flex-direction: column
+  overflow: hidden
+  background: var(--surface)
+  color: var(--ink)
+
+.logo
+  flex: 0 0 auto
+  height: 64px
+  display: flex
+  align-items: center
+  padding-left: $center - 20px   // a 40px seal centred on x = 36px
+
+.logo img
+  width: 40px
+  height: 40px
+  display: block
+
+// The system's name: always present (same height open or closed), only fades.
+.lpms
+  flex: 0 0 auto
+  height: 48px
+  margin: 4px 0 18px
+  padding-left: $center - 20px
+  font-weight: 700
+  font-size: 15px
+  line-height: 1.4
+  color: #374151
+  white-space: nowrap
+  overflow: hidden
+
+.nav-list
+  flex: 1 1 auto
+  min-height: 0
+  margin: 0 $inset
+  overflow: hidden
+  display: flex
+  flex-direction: column
+  gap: 8px
+
+// Icon left edge = inset + padding-left, so its centre sits on x = 36px.
+// Collapsed, the item is 48px wide (72 − 2×12) with the icon in its middle.
+.list, .listB
+  height: 44px
+  padding: 0 12px 0 ($center - $inset - $icon / 2)
+  box-sizing: border-box
+  border-radius: var(--radius-lg)
+  display: flex
+  align-items: center
+  gap: 14px
+  cursor: pointer
+  font-size: 15px
+  font-weight: 500
+  white-space: nowrap
+  overflow: hidden
+  transition: background 0.2s ease, color 0.2s ease
+
+  svg
+    flex-shrink: 0
+
+.list
+  color: #4B5563
+
+  &:hover
+    background: #F3F4F6
+    color: #18191A
+
+  &:focus-visible
+    outline: 3px solid rgba(37, 99, 235, 0.28)
+    outline-offset: -3px
+
+  &.selected
+    background: #E5E7EB
+    color: #18191A
+    font-weight: 600
+
+// Log Out keeps its red: signing out is the one control that should stop the eye.
+.listB
+  color: #F94545
+
+  &:hover
+    background: #FEF2F2
+
+  &:focus-visible
+    outline: 3px solid rgba(232, 17, 35, 0.24)
+    outline-offset: -3px
+
+.listText
+  white-space: nowrap
+  overflow: hidden
+  text-overflow: ellipsis   // only if a label is ever longer than the open nav
+  min-width: 0
+
+.logoutWrapper
+  margin-top: auto
+  display: flex
+  flex-direction: column
+  padding-bottom: 24px
+
+// Labels and the name: hidden at once when closing, faded in shortly after opening starts.
+.listText, .lpms
+  opacity: 0
+  transition: opacity 0s
+
+:global([data-nav-collapsed='false']) .listText,
+:global([data-nav-collapsed='false']) .lpms
+  opacity: 1
+  transition: opacity 120ms ease-out 120ms
+
+@media (prefers-reduced-motion: reduce)
+  :global([data-nav-collapsed='false']) .listText,
+  :global([data-nav-collapsed='false']) .lpms
+    transition: none

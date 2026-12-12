@@ -1,0 +1,67 @@
+// A table with a fixed header over rows that scroll by themselves (see HeadBodyTable.jsx).
+.shell
+  display: flex
+  flex-direction: column
+  flex: 1 1 auto
+  min-width: 0
+  min-height: 240px
+  background: #fff
+
+.head
+  flex: 0 0 auto
+  overflow: hidden
+  box-sizing: border-box
+
+.body
+  flex: 1 1 auto
+  min-height: 0
+  overflow: auto
+  overscroll-behavior: contain
+
+  &:focus-visible
+    outline: 2px solid var(--accent)
+    outline-offset: -2px
+
+  // the header's bottom line is the first row's top line
+  tbody tr:first-child td
+    border-top-width: 0 !important
+
+// As tall as its rows; the page scrolls (like the other Program Head tables). Sideways scrolling stays.
+.flow
+  flex: 0 0 auto
+  min-height: 0
+
+  .body
+    flex: 0 0 auto
+    overflow-x: auto
+    overflow-y: visible
+
+// The app's own scrollbars (thin, rounded, grey). index.css hides every scrollbar with !important, which left these
+// wide tables with no visible way to scroll sideways, so they are shown again here.
+.body, .topScroll
+  scrollbar-width: thin !important
+  scrollbar-color: #C7CDD6 transparent !important
+
+  &::-webkit-scrollbar
+    display: block !important
+    width: 10px !important
+    height: 10px !important
+
+  &::-webkit-scrollbar-track
+    background: transparent
+
+  &::-webkit-scrollbar-thumb
+    background: #C7CDD6
+    border-radius: 999px
+    border: 2px solid #fff
+
+  &::-webkit-scrollbar-thumb:hover
+    background: #9AA3AF
+
+// the synced scrollbar above a table that is wider than its box
+.topScroll
+  flex: 0 0 auto
+  overflow-x: auto
+  overflow-y: hidden
+  height: 12px
+  margin-bottom: 4px

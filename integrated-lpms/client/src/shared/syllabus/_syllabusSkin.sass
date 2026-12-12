@@ -1,0 +1,273 @@
+// The learning plan's syllabus tables (Course Details, CO-PO alignment, Course
+// Coverage view, References, Criteria for Grading) in the app's list-table look
+// (shared/table/DataTable.module.sass): light borders, a light grey header row
+// with small bold uppercase labels, a subtle row hover, a 6px card.
+//
+// Used by both modules' SyllabusPreview.module.sass inside `.syllabusSkin`, so it
+// only applies where a page puts that class on its section area (the plan
+// editor, the approver's review, the Preview), never on the Program Head
+// alignment pages that share those class names. The PDF is built elsewhere.
+//
+//   .syllabusSkin
+//     +skin.tables
+
+$border: #D1D5DB
+$line: #EEF0F3
+$head-bg: #F8FAFC
+$head-ink: #475569
+$ink: #111827
+$label-ink: #374151
+$muted: #6B7280
+$hover: #F8FAFC
+$radius: 6px
+
+// A thin scrollbar that blends in, shown only when the content overflows.
+// index.css hides every scrollbar with !important; these selectors are more
+// specific, so they win there.
+=thin-scrollbar
+  // Chrome / Edge ignore the ::-webkit-scrollbar rules below whenever
+  // scrollbar-width or scrollbar-color is set, so those stay `auto` there and
+  // only Firefox (no ::-webkit-scrollbar) gets the thin / colour properties.
+  scrollbar-width: auto !important
+  scrollbar-color: auto !important
+  scrollbar-gutter: auto
+
+  @supports not selector(::-webkit-scrollbar)
+    scrollbar-width: thin !important
+    scrollbar-color: #D1D5DB transparent !important
+
+  &::-webkit-scrollbar
+    display: block !important
+    width: 8px !important
+    height: 8px !important
+
+  &::-webkit-scrollbar-track,
+  &::-webkit-scrollbar-corner
+    background: transparent
+
+  &::-webkit-scrollbar-thumb
+    background: #D1D5DB
+    border-radius: 4px
+
+    &:hover
+      background: #9CA3AF
+
+// The table's card: the scroll container carries the border and the corners.
+=card
+  border: 1px solid $border !important
+  border-radius: $radius
+  background: #FFFFFF
+  padding-bottom: 0 !important
+  // As tall as its rows (no empty box under a short table); still scrolls past its max height.
+  flex: 0 1 auto !important
+  +thin-scrollbar
+
+// Header cells: the list tables' header row.
+=head-cell
+  background-color: $head-bg !important
+  color: $head-ink !important
+  font-size: 11.5px !important
+  font-weight: 700 !important
+  letter-spacing: 0.06em
+  text-transform: uppercase
+
+=grid
+  // Hidden outer edges in a collapsed table: the card draws the outline, the
+  // cells keep their inner lines (merged CO / ILO cells still read as groups).
+  border-style: hidden !important
+  border-collapse: collapse !important
+  margin-top: 0 !important
+  font-family: inherit
+
+  th, td
+    border: 1px solid $border !important
+    color: $ink
+    font-size: 13.5px
+    line-height: 1.45
+
+  td
+    color: $ink !important
+
+  tr
+    border-bottom: 0 !important
+
+  thead th
+    +head-cell
+
+  // A subtle row hover, in view mode only (not while a section is being edited).
+  &:has(thead):not(:has(input, select, textarea)) tbody tr:hover > td
+    background-color: $hover
+
+=tables
+  // ---- Course Details (also the frame for Criteria for Grading) ----
+  .courseDetailsContainer
+    +card
+    font-family: inherit
+
+  .documentTable
+    +grid
+    width: 100%
+
+    .labelCell
+      background-color: $head-bg
+      color: $label-ink !important
+      font-weight: 600
+
+    .valueCell
+      color: $ink
+
+    .descHeader
+      +head-cell
+
+    .descCell
+      color: $ink
+
+  // ---- Course and Program Outcome Alignment ----
+  .tableScrollWrapper
+    +card
+
+  .alignmentTable
+    +grid
+
+    tr:nth-child(even)
+      background-color: transparent !important
+
+    .firstColHeader,
+    .poHeader
+      +head-cell
+
+    .mappingCell
+      color: $ink !important
+
+  .legend
+    color: $label-ink
+
+  // ---- Criteria for Grading (wrapper is the global .cfg-table-wrapper) ----
+  :global(.cfg-table-wrapper)
+    +card
+
+  // ---- References ----
+  .refScrollWrapper
+    +card
+
+  .refTable
+    +grid
+
+    th
+      +head-cell
+
+  // The reference-type filter: a normal dropdown above the table, not a grey bar.
+  .refHeaderBar
+    height: auto !important
+    margin-bottom: 10px
+    border: 0 !important
+    background: transparent !important
+    justify-content: flex-start !important
+    overflow: visible !important
+
+  // The approver's "12 of 16 references need a look" line: it hung under the old grey bar.
+  .refNotice
+    border: 1px solid $border !important
+    border-radius: $radius
+    color: $ink
+
+  .refSelectWrap
+    position: relative
+    display: inline-flex
+    align-items: center
+
+  .refHeaderBar .refSelect
+    width: auto !important
+    min-width: 280px
+    height: 40px !important
+    padding: 0 40px 0 12px !important
+    border: 1px solid #D1D5DB !important
+    border-radius: 8px
+    background: #FFFFFF !important
+    color: $ink !important
+    font-family: inherit
+    font-size: 13.5px !important
+    font-weight: 600 !important
+    letter-spacing: 0.02em
+    text-align: left !important
+    text-align-last: left !important
+    transition: border-color 0.15s ease
+
+    &:hover
+      border-color: #9CA3AF !important
+
+    &:focus-visible
+      outline: none
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28)
+
+  .refChevron
+    position: absolute
+    right: 12px
+    width: 16px
+    height: 16px
+    color: $muted
+    pointer-events: none
+    transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1)
+
+  .refSelectWrap[data-open='true'] .refChevron
+    transform: rotate(180deg)
+
+  // "Visit" / "Open Resource": small secondary buttons with an external-link icon.
+  .refLinkBtn
+    display: inline-flex
+    align-items: center
+    gap: 6px
+    height: 30px
+    padding: 0 10px
+    box-sizing: border-box
+    border: 1px solid #D1D5DB
+    border-radius: 6px
+    background: #FFFFFF
+    color: $ink !important
+    font-size: 13px
+    font-weight: 500
+    line-height: 1
+    text-decoration: none !important
+    white-space: nowrap
+    transition: background-color 0.15s ease, border-color 0.15s ease
+
+    svg
+      width: 14px
+      height: 14px
+      flex-shrink: 0
+
+    &:hover
+      background: #F9FAFB
+      border-color: #9CA3AF
+
+    &:focus-visible
+      outline: none
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28)
+
+  // ---- Course Coverage (view-mode table only; the weekly planner is elsewhere) ----
+  .ccScrollWrapper
+    +card
+
+  .ccTable
+    +grid
+
+    .ccHeader
+      +head-cell
+
+    .ccDividerCell
+      color: $label-ink !important
+      font-weight: 600
+
+    .descText,
+    .perfTag
+      color: $muted
+
+  // The approver's coverage table is a separate head + body (HeadBodyTable):
+  // the shell is the card, its body scrolls.
+  .ccContainer > [role='region']
+    border: 1px solid $border
+    border-radius: $radius
+    overflow: hidden
+
+    > div
+      +thin-scrollbar

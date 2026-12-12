@@ -1,0 +1,70 @@
+:where(.main-layout *)
+  padding: 0
+
+.main-layout
+  width: 100%
+  height: 100%
+  background: #F3F4F6
+  display: flex
+  flex-direction: row
+  gap: 10px
+
+// The side nav's frame and widths: shared/shell/NavRail.module.sass.
+
+.right
+  background: #F3F4F6
+  flex-grow: 1
+  min-width: 300px
+  height: 100%
+  display: flex
+  flex-direction: column
+  gap: 6px
+
+.up
+  min-height: 70px
+  height: auto
+  width: 100%
+  background: white
+  border-bottom: 1px solid var(--line)
+  flex-shrink: 0
+
+.down
+  flex-grow: 1
+  flex: 1
+  min-height: 0
+  width: 100%
+  overflow: hidden
+  display: flex
+  flex-direction: column
+  // The one page margin, the same as the shared shell (shared/shell/CoreSkeleton.module.sass):
+  // 24px top, 30px left/right, 24px bottom; 16px under 1024px. The learning plan editor
+  // pages keep their own full-screen layout (`bleed`, data-bleed on this element).
+  box-sizing: border-box
+  padding: 24px 30px 24px
+  background: white
+
+  &[data-bleed='true']
+    padding: 0
+    background: transparent
+
+@media (max-width: 1024px)
+  // The same 6px nav gap as the shared shell at this width.
+  .main-layout
+    gap: 6px
+
+  .down:not([data-bleed='true'])
+    padding: 16px
+
+//.popup
+//  display: flex
+//  width: 100%
+//  height: 100%
+//  position: absolute
+//  justify-content: center
+//  align-items: center
+//
+//.form
+//  display: flex
+//  width: 500px
+//  height: 500px
+//  background: green

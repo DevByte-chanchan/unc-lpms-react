@@ -1,0 +1,42 @@
+// The rail reserves only the collapsed width; the fixed panel inside grows over
+// the page when it opens. Navs inside lay out ONCE for both states, with their
+// icons centred on x = 36px (half the collapsed width), so opening only reveals
+// more: see CoreSideNavigation.module.sass and the composition SideNavigation.
+$collapsed: 72px
+$open: 288px   // fits the longest label with room to spare
+
+.rail
+  position: relative
+  flex: 0 0 $collapsed
+  width: $collapsed
+  min-width: $collapsed
+  height: 100%
+
+.panel
+  position: fixed
+  top: 0
+  left: 0
+  bottom: 0
+  z-index: 40
+  width: $collapsed
+  background: var(--surface, #FFFFFF)
+  border-right: 1px solid var(--line, #E5E7EB)
+  overflow: hidden
+  box-shadow: none
+  transition: width 200ms ease-out, box-shadow 200ms ease-out
+
+  &[data-nav-collapsed='false']
+    width: $open
+    box-shadow: 10px 0 30px rgba(15, 23, 42, 0.10)
+
+  // Only while the width animates.
+  &.animating
+    will-change: width
+
+@media (max-width: 720px)
+  .panel[data-nav-collapsed='false']
+    width: min(#{$open}, 85vw)
+
+@media (prefers-reduced-motion: reduce)
+  .panel
+    transition: none

@@ -1,0 +1,1347 @@
+.container
+  width: 100%
+  display: flex
+  flex-direction: column
+  gap: 16px
+  background: white
+
+.section
+  flex-grow: 1
+  display: flex
+  flex-direction: column
+  height: max-content
+  padding: 20px
+  border-radius: 5px
+  border: 1px solid #DDDFDF
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25)
+  margin-bottom: 20px
+
+.qctable
+  width: 100%
+  min-width: 720px
+  border-collapse: separate !important
+  border-spacing: 0 !important
+  margin-top: 20px
+  display: table !important
+  flex-direction: unset !important
+  gap: unset !important
+  border: none !important
+
+  thead
+    display: table-header-group !important
+    position: sticky
+    top: 0
+    z-index: 10
+    background: #EFEFEF
+
+  &.noSticky thead
+    position: static
+
+    tr
+      display: table-row !important
+      box-shadow: none !important
+
+  tbody
+    display: table-row-group !important
+    box-shadow: none !important
+
+  tr
+    display: table-row !important
+    background: transparent !important
+    box-shadow: none !important
+
+  th, td
+    display: table-cell !important
+    border: none !important
+    border-right: 1px solid #000 !important
+    border-bottom: 1px solid #000 !important
+    padding: 8px 6px !important
+    vertical-align: middle
+    font-size: 13.5px
+    color: #000
+    gap: unset !important
+    align-items: unset !important
+    line-height: 1.35
+
+    &:first-child
+      border-left: 1px solid #000 !important
+
+  thead tr:first-child th
+    border-top: 1px solid #000 !important
+
+  &.TOSTable
+    th:nth-child(1), td:nth-child(1)
+      width: 12%
+
+    th:nth-child(2), td:nth-child(2)
+      width: 8%
+
+    th:nth-child(3), td:nth-child(3)
+      width: 6%
+
+    th:nth-child(4), td:nth-child(4)
+      width: 8%
+
+    th:nth-child(5), td:nth-child(5)
+      width: 11%
+
+    th:nth-child(6), td:nth-child(6)
+      width: 11%
+
+    th:nth-child(7), td:nth-child(7)
+      width: 11%
+
+    th:nth-child(8), td:nth-child(8)
+      width: 11%
+
+    th:nth-child(9), td:nth-child(9)
+      width: 11%
+
+    th:nth-child(10), td:nth-child(10)
+      width: 11%
+
+    .sub-column th
+      font-weight: 600
+      font-size: 12px
+      text-align: center
+      background: #EFEFEF
+
+      &:first-child
+        border-left: none !important
+
+    .lighten
+      background: #EFEFEF
+
+.cellBox
+  display: flex
+  justify-content: center
+  align-items: center
+  text-align: center
+  font-size: 14px
+
+  &.muted
+    background: #F1F3F5
+
+.emptyDash
+  color: #9CA3AF !important
+  user-select: none
+
+.pointValue
+  color: #111827
+  font-weight: 600
+
+.mutedCell
+  background: #F5F5F5
+
+  &.mutedBold
+    font-weight: 600
+    background: #F1F3F5
+
+  &.readable
+    justify-content: left
+    background: #F9FAFB
+
+.headerCell
+  background-color: #EFEFEF
+  font-weight: 600
+  text-align: center
+
+.numberInput
+  width: 100%
+  padding: 10px
+  border: 1px solid #DDDFDF
+  border-radius: 5px
+  font-size: 14px
+  text-align: left
+  background: white
+  color: black
+  resize: none
+
+.uploadButton
+  padding: 10px 20px 10px 15px
+  background: #1A1A1A
+  color: white
+  border: 1.5px solid #1A1A1A
+  border-radius: 20px
+  cursor: pointer
+  height: 40px
+  width: max-content
+  font-size: 14px
+  font-weight: 500
+  display: flex
+  align-items: center
+
+  &:hover
+    background: #F3F4F6
+    color: #1A1A1A
+  flex-wrap: wrap
+
+.export
+  padding: 8px 18px
+  background: #1A1A1A
+  color: #FFFFFF
+  border: 1px solid #1A1A1A
+  border-radius: 6px
+  cursor: pointer
+  font-size: 13.5px
+  font-weight: 600
+  display: inline-flex
+  align-items: center
+  gap: 7px
+  transition: all 0.15s ease
+  outline: none
+
+  &:hover:not(:disabled)
+    background: #374151
+    border-color: #374151
+
+  &:disabled
+    background: #9CA3AF
+    border-color: #9CA3AF
+    color: #FFFFFF
+    cursor: not-allowed
+    opacity: 0.85
+
+.modalOverlay
+  position: fixed
+  top: 0
+  left: 0
+  width: 100vw
+  height: 100vh
+  background-color: rgba(17, 24, 39, 0.45)
+  backdrop-filter: blur(2px)
+  z-index: 1000
+  display: flex
+  justify-content: center
+  align-items: center
+  animation: fadeIn 0.15s ease-out
+
+.modalContent
+  background: #FFFFFF
+  padding: 20px 28px 14px
+  border-radius: 12px
+  max-width: 95%
+  height: 92vh
+  max-height: 92vh
+  overflow: hidden
+  position: relative
+  box-shadow: 0 16px 40px rgba(17, 24, 39, 0.16)
+  border: 1px solid #E5E7EB
+  width: 100%
+  display: flex
+  flex-direction: column
+  animation: modalScaleUp 0.18s ease-out
+
+.headerRightGroup
+  display: flex
+  align-items: center
+  gap: 12px
+  flex-shrink: 0
+
+.closeButton
+  width: 32px
+  height: 32px
+  padding: 0
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  border-radius: 6px
+  background: transparent
+  border: none
+  color: #6B7280
+  cursor: pointer
+  flex-shrink: 0
+  transition: all 0.15s ease
+  outline: none
+
+  &:hover
+    background: #F3F4F6
+    color: #111827
+
+.headerRow
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 12px
+  margin-bottom: 14px
+
+.previewTitle
+  text-align: left
+  margin: 0 0 2px
+
+.assessmentName
+  font-size: 14px
+  color: #6B7280
+  font-weight: 500
+
+.tableWrapper
+  flex: 1
+  overflow: auto
+  min-height: 0
+
+  &::-webkit-scrollbar
+    width: 8px
+    height: 8px
+  &::-webkit-scrollbar-track
+    background: #f1f1f1
+    border-radius: 4px
+  &::-webkit-scrollbar-thumb
+    background: #ccc
+    border-radius: 4px
+  &::-webkit-scrollbar-thumb:hover
+    background: #999
+
+.headerFields
+  display: flex
+  flex-direction: column
+  gap: 8px
+  margin-bottom: 12px
+
+.topRow, .bottomRow
+  display: grid
+  grid-template-columns: 80px 2fr 100px 1fr
+  align-items: center
+  column-gap: 40px
+
+.topRow label, .bottomRow label
+  text-align: left
+
+.exportButtonContainer
+  flex-shrink: 0
+  width: 100%
+  display: flex
+  justify-content: flex-end
+  align-items: center
+  gap: 10px
+  background: #FFFFFF
+  padding: 20px 0 10px
+  border-top: 1px solid #DDDFDF
+
+.noBorderTop
+  border-top: none
+
+.confirmPopup
+  background: #FFFFFF
+  border-radius: 12px
+  border: 1px solid #E5E7EB
+  padding: 24px 32px
+  display: flex
+  flex-direction: column
+  align-items: center
+  gap: 16px
+  box-shadow: 0 16px 36px rgba(17, 24, 39, 0.16), 0 4px 12px rgba(17, 24, 39, 0.08)
+  min-width: 320px
+  max-width: 420px
+  animation: modalScaleUp 0.18s ease-out
+
+.confirmTextRow
+  display: flex
+  align-items: center
+  justify-content: center
+  gap: 10px
+  text-align: center
+
+.confirmText
+  font-size: 15px
+  font-weight: 600
+  color: #111827
+  margin: 0
+  line-height: 1.4
+
+.countdown
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  min-width: 36px
+  height: 24px
+  padding: 0 10px
+  border-radius: 9999px
+  background: #F3F4F6
+  border: 1px solid #E5E7EB
+  font-size: 13px
+  font-weight: 700
+  color: #374151
+
+.spinner
+  width: 28px
+  height: 28px
+  border: 2.5px solid #E5E7EB
+  border-top-color: #1A1A1A
+  border-radius: 50%
+  animation: spin 0.8s linear infinite
+
+@keyframes spin
+  to
+    transform: rotate(360deg)
+
+@keyframes modalScaleUp
+  from
+    opacity: 0
+    transform: scale(0.96)
+  to
+    opacity: 1
+    transform: scale(1)
+
+@keyframes fadeIn
+  from
+    opacity: 0
+  to
+    opacity: 1
+
+.undoBtn
+  padding: 7px 18px
+  border-radius: 6px
+  border: 1px solid #D1D5DB
+  font-size: 13px
+  font-weight: 600
+  background: #FFFFFF
+  color: #374151
+  cursor: pointer
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  transition: all 0.15s ease
+  outline: none
+
+  &:hover
+    background: #F3F4F6
+    border-color: #9CA3AF
+    color: #111827
+
+.pillToggle
+  position: relative
+  display: inline-flex
+  background: #F3F4F6
+  border-radius: 8px
+  padding: 3px
+  gap: 2px
+
+.pillSlider
+  position: absolute
+  top: 3px
+  left: 3px
+  width: calc(50% - 4px)
+  height: calc(100% - 6px)
+  background: white
+  border-radius: 6px
+  box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.1)
+  transition: transform 0.2s ease
+  z-index: 0
+  pointer-events: none
+
+.pillOption
+  position: relative
+  z-index: 1
+  flex: 1
+  padding: 7px 20px
+  border: none
+  border-radius: 6px
+  outline: none
+  font-size: 14px
+  font-weight: 500
+  color: #9CA3AF
+  background: transparent
+  cursor: pointer
+  transition: color 0.15s
+
+  &:focus,
+  &:focus-visible
+    outline: none
+
+  &:hover
+    color: #6B7280
+
+.pillActive
+  color: #111827
+  font-weight: 600
+
+.cancelBtn
+  padding: 8px 18px
+  background: #FFFFFF
+  color: #374151
+  border: 1px solid #D1D5DB
+  border-radius: 6px
+  font-size: 13.5px
+  font-weight: 600
+  cursor: pointer
+  display: inline-flex
+  align-items: center
+  transition: all 0.15s ease
+  outline: none
+
+  &:hover
+    border-color: #9CA3AF
+    background: #F3F4F6
+    color: #111827
+
+  &:hover
+    border-color: #374151
+    background: #F9FAFB
+
+.emptyActions
+  display: flex
+  justify-content: center
+
+.emptyState
+  flex: 1
+  display: flex
+  flex-direction: column
+  align-items: center
+  justify-content: center
+  min-height: 300px
+  gap: 16px
+
+.emptyIcon
+  opacity: 0.6
+
+.emptyText
+  font-size: 14px
+  font-weight: 500
+  color: #9CA3AF
+  margin: 0
+
+.assessmentBody
+  flex: 1
+  overflow: auto
+  min-height: 0
+  padding: 8px 0
+
+  &.tabContent
+    border: 1px solid #E5E7EB
+    border-radius: 6px
+    padding: 16px 20px
+
+.assessmentList
+  display: flex
+  flex-direction: column
+  gap: 8px
+
+
+.assessmentQuestion
+  display: flex
+  gap: 8px
+  font-size: 14px
+  line-height: 1.5
+  margin-bottom: 8px
+
+.questionNumber
+  font-weight: 700
+  white-space: nowrap
+  color: #1a1a1a
+
+.questionText
+  color: #1a1a1a
+
+.assessmentChoices
+  display: flex
+  flex-direction: column
+  gap: 4px
+  margin-left: 28px
+  margin-bottom: 8px
+
+  &.choicesGrid
+    display: grid
+    grid-template-columns: 1fr 1fr
+    column-gap: 24px
+    row-gap: 4px
+
+.choiceRow
+  display: flex
+  gap: 8px
+  font-size: 14px
+  line-height: 1.5
+
+.choiceLetter
+  font-weight: 600
+  color: #374151
+  white-space: nowrap
+
+.choiceText
+  color: #4B5563
+
+.rubricBox
+  margin: 12px 0 0 28px
+  border: 1px solid #E5E7EB
+  border-radius: 6px
+  background: #FAFBFC
+  padding: 10px 12px
+
+.rubricHeader
+  display: flex
+  align-items: center
+  gap: 8px
+  margin-bottom: 6px
+
+.rubricLabel
+  font-weight: 700
+  font-size: 14px
+  color: #374151
+  text-transform: uppercase
+  letter-spacing: 0.5px
+
+.rubricPoints
+  font-size: 14px
+  color: #6B7280
+  font-weight: 500
+
+.rubricTable
+  display: flex
+  flex-direction: column
+  gap: 2px
+
+.rubricRow
+  display: grid
+  grid-template-columns: 250px 1fr 60px 44px
+  gap: 8px
+  font-size: 14px
+  padding: 4px 6px
+  align-items: center
+
+.rubricHeaderRow
+  font-weight: 700
+  color: #374151
+  font-size: 14px
+  text-transform: uppercase
+  letter-spacing: 0.3px
+  padding: 4px 6px 2px
+  border-bottom: 1px solid #D1D5DB
+  background: transparent !important
+
+.rubricTotalRow
+  border-top: 1px solid #D1D5DB
+  font-weight: 600
+  margin-top: 2px
+  padding-top: 4px
+  background: transparent !important
+
+.rubricName
+  font-weight: 600
+  color: #1a1a1a
+
+.rubricDesc
+  color: #4B5563
+
+.rubricWeight
+  color: #6B7280
+  text-align: center
+
+.wOk
+  color: #059669
+  font-weight: 600
+
+.rubricPts
+  color: #374151
+  text-align: center
+
+.coList
+  display: flex
+  flex-direction: column
+  gap: 16px
+
+.aoTopBar
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 12px
+  flex-wrap: wrap
+  padding-bottom: 12px
+  border-bottom: 1px solid #E5E7EB
+
+.aoTopMeta
+  display: flex
+  align-items: center
+  gap: 10px
+  flex-wrap: wrap
+  min-width: 0
+
+.aoTopHeading
+  font-size: 14px
+  font-weight: 700
+  color: #111827
+
+.aoTopSummary
+  font-size: 12px
+  font-weight: 500
+  color: #6B7280
+  background: #F3F4F6
+  padding: 2px 9px
+  border-radius: 999px
+
+.coBlock
+  display: flex
+  flex-direction: column
+  border: 1px solid #E5E7EB
+  border-radius: 10px
+  background: #F8FAFC
+  overflow: hidden
+
+.coHeader
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 12px
+  padding: 12px 16px
+  background: #FFFFFF
+  border-bottom: 1px solid #E5E7EB
+
+.coHeaderLeft
+  display: flex
+  align-items: center
+  gap: 8px
+  min-width: 0
+
+.aoCollapseBtn
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 22px
+  height: 22px
+  padding: 0
+  border: none
+  border-radius: 4px
+  background: transparent
+  color: #6B7280
+  cursor: pointer
+  flex-shrink: 0
+  transition: background 0.15s ease, color 0.15s ease
+
+  &:hover
+    background: #E5E7EB
+    color: #111827
+
+  &:focus-visible
+    outline: 2px solid #2563EB
+    outline-offset: 1px
+
+.coTitle
+  font-size: 14px
+  font-weight: 600
+  color: #1A1A1A
+  line-height: 1.4
+
+.coPts
+  font-size: 12.5px
+  font-weight: 600
+  color: #374151
+  background: #F3F4F6
+  padding: 3px 10px
+  border-radius: 999px
+  white-space: nowrap
+  flex-shrink: 0
+
+.iloList
+  display: flex
+  flex-direction: column
+  gap: 16px
+  padding: 14px 16px
+  margin-left: 0
+
+.iloBlock
+  display: flex
+  flex-direction: column
+  gap: 10px
+  padding-top: 12px
+  border-top: 1px solid #E5E7EB
+
+  &:first-child
+    padding-top: 0
+    border-top: none
+
+.iloHeader
+  display: flex
+  align-items: center
+  justify-content: space-between
+  flex-wrap: wrap
+  gap: 8px
+
+.iloHeaderLeft
+  display: flex
+  align-items: center
+  gap: 8px
+  flex-wrap: wrap
+
+.iloTitle
+  font-size: 13px
+  font-weight: 600
+  color: #1F2937
+  line-height: 1.4
+
+.iloDownloadBtn
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  padding: 4px 10px
+  border-radius: 6px
+  border: 1px solid #D1D5DB
+  background: #FFFFFF
+  color: #374151
+  font-size: 12px
+  font-weight: 500
+  font-family: inherit
+  line-height: 1.3
+  cursor: pointer
+  flex-shrink: 0
+  white-space: nowrap
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease
+
+  &:hover:not(:disabled)
+    background: #F3F4F6
+    border-color: #9CA3AF
+    color: #111827
+
+  &:disabled
+    opacity: 0.65
+    cursor: wait
+
+.aoSpin
+  animation: aoBtnSpin 0.8s linear infinite
+
+@keyframes aoBtnSpin
+  to
+    transform: rotate(360deg)
+
+.bloomChips
+  display: flex
+  gap: 6px
+  flex-wrap: wrap
+
+.bloomChip
+  font-size: 11px
+  font-weight: 500
+  padding: 2px 8px
+  border-radius: 10px
+  background: #F1F3F5
+  color: #4B5563
+
+.noFiles
+  font-size: 13px
+  color: #9CA3AF
+  padding: 8px 12px
+  background: #F9FAFB
+  border-radius: 6px
+  border: 1px dashed #E5E7EB
+
+.fileCardsList
+  display: flex
+  flex-direction: column
+  gap: 12px
+
+.fileCard
+  border: 1px solid #E5E7EB
+  border-radius: 6px
+  background: #FFFFFF
+  overflow: hidden
+
+.fileCardHeader
+  display: flex
+  align-items: center
+  justify-content: space-between
+  flex-wrap: wrap
+  row-gap: 6px
+  padding: 8px 12px
+  background: #F9FAFB
+  border-bottom: 1px solid #E5E7EB
+  gap: 8px 10px
+
+.fileCardLeft
+  display: flex
+  align-items: center
+  flex-wrap: wrap
+  gap: 4px 8px
+  flex: 1 1 260px
+  min-width: 0
+
+.fileName
+  font-size: 13px
+  font-weight: 500
+  color: #1F2937
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+  max-width: 100%
+
+.fileTypeChip
+  font-size: 11px
+  font-weight: 500
+  padding: 1px 7px
+  border-radius: 10px
+  background: #E5E7EB
+  color: #4B5563
+  flex-shrink: 1
+  max-width: 240px
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+
+.fileSize
+  font-size: 11px
+  color: #9CA3AF
+  flex-shrink: 0
+
+.filePointsChip
+  font-size: 12px
+  font-weight: 600
+  padding: 2px 8px
+  border-radius: 10px
+  background: #E5E7EB
+  color: #374151
+  flex-shrink: 0
+
+.fileCardRight
+  display: flex
+  align-items: center
+  gap: 6px
+  flex-shrink: 0
+
+.iconBtn
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 26px
+  height: 26px
+  border: none
+  border-radius: 6px
+  background: transparent
+  color: #4B5563
+  cursor: pointer
+  padding: 0
+  text-decoration: none
+  flex-shrink: 0
+  transition: background 0.15s ease, color 0.15s ease
+
+  &:hover
+    background: #E5E7EB
+    color: #111827
+
+.pointGrid
+  display: flex
+  flex-direction: column
+
+.pointGridHeader, .pointGridRow
+  display: grid
+  grid-template-columns: repeat(3, minmax(0, 1fr))
+  align-items: center
+  padding: 6px 12px
+  gap: 12px
+
+.pointGridHeader
+  background: #FFFFFF
+  font-size: 12px
+  font-weight: 600
+  color: #6B7280
+  border-bottom: 1px solid #E5E7EB
+
+.pointGridRow
+  font-size: 13px
+  color: #1F2937
+  border-bottom: 1px solid #F3F4F6
+  min-height: 30px
+
+  &:last-child
+    border-bottom: none
+
+.pointColRef
+  min-width: 0
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+
+.pointColPts
+  text-align: left
+  font-variant-numeric: tabular-nums
+
+.pointColBloom
+  color: #4B5563
+
+.emptyPointRows
+  padding: 8px 12px
+  font-size: 12px
+  color: #9CA3AF
+  font-style: italic
+
+@keyframes rowPulseHighlightAnim
+  0%
+    background-color: rgba(254, 240, 138, 0.72)
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.65)
+    border-color: #F59E0B
+  55%
+    background-color: rgba(254, 243, 199, 0.4)
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35)
+    border-color: #FBBF24
+  100%
+    background-color: transparent
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0)
+
+.rowPulseHighlight
+  animation: rowPulseHighlightAnim 2.2s ease-out forwards
+  border-radius: 6px
+
+.aoRowSelectable
+  cursor: pointer
+  transition: background-color 0.15s ease
+
+  &:hover
+    background-color: #FEF2F2
+
+.aoRowActiveComment
+  background-color: #FEF2F2 !important
+  outline: 2px solid #EA1212
+  outline-offset: -1px
+  border-radius: 3px
+
+.aoFileSelectable
+  cursor: pointer
+  transition: border-color 0.15s ease, box-shadow 0.15s ease
+
+  &:hover:not(:has(.aoRowSelectable:hover))
+    border-color: #EA1212
+    box-shadow: 0 0 0 1px #EA1212
+
+.aoFileActiveComment
+  border: 2px solid #EA1212 !important
+  box-shadow: 0 0 0 1px #EA1212
+
+.aoOutputSectionBlock
+  border-radius: 8px
+  border: 1px solid transparent
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease
+
+.aoOutputSectionSelectable
+  cursor: pointer
+  padding: 10px 12px
+  margin: -10px -12px
+  border-color: #E5E7EB
+  border-style: dashed
+
+  &:hover
+    border-style: solid
+    border-color: #EA1212
+    background-color: #FEF2F2
+    box-shadow: 0 0 0 1px #EA1212
+
+.aoOutputRubricSelectable
+  cursor: pointer
+  padding: 10px 12px
+  margin: -10px -12px
+  border-color: #E5E7EB
+  border-style: dashed
+
+  &:hover:not(:has(.aoRowSelectable:hover))
+    border-style: solid
+    border-color: #EA1212
+    background-color: #FEF2F2
+    box-shadow: 0 0 0 1px #EA1212
+
+.aoOutputSectionActive
+  padding: 10px 12px
+  margin: -10px -12px
+  border: 2px solid #EA1212 !important
+  border-style: solid !important
+  background-color: #FEF2F2
+  box-shadow: 0 0 0 1px #EA1212
+
+.aoOutputCommentHint
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  font-size: 11px
+  font-weight: 600
+  color: #6B7280
+  letter-spacing: 0.01em
+  margin-bottom: 6px
+
+// ─── Clean In-App Assessment Preview Layout ──────────────────────────────────
+.builderGridHeader, .builderGridRow
+  display: grid
+  grid-template-columns: minmax(0, 1fr) 68px 124px
+  align-items: start
+  padding: 10px 14px
+  gap: 14px
+
+.builderGridHeader
+  background: #FFFFFF
+  font-size: 11.5px
+  font-weight: 600
+  color: #6B7280
+  border-bottom: 1px solid #E5E7EB
+  padding: 7px 14px
+
+.builderGridRow
+  font-size: 13px
+  color: #1F2937
+  border-bottom: 1px solid #F1F5F9
+  row-gap: 8px
+
+  &:last-child
+    border-bottom: none
+
+.builderColMain
+  min-width: 0
+  display: flex
+  flex-direction: column
+  gap: 5px
+
+.builderFullBody
+  grid-column: 1 / -1
+  min-width: 0
+  display: flex
+  flex-direction: column
+  gap: 6px
+
+// ─── Document-Style Exam Sheet Items (Canvas / Gradescope Pattern) ───────────
+.aoDocList
+  display: flex
+  flex-direction: column
+  gap: 10px
+
+.aoDocItem
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  border-radius: 8px
+  padding: 12px 15px
+  display: flex
+  flex-direction: column
+  gap: 8px
+
+.aoDocItemHead
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+  flex-wrap: wrap
+
+.aoDocItemHeadLeft
+  display: flex
+  align-items: center
+  gap: 7px
+  flex-wrap: wrap
+  min-width: 0
+
+.aoDocNum
+  font-size: 13px
+  font-weight: 700
+  color: #111827
+
+.aoDocTitle
+  font-size: 13px
+  font-weight: 600
+  color: #111827
+
+.aoMetaPill
+  font-size: 11px
+  font-weight: 600
+  padding: 2px 8px
+  border-radius: 999px
+  background: #F3F4F6
+  color: #4B5563
+
+.aoMetaPillTask
+  background: #F5F3FF
+  color: #6D28D9
+
+.aoMetaPillBloom
+  background: #EFF6FF
+  color: #1D4ED8
+
+.aoMetaPillOff
+  background: #FEF3C7
+  color: #92400E
+  border: 1px solid #FDE68A
+
+.aoDocPts
+  font-size: 12px
+  font-weight: 700
+  color: #1F2937
+  background: #F3F4F6
+  padding: 2px 9px
+  border-radius: 999px
+  font-variant-numeric: tabular-nums
+  flex-shrink: 0
+
+.aoDocItemBody
+  display: flex
+  flex-direction: column
+  gap: 7px
+  min-width: 0
+
+.aoPartBanner
+  padding: 7px 14px
+  background: #F8FAFC
+  border-bottom: 1px solid #E5E7EB
+  display: flex
+  flex-direction: column
+  gap: 2px
+
+.aoPartTitle
+  font-size: 12px
+  font-weight: 700
+  color: #1E293B
+
+.aoPartDir
+  font-size: 11.5px
+  font-style: italic
+  color: #64748B
+
+.aoPromptText
+  font-size: 13px
+  color: #111827
+  line-height: 1.5
+  white-space: pre-line
+
+.aoChoiceGrid
+  display: grid
+  grid-template-columns: repeat(2, minmax(0, 1fr))
+  gap: 5px 12px
+  padding-left: 16px
+
+  @media (max-width: 640px)
+    grid-template-columns: 1fr
+
+.aoChoiceItem
+  font-size: 12.2px
+  color: #4B5563
+  display: flex
+  align-items: baseline
+  gap: 5px
+  padding: 2px 6px
+  border-radius: 5px
+
+.aoChoiceCorrect
+  background: #ECFDF5
+  color: #065F46
+  font-weight: 600
+
+.aoAnswerLine
+  font-size: 12px
+  color: #065F46
+  padding-left: 16px
+  display: flex
+  align-items: center
+  gap: 6px
+  flex-wrap: wrap
+
+.aoChip
+  display: inline-flex
+  align-items: center
+  padding: 1px 8px
+  border-radius: 999px
+  background: #ECFDF5
+  border: 1px solid #A7F3D0
+  color: #065F46
+  font-size: 11.5px
+  font-weight: 500
+
+.aoSubTable
+  border: 1px solid #E5E7EB
+  border-radius: 6px
+  overflow: hidden
+  background: #FFFFFF
+  margin-top: 2px
+
+.aoMatchHead, .aoMatchRow
+  display: grid
+  grid-template-columns: 1fr 1fr
+  gap: 10px
+  padding: 5px 10px
+  font-size: 12px
+
+.aoMatchHead
+  background: #F8FAFC
+  border-bottom: 1px solid #E5E7EB
+  font-size: 11px
+  font-weight: 700
+  text-transform: uppercase
+  color: #64748B
+
+.aoMatchRow
+  border-bottom: 1px solid #F3F4F6
+  color: #374151
+
+  &:last-child
+    border-bottom: none
+
+.aoRubricHead, .aoRubricRow
+  display: grid
+  grid-template-columns: minmax(140px, 0.95fr) minmax(0, 1.95fr) 54px
+  column-gap: 16px
+  padding: 9px 14px
+  font-size: 12.5px
+  line-height: 1.5
+  align-items: start
+
+.aoRubricHead
+  background: #F8FAFC
+  border-bottom: 1px solid #E5E7EB
+  font-size: 11px
+  font-weight: 700
+  text-transform: uppercase
+  color: #64748B
+
+.aoRubricRow
+  border-bottom: 1px solid #F3F4F6
+  color: #374151
+
+  &:last-child
+    border-bottom: none
+
+.aoMatrixToggleBtn
+  align-self: flex-start
+  background: transparent
+  border: none
+  padding: 2px 0
+  font-size: 11.5px
+  font-weight: 600
+  color: #4F46E5
+  cursor: pointer
+  display: inline-flex
+  align-items: center
+  gap: 4px
+
+  &:hover
+    text-decoration: underline
+
+.aoMatrixScroll
+  overflow-x: auto
+
+.aoMatrixGridHead, .aoMatrixGridRow
+  display: grid
+  gap: 1px
+  background: #E5E7EB
+
+.aoMatrixGridHead
+  border-bottom: 1px solid #E5E7EB
+
+.aoMatrixGridRow
+  border-bottom: 1px solid #F1F5F9
+
+  &:last-child
+    border-bottom: none
+
+.aoMatrixGridHead > span
+  background: #F8FAFC
+  padding: 10px 14px
+  font-size: 11px
+  font-weight: 700
+  letter-spacing: 0.04em
+  text-transform: uppercase
+  color: #475569
+
+.aoMatrixGridRow > div
+  background: #FFFFFF
+  padding: 12px 14px
+  font-size: 12.5px
+  color: #334155
+  line-height: 1.55
+
+.aoGuideBox
+  margin-top: 2px
+  padding: 7px 10px
+  border-radius: 6px
+  background: #F8FAFC
+  border: 1px solid #E2E8F0
+  font-size: 12px
+  color: #334155
+  white-space: pre-line
+  line-height: 1.45
+
+

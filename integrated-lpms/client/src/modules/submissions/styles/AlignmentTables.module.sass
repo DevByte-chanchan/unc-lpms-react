@@ -1,0 +1,116 @@
+/* ── Strict table override ──
+   Global app styles flex/deform plain <table> markup (same reason the
+   syllabus refTable carries these overrides). Every alignment table
+   must use .alignTable to render as a real grid. */
+.alignTable
+  width: 100%
+  min-width: 960px
+  border-collapse: collapse !important
+  display: table !important
+  table-layout: fixed
+  font-family: 'Poppins', sans-serif
+  font-size: 13px
+  color: #334155
+
+  thead
+    display: table-header-group !important
+
+  tbody
+    display: table-row-group !important
+
+  tr
+    display: table-row !important
+    background: transparent !important
+    box-shadow: none !important
+    border: none !important
+
+  th, td
+    display: table-cell !important
+    border: 1px solid #aeb5ba
+    padding: 8px 10px
+    vertical-align: middle
+    text-align: left
+    box-sizing: border-box
+    overflow-wrap: break-word
+    line-height: 1.5
+
+  th
+    font-weight: 700
+    background: #edeff2
+    color: #172b31
+    line-height: 1.35
+
+  td
+    background: #fff
+
+.center
+  text-align: center !important
+  padding-right: 6px !important
+  padding-left: 6px !important
+  white-space: nowrap
+
+.clickable
+  cursor: pointer
+  &:hover
+    background: #eef7f1 !important
+
+.emptyCell
+  height: 240px
+  padding: 30px !important
+  color: #94a3b8 !important
+  text-align: center !important
+
+// CO-PO owns a compact matrix so its few outcome rows do not expand to fill
+// the entire available workspace. Other alignment tables keep their sizing.
+@media (max-width: 1024px)
+@media (max-width: 720px)
+// The Program Documents tables (PO and PEO, CO and PO, COAEP) in the app's table look (shared/table/DataTable.module.sass):
+// a white card with a light border and round corners, a light grey header with slate labels, thin light lines. The
+// grid stays (spanned headers, mark columns), so its lines are kept, only light: each cell draws its right and
+// bottom line and the card draws the outer edge.
+//  - the columns keep the widths given by the <colgroup>, so a page does not re-adjust when its content or edit
+//    mode changes; headers do not stick (a sticky header cell paints its own border), every cell on white.
+.plain.plain
+  border-collapse: separate !important
+  border-spacing: 0 !important
+  table-layout: fixed !important
+  border: 0 !important
+
+  tr
+    background: transparent !important
+    box-shadow: none !important
+
+  th, td
+    background: #fff !important
+    border: 0 !important
+    border-right: 1px solid #E5E7EB !important
+    border-bottom: 1px solid #EEF0F3 !important
+    color: #334155 !important
+    font-size: 13.5px
+    padding: 12px 14px
+
+  th
+    position: static !important
+    background: #F8FAFC !important
+    color: #475569 !important
+    font-size: 12px
+    font-weight: 700
+    letter-spacing: 0.02em
+    border-bottom-color: #E2E8F0 !important
+
+  tr > :last-child
+    border-right: 0 !important
+
+  tbody tr:last-child > *
+    border-bottom: 0 !important
+
+  tbody tr:hover td
+    background: #F8FAFC !important
+
+// The scrolling box around such a table is the card.
+.plainWrap.plainWrap
+  border: 1px solid #E5E7EB !important
+  border-radius: 12px
+  overflow: hidden
+  background: #fff
+  box-shadow: none !important
