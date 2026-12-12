@@ -176,7 +176,8 @@ export const PeriodProvider = ({ children }) => {
         : [];
       setApiReachable(true);
     } catch (err) {
-      if (err && err.status === 401) return;
+      // 401: signed out. 403: this account may not read terms (the Superuser): not an outage.
+      if (err && (err.status === 401 || err.status === 403)) return;
       console.warn('[periods] could not reach API:', err && err.message);
       setApiReachable(false);
       return;

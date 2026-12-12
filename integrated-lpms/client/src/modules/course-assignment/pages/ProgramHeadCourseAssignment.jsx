@@ -916,7 +916,7 @@ const ProgramHeadCourseAssignment = () => {
             },
             {
               key: 'history', label: 'History',
-              render: () => <HistoryTimeline assignmentId={editingAssignment.id} periodId={periodId} />,
+              render: () => <HistoryTimeline assignmentId={editingAssignment.id} periodId={periodId} courseCode={editingAssignment.course_code} />,
             },
           ]}
         />

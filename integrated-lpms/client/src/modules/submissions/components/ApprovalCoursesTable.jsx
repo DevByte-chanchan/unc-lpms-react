@@ -20,7 +20,8 @@ import { loadReviewAssignments } from '../utils/reviewAssignments.js';
 import unclogo from '../assets/unclogo.png';
 import TableScrollRegion from './TableScrollRegion.jsx';
 import { usePageSearch, matchesSearch, setPageSearch } from '../utils/pageSearch.js';
-import NotSubmittedPanel from './NotSubmittedPanel.jsx';
+// Not submitted tab + Syllabus due date (on hold, team decision): commented out, not removed.
+// import NotSubmittedPanel from './NotSubmittedPanel.jsx';
 import ApprovalDetailsPopup from './ApprovalDetailsPopup.jsx';
 import Reveal from './Reveal.jsx';
 import { Loading, CardGridSkeleton, SkeletonRows } from './LoadingSkeleton.jsx';
@@ -154,13 +155,14 @@ const ApprovalCoursesTable = ({
     // "Export all as ZIP" then gives that term and program's plans.
     const [selectedProgram, setSelectedProgram] = useState('');
     // The Program Head's list also has the plans still waiting on their instructor, as its fourth tab.
-    const statuses = approvedOnly ? ["APPROVED"] : ['program-head', 'dean'].includes(role) ? ["PENDING", "RETURNED", "APPROVED", "NOT_SUBMITTED"] : ["PENDING", "RETURNED", "APPROVED"];
+    // const statuses = approvedOnly ? ["APPROVED"] : ['program-head', 'dean'].includes(role) ? ["PENDING", "RETURNED", "APPROVED", "NOT_SUBMITTED"] : ["PENDING", "RETURNED", "APPROVED"];
+    const statuses = approvedOnly ? ["APPROVED"] : ["PENDING", "RETURNED", "APPROVED"]; // Not submitted tab on hold
     const STATUS_LABEL = { NOT_SUBMITTED: 'Not submitted' };
     const statusLabel = (status) => STATUS_LABEL[status] || status.charAt(0) + status.slice(1).toLowerCase();
 
     const defaultStatus = approvedOnly ? 'APPROVED' : 'PENDING';
     const [selectedStatus, setSelectedStatus] = useState(() => {
-        if (['program-head', 'dean'].includes(role) && searchParams.get('status') === 'not-submitted') return 'NOT_SUBMITTED';
+        // if (['program-head', 'dean'].includes(role) && searchParams.get('status') === 'not-submitted') return 'NOT_SUBMITTED';
         if (statuses.includes(linkedCourseFilters.status)) {
             return linkedCourseFilters.status;
         }
@@ -172,7 +174,8 @@ const ApprovalCoursesTable = ({
     useEffect(() => {
         if (!urlStatus) return;
         const wanted = urlStatus === 'not-submitted' ? 'NOT_SUBMITTED' : urlStatus.toUpperCase();
-        const allowed = approvedOnly ? ['APPROVED'] : ['program-head', 'dean'].includes(role) ? ['PENDING', 'RETURNED', 'APPROVED', 'NOT_SUBMITTED'] : ['PENDING', 'RETURNED', 'APPROVED'];
+        // const allowed = approvedOnly ? ['APPROVED'] : ['program-head', 'dean'].includes(role) ? ['PENDING', 'RETURNED', 'APPROVED', 'NOT_SUBMITTED'] : ['PENDING', 'RETURNED', 'APPROVED'];
+        const allowed = approvedOnly ? ['APPROVED'] : ['PENDING', 'RETURNED', 'APPROVED']; // Not submitted tab on hold
         if (allowed.includes(wanted)) setSelectedStatus(wanted);
     }, [urlStatus, role, approvedOnly]);
     const updateStatus = (status) => {
@@ -671,6 +674,7 @@ const ApprovalCoursesTable = ({
                 }
             </TableScrollRegion>}
 
+            {/* Not submitted tab + Syllabus due date: on hold (team decision), commented out, not removed.
             {['program-head', 'dean'].includes(role) && (
                 <NotSubmittedPanel
                     readOnly={role !== 'program-head'}
@@ -681,6 +685,7 @@ const ApprovalCoursesTable = ({
                     onCount={setNotSubmittedCount}
                 />
             )}
+            */}
 
 
             {details && <ApprovalDetailsPopup data={details} onClose={() => setDetails(null)} />}

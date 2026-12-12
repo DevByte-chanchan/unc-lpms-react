@@ -1,413 +1,196 @@
 ﻿/**
  * ApprovedFileTable — drill-down list shown after an OVPAA user clicks
- * a department card.
+ * a department card on Approved TOS.
  *
- * Behaviours:
- *   - Free-text search across instructor, course.
- *   - Program dropdown above the table — picks one program of the
- *     current department to filter on. "All programs" shows everything.
- *   - Click any column header to toggle asc / desc / unsorted.
- *   - Row action: View (opens the in-app modal viewer). The OVPAA has no
- *     TOS / Learning-Plan export, so there is no download action here.
+ * Built from the same parts as the Approved Learning Plans list
+ * (submissions ApprovalCoursesTable, role "vpaa", embedded), so the two
+ * pages look and behave alike: the shared DataTable design (search box,
+ * Program pill filter, sortable headers, two-line course cell, outlined
+ * View button) inside the same scroll region and empty state.
  *
- * Layout: CSS Grid — every header cell and every row cell uses the
- * same `GRID_TEMPLATE`, so columns are guaranteed to line up. No more
- * fragile `<table tableLayout: fixed>` + `<colgroup>` juggling.
+ *   rows     the department's approved TOS (one per course and exam period)
+ *   programs the department's program codes, for the Program filter
+ *   onView   open a row in the in-app viewer (the OVPAA has no TOS export)
+ *   busyId   the row whose document is being prepared: its View button says "Opening…"
  */
 import React from 'react';
-import { Search, ArrowUp, ArrowDown, Eye, FileText, Layers, ChevronDown, Check, Loader } from 'react-feather';
+import { Eye, FileText, Layers, List, LayoutGrid as Grid, ChevronRight, ChevronDown } from 'lucide-react';
+import dt, { TwoLine, SearchBox, PillFilter, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
+import styles from '../../submissions/styles/CoursesTable.module.sass';
+import SortableTh from '../../submissions/components/SortableTh.jsx';
+import TableScrollRegion from '../../submissions/components/TableScrollRegion.jsx';
+import EmptyState from '../../submissions/components/EmptyState.jsx';
+import { sortRows } from '../../submissions/utils/tableSort.js';
+import Reveal from '../../submissions/components/Reveal.jsx';
 
-const ACCENT       = '#18191A';   // solid actions (Export) — black, not the error red
-const ACCENT_HOVER = '#33353A';   // lighter on hover: ACCENT is already near-black
-const SLATE_900  = '#0F172A';
-const SLATE_700  = '#334155';
-const SLATE_600  = '#475569';
-const SLATE_500  = '#64748B';
-const SLATE_400  = '#94A3B8';
-const SLATE_300  = '#CBD5E1';
-const SLATE_200  = '#E2E8F0';
-const SLATE_100  = '#F1F5F9';
-const SLATE_50   = '#F8FAFC';
-
-const fmtDate = (s) => {
-  if (!s) return '—';
-  const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);
-  if (!y || !m || !d) return String(s);
-  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  return MONTHS[m - 1] + ' ' + d + ', ' + y;
+// The card of the grid view: the same card as an approved learning plan (submissions ApprovalCard).
+const TosCard = ({ row, onView, busy }) => {
+  const [expanded, setExpanded] = React.useState(false);
+  return (
+    <div className={styles.gridCard}>
+      <div className={styles.cardMain}>
+        <div className={styles.cardHeader}>
+          <span className={styles.codeBadgeGroup}>
+            <span className={styles.cardCode}>{row.raw_course_code}</span>
+            <span style={{ fontSize: 12, fontWeight: 500, color: '#64748B' }}>{row.examPeriod}</span>
+          </span>
+          <span className={styles.cardDate}>{shortDate(row.approved_date)}</span>
+        </div>
+        <div className={styles.cardTitle} title={row.course_name}>{row.course_name}</div>
+        <div className={styles.cardFooter}>
+          <div className={styles.cardActionsGroup}>
+            <button type="button" className={styles.gridActionBtn} disabled={busy} onClick={() => onView(row)}>
+              {busy ? 'Opening…' : 'View'} <ChevronRight size={16} />
+            </button>
+          </div>
+          <button type="button" className={styles.toggleDetailsBtn} onClick={() => setExpanded(!expanded)}
+            title={expanded ? 'Hide details' : 'Show details'} aria-expanded={expanded}>
+            <ChevronDown size={16} className="chevron-turn" data-open={expanded || undefined} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <Reveal open={expanded}>
+        <div className={styles.cardDetails}>
+          <div className={styles.detailsContent}>
+            <div className={styles.detailRow}><span style={{ fontWeight: 400 }}>Faculty</span><span>{row.instructor_name}</span></div>
+            <div className={styles.detailRow}><span style={{ fontWeight: 400 }}>Submitted</span><span>{shortDate(row.submission_date)}</span></div>
+            <div className={styles.detailRow}><span style={{ fontWeight: 400 }}>Approved</span><span>{shortDate(row.approved_date)}</span></div>
+            {row.approverName && <div className={styles.detailRow}><span style={{ fontWeight: 400 }}>Approved by</span><span>{row.approverName}</span></div>}
+          </div>
+        </div>
+      </Reveal>
+    </div>
+  );
 };
 
-// ─────────────────────────────── columns ───────────────────────────────
-const GRID_TEMPLATE =
-  'minmax(180px, 2fr) minmax(220px, 2.6fr) minmax(130px, 1.3fr) minmax(130px, 1.3fr) minmax(200px, 1.6fr)';
-
-const COLS = [
-  { key: 'instructor_name', label: 'Faculty / Instructor',  align: 'left' },
-  { key: 'course',          label: 'Course ID & Name',      align: 'left',   sortBy: (r) => (r.course_id + ' ' + r.course_name).toLowerCase() },
-  { key: 'submission_date', label: 'Submission Date',       align: 'left' },
-  { key: 'approved_date',   label: 'Approved Date',         align: 'left' },
-  { key: '__actions',       label: '',                      align: 'center', sortable: false },
+const COLUMNS = [
+  { key: 'date_assigned', label: 'DATE ASSIGNED', className: dt.cDate, type: 'date' },
+  // Code (with its exam period) and name share one two-line cell, as on Approved Learning Plans.
+  { key: 'course', label: 'COURSE', className: dt.cMain, type: 'text', sortValue: (r) => `${r.raw_course_code} ${r.examPeriod} ${r.course_name}` },
+  { key: 'instructor_name', label: 'FACULTY', className: dt.cHead, type: 'text' },
+  { key: 'approved_date', label: 'DATE APPROVED', className: dt.cDate, type: 'date' },
+  { key: 'actions', label: 'ACTIONS', className: dt.cActions, sortable: false },
 ];
 
-const justifyFor = (align) =>
-  align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start';
-
-// ─────────────────────────────── header ────────────────────────────────
-const HeaderRow = ({ sort, onSort }) => (
-  <div style={{
-    display: 'grid', gridTemplateColumns: GRID_TEMPLATE,
-    background: SLATE_50, borderBottom: '1px solid ' + SLATE_200,
-    position: 'sticky', top: 0, zIndex: 1,
-  }}>
-    {COLS.map((col) => {
-      const active = sort && sort.key === col.key;
-      const sortable = col.sortable !== false;
-      return (
-        <div
-          key={col.key}
-          onClick={() => sortable && onSort(col.key)}
-          style={{
-            padding: '12px 16px',
-            display: 'flex', alignItems: 'center', justifyContent: justifyFor(col.align), gap: 6,
-            color: SLATE_600, fontSize: 11, fontWeight: 700, letterSpacing: '0.06em',
-            textTransform: 'uppercase', whiteSpace: 'nowrap',
-            cursor: sortable ? 'pointer' : 'default', userSelect: 'none',
-            minWidth: 0,
-          }}
-        >
-          <span>{col.label}</span>
-          {sortable && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', opacity: active ? 1 : 0.35 }}>
-              {active && sort.dir === 'desc'
-                ? <ArrowDown size={11} />
-                : <ArrowUp size={11} />}
-            </span>
-          )}
-        </div>
-      );
-    })}
-  </div>
-);
-
-// ────────────────────────────── row buttons ────────────────────────────
-const RowActionButton = ({ onClick, icon, label, variant = 'outline', disabled = false }) => {
-  const [hover, setHover] = React.useState(false);
-  const styles = variant === 'solid'
-    ? {
-        background: hover ? ACCENT_HOVER : ACCENT,
-        color: '#FFFFFF', border: '1px solid ' + (hover ? ACCENT_HOVER : ACCENT),
-      }
-    : {
-        background: hover ? SLATE_50 : '#FFFFFF',
-        color: SLATE_700, border: '1px solid ' + SLATE_200,
-      };
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-busy={disabled || undefined}
-      onClick={(e) => { e.stopPropagation(); if (!disabled) onClick(); }}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        ...styles,
-        height: 30, padding: '0 10px', borderRadius: 7,
-        fontSize: 12, fontWeight: 500, cursor: disabled ? 'progress' : 'pointer',
-        display: 'inline-flex', alignItems: 'center', gap: 5,
-        whiteSpace: 'nowrap',
-        transition: 'background 0.15s ease, border-color 0.15s ease',
-      }}
-    >
-      {icon}
-      {label}
-    </button>
-  );
+const matches = (query, row) => {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [row.instructor_name, row.raw_course_code, row.course_id, row.course_name, row.program, row.examPeriod]
+    .filter(Boolean)
+    .some((v) => String(v).toLowerCase().includes(q));
 };
 
-// ─────────────────────────────── data row ──────────────────────────────
-const DataRow = ({ row, onView, busy = false }) => {
-  const [hover, setHover] = React.useState(false);
-
-  const cell = (extra = {}) => ({
-    padding: '12px 16px',
-    display: 'flex',
-    alignItems: 'center',
-    minWidth: 0,
-    ...extra,
-  });
-
-  return (
-    <div
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        display: 'grid', gridTemplateColumns: GRID_TEMPLATE,
-        background: hover ? SLATE_50 : '#FFFFFF',
-        borderBottom: '1px solid ' + SLATE_100,
-        transition: 'background 0.12s ease',
-      }}
-    >
-      {/* Faculty */}
-      <div style={cell({ justifyContent: 'flex-start' })} title={row.instructor_name}>
-        <span style={{ fontSize: 13, color: SLATE_900, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {row.instructor_name}
-        </span>
-      </div>
-
-      {/* Course (ID stacked over Name, both bounded by the column) */}
-      <div style={cell({ justifyContent: 'flex-start' })}>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div title={row.course_id} style={{
-            fontSize: 13, color: SLATE_900, fontWeight: 500, lineHeight: 1.3,
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}>{row.course_id}</div>
-          <div title={row.course_name} style={{
-            fontSize: 12, color: SLATE_500, lineHeight: 1.3,
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}>{row.course_name}</div>
-        </div>
-      </div>
-
-      {/* Submission Date */}
-      <div style={cell({ justifyContent: 'flex-start' })}>
-        <span style={{ fontSize: 13, color: SLATE_700, whiteSpace: 'nowrap' }}>
-          {fmtDate(row.submission_date)}
-        </span>
-      </div>
-
-      {/* Approved Date */}
-      <div style={cell({ justifyContent: 'flex-start' })}>
-        <span style={{ fontSize: 13, color: SLATE_700, whiteSpace: 'nowrap' }}>
-          {fmtDate(row.approved_date)}
-        </span>
-      </div>
-
-      {/* Actions — centered under the centered header */}
-      <div style={cell({ justifyContent: 'center', gap: 6 })}>
-        <RowActionButton
-          onClick={() => onView(row)}
-          icon={busy ? <Loader size={12} style={{ animation: 'aftSpin 0.9s linear infinite' }} /> : <Eye size={12} />}
-          label={busy ? 'Opening…' : 'View'}
-          variant="solid"
-          disabled={busy}
-        />
-      </div>
-    </div>
-  );
-};
-
-// ─────────────────────────── program dropdown ──────────────────────────
-const ProgramDropdown = ({ programs, value, onChange }) => {
-  const [open, setOpen] = React.useState(false);
-  const ref = React.useRef(null);
-
-  React.useEffect(() => {
-    if (!open) return;
-    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [open]);
-
-  const buttonLabel = value || 'All programs';
-
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        style={{
-          height: 40, padding: '0 14px', borderRadius: 9999,
-          background: '#FFFFFF', border: '1px solid ' + (value ? ACCENT : SLATE_200),
-          color: SLATE_900, fontSize: 13, fontWeight: 500, cursor: 'pointer',
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-          transition: 'border-color 0.15s ease',
-        }}
-      >
-        <Layers size={14} color={value ? ACCENT : SLATE_500} />
-        <span style={{ color: SLATE_500 }}>Program:</span>
-        <span style={{ fontWeight: 500 }}>{buttonLabel}</span>
-        <ChevronDown size={14} color={SLATE_500} />
-      </button>
-
-      {open && (
-        <div style={{
-          position: 'absolute', top: 'calc(100% + 6px)', left: 0,
-          minWidth: 240, maxWidth: 320, maxHeight: 280, overflowY: 'auto',
-          background: '#FFFFFF', border: '1px solid ' + SLATE_200, borderRadius: 10,
-          boxShadow: '0 12px 32px rgba(15,23,42,0.12)', padding: 4, zIndex: 10,
-        }}>
-          <DropdownItem
-            label="All programs"
-            selected={!value}
-            onClick={() => { onChange(null); setOpen(false); }}
-          />
-          {programs.length > 0 && <div style={{ height: 1, background: SLATE_100, margin: '4px 0' }} />}
-          {programs.map((p) => (
-            <DropdownItem
-              key={p}
-              label={p}
-              selected={value === p}
-              onClick={() => { onChange(p); setOpen(false); }}
-            />
-          ))}
-          {programs.length === 0 && (
-            <div style={{ padding: '10px 12px', fontSize: 12, color: SLATE_500 }}>
-              No programs in this department yet.
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const DropdownItem = ({ label, selected, onClick }) => {
-  const [hover, setHover] = React.useState(false);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        width: '100%', textAlign: 'left',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-        padding: '8px 10px', borderRadius: 6,
-        background: selected ? '#FEF2F2' : (hover ? SLATE_50 : 'transparent'),
-        border: 'none', cursor: 'pointer',
-        fontSize: 13, fontWeight: 500, color: selected ? ACCENT : SLATE_900,
-      }}
-    >
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {label}
-      </span>
-      {selected && <Check size={14} />}
-    </button>
-  );
-};
-
-// ──────────────────────────────── main ─────────────────────────────────
-// busyId: the row whose document is being prepared — its View button shows a spinner.
 const ApprovedFileTable = ({ rows, programs, onView, busyId = null }) => {
-  const [query, setQuery]                     = React.useState('');
-  const [sort, setSort]                       = React.useState({ key: 'approved_date', dir: 'desc' });
-  const [selectedProgram, setSelectedProgram] = React.useState(null);
+  const [query, setQuery] = React.useState('');
+  const [program, setProgram] = React.useState('');
+  const [sort, setSort] = React.useState({ sortKey: 'approved_date', sortDir: 'desc' });
+  const fit = useTableFit();
+  // Grid first, as on Approved Learning Plans.
+  const [layoutMode, setLayoutMode] = React.useState('grid');
 
-  // Programs offered to the dropdown: the union of whatever the parent
-  // passed as the department's master list and whatever programs are
-  // actually present in the rows. This way the picker stays meaningful
-  // even if a row carries a program the master list doesn't know about.
+  // The Program filter offers the department's programs plus any a row carries.
   const programOptions = React.useMemo(() => {
     const set = new Set();
     (programs || []).forEach((p) => p && set.add(p));
-    rows.forEach((r) => r.program && set.add(r.program));
+    (rows || []).forEach((r) => r.program && set.add(r.program));
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [programs, rows]);
+  const programFilter = programOptions.includes(program) ? program : '';
 
-  const onSort = (key) => {
-    setSort((cur) => {
-      if (cur.key !== key) return { key, dir: 'asc' };
-      if (cur.dir === 'asc')  return { key, dir: 'desc' };
-      return { key: null, dir: null };
-    });
-  };
+  const withDates = React.useMemo(
+    () => (rows || []).map((r) => ({ ...r, date_assigned: r.rawCourse?.dateAssigned ? String(r.rawCourse.dateAssigned).slice(0, 10) : '' })),
+    [rows],
+  );
+  const filtered = withDates
+    .filter((r) => !programFilter || r.program === programFilter)
+    .filter((r) => matches(query, r));
+  const sorted = sortRows(filtered, COLUMNS, sort.sortKey, sort.sortDir);
 
-  const filtered = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
-    let out = rows.slice();
+  // Same rule as Approved Learning Plans: a new column starts ascending unless the list already is, so a click always moves something.
+  const onSort = (key) => setSort((current) => {
+    if (current.sortKey === key) return { sortKey: key, sortDir: current.sortDir === 'asc' ? 'desc' : 'asc' };
+    const ascending = sortRows(filtered, COLUMNS, key, 'asc');
+    const sameAsNow = ascending.every((row, i) => row === sorted[i]);
+    return { sortKey: key, sortDir: sameAsNow ? 'desc' : 'asc' };
+  });
 
-    if (selectedProgram) {
-      out = out.filter((r) => r.program === selectedProgram);
-    }
-    if (q) {
-      out = out.filter((r) =>
-        [r.instructor_name, r.course_id, r.course_name, r.file_name, r.program]
-          .filter(Boolean)
-          .some((v) => String(v).toLowerCase().includes(q))
-      );
-    }
-
-    if (sort.key) {
-      const col = COLS.find((c) => c.key === sort.key);
-      const getKey = col && col.sortBy ? col.sortBy : (r) => String(r[sort.key] || '').toLowerCase();
-      out.sort((a, b) => {
-        const av = getKey(a), bv = getKey(b);
-        if (av < bv) return sort.dir === 'asc' ? -1 : 1;
-        if (av > bv) return sort.dir === 'asc' ?  1 : -1;
-        return 0;
-      });
-    }
-    return out;
-  }, [rows, query, sort, selectedProgram]);
+  const empty = (
+    <EmptyState
+      colSpan={COLUMNS.length}
+      icon={<FileText size={22} strokeWidth={1.6} />}
+      title={query || programFilter ? 'No TOS match' : 'No approved TOS yet'}
+      hint={programFilter
+        ? `No approved TOS for ${programFilter}${query ? ` matching "${query}"` : ''}.`
+        : query
+          ? `Nothing matches "${query}".`
+          : 'This department has no approved Table of Specifications for this term yet.'}
+    />
+  );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, flex: 1 }}>
-      {/* Search + Program filter + result count */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{
-            display: 'flex', alignItems: 'center', padding: '8px 14px', height: 40,
-            borderRadius: 9999, background: '#FFFFFF', border: '1px solid ' + SLATE_200,
-            width: 320, maxWidth: '100%',
-          }}>
-            <Search size={14} color={SLATE_500} style={{ marginRight: 8 }} />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search faculty or course…"
-              style={{
-                border: 0, outline: 'none', background: 'transparent',
-                fontSize: 13, color: SLATE_900, flex: 1,
-              }}
-            />
-          </div>
-
-          <ProgramDropdown
-            programs={programOptions}
-            value={selectedProgram}
-            onChange={setSelectedProgram}
-          />
-        </div>
-
-        <div style={{ fontSize: 12, color: SLATE_500, fontWeight: 500 }}>
-          Showing <strong style={{ color: SLATE_900, fontWeight: 600 }}>{filtered.length}</strong>
-          {filtered.length !== rows.length ? ' of ' + rows.length : ''} approved file{rows.length === 1 ? '' : 's'}
+    <div className={styles['courses-table']} style={{ padding: 0, background: 'transparent' }}>
+      <div className={styles.tableControlsOuter}>
+        <SearchBox value={query} onChange={setQuery} placeholder="Search course code, title, or instructor..." label="Search course code, title, or instructor" />
+        {programOptions.length > 0 && (
+          <PillFilter icon={<Layers size={16} aria-hidden="true" />} label="Program" value={programFilter} onChange={setProgram}
+            options={[{ value: '', label: 'All programs' }, ...programOptions.map((name) => ({ value: name, label: name }))]} />
+        )}
+        <div className={styles.layoutToggles}>
+          <button type="button" className={`${styles.toggleBtn} ${layoutMode === 'list' ? styles.active : ''}`}
+            onClick={() => setLayoutMode('list')} title="List view" aria-pressed={layoutMode === 'list'}>
+            <List size={16} />
+          </button>
+          <button type="button" className={`${styles.toggleBtn} ${layoutMode === 'grid' ? styles.active : ''}`}
+            onClick={() => setLayoutMode('grid')} title="Grid view" aria-pressed={layoutMode === 'grid'}>
+            <Grid size={16} />
+          </button>
         </div>
       </div>
 
-      {/* Grid "table" */}
-      <div style={{
-        flex: 1, minHeight: 0,
-        background: '#FFFFFF', borderRadius: 12, border: '1px solid ' + SLATE_200,
-        boxShadow: '0 1px 2px rgba(15,23,42,0.04)',
-        overflow: 'hidden',
-        display: 'flex', flexDirection: 'column',
-      }}>
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-          <div style={{ minWidth: 900 /* sum of column minmax minimums + small scrollbar buffer */ }}>
-            <HeaderRow sort={sort} onSort={onSort} />
+      {layoutMode === 'grid' && (sorted.length === 0
+        ? <table><tbody>{empty}</tbody></table>
+        : (
+          <div className={styles.gridContainer}>
+            {sorted.map((r) => <TosCard key={r.id} row={r} onView={onView} busy={busyId === r.id} />)}
+          </div>
+        ))}
 
-            {filtered.length === 0 ? (
-              <div style={{ padding: 60, textAlign: 'center', color: SLATE_500 }}>
-                <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-                  <FileText size={28} color={SLATE_400} />
-                  <div style={{ fontSize: 14, fontWeight: 600, color: SLATE_700 }}>No approved submissions</div>
-                  <div style={{ fontSize: 12 }}>
-                    {selectedProgram
-                      ? 'No files for ' + selectedProgram + '.'
-                      : query ? 'No matches for "' + query + '".'
-                      : 'This department has no approved files yet.'}
+      {layoutMode === 'list' && <TableScrollRegion label="Approved TOS" minWidth={0} className={`${styles['table-container']} ${styles.approvalRegion} ${dt.card}`}>
+        <table ref={fit} className={`${styles.truncate} ${dt.table}`}>
+          <thead>
+            <tr>
+              {COLUMNS.map((col) => (
+                <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={onSort} />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((r) => (
+              <tr key={r.id}>
+                <td className={dt.cDate}>{shortDate(r.date_assigned)}</td>
+                {/* `title` is not decoration: the cell clips, so it is the only way to read a long name in full. */}
+                <td className={dt.cMain} title={`${r.raw_course_code} (${r.examPeriod}) — ${r.course_name}`}>
+                  <TwoLine
+                    primary={<><span className={styles.cardCode}>{r.raw_course_code}</span> <span style={{ fontWeight: 500, color: '#64748B' }}>· {r.examPeriod}</span></>}
+                    secondary={r.course_name}
+                  />
+                </td>
+                <td className={dt.cHead} title={r.instructor_name}>{r.instructor_name}</td>
+                <td className={dt.cDate}>{shortDate(r.approved_date)}</td>
+                <td className={dt.cActions}>
+                  <div className={dt.rowActions}>
+                    <button type="button" className={`${dt.btn} ${dt.btnOutline}`} style={{ borderRadius: 20 }}
+                      disabled={busyId === r.id} onClick={() => onView(r)}>
+                      <Eye size={14} aria-hidden="true" /> {busyId === r.id ? 'Opening…' : 'View'}
+                    </button>
                   </div>
-                </div>
-              </div>
-            ) : (
-              filtered.map((r) => (
-                <DataRow key={r.id} row={r} onView={onView} busy={busyId === r.id} />
-              ))
-            )}
-          </div>
-        </div>
-      </div>
+                </td>
+              </tr>
+            ))}
+            {sorted.length === 0 && empty}
+          </tbody>
+        </table>
+      </TableScrollRegion>}
     </div>
   );
 };

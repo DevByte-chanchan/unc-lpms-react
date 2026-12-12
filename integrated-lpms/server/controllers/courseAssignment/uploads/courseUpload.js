@@ -735,14 +735,15 @@ async function uploadProgramOfStudy(req, res, { period, program, files, workbook
   }
 
   let stored = null;
-  // Only PDFs are kept for "View Program of Study"; a workbook is read, not kept.
-  if (!wb) try {
+  // The uploaded files are kept for "Program of Study" on Course Offerings: the PDFs to
+  // view, the registrar's workbook (or Word curriculum) to download.
+  try {
     stored = await storeDocuments({
       files: parsed.map((x) => ({ path: x.file.path, originalname: x.file.originalname, size: x.file.size, parsed: x.parsed })),
       programId: program.program_id, periodId: period.academic_period_id, batchId: batch ? batch.import_batch_id : null, actorId: req.user.user_id,
     });
   } catch (err) {
-    console.error('[program-of-study] the import landed but the PDFs could not be kept:', err.message);
+    console.error('[program-of-study] the import landed but the files could not be kept:', err.message);
   }
 
   return res.status(201).json({

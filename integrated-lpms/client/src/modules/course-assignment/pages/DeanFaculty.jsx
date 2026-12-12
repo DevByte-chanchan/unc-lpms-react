@@ -336,15 +336,13 @@ const DeanFaculty = () => {
             { key: 'name', label: 'Name', required: true, placeholder: 'e.g. Maria Santos', colSpan: 1 },
             { key: 'faculty_no', label: 'Faculty ID', required: true, placeholder: 'Official Faculty ID', colSpan: 1 },
             // A new faculty member is Active (no Status here; Edit and the row menu change it).
-            // Role takes the full row it used to share with Status, so no cell is left empty.
-            { key: 'role', label: 'Role', required: true, type: 'select', options: ['Dean', 'Program Head', 'Professor', 'Associate Professor', 'Assistant Professor', 'Instructor'], colSpan: 2 },
-            { key: 'sex', label: 'Sex', type: 'segmented', options: ['Female', 'Male'], colSpan: 1 },
-            { key: 'birthdate', label: 'Birthdate', type: 'date', colSpan: 1 },
+            // Role starts as Instructor (as in an upload); the Dean can change it.
+            { key: 'role', label: 'Role', required: true, type: 'select', options: ['Dean', 'Program Head', 'Professor', 'Associate Professor', 'Assistant Professor', 'Instructor'], colSpan: 1 },
             // Filled from the name as firstname.surname@unc.edu.ph; can be edited.
             { key: 'email', label: 'Email Address', type: 'email', placeholder: 'firstname.surname@unc.edu.ph', colSpan: 1, deriveFrom: 'name', derive: (name) => emailFromName(name) },
-            { key: 'contact_number', label: 'Contact Number', placeholder: 'e.g. 0917 123 4567', colSpan: 1 },
+            // Sex, Birthdate and Contact Number are no longer asked (kept in the database).
           ]}
-          record={{}}
+          record={{ role: 'Instructor' }}
           onSave={onAddFaculty}
           onClose={() => setShowAddModal(false)}
         />
@@ -396,10 +394,8 @@ const DeanFaculty = () => {
             { key: 'faculty_no', label: 'Faculty ID', required: Boolean(editingFaculty.faculty_no), placeholder: 'Official Faculty ID', colSpan: 1 },
             { key: 'role', label: 'Role', required: true, type: 'select', options: ['Dean', 'Program Head', 'Professor', 'Associate Professor', 'Assistant Professor', 'Instructor'], colSpan: 1 },
             { key: 'status', label: 'Status', type: 'select', options: STATUS_OPTIONS.faculty, colSpan: 1 },
-            { key: 'sex', label: 'Sex', type: 'segmented', options: ['Female', 'Male'], colSpan: 1 },
-            { key: 'birthdate', label: 'Birthdate', type: 'date', colSpan: 1 },
-            { key: 'email', label: 'Email Address', type: 'email', colSpan: 1 },
-            { key: 'contact_number', label: 'Contact Number', colSpan: 1 },
+            { key: 'email', label: 'Email Address', type: 'email', colSpan: 2 },
+            // Sex, Birthdate and Contact Number are no longer shown (kept in the database).
           ]}
           record={editingFaculty}
           onSave={onSaveEdit}

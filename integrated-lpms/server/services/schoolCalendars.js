@@ -95,6 +95,30 @@ async function storeCalendar({ file, schoolYear, actorId, ai }) {
   }
 }
 
+/**
+ * Calendars read by the AI before it returned box positions have no outline for
+ * the scanned semester. Read such a picture again once (AI only) and keep the
+ * boxes; any failure leaves the row as it was.
+ */
+async function ensureBoxes(row, { ai } = {}) {
+  try {
+    if (!row) return row;
+    const ex = row.extracted || {};
+    const blocks = (ex.transcript && ex.transcript.blocks) || [];
+    if (ex.source !== 'ai' || !blocks.length || blocks.some((b) => b && b.bbox)) return row;
+    if (!String(row.mime || '').startsWith('image/')) return row;
+    const reader = ai === undefined ? configuredAiReader() : ai;
+    if (!reader) return row;
+    const dest = storedPath(row.sha256, row.mime);
+    if (!dest || !fs.existsSync(dest)) return row;
+    const read = await readCalendar(await fs.promises.readFile(dest), sniffKind(await fs.promises.readFile(dest)), { ai: reader });
+    if (read.source !== 'ai' || !read.transcript.blocks.some((b) => b.bbox)) return row;
+    row.extracted = { ...ex, transcript: read.transcript, warnings: read.warnings };
+    if (typeof row.save === 'function') await row.save();
+  } catch (_) { /* keep the stored reading */ }
+  return row;
+}
+
 async function latestForYear(schoolYear) {
   const sy = cleanSchoolYear(schoolYear);
   const where = sy ? { school_year: sy } : {};
@@ -153,4 +177,4 @@ function presentCalendar(row, { semester, schoolYear, purpose } = {}) {
   return out;
 }
 
-module.exports = { UploadError, storedPath, storeCalendar, latestForYear, presentCalendar, aiStatus, cleanSchoolYear, CalendarReadError };
+module.exports = { UploadError, storedPath, storeCalendar, latestForYear, ensureBoxes, presentCalendar, aiStatus, cleanSchoolYear, CalendarReadError };
