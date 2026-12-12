@@ -4,6 +4,7 @@ import { AlertCircle } from 'react-feather';
 import { AuthAPI } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { homeFor, newPasswordChecks } from './authRules.js';
+import AuthSplitLayout from './AuthSplitLayout.jsx';
 import { Brand } from './Login.jsx';
 import { PasswordField, PasswordChecklist } from './PasswordFields.jsx';
 import styles from './Login.module.sass';
@@ -14,7 +15,7 @@ const cx = (...c) => c.filter(Boolean).join(' ');
 // "Sign out instead" opens the one sign-out confirmation (shared/shell/SignOutDialog.jsx).
 const ChangePassword = () => {
   const navigate = useNavigate();
-  const { user, activeRole, signIn, logout } = useAuth();
+  const { user, activeRole, signIn } = useAuth();
   const forced = !!(user && user.must_change_password);
 
   const [current, setCurrent] = React.useState('');
@@ -50,10 +51,10 @@ const ChangePassword = () => {
   const toggle = () => setShow((s) => !s);
 
   return (
-    <div className={styles.screen}>
-      <div className={styles.card}>
+    <>
+      <AuthSplitLayout rightAriaLabel={forced ? 'Set Your Password Form' : 'Change Password Form'}>
         <Brand />
-        <div>
+        <div className={styles.pageIntro}>
           <h2 className={styles.title}>{forced ? 'Set your password' : 'Change password'}</h2>
           <p className={styles.lead}>
             {forced
@@ -132,9 +133,9 @@ const ChangePassword = () => {
             </button>
           )}
         </form>
-      </div>
+      </AuthSplitLayout>
       <SignOutDialog open={confirmSignOut} onCancel={() => setConfirmSignOut(false)} />
-    </div>
+    </>
   );
 };
 

@@ -3,23 +3,46 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle, RotateCcw, X, AlertCircle } from 'react-feather';
 import { AuthAPI } from './api.js';
 import { useAuth } from './AuthContext.jsx';
+import { clearDemoConfigCache, fetchDemoConfig, getCachedDemoConfig } from './auth/demoConfig.js';
 
 /**
- * Developer-only keyboard shortcut to wipe the database and reseed all initial seeders.
+ * Secret keyboard shortcut to wipe the database and reseed all initial seeders.
  *
  * Shortcut: Ctrl + Alt + Shift + W  (Cmd + Option + Shift + W on macOS)
  * (Uses Alt alongside Ctrl+Shift+W because browsers hard-bind Ctrl+Shift+W to close the window.)
  *
- * Active ONLY in Vite development builds (import.meta.env.DEV). No visible button is rendered.
+ * Automatically enabled whenever:
+ *  - Running in Vite development mode (import.meta.env.DEV), OR
+ *  - The backend has LPMS_SHOW_DEMO_ACCOUNTS=1 enabled (for deployed UAT testing).
+ * Automatically disabled in production once LPMS_SHOW_DEMO_ACCOUNTS=0.
+ * No visible button is rendered.
  */
 const DevResetShortcut = () => {
   const { logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState('');
+  const [serverAllowsReset, setServerAllowsReset] = useState(
+    () => Boolean(getCachedDemoConfig()?.canDevReset)
+  );
   const confirmBtnRef = useRef(null);
 
   const isDev = import.meta.env.DEV;
+  const isEnabled = isDev || serverAllowsReset;
+
+  // Query backend demo/UAT flag once on mount so deployed UAT builds (LPMS_SHOW_DEMO_ACCOUNTS=1)
+  // automatically unlock the secret shortcut without needing a separate frontend env var.
+  useEffect(() => {
+    let cancelled = false;
+    fetchDemoConfig().then((cfg) => {
+      if (!cancelled) {
+        setServerAllowsReset(Boolean(cfg?.canDevReset));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const closeModal = useCallback(() => {
     if (resetting) return;
@@ -29,7 +52,7 @@ const DevResetShortcut = () => {
 
   // Global keyboard listener: Ctrl + Alt + Shift + W (Cmd + Option + Shift + W on macOS)
   useEffect(() => {
-    if (!isDev) return undefined;
+    if (!isEnabled) return undefined;
 
     const onKeyDown = (e) => {
       if (e.repeat) return;
@@ -58,7 +81,7 @@ const DevResetShortcut = () => {
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isDev, open, resetting, closeModal]);
+  }, [isEnabled, open, resetting, closeModal]);
 
   useEffect(() => {
     if (open && confirmBtnRef.current) {
@@ -72,6 +95,7 @@ const DevResetShortcut = () => {
     setResetting(true);
     try {
       await AuthAPI.devResetDatabase();
+      clearDemoConfigCache();
       try {
         window.localStorage.removeItem('lpms.period_id');
       } catch {
@@ -89,7 +113,7 @@ const DevResetShortcut = () => {
     }
   };
 
-  if (!isDev || !open) return null;
+  if (!isEnabled || !open) return null;
 
   return createPortal(
     <>
@@ -120,7 +144,7 @@ const DevResetShortcut = () => {
           boxShadow: '0 20px 50px rgba(15, 23, 42, 0.22)',
           zIndex: 3601,
           overflow: 'hidden',
-          fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
+          fontFamily: "'Poppins', 'Inter', system-ui, -apple-system, sans-serif",
         }}
       >
         {/* Header */}
@@ -154,14 +178,15 @@ const DevResetShortcut = () => {
                 fontSize: 10,
                 fontWeight: 700,
                 letterSpacing: '0.05em',
-                color: '#475569',
-                background: '#E2E8F0',
-                padding: '2px 6px',
+                color: '#9B1C1C',
+                background: '#FEF2F2',
+                border: '1px solid #FECACA',
+                padding: '2px 7px',
                 borderRadius: 9999,
                 textTransform: 'uppercase',
               }}
             >
-              DEV
+              {isDev ? 'DEV' : 'UAT'}
             </span>
           </div>
           <button
