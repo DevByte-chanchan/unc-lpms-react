@@ -1,0 +1,90 @@
+// The one style for page-header action buttons (the Reference Library's
+// "+ Add", "Bulk Upload", "Requests" and its icon button). Doubled class
+// selectors win over the modules' scoped button rules.
+
+.btn.btn
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  gap: 8px
+  height: 40px
+  min-height: 40px
+  padding: 0 18px
+  box-sizing: border-box
+  border: 1px solid transparent
+  border-radius: 8px
+  font-family: 'Poppins', sans-serif
+  font-size: 14px
+  font-weight: 500
+  line-height: 1.2
+  white-space: nowrap
+  cursor: pointer
+  flex-shrink: 0
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease
+
+  &:focus-visible
+    outline: none
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28)
+
+  &:disabled
+    opacity: 0.5
+    cursor: not-allowed
+
+// The icon takes the text's colour and is 16px, whatever the caller passed.
+.icon
+  display: inline-flex
+  flex-shrink: 0
+  line-height: 0
+
+  svg
+    width: 16px
+    height: 16px
+    color: currentColor
+    stroke: currentColor
+
+.chevron
+  width: 16px
+  height: 16px
+  margin-left: -2px // 8px gap - 2px = 6px after the text
+  flex-shrink: 0
+
+.primary.primary
+  background: #18191A
+  border-color: #18191A
+  color: #FFFFFF
+  font-weight: 600
+
+  &:hover:not(:disabled)
+    background: #2D2F31
+    border-color: #2D2F31
+
+.secondary.secondary,
+.iconOnly.iconOnly
+  background: #FFFFFF
+  border-color: #D1D5DB
+  color: #374151
+
+  &:hover:not(:disabled)
+    background: #F3F4F6
+    color: #18191A
+
+.iconOnly.iconOnly
+  width: 40px
+  min-width: 40px
+  padding: 0
+
+// A header row of buttons: 8px apart, centred with the title, on one line.
+// Centred on the title's 30px line (24px × 1.25), not on the title + subtitle block:
+// it starts at the title's top and the 40px buttons reach 5px above and below it,
+// so the title sits at the same height on every page, with or without buttons.
+.actions
+  display: flex
+  align-items: center
+  justify-content: flex-end
+  gap: 8px
+  flex-wrap: nowrap
+  flex-shrink: 0
+  margin-left: auto
+  align-self: flex-start
+  margin-top: -5px
+  margin-bottom: -5px

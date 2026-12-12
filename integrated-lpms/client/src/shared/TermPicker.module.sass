@@ -1,0 +1,55 @@
+// TermPicker's 'lg' size (Course Assignment pages). The base look is the TOS / Learning Plan
+// header's (composition/styles/CoursesTable.module.sass, p02*); this only enlarges it.
+
+.trigger
+  height: 38px
+  padding: 0 12px
+  gap: 8px
+  font-size: 14px
+  font-weight: 600
+
+.label
+  font-weight: 600
+  color: #18191A
+
+.menu
+  min-width: 260px
+  max-width: 460px
+  max-height: 300px
+  padding: 6px
+  z-index: 80
+
+.menuLeft
+  left: 0
+  right: auto
+
+.item
+  min-height: 36px
+  padding: 8px 10px
+  font-size: 13.5px
+
+// Both sizes: the row the keyboard is on looks like the hovered row (no browser outline).
+.itemFocus
+  &:focus, &:focus-visible
+    outline: none
+  &:focus-visible
+    background: #F3F4F6
+    color: #0F172A
+
+.itemKeyboard
+  background: #F3F4F6
+  color: #0F172A
+
+.itemDisabled
+  cursor: not-allowed
+  color: #9CA3AF
+  &:hover
+    background: transparent
+    color: #9CA3AF
+
+.status
+  font-size: 11.5px
+  font-weight: 500
+  color: #6B7280
+  white-space: nowrap
+  flex-shrink: 0

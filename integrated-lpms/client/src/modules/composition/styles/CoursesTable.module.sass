@@ -1,0 +1,815 @@
+.courses-table
+  display: flex
+  flex-direction: column
+  width: 100%
+  height: 100%
+  min-height: 200px
+  gap: 16px
+  // No outer padding: the page margin comes from the shell (CoreSkeleton).
+  padding: 0
+  background: white
+
+// ───── PAGE-02: Two-Tier Studio Header ─────
+.p02Head
+  display: flex
+  flex-direction: column
+  gap: 14px
+  width: 100%
+  border-bottom: 1px solid #E5E7EB
+  flex-shrink: 0
+
+.p02Top
+  display: flex
+  align-items: flex-start
+  justify-content: space-between
+  gap: 16px
+  flex-wrap: wrap
+
+.p02TitleCol
+  min-width: 0
+
+.p02Controls
+  display: flex
+  align-items: center
+  gap: 8px
+  flex-wrap: wrap
+  flex-shrink: 0
+
+.p02PastTermTag
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  padding: 4px 10px
+  border-radius: 9999px
+  background: #FEF3C7
+  border: 1px solid #FDE68A
+  color: #92400E
+  font-size: 11.5px
+  font-weight: 500
+  white-space: nowrap
+
+.p02DdWrap
+  position: relative
+  display: inline-flex
+  align-items: center
+
+.p02SelectTrigger
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  height: 32px
+  padding: 0 11px
+  border-radius: 8px
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  color: #1F2937
+  font-size: 13px
+  font-weight: 500
+  line-height: 1
+  cursor: pointer
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease
+  white-space: nowrap
+  outline: none
+
+  &:hover:not(:disabled)
+    border-color: #CBD5E1
+    background: #F8FAFC
+
+  &:focus-visible
+    border-color: #94A3B8
+    box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.2)
+
+  &:disabled
+    opacity: 0.6
+    cursor: not-allowed
+
+.p02SelectTriggerOpen
+  border-color: #94A3B8
+  box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.16)
+
+.p02MutedIco
+  color: #64748B
+  flex-shrink: 0
+
+.p02TriggerLabel
+  color: #111827
+  font-weight: 500
+
+.p02ChevIco
+  color: #64748B
+  flex-shrink: 0
+
+.p02DdMenu
+  position: absolute
+  top: calc(100% + 5px)
+  right: 0
+  min-width: 240px
+  max-width: 340px
+  max-height: 260px
+  overflow-y: auto
+  background: #FFFFFF
+  border: 1px solid #E5E7EB
+  border-radius: 10px
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05)
+  padding: 4px
+  z-index: 60
+  display: flex
+  flex-direction: column
+  gap: 2px
+
+.p02DdMenuCompact
+  min-width: 150px
+
+.p02DdItem
+  width: 100%
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+  padding: 7px 10px
+  border: none
+  border-radius: 7px
+  background: transparent
+  color: #374151
+  font-size: 13px
+  font-weight: 500
+  text-align: left
+  cursor: pointer
+  white-space: nowrap
+  transition: background 0.12s ease, color 0.12s ease
+
+  &:hover
+    background: #F3F4F6
+    color: #0F172A
+
+.p02DdItemActive
+  background: #F3F4F6
+  color: #0F172A
+  font-weight: 600
+
+.p02DdItemLeft
+  display: inline-flex
+  align-items: center
+  gap: 6px
+
+.p02DdCheck
+  color: #0F172A
+  flex-shrink: 0
+
+.p02DdCheckSpacer
+  width: 13px
+  flex-shrink: 0
+
+.p02DdCurrentBadge
+  font-size: 10.5px
+  font-weight: 600
+  color: #166534
+  background: #DCFCE7
+  border-radius: 9999px
+  padding: 1px 7px
+
+.p02DdLockIcon
+  color: #9CA3AF
+  flex-shrink: 0
+
+.p02Rail
+  display: flex
+  align-items: flex-end
+  justify-content: space-between
+  gap: 16px
+  flex-wrap: wrap
+
+.p02Tabs
+  display: flex
+  align-items: center
+  gap: 18px
+  overflow: visible
+
+.p02Tab
+  position: relative
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  padding: 6px 2px 10px
+  border: none
+  border-bottom: 2px solid transparent
+  border-radius: 0
+  margin-bottom: -1px
+  background: transparent
+  color: #64748B
+  font-size: 13.5px
+  font-weight: 500
+  line-height: 1.25
+  cursor: pointer
+  outline: none
+  white-space: nowrap
+  transition: color 0.15s ease, border-color 0.15s ease
+
+  &:hover:not(.p02TabActive)
+    color: #1E293B
+
+.p02TabActive
+  color: #0F172A
+  font-weight: 600
+  border-bottom-color: #0F172A
+
+  .tCnt
+    background: #0F172A
+    color: #FFFFFF
+
+.tCnt
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  min-width: 20px
+  height: 18px
+  padding: 0 6px
+  border-radius: 9999px
+  background: #F1F5F9
+  color: #475569
+  font-size: 11px
+  font-weight: 600
+  line-height: 1
+  transition: background 0.15s ease, color 0.15s ease
+
+.p02RailRight
+  display: flex
+  align-items: center
+  gap: 12px
+  padding-bottom: 7px
+  flex-wrap: wrap
+  margin-left: auto
+
+.p02SearchBox
+  display: inline-flex
+  align-items: center
+  gap: 7px
+  height: 32px
+  width: 340px
+  max-width: 100%
+  padding: 0 11px
+  border-radius: 8px
+  background: #F8FAFC
+  border: 1px solid #E5E7EB
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease
+
+  &:focus-within
+    background: #FFFFFF
+    border-color: #94A3B8
+    box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.16)
+
+.p02SearchIco
+  color: #94A3B8
+  flex-shrink: 0
+
+.p02SearchInput
+  border: none
+  outline: none
+  background: transparent
+  width: 100%
+  font-size: 13px
+  color: #1E293B
+
+  &::placeholder
+    color: #94A3B8
+
+.p02MetaControls
+  display: inline-flex
+  align-items: center
+  gap: 10px
+
+.p02ShowingLabel
+  font-size: 12.5px
+  color: #64748B
+  white-space: nowrap
+
+  strong
+    color: #0F172A
+    font-weight: 600
+
+.p02ViewToggle
+  display: inline-flex
+  align-items: center
+  height: 32px
+  box-sizing: border-box
+  background: #F1F5F9
+  border: 1px solid #E5E7EB
+  padding: 2px
+  border-radius: 8px
+  gap: 2px
+
+.p02ViewBtn
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 28px
+  height: 26px
+  padding: 0
+  border: none
+  border-radius: 5px
+  background: transparent
+  color: #64748B
+  cursor: pointer
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease
+
+  &:hover:not(.p02ViewBtnActive)
+    color: #334155
+
+.p02ViewBtnActive
+  background: #FFFFFF
+  color: #0F172A
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08)
+
+.workspaceBody
+  display: flex
+  flex-direction: column
+  flex: 1
+  min-height: 0
+  width: 100%
+
+.header
+  display: flex
+  width: 100%
+  flex-direction: row
+  flex-wrap: wrap
+  // The title sits at the top of the row (the same height on every page); the 36px controls on
+  // the right are centred on the title's 30px line and reach 3px above and below it.
+  align-items: flex-start
+  justify-content: space-between
+  gap: 15px
+  margin-bottom: 20px
+
+.headerLeft
+  display: flex
+  align-items: center
+  gap: 15px
+  flex-wrap: wrap
+
+  // The page title's type comes from shared/pageTitle.module.sass.
+  h1, h2
+    white-space: normal
+    margin: 0
+
+.headerRight
+  display: flex
+  align-items: center
+  gap: 15px
+  flex-wrap: wrap
+  margin-top: -3px
+  margin-bottom: -3px
+
+.filterA
+  display: flex
+  align-items: center
+  padding: 0
+  gap: 10px
+  background: transparent
+  box-shadow: none
+  border-radius: 6px
+
+.filter-container
+  display: flex
+  align-items: center
+  gap: 16px
+  font-family: 'Inter', sans-serif
+
+  p
+    margin: 0
+    color: #666
+    font-size: 14px
+
+  .segmented-control
+    display: flex
+    background-color: #f1f5f9
+    padding: 3px
+    border-radius: 8px
+    gap: 3px
+
+    .control-item
+      border: none
+      outline: none
+      padding: 5px 12px
+      cursor: pointer
+      background: transparent
+      color: #64748b
+      font-weight: 500
+      border-radius: 6px
+      transition: all 0.2s ease
+      font-size: 13px
+      display: inline-flex
+      align-items: center
+      gap: 6px
+
+      &:hover
+        color: #334155
+        background: rgba(0, 0, 0, 0.03)
+
+      &:active
+        transform: scale(0.97)
+
+      &.active
+        background-color: #ffffff
+        color: #0f172a
+        box-shadow: 0px 1px 3px rgba(0, 0, 0, 0.08)
+        font-weight: 600
+
+      .itemBadge
+        font-size: 11px
+        padding: 1px 6px
+        border-radius: 10px
+        background: #f1f5f9
+        color: #64748b
+
+.itemBadge
+  font-size: 11px
+  padding: 1px 6px
+  border-radius: 10px
+  background: #f1f5f9
+  color: #64748b
+
+.tableControlsOuter
+  display: flex
+  justify-content: space-between
+  align-items: center
+  // Space between the search, the "Showing N learning plans" count and the view toggle.
+  gap: 16px
+  width: 100%
+  // + the 10px column gap = 12px between the toolbar and the table, as on every list page
+  margin-bottom: 2px
+
+.searchContainer
+  display: flex
+  flex-grow: 1
+  align-items: center
+  margin-right: 20px
+  border: 1px solid #A4A9AF
+  border-radius: 20px
+  height: 40px
+  padding: 0 15px
+  background: white
+
+.searchContainer input
+  border: none
+  outline: none
+  width: 100%
+  height: 100%
+  font-size: 14px
+  margin-left: 10px
+  color: #1f2937
+
+.searchContainer input::placeholder
+  color: #9ca3af
+
+.layoutToggles
+  display: flex
+  align-items: center
+  background: #f0f0f0
+  padding: 4px
+  border-radius: 6px
+  gap: 4px
+
+.toggleBtn
+  background: transparent
+  border: none
+  padding: 6px
+  border-radius: 4px
+  cursor: pointer
+  color: #888
+  display: flex
+  align-items: center
+  justify-content: center
+  transition: all 0.2s
+
+  &:hover
+    color: #444
+    background: rgba(0,0,0,0.05)
+
+  &:active
+    transform: scale(0.97)
+
+  &.active
+    background: #fff
+    color: #333
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1)
+
+
+.header .header-select
+  font-size: 14px
+  outline: none
+  border: 0
+  color: #DC2626
+  background: transparent
+
+.courses-table select option
+  font-size: 12px
+
+.table-container::-webkit-scrollbar,
+.gridContainer::-webkit-scrollbar
+  display: none
+
+.table-container
+  width: 100%
+  max-width: 100%
+  display: flex
+  overflow: auto
+
+.status
+  justify-content: center
+  align-items: center
+  border-width: 0 5px 2px 5px
+  border-color: white
+  border-style: solid
+
+.fill
+  flex-grow: 1
+  padding-right: 25px
+  display: flex
+  justify-content: end
+  align-items: center
+  gap: 5px
+  font-weight: 400 !important
+
+.sub-column th
+  font-weight: 300
+  font-size: 14px
+
+.info
+  background: white
+  border: none
+  display: flex
+  padding: 4px
+  border-radius: 4px
+  color: #888
+  cursor: pointer
+  transition: all 0.2s
+
+  &:hover
+    color: #333
+    background: rgba(0,0,0,0.04)
+
+// List Action Containers
+.listActionContainer
+  display: flex
+  flex-direction: column
+  align-items: flex-end
+  gap: 4px
+  padding: 2px 0
+
+.listActionTopRow
+  display: flex
+  align-items: center
+  gap: 8px
+
+.listExportBtn
+  display: flex
+  justify-content: center
+  align-items: center
+  padding: 4px 8px
+  height: fit-content
+  width: fit-content
+  color: inherit !important
+  background: transparent
+  border: none
+  gap: 5px
+  cursor: pointer
+  border-radius: 6px
+  transition: background 0.2s ease, opacity 0.2s ease
+  outline: none
+  font-size: 15px
+
+  &:hover
+    background: rgba(0,0,0,0.04)
+    opacity: 0.8
+
+// Grid layout styles
+.gridContainer
+  display: grid
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr))
+  gap: 20px
+  width: 100%
+  align-content: start
+  align-items: start
+  overflow-y: auto
+  padding: 2px 2px 20px
+
+.gridCard
+  position: relative
+  display: flex
+  flex-direction: column
+  background: #fff
+  border-radius: 8px
+  border: 1px solid #ebebeb
+  box-shadow: 0 2px 6px rgba(0,0,0,0.04)
+  transition: box-shadow 0.2s, transform 0.2s
+  overflow: hidden
+  min-height: 148px
+  box-sizing: border-box
+
+  &:hover
+    box-shadow: 0 4px 14px rgba(0,0,0,0.08)
+    transform: translateY(-2px)
+
+.codeBadgeGroup
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  flex-wrap: wrap
+  min-width: 0
+
+.inlineOverduePill
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  padding: 3px 9px
+  border-radius: 9999px
+  border: 1px solid #FECACA
+  background: #FEF2F2
+  color: #DC2626
+  font-size: 11.5px
+  font-weight: 600
+  line-height: 1.3
+  white-space: nowrap
+
+.deadlineBadge
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  padding: 2px 8px
+  border-radius: 9999px
+  border: 1px solid #FECACA
+  background: #FEF2F2
+  color: #DC2626
+  font-size: 11px
+  font-weight: 600
+  line-height: 1.4
+  white-space: nowrap
+
+.cardMain
+  padding: 16px
+  display: flex
+  flex-direction: column
+  gap: 10px
+  flex: 1
+  min-height: 148px
+  border-radius: 8px
+  box-sizing: border-box
+
+.cardHeader
+  display: flex
+  justify-content: space-between
+  align-items: center
+  gap: 8px
+
+.cardCode
+  display: inline-flex
+  align-items: center
+  font-size: 12.5px
+  font-weight: 600
+  color: #2c4a70
+  background: #eef4fa
+  border: 1px solid #d4e3f2
+  padding: 3px 9px
+  border-radius: 9999px
+  line-height: 1.3
+  white-space: nowrap
+
+.cardDate
+  font-size: 13px
+  color: #888
+  font-weight: 300
+
+.cardTitle
+  font-size: 15px
+  font-weight: 400
+  color: #222
+  line-height: 1.4
+  min-height: 2.8em
+  overflow: hidden
+  display: -webkit-box
+  -webkit-line-clamp: 2
+  -webkit-box-orient: vertical
+
+.cardFooter
+  display: flex
+  justify-content: space-between
+  align-items: center
+  margin-top: auto
+
+.cardActionsGroup
+  display: flex
+  align-items: center
+  gap: 8px
+
+.gridActionBtn
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  background: #f8f9fa
+  border: 1px solid #e9ecef
+  padding: 6px 14px
+  border-radius: 20px
+  font-size: 13px
+  font-weight: 400
+  color: #444 !important
+  transition: all 0.2s
+  cursor: pointer
+  outline: none
+
+  &:hover
+    background: #e9ecef
+    color: #000 !important
+
+  &:active
+    transform: scale(0.97)
+
+.gridExportBtn
+  display: inline-flex
+  align-items: center
+  gap: 6px
+  background: #f8f9fa
+  border: 1px solid #e9ecef
+  padding: 6px 14px
+  border-radius: 20px
+  font-size: 13px
+  font-weight: 400
+  color: #444 !important
+  transition: all 0.2s
+  cursor: pointer
+  outline: none
+
+  &:hover
+    background: #e9ecef
+    color: #000 !important
+
+  &:active
+    transform: scale(0.97)
+
+.toggleDetailsBtn
+  background: transparent
+  border: none
+  color: #888
+  padding: 6px
+  cursor: pointer
+  display: flex
+  align-items: center
+  justify-content: center
+  border-radius: 50%
+  transition: all 0.2s
+
+  &:hover
+    background: #f1f3f5
+    color: #333
+
+  &:active
+    transform: scale(0.97)
+
+.cardDetails
+  background: #fafafa
+  border-top: 1px solid #f0f0f0
+  border-bottom-left-radius: 8px
+  border-bottom-right-radius: 8px
+  padding: 16px
+  font-size: 13px
+
+.detailsContent
+  display: flex
+  flex-direction: column
+  gap: 12px
+
+.detailRow
+  display: flex
+  justify-content: space-between
+  color: #555
+  padding-bottom: 8px
+  border-bottom: 1px dashed #eaeaea
+
+.detailRowApprover
+  display: flex
+  flex-direction: column
+  gap: 6px
+  padding-bottom: 8px
+  border-bottom: 1px dashed #eaeaea
+
+  &:last-child
+    border-bottom: none
+    padding-bottom: 0
+
+.approverTitle
+  font-weight: 400
+  color: #333
+
+.approverDates
+  display: flex
+  flex-direction: column
+  gap: 3px
+  color: #666
+  font-size: 12px
+
+.pendingText
+  color: #f59e0b
+  font-style: italic
+
+// A Learning Plans list's page header: 6px below it plus the list's 10px gap puts the
+// Current Term hairline 16px under the title, as on every page.
+.listHeader.listHeader
+  margin-bottom: 6px

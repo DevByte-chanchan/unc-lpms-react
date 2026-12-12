@@ -1,0 +1,64 @@
+.main-layout
+  width: 100%
+  height: 100%
+  min-height: 100dvh
+  background: var(--surface-sunken)
+  display: flex
+  gap: 10px
+  overflow: hidden
+
+// The side nav's frame and widths live in NavRail.module.sass.
+
+.right
+  background: var(--surface-sunken)
+  flex: 1 1 auto
+  min-width: 0
+  min-height: 0
+  height: 100%
+  display: flex
+  flex-direction: column
+  gap: 6px
+  overflow: hidden
+
+.up
+  flex: 0 0 auto
+  min-height: 70px
+  height: auto
+  background: var(--surface)
+  border-bottom: 1px solid var(--line)
+
+// The one page margin for every page (the VPAA Approved Learning Plans page's):
+// 24px above the title, 30px left and right, 24px at the bottom; 16px under 1024px.
+// Pages never set their own outer padding. A page with its own full-screen layout
+// (the plan review) opts out with `bleed` (data-bleed on this element).
+$page-pad-top: 24px
+$page-pad-x: 30px
+$page-pad-bottom: 24px
+$page-pad-small: 16px
+
+.down
+  flex: 1 1 auto
+  width: 100%
+  min-width: 0
+  min-height: 0
+  overflow-x: hidden
+  overflow-y: auto
+  box-sizing: border-box
+  padding: $page-pad-top $page-pad-x $page-pad-bottom
+  background: var(--surface)
+  // The scrollbar's space is always kept, so a page that grows past the screen, or shrinks back, never shifts sideways.
+
+  &[data-bleed='true']
+    padding: 0
+    background: transparent
+
+@media (max-width: 1024px)
+  .main-layout
+    gap: 6px
+
+  .down:not([data-bleed='true'])
+    padding: $page-pad-small
+
+@media (max-width: 720px)
+  .up
+    min-height: 58px
