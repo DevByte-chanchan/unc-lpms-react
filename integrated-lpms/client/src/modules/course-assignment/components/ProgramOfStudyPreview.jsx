@@ -15,9 +15,8 @@
  * syllabus stylesheets restyle every <section>.
  */
 import React from 'react';
-import { FileText, Eye, AlertTriangle, Info, Check, Archive } from 'react-feather';
+import { FileText, Eye, AlertTriangle, Info, Check, Archive, BookOpen } from 'react-feather';
 import PDFViewerModal from './PDFViewerModal.jsx';
-import { AiMark, AiTitle, AiChip, AI_TINT, AI_TINT_BORDER } from './AiScan.jsx';
 
 const SLATE9 = '#0F172A';
 const SLATE7 = '#334155';
@@ -52,13 +51,15 @@ export const ProgramOfStudyFiles = ({ data, files }) => {
 
   return (
     <div>
-      <div style={{ ...box, background: AI_TINT, border: '1px solid ' + AI_TINT_BORDER }}>
+      <div style={box}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
-          <AiMark size={32} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, background: '#FFFFFF', border: '1px solid ' + SLATE2, flexShrink: 0 }}>
+            <BookOpen size={20} color={SLATE5} />
+          </span>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <AiTitle size={15}>Program of Study{pos.source === 'workbook' ? '' : ' Scan'}{h.program_name ? ' — ' + h.program_name : ''}</AiTitle>
-              <AiChip>{pos.source === 'workbook' ? 'Read from the workbook (all sheets)' : 'Read from the PDF'}</AiChip>
+              <div style={{ fontSize: 15, fontWeight: 700, color: SLATE9 }}>Program of Study{h.program_name ? ' — ' + h.program_name : ''}</div>
+              <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 999, background: '#FFFFFF', border: '1px solid ' + SLATE3, color: SLATE7, fontSize: 12, fontWeight: 600 }}>{pos.source === 'workbook' ? 'Read from the workbook (all sheets)' : 'Read from the PDF'}</span>
             </div>
             <div style={{ fontSize: 12.5, color: SLATE5 }}>
               {[h.revision && 'Rev ' + String(h.revision).replace(/^0+(?=\d)/, ''), h.cmo, h.effectivity && 'Effective ' + h.effectivity, h.doc_control_no && 'Doc. Control No. ' + h.doc_control_no].filter(Boolean).join(' · ') || 'Units, hours and prerequisites were read from the PDF.'}
