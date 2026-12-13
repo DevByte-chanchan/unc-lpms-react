@@ -29,7 +29,7 @@ const ROLE_ICONS = {
   Superuser: Shield,
 };
 
-const UatOnboarding = ({ roleOptions, onComplete }) => {
+const UatOnboarding = ({ roleOptions, onComplete, onSkipToLogin }) => {
   const [step, setStep] = React.useState(1);
   const [selectedId, setSelectedId] = React.useState('');
   const [exiting, setExiting] = React.useState(false);
@@ -56,6 +56,14 @@ const UatOnboarding = ({ roleOptions, onComplete }) => {
     setExiting(true);
     exitTimerRef.current = setTimeout(() => {
       onComplete(selectedOption);
+    }, 240);
+  };
+
+  const handleSkipToLogin = () => {
+    if (exiting || !onSkipToLogin) return;
+    setExiting(true);
+    exitTimerRef.current = setTimeout(() => {
+      onSkipToLogin();
     }, 240);
   };
 
@@ -127,16 +135,33 @@ const UatOnboarding = ({ roleOptions, onComplete }) => {
             </div>
 
             <footer className={styles.uatFooter}>
-              <div className={styles.uatSelectionHint}>
-                {selectedOption ? (
-                  <>
-                    <span className={styles.termDot} aria-hidden="true" />
-                    <span>
-                      Selected role: <strong>{selectedOption.label}</strong>
-                    </span>
-                  </>
-                ) : (
-                  <span>Select a role tile above to continue</span>
+              <div className={styles.uatFooterLeft}>
+                <div className={styles.uatSelectionHint}>
+                  {selectedOption ? (
+                    <>
+                      <span className={styles.termDot} aria-hidden="true" />
+                      <span>
+                        Selected role: <strong>{selectedOption.label}</strong>
+                      </span>
+                    </>
+                  ) : (
+                    <span>Select a role tile above to continue</span>
+                  )}
+                </div>
+
+                {onSkipToLogin && (
+                  <div className={styles.uatDirectLoginRow}>
+                    <span>Already have an account?</span>
+                    <button
+                      type="button"
+                      className={styles.uatDirectLoginBtn}
+                      disabled={exiting}
+                      onClick={handleSkipToLogin}
+                    >
+                      <span>Proceed to Login</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -209,6 +234,21 @@ const UatOnboarding = ({ roleOptions, onComplete }) => {
                 <ArrowLeft size={16} aria-hidden="true" />
                 <span>Back</span>
               </button>
+
+              {onSkipToLogin && (
+                <div className={styles.uatDirectLoginRow}>
+                  <span>Already have an account?</span>
+                  <button
+                    type="button"
+                    className={styles.uatDirectLoginBtn}
+                    disabled={exiting}
+                    onClick={handleSkipToLogin}
+                  >
+                    <span>Proceed to Login</span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
 
               <button
                 type="button"

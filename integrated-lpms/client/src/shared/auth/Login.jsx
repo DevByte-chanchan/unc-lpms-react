@@ -316,6 +316,13 @@ const Login = () => {
     setUatCompleted(true);
   };
 
+  const handleSkipToLogin = () => {
+    setAutoTarget(null);
+    setTypingStage(null);
+    setRevealAnimated(true);
+    setUatCompleted(true);
+  };
+
   const handleReturnToRolePicker = () => {
     setAutoTarget(null);
     setTypingStage(null);
@@ -346,7 +353,13 @@ const Login = () => {
   if (chooseFrom) return <ContinueAs roles={chooseFrom} onPick={continueAs} busyRole={busyRole} />;
 
   if (shouldShowUatOnboarding) {
-    return <UatOnboarding roleOptions={roleOptions} onComplete={handleUatComplete} />;
+    return (
+      <UatOnboarding
+        roleOptions={roleOptions}
+        onComplete={handleUatComplete}
+        onSkipToLogin={handleSkipToLogin}
+      />
+    );
   }
 
   const isAutoInProgress = Boolean(autoTarget && typingStage);
@@ -475,9 +488,9 @@ const Login = () => {
             Forgot password?
           </button>
         )}
-        {!isAutoInProgress && demoConfig?.demoMode && roleOptions.length > 0 && error && (
+        {!isAutoInProgress && demoConfig?.demoMode && roleOptions.length > 0 && (
           <button type="button" className={styles.linkBtn} onClick={handleReturnToRolePicker}>
-            Back to role selection
+            Back to UAT role selection
           </button>
         )}
       </div>
