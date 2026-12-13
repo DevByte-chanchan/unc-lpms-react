@@ -79,8 +79,15 @@ exports.listPeriods = async (req, res, next) => {
 exports.getCurrentPeriod = async (_req, res, next) => {
   try {
     await rollQuietly();
-    const active = await currentTerm();
-    const row = active || await db.AcademicPeriod.findOne({ order: [['academic_period_id', 'DESC']] });
+    let row = await currentTerm();
+    if (!row) {
+      // Pick the chronologically newest non-Planned period (matching VPAA Past Academic Terms ordering)
+      // instead of highest academic_period_id, since historical terms can be seeded with higher IDs.
+      const allPeriods = await db.AcademicPeriod.findAll();
+      const official = allPeriods.filter((p) => p.status !== 'Planned');
+      const pool = official.length > 0 ? official : allPeriods;
+      row = pool.reduce((best, p) => (!best || rankPeriod(p) > rankPeriod(best) ? p : best), null);
+    }
     if (!row) return res.json(null);
     return res.json({
       ...row.toJSON(),

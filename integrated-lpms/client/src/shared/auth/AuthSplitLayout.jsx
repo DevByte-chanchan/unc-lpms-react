@@ -53,16 +53,13 @@ function formatSemester(sem) {
   return s;
 }
 
-// Lightweight module cache so switching between /login, /forgot-password, /reset-password, etc.
-// keeps the left VPAA schedule pane stable without flickering.
-const CACHE_TTL_MS = 60 * 1000;
+// Lightweight module cache (stale-while-revalidate) so switching between /login, /forgot-password,
+// /reset-password, etc. never flickers while always refreshing latest VPAA term changes cleanly.
 let cachedPeriod = undefined;
-let cachedAt = 0;
 let inflightPromise = null;
 
-function fetchCurrentPeriodCached() {
-  const now = Date.now();
-  if (cachedPeriod !== undefined && now - cachedAt < CACHE_TTL_MS) {
+function fetchCurrentPeriodCached({ revalidate = false } = {}) {
+  if (!revalidate && cachedPeriod !== undefined && !inflightPromise) {
     return Promise.resolve(cachedPeriod);
   }
   if (!inflightPromise) {
@@ -70,7 +67,6 @@ function fetchCurrentPeriodCached() {
       .get('/api/academic-periods/current')
       .then((data) => {
         cachedPeriod = data || null;
-        cachedAt = Date.now();
         return cachedPeriod;
       })
       .catch(() => (cachedPeriod !== undefined ? cachedPeriod : null))
@@ -82,7 +78,7 @@ function fetchCurrentPeriodCached() {
 }
 
 export function prefetchCurrentPeriod() {
-  fetchCurrentPeriodCached();
+  fetchCurrentPeriodCached({ revalidate: true });
 }
 
 function computeTermProgress(term) {
@@ -168,7 +164,7 @@ const AuthSplitLayout = ({
 
   React.useEffect(() => {
     let cancelled = false;
-    fetchCurrentPeriodCached().then((data) => {
+    fetchCurrentPeriodCached({ revalidate: true }).then((data) => {
       if (!cancelled) {
         setTerm(data || null);
         setLoadingTerm(false);
