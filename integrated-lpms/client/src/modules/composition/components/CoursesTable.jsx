@@ -302,12 +302,18 @@ const CoursesTable = () => {
     const closePopup = () => setPopup({ open: false, data: null });
 
     const lowerSearch = searchTerm.toLowerCase();
+    const effectiveSelectedStatus = termFilter.isPastTerm ? 'APPROVED' : selectedStatus;
+
+    // On past/closed terms, hide all unsubmitted/non-approved learning plans and show Approved only.
+    const visibleAssignments = termFilter.isPastTerm
+        ? assignments.filter((row) => (computeOverallStatus(row) || '').toUpperCase() === 'APPROVED')
+        : assignments;
     
     // Extracted robust filtering combining status constraints & active search string match
-    const filteredRows = assignments.filter(row => {
+    const filteredRows = visibleAssignments.filter(row => {
         const overall = computeOverallStatus(row);
         // Base verification layer (tab)
-        if (overall.toUpperCase() !== selectedStatus) return false;
+        if (overall.toUpperCase() !== effectiveSelectedStatus) return false;
         
         // Active Filter verification
         if (searchTerm) {
@@ -319,8 +325,8 @@ const CoursesTable = () => {
         return true;
     });
 
-    // Counts per status across all assignments for the current academic period
-    const statusCounts = assignments.reduce((acc, row) => {
+    // Counts per status across visible assignments for the selected academic period
+    const statusCounts = visibleAssignments.reduce((acc, row) => {
         const overall = (computeOverallStatus(row) || '').toUpperCase();
         acc[overall] = (acc[overall] || 0) + 1;
         return acc;
@@ -574,7 +580,7 @@ const CoursesTable = () => {
     };
 
     const visibleStatuses = termFilter.isPastTerm
-        ? statusesOptions.filter((status) => status === 'APPROVED' || (statusCounts[status] || 0) > 0)
+        ? ['APPROVED']
         : statuses;
 
     const headerStatusTabs = visibleStatuses.map((status) => ({
@@ -590,7 +596,7 @@ const CoursesTable = () => {
                 title="Assigned Learning Plans"
                 subtitle="Compose, submit, and monitor your assigned course learning plans."
                 statusTabs={headerStatusTabs}
-                selectedStatus={selectedStatus}
+                selectedStatus={effectiveSelectedStatus}
                 onSelectStatus={(status) => handleStatusChange({ target: { value: status } })}
                 searchValue={searchTerm}
                 onSearchChange={setSearchTerm}
@@ -607,13 +613,13 @@ const CoursesTable = () => {
             {layoutMode === 'list' && (
                 <div className={`${styles['table-container']} ${dt.card}`}>
                     {/* DRAFT and APPROVED TABLE */}
-                    {(selectedStatus === 'DRAFT' || selectedStatus === 'APPROVED') &&
+                    {(effectiveSelectedStatus === 'DRAFT' || effectiveSelectedStatus === 'APPROVED') &&
                         <table ref={fit} className={dt.table}>
                             <thead>
                             <tr>
                                 <th className={dt.cDate}>DATE ASSIGNED</th>
                                 <th className={dt.cMain}>COURSE</th>
-                                {selectedStatus === 'APPROVED' && <th className={dt.cDate}>DATE APPROVED</th>}
+                                {effectiveSelectedStatus === 'APPROVED' && <th className={dt.cDate}>DATE APPROVED</th>}
                                 <th className={dt.cActions} aria-label="Actions"></th>
                             </tr>
                             </thead>
@@ -621,8 +627,8 @@ const CoursesTable = () => {
                             {loading ? (
                                 <SkeletonRows
                                     rows={5}
-                                    cols={selectedStatus === 'APPROVED' ? ['text', 'two', 'text', 'actions'] : ['text', 'two', 'actions']}
-                                    classes={selectedStatus === 'APPROVED' ? [dt.cDate, dt.cMain, dt.cDate, dt.cActions] : [dt.cDate, dt.cMain, dt.cActions]}
+                                    cols={effectiveSelectedStatus === 'APPROVED' ? ['text', 'two', 'text', 'actions'] : ['text', 'two', 'actions']}
+                                    classes={effectiveSelectedStatus === 'APPROVED' ? [dt.cDate, dt.cMain, dt.cDate, dt.cActions] : [dt.cDate, dt.cMain, dt.cActions]}
                                 />
                             ) : (
                             <>
@@ -638,12 +644,12 @@ const CoursesTable = () => {
                                             secondary={getName(row)}
                                         />
                                     </td>
-                                    {selectedStatus === 'APPROVED' && <td className={dt.cDate}>{formatDate(row.date_approved)}</td>}
+                                    {effectiveSelectedStatus === 'APPROVED' && <td className={dt.cDate}>{formatDate(row.date_approved)}</td>}
                                     <td className={dt.cActions}>
-                                        {selectedStatus === 'APPROVED' ? (
+                                        {effectiveSelectedStatus === 'APPROVED' ? (
                                             <div className={dt.rowActions}>
                                                 <Link className={`${dt.btn} ${dt.btnOutline}`} style={{ textDecoration: 'none' }}
-                                                    to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
+                                                    to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${effectiveSelectedStatus.toLowerCase()}`}
                                                 >
                                                     <Eye size={14} aria-hidden="true" /> View
                                                 </Link>
@@ -666,7 +672,7 @@ const CoursesTable = () => {
                                         ) : (
                                             <div className={dt.rowActions}>
                                                 <Link className={`${dt.btn} ${dt.btnSolid}`} style={{ textDecoration: 'none' }}
-                                                    to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${selectedStatus.toLowerCase()}`}
+                                                    to={`/courses/${getOfferingID(row)}/${getRevNum(row)}/${effectiveSelectedStatus.toLowerCase()}`}
                                                 >
                                                     <Edit size={14} aria-hidden="true" /> Compose
                                                 </Link>
@@ -690,7 +696,7 @@ const CoursesTable = () => {
                     }
 
                     {/* PENDING and RETURNED TABLE (Status column completely removed) */}
-                    {(selectedStatus === 'PENDING' || selectedStatus === 'RETURNED') &&
+                    {(effectiveSelectedStatus === 'PENDING' || effectiveSelectedStatus === 'RETURNED') &&
                         <table ref={fit} className={dt.table}>
                             <thead>
                             <tr>
@@ -770,7 +776,7 @@ const CoursesTable = () => {
                     <div className={styles.gridContainer}>
                         {filteredRows.map((row, index) => {
                             const overallStatus = computeOverallStatus(row);
-                            return <CourseCard key={index} row={row} overallStatus={overallStatus} selectedStatus={selectedStatus} />
+                            return <CourseCard key={index} row={row} overallStatus={overallStatus} selectedStatus={effectiveSelectedStatus} />
                         })}
                         {filteredRows.length === 0 && (
                             <div style={{ padding: '20px', color: '#666', gridColumn: '1 / -1' }}>No offerings found matching your search.</div>

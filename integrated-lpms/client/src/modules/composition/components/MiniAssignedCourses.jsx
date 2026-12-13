@@ -428,7 +428,13 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
         return () => { mounted = false; };
     }, [selectedYear, selectedSem, user?.id, isDefaultCurrentTerm]);
 
-    const activeAssignments = isDefaultCurrentTerm ? assignments : (fetchedAssignments || []);
+    const rawActiveAssignments = isDefaultCurrentTerm ? assignments : (fetchedAssignments || []);
+    // On past/closed terms, hide all unsubmitted/non-approved learning plans and show Approved only.
+    const activeAssignments = isPastYear
+        ? rawActiveAssignments.filter(
+            (row) => String(computeOverallStatus(row) || 'Draft').toUpperCase() === 'APPROVED'
+        )
+        : rawActiveAssignments;
     const activeLoading = isDefaultCurrentTerm ? loading : fetching;
 
     const computedCounts = activeAssignments.reduce(
@@ -451,12 +457,14 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
         { key: 'APPROVED', label: 'Approved', countKey: 'approved' },
     ];
     const statusTabs = isPastYear
-        ? allStatusTabs.filter((t) => t.key === 'APPROVED' || (displayCounts[t.countKey] ?? 0) > 0)
+        ? allStatusTabs.filter((t) => t.key === 'APPROVED')
         : allStatusTabs;
+
+    const effectiveStatus = isPastYear ? 'APPROVED' : selectedStatus;
 
     const filteredRows = activeAssignments.filter((row) => {
         const status = String(computeOverallStatus(row) || 'Draft').toUpperCase();
-        return status === selectedStatus;
+        return status === effectiveStatus;
     });
 
     const headerTabs = statusTabs.map((tab) => ({
@@ -472,7 +480,7 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
                 title="Assigned Learning Plans"
                 totalCount={displayCounts.total ?? activeAssignments.length}
                 statusTabs={headerTabs}
-                selectedStatus={selectedStatus}
+                selectedStatus={effectiveStatus}
                 onSelectStatus={setSelectedStatus}
                 onExpand={() => navigate('/assigned-courses')}
                 expandTitle="Go to Assigned Learning Plans"
@@ -484,7 +492,7 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
                     <MiniCardGridSkeleton count={2} label="Loading assigned learning plans..." />
                 ) : filteredRows.length === 0 ? (
                     <div className={styles.emptyState}>
-                        No {statusTabs.find((t) => t.key === selectedStatus)?.label || selectedStatus} learning plans found for {selectedYear} - {Number(selectedYear) + 1} ({selectedSem}).
+                        No {statusTabs.find((t) => t.key === effectiveStatus)?.label || effectiveStatus} learning plans found for {selectedYear} - {Number(selectedYear) + 1} ({selectedSem}).
                     </div>
                 ) : (
                     <div className={styles.miniGridContainer}>
@@ -492,7 +500,7 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
                             <MiniCourseCard
                                 key={row.co_assign_id || idx}
                                 row={row}
-                                selectedStatus={selectedStatus}
+                                selectedStatus={effectiveStatus}
                                 fallbackTerm={termFilter.period}
                                 onExport={handleExport}
                                 exportingId={exportingId}
