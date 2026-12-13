@@ -12,15 +12,22 @@ const day = (value) => (value ? new Date(value).toLocaleDateString('en-PH', { mo
 // The timeline dot's colour by what happened: green approve / accept, amber return, teal submit, grey the rest.
 const toneOf = (action = '') => (/approv|accept/i.test(action) ? 'good' : /return|sent back/i.test(action) ? 'warn' : /submit|forward/i.test(action) ? 'submit' : '')
 
-const VersionHistory = ({ pcId }) => {
+// onLoadingChange(loading): tells the page while the history is being fetched, so the review page can show it with
+// the rest of the plan instead of popping it in afterwards.
+const VersionHistory = ({ pcId, onLoadingChange }) => {
   const [versions, setVersions] = useState(null)
+  const [loading, setLoading] = useState(Boolean(pcId))
+  useEffect(() => { onLoadingChange?.(loading) }, [loading, onLoadingChange])
 
   useEffect(() => {
-    if (!pcId) return undefined
+    if (!pcId) { setLoading(false); return undefined }
     let on = true
+    setLoading(true)
+    setVersions(null) // another plan: not the last plan's history while this one loads
     fetchJson(`/api/assignments/offering/${pcId}/history`)
       .then(body => { if (on) setVersions(Array.isArray(body?.versions) ? body.versions : null) })
       .catch(() => { if (on) setVersions(null) })
+      .finally(() => { if (on) setLoading(false) })
     return () => { on = false }
   }, [pcId])
 

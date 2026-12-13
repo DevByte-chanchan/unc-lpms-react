@@ -2,18 +2,23 @@ import React, { useState, useRef, useEffect } from "react";
 import { ChevronLeft } from "react-feather";
 import styles from "../styles/TosSummary.module.sass";
 import { getIloEffectiveMode } from "../utils/bloomUtils.js";
+import { getAllowedCognitiveLevels } from "../utils/assessmentTool.js";
 
 /* ---------- Presentational components (props only, no data logic) ---------- */
 
-const LevelTile = ({ level, points }) => {
+const LevelTile = ({ level, points, allowed = true }) => {
     const hasPoints = Number(points) > 0;
+    const isDimmed = !allowed && !hasPoints;
     return (
         <div
             className={`${styles.tile} ${hasPoints ? styles.tileActive : styles.tileZero}`}
-            title={`${level}: ${hasPoints ? points : 0} point${points === 1 ? '' : 's'}`}
+            style={isDimmed ? { opacity: 0.42, background: '#F8FAFC', borderStyle: 'dashed' } : undefined}
+            title={isDimmed
+                ? `${level}: Not applicable for this ILO`
+                : `${level}: ${hasPoints ? points : 0} point${points === 1 ? '' : 's'}`}
         >
             <span className={styles.tileLevel}>{level}</span>
-            <span className={styles.tileValue}>{hasPoints ? points : '–'}</span>
+            <span className={styles.tileValue}>{hasPoints ? points : '—'}</span>
         </div>
     );
 };
@@ -56,12 +61,12 @@ const IloCard = ({ ilo, levelPoints, totalPoints, mismatch, diff, modeBadge = ''
                         <span>{diff > 0 ? `+${diff}` : diff} pts</span>
                     </span>
                 )}
-                <span className={styles.iloBadge}>{totalPoints} pts</span>
+                <span className={styles.iloBadge}>{totalPoints} / {Number(ilo.items) || 0} pts</span>
             </div>
         </div>
         <div className={styles.tiles}>
-            {levelPoints.map(({ level, points }) => (
-                <LevelTile key={level} level={level} points={points} />
+            {levelPoints.map(({ level, points, allowed }) => (
+                <LevelTile key={level} level={level} points={points} allowed={allowed} />
             ))}
         </div>
     </div>
@@ -91,7 +96,7 @@ const CoHeader = ({ co, totalPoints, iloSum, mismatch, diff }) => (
                     <span>{diff > 0 ? `+${diff}` : diff} pts</span>
                 </span>
             )}
-            <span className={styles.coBadge}>Total Points <b>{totalPoints}</b></span>
+            <span className={styles.coBadge}>Points <b>{iloSum} / {totalPoints}</b></span>
         </div>
     </div>
 );
@@ -201,9 +206,11 @@ const TOSSummary = ({ outcomeData, questions, examType = 'Midterm', assessmentFo
     let panel = null;
     if (activeCo) {
         const ilosData = (activeCo.ilos || []).map(ilo => {
+            const allowedSet = new Set(getAllowedCognitiveLevels(ilo));
             const levelPoints = cognitiveLevels.map(level => ({
                 level,
-                points: aggregatedData[activeCo.co]?.[ilo.id]?.[level]?.reduce((s, item) => s + (Number(item.points) || 0), 0) ?? 0
+                points: aggregatedData[activeCo.co]?.[ilo.id]?.[level]?.reduce((s, item) => s + (Number(item.points) || 0), 0) ?? 0,
+                allowed: allowedSet.size === 0 || allowedSet.has(level)
             }));
             const iloTotal = levelPoints.reduce((s, lp) => s + lp.points, 0);
             const iloTarget = Number(ilo.items) || 0;

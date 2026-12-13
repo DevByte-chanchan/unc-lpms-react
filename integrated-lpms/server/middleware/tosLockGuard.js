@@ -16,6 +16,9 @@ const {
  */
 async function tosLockGuard(req, res, next) {
   const pcOfferingId = Number(req.params.pcOfferingId);
+  if (req.params.pcOfferingId !== undefined && (!Number.isInteger(pcOfferingId) || pcOfferingId <= 0)) {
+    return res.status(400).json({ error: 'Invalid course offering ID' });
+  }
   if (!pcOfferingId) return next();
 
   try {
@@ -40,8 +43,9 @@ async function tosLockGuard(req, res, next) {
     }
 
     if (currentStatus === 'pending') {
-      const isCommentRoute = req.originalUrl.includes('/comments');
-      const isStatusRoute = req.originalUrl.includes('/status');
+      const routePath = String(req.path || '').split('?')[0];
+      const isCommentRoute = /\/comments(?:\/[^/]+)?\/?$/.test(routePath);
+      const isStatusRoute = /\/status\/?$/.test(routePath);
       if (!isCommentRoute && !isStatusRoute) {
         return res.status(403).json({ error: 'Cannot edit TOS while it is pending review' });
       }

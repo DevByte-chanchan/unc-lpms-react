@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ChevronRight, ChevronDown, ChevronUp, MessageSquare, Check, Crosshair } from 'lucide-react'
+import { ChevronRight, ChevronDown, ChevronUp, MessageSquare, Check, Crosshair, TriangleAlert as AlertTriangle } from 'lucide-react'
 import EmptyState from './EmptyState.jsx'
 import Select from './Select.jsx'
 import styles from '../styles/ApprovalSyllabusSections.module.sass'
@@ -7,6 +7,24 @@ import { parseApprovalCommentDisplay, compactCommentIlo, reviewerRoleLabel } fro
 import { commentTypeMeta, contentTypeLabel } from '../../../shared/comments/commentTypes.js'
 import { PinnedTags, CommentText, pinnedHostClass } from '../../../shared/comments/CommentTags.jsx'
 import { initialsOf as initials } from '../../../shared/initials.js'
+import { Bone, Loading } from './LoadingSkeleton.jsx'
+
+// Comment cards while the comments load: the author line (avatar, name, date), two lines of text and a tag.
+const CommentCardsSkeleton = ({ count = 3 }) => (
+  <div className={styles.commentsList} aria-hidden="true">
+    {Array.from({ length: count }, (_, i) => (
+      <div key={i} className={styles.commentCard} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Bone w={28} h={28} round />
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}><Bone w="45%" h={12} /><Bone w="30%" h={10} /></span>
+        </div>
+        <Bone h={12} />
+        <Bone w={i % 2 ? '55%' : '75%'} h={12} />
+        <Bone w={88} h={20} style={{ borderRadius: 999 }} />
+      </div>
+    ))}
+  </div>
+)
 
 // 'REYES, AGNES' or 'Agnes Reyes' -> 'AR'.
 
@@ -45,7 +63,11 @@ const CommentsSidebar = ({
   onToggle,
   panelId = 'comments-panel',
   // What the notes are called: 'comment', or 'suggestion' for the Industry Consultant.
-  noun = 'comment'
+  noun = 'comment',
+  // While the comments are being fetched: skeleton cards instead of "No comments yet", and no count.
+  loading = false,
+  // The comments could not be loaded: say so, instead of "No comments yet" (which would be untrue).
+  error = ''
 }) => {
   const nouns = `${noun}s`
   const Nouns = nouns.charAt(0).toUpperCase() + nouns.slice(1)
@@ -102,7 +124,7 @@ const CommentsSidebar = ({
       >
         <span aria-hidden="true" className={styles['comments-toggle-icon']}><ChevronRight size={16} className="chevron-turn" data-open={collapsed || undefined} /></span>
         <span className={styles['comments-toggle-label']}>
-          {collapsed ? `Show ${nouns} (${comments.length})` : `Hide ${nouns}`}
+          {collapsed ? (loading || error ? `Show ${nouns}` : `Show ${nouns} (${comments.length})`) : `Hide ${nouns}`}
         </span>
       </button>
       <div className={styles['comments-viewport']} inert={collapsed} aria-hidden={collapsed}>
@@ -117,12 +139,12 @@ const CommentsSidebar = ({
             <h4 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600, color: '#1e293b', flex: 1 }}>
               {Nouns}
             </h4>
-            <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 500 }}>
+            {loading ? <Bone w={74} h={12} /> : error ? null : <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 500 }}>
               {comments.length} {comments.length === 1 ? noun : nouns}
               {resolvedCount > 0 && ` · ${resolvedCount} resolved`}
-            </span>
+            </span>}
           </div>
-          {comments.length > 0 && (
+          {!loading && !error && comments.length > 0 && (
             <div className={styles.commentFilter} role="group" aria-label="Show comments">
               {[['all', 'All'], ['open', 'Open'], ['resolved', 'Resolved']].map(([key, label]) => (
                 <button key={key} type="button" aria-pressed={commentFilter === key}
@@ -143,7 +165,11 @@ const CommentsSidebar = ({
           )}
 
           <div className={styles.commentsScroller}>
-            {comments.length === 0 ? (
+            {loading ? (
+              <Loading label={`Loading ${nouns}…`}><CommentCardsSkeleton /></Loading>
+            ) : error ? (
+              <EmptyState icon={<AlertTriangle size={22} strokeWidth={1.6} />} title={`Could not load the ${nouns}`} hint={error} />
+            ) : comments.length === 0 ? (
               <EmptyState icon={<MessageSquare size={22} strokeWidth={1.6} />} title={`No ${nouns} yet`} hint={emptyHint} />
             ) : listedComments.length === 0 ? (
               <EmptyState

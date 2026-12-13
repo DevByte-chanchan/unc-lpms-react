@@ -7,6 +7,7 @@ import { sortRows, nextSort } from '../services/tableSort.js'
 import RowActionsMenu from './RowActionsMenu.jsx'
 import SortableTh from './SortableTh.jsx'
 import AccessChip, { AccessLegend, ACCESS_RANK, inviteRowAction } from './AccessChip.jsx'
+import { Loading, SkeletonRows } from './LoadingSkeleton.jsx';
 import dt, { TwoLine, EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
 // An assigned course is either a plain code string (legacy) or { code, title }.
@@ -14,7 +15,7 @@ const courseCodeOf = (x) => (x && typeof x === 'object') ? (x.code || '') : (x |
 const courseTitleOf = (x) => (x && typeof x === 'object') ? (x.title || '') : '';
 const firstCourse = (c) => (Array.isArray(c.assignedCourse) ? courseCodeOf(c.assignedCourse[0]) : courseCodeOf(c.assignedCourse));
 
-const ConsultantsTable = ({ consultants = [], onAssign, onArchive, onInvite, invitingId = null, hideDepartment = false, readOnly = false, showAccess = false }) => {
+const ConsultantsTable = ({ consultants = [], onAssign, onArchive, onInvite, invitingId = null, hideDepartment = false, readOnly = false, showAccess = false, loading = false }) => {
   const columns = React.useMemo(() => [
     { key: 'name', label: 'NAME', className: dt.cHead, type: 'text' },
     ...(!hideDepartment ? [{ key: 'department', label: 'DEPARTMENT', className: dt.cHead, type: 'text' }] : []),
@@ -31,7 +32,8 @@ const ConsultantsTable = ({ consultants = [], onAssign, onArchive, onInvite, inv
 
   return (
     <div className={`${styles['table-container']} ${dt.card}`}>
-      <table ref={fit} className={dt.table}>
+      {loading && <Loading label="Loading consultants…" />}
+      <table ref={fit} aria-busy={loading || undefined} className={dt.table}>
         <thead style={{ position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <tr>
             {columns.map((col) => (
@@ -41,7 +43,8 @@ const ConsultantsTable = ({ consultants = [], onAssign, onArchive, onInvite, inv
           </tr>
         </thead>
         <tbody>
-          {rows.map((c, idx) => {
+          {loading && <SkeletonRows rows={6} cols={[...columns.map((c) => (c.key === 'assignedCourse' ? 'two' : c.key === 'status' || c.key === 'access' ? 'mark' : 'text')), 'actions']} classes={[...columns.map((c) => c.className), dt.cActions]} />}
+          {!loading && rows.map((c, idx) => {
             // No default — blank status means the user hasn't picked one
             // in the Manage popup yet.
             const status = c.status || '';
@@ -93,7 +96,7 @@ const ConsultantsTable = ({ consultants = [], onAssign, onArchive, onInvite, inv
               </tr>
             );
           })}
-          {rows.length === 0 && <EmptyTable colSpan={8}>No consultants match the search.</EmptyTable>}
+          {!loading && rows.length === 0 && <EmptyTable colSpan={8}>No consultants match the search.</EmptyTable>}
         </tbody>
       </table>
     </div>

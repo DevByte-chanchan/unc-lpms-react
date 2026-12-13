@@ -14,7 +14,9 @@ const DeanTOSCoursesTable = () => {
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState(null);
     const [docFile, setDocFile] = useState(null);
+    const [pendingDoc, setPendingDoc] = useState(null);
     const [exportingRowId, setExportingRowId] = useState(null);
+    const buildRef = React.useRef(0);
     const docFileRef = React.useRef(null);
     docFileRef.current = docFile;
     useEffect(() => () => { revokeExportFiles(docFileRef.current); }, []);
@@ -22,12 +24,18 @@ const DeanTOSCoursesTable = () => {
     const closeDoc = React.useCallback(() => {
         setDocFile((f) => { revokeExportFiles(f); return null; });
     }, []);
+    const cancelPending = React.useCallback(() => {
+        buildRef.current += 1;
+        setPendingDoc(null);
+    }, []);
 
+    const appliedNavUpdateRef = React.useRef(false);
     useEffect(() => {
         if (!currentPeriod?.id) return;
         let cancelled = false;
         setLoading(true);
-        const navUpdate = location.state?.tosStatusUpdate;
+        const navUpdate = !appliedNavUpdateRef.current ? location.state?.tosStatusUpdate : null;
+        if (navUpdate) appliedNavUpdateRef.current = true;
         fetchCourses({ scope: 'dean', academicPeriodId: currentPeriod.id, roleHeader: 'Dean' })
             .then(data => {
                 if (cancelled) return;
@@ -56,18 +64,20 @@ const DeanTOSCoursesTable = () => {
     }, [currentPeriod?.id]);
 
     const queryStatus = new URLSearchParams(location.search).get('status');
-    const [selectedStatus, setSelectedStatus] = useState(location.state?.initialStatus || queryStatus || (isCurrentTermActive ? 'pending' : 'approved'));
+    const [selectedStatus, setSelectedStatus] = useState(
+        !isCurrentTermActive ? 'approved' : (location.state?.initialStatus || queryStatus || 'pending')
+    );
 
     useEffect(() => {
-        if (!isCurrentTermActive) setSelectedStatus('approved');
-    }, [isCurrentTermActive, currentPeriod?.id]);
-
-    useEffect(() => {
+        if (!isCurrentTermActive) {
+            setSelectedStatus('approved');
+            return;
+        }
         const nextStatus = location.state?.initialStatus || new URLSearchParams(location.search).get('status');
         if (nextStatus) {
             setSelectedStatus(nextStatus);
         }
-    }, [location.state, location.search]);
+    }, [isCurrentTermActive, currentPeriod?.id, location.state, location.search]);
 
     const [examType, setExamType] = useState(location.state?.examType || 'Midterm');
     useEffect(() => {
@@ -133,7 +143,9 @@ const DeanTOSCoursesTable = () => {
         const code = row ? row.code : rowOrCode;
         const name = row ? row.name : courseName;
         if (exportingRowId) return;
+        const build = ++buildRef.current;
         setExportingRowId(row?.pcOfferingId || code || 'export');
+        setPendingDoc({ title: [code, name].filter(Boolean).join(' — ') });
         try {
             const file = await buildTosExportFiles({
                 row,
@@ -149,11 +161,13 @@ const DeanTOSCoursesTable = () => {
                 submittedAt: row?.dateSubmitted,
                 approvedAt: row?.dateStatus,
             });
-            setDocFile(file);
+            if (build === buildRef.current) setDocFile(file);
+            else revokeExportFiles(file);
         } catch (err) {
             console.error('Failed to export TOS:', err);
         } finally {
             setExportingRowId(null);
+            setPendingDoc(null);
         }
     };
 
@@ -192,11 +206,20 @@ const DeanTOSCoursesTable = () => {
                 onExport={handleExportDemoPdf}
             />
 
+            {pendingDoc && !docFile && (
+                <DocumentViewerModal
+                    loading
+                    file={pendingDoc}
+                    kind="Table of Specifications"
+                    onClose={cancelPending}
+                />
+            )}
             {docFile && (
                 <DocumentViewerModal
                     file={docFile}
                     kind="Table of Specifications"
                     onClose={closeDoc}
+                    progressBar
                 />
             )}
         </>

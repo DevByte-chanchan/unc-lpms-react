@@ -41,6 +41,8 @@ $accent-indigo: #4f46e5
 
   @media (max-width: 1024px)
     grid-template-columns: 1fr
+    grid-template-rows: auto auto
+    align-content: start
     height: 94vh
     overflow-y: auto
 
@@ -144,6 +146,8 @@ $accent-indigo: #4f46e5
 // Mount point for the unchanged plan / TOS content
 .contentMount
   flex: 1
+  min-width: 0
+  max-width: 100%
   min-height: 0
 
 // ─── right pane ───

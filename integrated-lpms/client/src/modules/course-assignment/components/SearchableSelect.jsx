@@ -16,10 +16,13 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 import { ChevronDown, X, Check } from 'react-feather';
 import styles from '../styles/DropdownMenu.module.sass';
+import { Bone, Loading } from './LoadingSkeleton.jsx';
 
 const MENU_MAX_HEIGHT = 160;
 
-const SearchableSelect = ({ value, onChange, options, placeholder, highlight, searchable = true }) => {
+// `loading` (optional): the options are still being fetched. The open menu shows placeholder rows instead of
+// "No matches.", which is only true once the options have arrived.
+const SearchableSelect = ({ value, onChange, options, placeholder, highlight, searchable = true, loading = false }) => {
   const [query, setQuery] = React.useState('');
   const [open, setOpen]   = React.useState(false);
   const [menuPos, setMenuPos] = React.useState(null);
@@ -138,7 +141,14 @@ const SearchableSelect = ({ value, onChange, options, placeholder, highlight, se
             background: '#FFFFFF', zIndex: 1000,
           }}
         >
-          {filtered.length === 0 && (
+          {loading && filtered.length === 0 && (
+            <Loading label="Loading options…">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px' }}>
+                {[0, 1, 2, 3].map((i) => <Bone key={i} h={13} w={i % 2 ? '55%' : '75%'} />)}
+              </div>
+            </Loading>
+          )}
+          {!loading && filtered.length === 0 && (
             <div style={{ padding: '10px 12px', fontSize: 13, color: '#6B7280' }}>No matches.</div>
           )}
           {filtered.map((o) => {

@@ -41,6 +41,7 @@ import SchoolCalendarFill, { SchoolCalendarLink } from '../components/SchoolCale
 import ConfirmModal from '../components/ConfirmModal.jsx';
 import { deptColor, tint } from '../../../shared/deptColors.js';
 import PlannedTermNote from '../components/PlannedTermNote.jsx';
+import { Bone, Loading, ShimmerProgressBar } from '../components/LoadingSkeleton.jsx';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 // The Current Term card wears the Instructor Dashboard card's styles (the reference look, one source).
 import tc from '../../composition/styles/Dashboard.module.sass';
@@ -274,7 +275,7 @@ const FormFooter = ({ onCancel, onSave, saving, valid = true, label = 'Save' }) 
         }}
         onMouseEnter={(e) => { if (!off) e.currentTarget.style.background = ACCENT_HOVER; }}
         onMouseLeave={(e) => { if (!off) e.currentTarget.style.background = ACCENT; }}>
-        <Save size={14} /> {saving ? 'Saving…' : label}
+        {saving ? <ShimmerProgressBar inline label="Saving the term" /> : <Save size={14} />} {saving ? 'Saving…' : label}
       </button>
     </div>
   );
@@ -665,14 +666,15 @@ const KpiTile = ({ label, value, status, statusColor }) => (
 const LABEL_W = 56;   // department code column
 const VALUE_W = 92;   // room after a full bar for its "12 / 16 · 75%" label
 const ROW_MAX = 40;   // a bar row never grows past this; the chart centres in a tall card
-const AXIS_TICKS = [0, 25, 50, 75, 100];   // percent of the department's assigned courses
+const AXIS_TICKS = [0, 25, 50, 75, 100];
+const CHART_BONES = [78, 64, 52, 40, 30, 20];   // bar lengths (%) of the chart's loading skeleton   // percent of the department's assigned courses
 
 // Submitted out of assigned, per department, as horizontal bars: sorted by count, the
 // department on the left, "count / assigned · percent" at the end of each bar, the
 // department's colour as a light-to-full gradient (shared/deptColors.js). The axis is a
 // fixed 0–100%, so a bar is full only when everything assigned is in.
 // `data` is [{ dept, name, count, assigned }], exactly as the API returned it.
-const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
+const DeptBarChart = ({ title, subtitle, data, loading, error = false, emptyText, noun }) => {
   const [hover, setHover] = React.useState(null);
   const rows = [...data].sort((a, b) => (b.count - a.count) || String(a.dept).localeCompare(String(b.dept)));
   const total = rows.reduce((s, d) => s + d.count, 0);
@@ -693,11 +695,29 @@ const DeptBarChart = ({ title, subtitle, data, loading, emptyText, noun }) => {
           <div style={{ fontSize: 12, color: SLATE_500, marginTop: 2 }}>Submitted out of assigned courses</div>
           {subtitle && <div className={vd.cardSub}>{subtitle}</div>}
         </div>
-        {!loading && total > 0 && <div className={vd.cardTotal}><strong>{total}</strong> total</div>}
+        {!loading && !error && total > 0 && <div className={vd.cardTotal}><strong>{total}</strong> total</div>}
       </div>
 
       {loading ? (
-        <div className={vd.empty} role="status">Loading…</div>
+        // Bars of falling length where the department bars will be, so the card keeps its size.
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+          <Loading label={'Loading ' + title.toLowerCase()}>
+            <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '8px 0' }}>
+              {CHART_BONES.map((w, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Bone w={LABEL_W - 16} h={12} />
+                  <Bone w={w + '%'} h={14} />
+                </div>
+              ))}
+            </div>
+          </Loading>
+        </div>
+      ) : error ? (
+        // The counts request failed: say so, not "nothing submitted".
+        <div className={vd.empty} role="alert">
+          <strong>Couldn't load these numbers.</strong>
+          <span>Reload the page to try again.</span>
+        </div>
       ) : total === 0 ? (
         <div className={vd.empty} role="status">
           <strong>{emptyText}</strong>
@@ -789,7 +809,7 @@ const useMediaQuery = (query) => {
 };
 
 const AcademicTerms = () => {
-  const { periods, refreshPeriods, setCurrentPeriodId, apiReachable } = usePeriod();
+  const { periods, refreshPeriods, setCurrentPeriodId, apiReachable, periodsLoaded } = usePeriod();
 
   const [focus, setFocus] = React.useState(null);
   const isFocused = (token) => focus === token;
@@ -903,6 +923,9 @@ const AcademicTerms = () => {
   const updateValid   = datesValid(updateBuf);
   const pastEditValid = datesValid(pastEditBuf);
 
+  // Until the term list has answered (shared/period.jsx periodsLoaded), show skeletons, not "No active term yet".
+  const periodsPending = !periodsLoaded;
+
   const currentTerm = React.useMemo(() => currentTermOf(periods), [periods]);
   const earlyNextTerm = React.useMemo(
     () => (Array.isArray(periods) ? periods.find((p) => isEarlyNextPeriod(p, currentTerm)) || null : null),
@@ -911,15 +934,16 @@ const AcademicTerms = () => {
 
   // Real chart counts for the current term (re-read when the term changes).
   const [termCounts, setTermCounts] = React.useState(null);
-  const [countsLoading, setCountsLoading] = React.useState(false);
+  const [countsLoading, setCountsLoading] = React.useState(true);
+  const [countsError, setCountsError] = React.useState(false);
   const currentTermId = currentTerm ? currentTerm.id : null;
   React.useEffect(() => {
-    if (!currentTermId) { setTermCounts(null); return undefined; }
+    if (!currentTermId) { setTermCounts(null); setCountsError(false); setCountsLoading(false); return undefined; }
     let live = true;
     setCountsLoading(true);
     TermDashboardAPI.counts(currentTermId)
-      .then((r) => { if (live) setTermCounts(r); })
-      .catch(() => { if (live) setTermCounts(null); })
+      .then((r) => { if (live) { setTermCounts(r); setCountsError(false); } })
+      .catch(() => { if (live) { setTermCounts(null); setCountsError(true); } })
       .finally(() => { if (live) setCountsLoading(false); });
     return () => { live = false; };
   }, [currentTermId]);
@@ -1162,7 +1186,8 @@ const AcademicTerms = () => {
   const tosTotal = termCounts ? termCounts.tos.total : null;
   const tosTracked = !termCounts || termCounts.tos.tracked !== false;
   const kpiNext = currentTerm ? nextCalendarDate(currentTerm, today) : null;
-  const kpiLoading = countsLoading && !termCounts;
+  const kpiLoading = (countsLoading && !termCounts) || periodsPending;
+  const kpiBone = <Bone w={96} h={30} style={{ margin: '4px 0' }} />;
 
   return (
     // Wide screens: the page fits the window (nothing should overflow; `auto` is only a
@@ -1200,7 +1225,23 @@ const AcademicTerms = () => {
           // Past terms in full view stay full while a past term is viewed or edited.
           ...(pastEditOpen || (pastFull && !isNarrow && (!anyFocus || String(focus || '').startsWith('past-'))) ? { display: 'none' } : null),
         }}>
-          {!currentTerm && !isFocused('current-update') && (
+          {!currentTerm && !isFocused('current-update') && periodsPending && (
+            // The Current Term card's shape (title and pill, the year, the term, progress, milestones) while terms load.
+            <Loading label="Loading the current term">
+              <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><Bone w={110} h={14} /><Bone w={60} h={22} style={{ borderRadius: 999 }} /></div>
+                <Bone w={170} h={48} />
+                <Bone w="60%" h={16} />
+                <Bone h={8} style={{ borderRadius: 999 }} />
+                {[45, 39, 33].map((w) => (
+                  <div key={w} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}><Bone w={w + '%'} h={12} /><Bone w={72} h={12} /></div>
+                ))}
+              </div>
+            </Loading>
+          )}
+
+          {/* The terms request failed: the "Cannot reach the API" banner above says so; no "No active term yet" here. */}
+          {!currentTerm && !isFocused('current-update') && !periodsPending && apiReachable && (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'center' }}>
               <div style={{ fontSize: 20, fontWeight: 600, color: SLATE_900 }}>No active term yet</div>
               <div style={{ fontSize: 13, color: SLATE_500 }}>Click <strong>Update Term</strong> to create the first one.</div>
@@ -1641,7 +1682,7 @@ const AcademicTerms = () => {
           <div className={vd.cardHead} style={{ marginBottom: 8, ...(pastEditOpen ? { display: 'none' } : null) }}>
             <div>
               <h3 className={vd.cardTitle}>{upcomingTerm ? 'Upcoming & Past Academic Terms' : 'Past Academic Terms'}</h3>
-              <div className={vd.cardSub}>History · {pastTerms.length} {pastTerms.length === 1 ? 'term' : 'terms'}</div>
+              <div className={vd.cardSub}>{periodsPending ? <Bone w={90} h={12} style={{ marginTop: 3 }} /> : <>History · {pastTerms.length} {pastTerms.length === 1 ? 'term' : 'terms'}</>}</div>
             </div>
             {!isNarrow && !anyFocus && (
               <button type="button" onClick={() => setPastFull((v) => !v)}
@@ -1737,7 +1778,21 @@ const AcademicTerms = () => {
           {!(focus && focus.startsWith('past-edit-')) && (<>
 
 
-          {pastTerms.length === 0 && (
+          {periodsPending && (
+            // Past-term rows (label and dates, then the status) while terms load.
+            <Loading label="Loading past terms">
+              <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', border: '1px solid ' + SLATE_200, borderRadius: 10 }}>
+                    <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}><Bone w="55%" h={13} /><Bone w="38%" h={11} /></span>
+                    <Bone w={56} h={20} style={{ borderRadius: 999 }} />
+                  </div>
+                ))}
+              </div>
+            </Loading>
+          )}
+
+          {pastTerms.length === 0 && !periodsPending && apiReachable && (
             <div style={{ fontSize: 13, color: SLATE_600 }}>
               No past terms yet. Once the current term's end date passes, it will appear here.
             </div>
@@ -1886,25 +1941,25 @@ const AcademicTerms = () => {
         <div className={vd.main}>
           <div className={vd.kpis}>
             <KpiTile label="Learning plans submitted"
-              value={kpiLoading ? '…' : (lpTotal == null ? '—' : lpAssigned > 0 ? `${lpTotal} of ${lpAssigned}` : lpTotal)}
+              value={kpiLoading ? kpiBone : (lpTotal == null ? '—' : lpAssigned > 0 ? `${lpTotal} of ${lpAssigned}` : lpTotal)}
               status={currentTerm ? chartTermLabel : null} />
             <KpiTile label="Departments with plans"
-              value={kpiLoading ? '…' : (termCounts ? `${deptsWithPlans.length} / ${deptCount}` : '—')}
+              value={kpiLoading ? kpiBone : (termCounts ? `${deptsWithPlans.length} / ${deptCount}` : '—')}
               status={termCounts ? (deptsWithPlans.length ? deptsWithPlans.map((d) => d.dept).join(', ') : 'None yet') : null} />
             <KpiTile label="TOS submitted"
-              value={kpiLoading ? '…' : (tosTotal ?? '—')}
+              value={kpiLoading ? kpiBone : (tosTotal ?? '—')}
               status={termCounts ? (tosTracked ? chartTermLabel : 'Not counted on the dashboard yet') : null} />
             <KpiTile label="Next milestone"
-              value={kpiNext ? fmtShortDate(kpiNext.day) : '—'}
-              status={kpiNext ? [kpiNext.label, kpiNext.hint].filter(Boolean).join(' · ') : (currentTerm ? 'No upcoming date' : null)} />
+              value={periodsPending ? kpiBone : (kpiNext ? fmtShortDate(kpiNext.day) : '—')}
+              status={periodsPending ? null : (kpiNext ? [kpiNext.label, kpiNext.hint].filter(Boolean).join(' · ') : (currentTerm ? 'No upcoming date' : null))} />
           </div>
 
           <div className={vd.charts}>
             <DeptBarChart title="Learning plans submitted, by department" noun="learning plan"
-              subtitle={currentTerm ? chartTermLabel : null} data={lpData} loading={kpiLoading}
+              subtitle={currentTerm ? chartTermLabel : null} data={lpData} loading={kpiLoading} error={countsError}
               emptyText={currentTerm ? 'No learning plans submitted yet this term' : 'No current term'} />
             <DeptBarChart title="TOS submitted, by department" noun="TOS"
-              subtitle={currentTerm ? chartTermLabel : null} data={tosData} loading={kpiLoading}
+              subtitle={currentTerm ? chartTermLabel : null} data={tosData} loading={kpiLoading} error={countsError}
               emptyText={currentTerm ? 'No TOS submitted yet this term' : 'No current term'} />
           </div>
           {dimCharts && <DimOverlay radius={16} onClick={detailsOpen ? () => toggleTermDetails(false) : undefined} />}

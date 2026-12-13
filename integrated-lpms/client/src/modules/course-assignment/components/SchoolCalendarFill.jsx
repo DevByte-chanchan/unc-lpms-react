@@ -15,7 +15,8 @@
  *   SchoolCalendarLink    "View school calendar" for the term card
  */
 import React from 'react';
-import { Upload, Loader, AlertTriangle, X, ZoomIn, ChevronDown, ChevronRight, FileText } from 'react-feather';
+import { Upload, AlertTriangle, X, ZoomIn, ChevronDown, ChevronRight, FileText } from 'react-feather';
+import { Bone, Loading, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import DialogShell from './DialogShell.jsx';
 import { AiMark, AiTitle, AiChip, AiButton, AiOutlineButton, Sparkle } from './AiScan.jsx';
 import PDFViewerModal from './PDFViewerModal.jsx';
@@ -180,7 +181,7 @@ export default function SchoolCalendarFill({ schoolYear, semester, purpose = 'cr
           onClick={kept ? () => fromKept() : pick}
           disabled={disabled || busy}
           aria-busy={busy}
-          icon={busy ? <Loader size={14} className="calSpin" aria-hidden="true" /> : (kept ? <Sparkle size={14} /> : <Upload size={14} aria-hidden="true" />)}
+          icon={busy ? <ShimmerProgressBar inline width={28} label="Scanning the school calendar" /> : (kept ? <Sparkle size={14} /> : <Upload size={14} aria-hidden="true" />)}
         >
           {busy ? 'Scanning the calendar…' : label}
         </AiOutlineButton>
@@ -220,9 +221,11 @@ export default function SchoolCalendarFill({ schoolYear, semester, purpose = 'cr
 function PdfPage({ url, onReady }) {
   const ref = React.useRef(null);
   const [failed, setFailed] = React.useState(false);
+  const [drawn, setDrawn] = React.useState(false);
   React.useEffect(() => {
     let off = false;
     let doc = null;
+    setDrawn(false);
     (async () => {
       try {
         const pdfjs = await loadPdfjs();
@@ -235,6 +238,7 @@ function PdfPage({ url, onReady }) {
         canvas.width = Math.round(viewport.width);
         canvas.height = Math.round(viewport.height);
         await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        if (!off) setDrawn(true);
         if (!off && onReady) onReady();
       } catch {
         if (!off) setFailed(true);
@@ -243,7 +247,13 @@ function PdfPage({ url, onReady }) {
     return () => { off = true; if (doc) doc.destroy(); };
   }, [url, onReady]);
   if (failed) return <div style={{ padding: 24, fontSize: 13, color: SLATE_500 }}>The PDF can&apos;t be shown here.</div>;
-  return <canvas ref={ref} aria-label="School calendar, page 1" style={{ display: 'block', width: '100%', height: 'auto' }} />;
+  // Until page 1 is drawn, a calendar-sized placeholder stands where it will be (the canvas has no size yet).
+  return (
+    <>
+      {!drawn && <Loading label="Loading the school calendar"><Bone h={420} style={{ borderRadius: 0 }} /></Loading>}
+      <canvas ref={ref} aria-label="School calendar, page 1" style={{ display: drawn ? 'block' : 'none', width: '100%', height: 'auto' }} />
+    </>
+  );
 }
 
 /**

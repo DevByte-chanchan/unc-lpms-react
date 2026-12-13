@@ -1,8 +1,9 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
     Plus, Trash2, Copy, ArrowUp, ArrowDown, Upload, FileText, ExternalLink,
-    X, Sliders, AlertCircle, CheckCircle, Loader, RefreshCw, Layers, Paperclip
+    X, Sliders, AlertCircle, CheckCircle, RefreshCw, Layers, Paperclip
 } from 'react-feather';
+import { ShimmerProgressBar, AiSuggestionsSkeleton } from './LoadingSkeleton.jsx';
 import AutoResizeTextarea from './AutoResizeTextarea.jsx';
 import AiAlignmentPanel, { AlignmentStatusPill, GeminiStar } from './AiAlignmentPanel.jsx';
 import { getNewTabUrl } from './AttachmentPreviewModal.jsx';
@@ -167,7 +168,9 @@ const OutputFileAttach = ({
                             disabled={uploading}
                             onClick={() => inputRef.current?.click()}
                         >
-                            <Upload size={13} /> {uploading ? 'Uploading…' : 'Attach file'}
+                            {uploading
+                                ? <ShimmerProgressBar inline width={22} label="Uploading file…" />
+                                : <Upload size={13} />} {uploading ? 'Uploading…' : 'Attach file'}
                         </button>
                     )}
                 </div>
@@ -209,8 +212,16 @@ export default function OutputAssessmentBuilder({
         ? false
         : (outputSpec?.scaleEnabled === true || criteriaItems.some(c => Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim())));
     const [showScale, setShowScale] = useState(hasExistingScale);
-    const [showRubricFileRow, setShowRubricFileRow] = useState(Boolean(outputSpec?.rubricAttachmentId));
     const [uploadingRole, setUploadingRole] = useState('');
+    const rubricFileInputRef = useRef(null);
+
+    useEffect(() => {
+        if (outputSpec?.scaleEnabled === true) setShowScale(true);
+        else if (outputSpec?.scaleEnabled === false) setShowScale(false);
+        else if (criteriaItems.some(c => Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim()))) {
+            setShowScale(true);
+        }
+    }, [outputSpec?.scaleEnabled, criteriaItems.length]);
 
     // AI Suggest modal state
     const [showAiModal, setShowAiModal] = useState(false);
@@ -222,9 +233,19 @@ export default function OutputAssessmentBuilder({
     const [aiSelectedIloKeys, setAiSelectedIloKeys] = useState(() => new Set());
     const [aiSelectedCritIdx, setAiSelectedCritIdx] = useState(() => new Set());
     const [aiApplyGuide, setAiApplyGuide] = useState(true);
+    const [aiConfigCollapsed, setAiConfigCollapsed] = useState(false);
     const [aiLoading, setAiLoading] = useState(false);
     const [aiError, setAiError] = useState('');
     const [aiResult, setAiResult] = useState(null);
+
+    useEffect(() => {
+        if (!showAiModal || aiLoading) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setShowAiModal(false);
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [showAiModal, aiLoading]);
 
     const spec = outputSpec && typeof outputSpec === 'object' ? outputSpec : {};
     const instructionMode = spec.instructionMode === 'file' ? 'file' : 'text';
@@ -263,7 +284,6 @@ export default function OutputAssessmentBuilder({
                 if (role === 'output_instructions') updateSpec({ instructionAttachmentId: att.id });
                 if (role === 'output_rubric') {
                     updateSpec({ rubricAttachmentId: att.id });
-                    setShowRubricFileRow(true);
                 }
             }
         } finally {
@@ -277,7 +297,6 @@ export default function OutputAssessmentBuilder({
         if (role === 'output_instructions') updateSpec({ instructionAttachmentId: null });
         if (role === 'output_rubric') {
             updateSpec({ rubricAttachmentId: null });
-            setShowRubricFileRow(false);
         }
         if (attId && onRemoveOutputFile) {
             await onRemoveOutputFile(attId);
@@ -434,6 +453,7 @@ export default function OutputAssessmentBuilder({
                 coveredIlos: coveredPayload
             });
             setAiResult(data);
+            setAiConfigCollapsed(true);
             setAiApplyGuide((data?.generateScope || aiScope) !== 'rubric_only');
             const critCount = Array.isArray(data?.criteria) ? data.criteria.length : 0;
             setAiSelectedCritIdx(new Set(Array.from({ length: critCount }, (_, i) => i)));
@@ -490,15 +510,19 @@ export default function OutputAssessmentBuilder({
         if (selectedCriteria.length > 0) {
             const hasLvls = selectedCriteria.some(c => Array.isArray(c.levels) && c.levels.length > 0);
             if (hasLvls) setShowScale(true);
-            const built = selectedCriteria.map(c => {
-                const targetIlo = outputIlos.find(i =>
+            const built = selectedCriteria.reduce((acc, c) => {
+                const matchedIlo = outputIlos.find(i =>
                     (c.iloId && Number(i.iloDbId) === Number(c.iloId)) ||
                     (i.co === c.co && i.id === c.ilo)
-                ) || outputIlos[0];
-                const allowed = targetIlo ? getAllowedCognitiveLevels(targetIlo) : [];
+                );
+                // Guard against cached criteria targeting an ILO that was switched back to Written in Mixed Finals
+                if (!matchedIlo && (c.iloId || (c.co && c.ilo))) return acc;
+                const targetIlo = matchedIlo || outputIlos[0];
+                if (!targetIlo) return acc;
+                const allowed = getAllowedCognitiveLevels(targetIlo);
                 const safeCog = allowed.includes(c.cognitiveLevel) ? c.cognitiveLevel : (allowed[allowed.length - 1] || 'Applying');
                 const name = String(c.name || '').trim();
-                return {
+                acc.push({
                     id: makeOutputUid(),
                     co: targetIlo?.co || c.co,
                     ilo: targetIlo?.id || c.ilo,
@@ -518,11 +542,14 @@ export default function OutputAssessmentBuilder({
                         levels: hasLvls ? normalizeCriteriaLevels(c.levels || [], resScale, headers) : [],
                         isAiSuggested: true
                     }
-                };
-            });
+                });
+                return acc;
+            }, []);
             // Append into each CO · ILO container — never override existing rubric criteria
-            if (onAddCriteria) onAddCriteria(built);
-            else if (onReplaceCriteria) onReplaceCriteria([...criteriaItems, ...built]);
+            if (built.length > 0) {
+                if (onAddCriteria) onAddCriteria(built);
+                else if (onReplaceCriteria) onReplaceCriteria([...criteriaItems, ...built]);
+            }
         }
         setShowAiModal(false);
     };
@@ -556,12 +583,14 @@ export default function OutputAssessmentBuilder({
             setAiApplyGuide((cached.result.generateScope || restoredScope) !== 'rubric_only');
             const critCount = Array.isArray(cached.result.criteria) ? cached.result.criteria.length : 0;
             setAiSelectedCritIdx(new Set(Array.from({ length: critCount }, (_, i) => i)));
+            setAiConfigCollapsed(true);
         } else {
             setAiScope(defaultScope);
             setAiResult(null);
             setAiApplyGuide(defaultScope !== 'rubric_only');
             setAiSelectedCritIdx(new Set());
             setAiSelectedIloKeys(new Set(allIloKeys));
+            setAiConfigCollapsed(false);
         }
         setShowAiModal(true);
     };
@@ -650,7 +679,7 @@ export default function OutputAssessmentBuilder({
 
                     <div className={styles.taskSubBlock}>
                         <div className={styles.subBlockHeader}>
-                            <span className={styles.subBlockLabel}>Student Instructions</span>
+                            <span className={styles.subBlockLabel}>Instructions</span>
                             {!readOnly && (
                                 <div className={styles.miniSeg} role="group" aria-label="Instruction input mode">
                                     <button
@@ -708,17 +737,33 @@ export default function OutputAssessmentBuilder({
                     <div className={styles.taskSubBlock}>
                         <div className={styles.subBlockHeader}>
                             <span className={styles.subBlockLabel}>Reference Rubric File (Optional)</span>
-                            {!readOnly && !showRubricFileRow && !rubricAtt && (
-                                <button
-                                    type="button"
-                                    className={styles.quietLinkBtn}
-                                    onClick={() => setShowRubricFileRow(true)}
-                                >
-                                    <Paperclip size={12} /> Attach file
-                                </button>
+                            {!readOnly && !rubricAtt && (
+                                <>
+                                    <input
+                                        ref={rubricFileInputRef}
+                                        type="file"
+                                        accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg"
+                                        style={{ display: 'none' }}
+                                        onChange={e => {
+                                            const f = e.target.files?.[0];
+                                            if (f) handleUpload(f, 'output_rubric');
+                                            e.target.value = '';
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        className={styles.quietLinkBtn}
+                                        disabled={uploadingRole === 'output_rubric'}
+                                        onClick={() => rubricFileInputRef.current?.click()}
+                                    >
+                                        {uploadingRole === 'output_rubric'
+                                            ? <ShimmerProgressBar inline width={20} label="Uploading rubric file…" />
+                                            : <Paperclip size={12} />} {uploadingRole === 'output_rubric' ? 'Uploading…' : 'Attach file'}
+                                    </button>
+                                </>
                             )}
                         </div>
-                        {(showRubricFileRow || rubricAtt) && (
+                        {rubricAtt && (
                             <OutputFileAttach
                                 attachment={rubricAtt}
                                 readOnly={readOnly}
@@ -764,7 +809,7 @@ export default function OutputAssessmentBuilder({
                                 border: `1px solid ${totalOver ? '#FECACA' : totalOk ? '#BBF7D0' : '#E5E7EB'}`
                             }}
                         >
-                            {totalAllocated} out of {totalTarget} pts
+                            {totalAllocated} / {totalTarget} pts
                         </span>
                     </div>
 
@@ -785,20 +830,75 @@ export default function OutputAssessmentBuilder({
                                 <span className={styles.scalePickerLabel}>levels</span>
                             </div>
                         )}
-                        <button
-                            type="button"
-                            className={styles.quietLinkBtn}
-                            onClick={() => {
-                                const nextShow = !showScale;
-                                setShowScale(nextShow);
-                                updateSpec({ scaleEnabled: nextShow });
-                            }}
-                            title="Applies across all rubric criteria below"
-                        >
-                            <Sliders size={12} /> {showScale ? 'Hide performance scale' : 'Add performance scale (optional)'}
-                        </button>
+                        {!readOnly && (() => {
+                            const hasScaleDescriptors = criteriaItems.some(c =>
+                                Array.isArray(c.details?.levels) && c.details.levels.some(lv => String(lv?.desc || '').trim())
+                            );
+                            return (
+                                <button
+                                    type="button"
+                                    className={styles.quietLinkBtn}
+                                    onClick={() => {
+                                        const nextShow = !showScale;
+                                        setShowScale(nextShow);
+                                        updateSpec({ scaleEnabled: nextShow });
+                                    }}
+                                    title="Applies across all rubric criteria below"
+                                >
+                                    <Sliders size={12} /> {showScale
+                                        ? 'Hide performance scale'
+                                        : (hasScaleDescriptors ? `Show performance scale (${scaleCount} levels)` : `Add performance scale (${scaleCount} levels · optional)`)}
+                                </button>
+                            );
+                        })()}
                     </div>
                 </div>
+
+                {showScale && !readOnly && (
+                    <div
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                            padding: '8px 12px',
+                            borderRadius: 8,
+                            background: '#F8FAFC',
+                            border: '1px solid #E5E7EB'
+                        }}
+                    >
+                        <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B', whiteSpace: 'nowrap' }}>
+                            Scale level names:
+                        </span>
+                        <div
+                            style={{
+                                display: 'grid',
+                                gridTemplateColumns: `repeat(${scaleHeaders.length}, minmax(100px, 1fr))`,
+                                gap: 6,
+                                flex: '1 1 280px'
+                            }}
+                        >
+                            {scaleHeaders.map((h, hi) => (
+                                <input
+                                    key={hi}
+                                    type="text"
+                                    className={styles.matrixHeaderInput}
+                                    style={{
+                                        background: '#FFFFFF',
+                                        border: '1px solid #D1D5DB',
+                                        borderRadius: 6,
+                                        padding: '4px 8px',
+                                        fontSize: 12
+                                    }}
+                                    value={h}
+                                    placeholder={defaultHeaders[hi] || `Level ${hi + 1}`}
+                                    aria-label={`Shared level ${hi + 1} label`}
+                                    onChange={e => handleScaleHeaderRename(hi, e.target.value)}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* Outcome Rubric Groups — all Output ILOs editable on this single page */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -953,11 +1053,6 @@ export default function OutputAssessmentBuilder({
                                     {scopedCriteria.length === 0 ? (
                                         <div
                                             style={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                                flexWrap: 'wrap',
-                                                gap: 8,
                                                 padding: '8px 10px',
                                                 borderRadius: 7,
                                                 border: '1px dashed #D1D5DB',
@@ -966,18 +1061,7 @@ export default function OutputAssessmentBuilder({
                                                 color: '#6B7280'
                                             }}
                                         >
-                                            <span>
-                                                No rubric criterion yet — add at least 1 criterion totaling <strong style={{ color: '#374151' }}>{iloTarget} pts</strong>.
-                                            </span>
-                                            {!readOnly && (
-                                                <button
-                                                    type="button"
-                                                    className={styles.quietLinkBtn}
-                                                    onClick={() => handleAddCriterionForIlo(ilo)}
-                                                >
-                                                    <Plus size={12} /> Add Criterion
-                                                </button>
-                                            )}
+                                            No rubric criterion yet.
                                         </div>
                                     ) : (
                                         scopedCriteria.map((crit, idx) => {
@@ -1021,7 +1105,7 @@ export default function OutputAssessmentBuilder({
                                                             </select>
 
                                                             <label className={styles.ptsWrap}>
-                                                                <span className={styles.ptsUnitLabel}>{Number(crit.points) === 1 ? 'Point:' : 'Points:'}</span>
+                                                                <span className={styles.ptsUnitLabel}>Points:</span>
                                                                 <input
                                                                     type="text"
                                                                     inputMode="numeric"
@@ -1107,19 +1191,9 @@ export default function OutputAssessmentBuilder({
                                                                                 key={hi}
                                                                                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, color: '#374151', minWidth: 0 }}
                                                                             >
-                                                                                {readOnly ? (
-                                                                                    <span>{h || defaultHeaders[hi]}</span>
-                                                                                ) : (
-                                                                                    <input
-                                                                                        type="text"
-                                                                                        className={styles.matrixHeaderInput}
-                                                                                        style={{ minWidth: 0, flex: 1 }}
-                                                                                        value={h}
-                                                                                        placeholder={defaultHeaders[hi] || `Level ${hi + 1}`}
-                                                                                        aria-label={`Level ${hi + 1} label`}
-                                                                                        onChange={e => handleScaleHeaderRename(hi, e.target.value)}
-                                                                                    />
-                                                                                )}
+                                                                                <span style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                                    {h || defaultHeaders[hi] || `Level ${hi + 1}`}
+                                                                                </span>
                                                                                 {bandList[hi] && (
                                                                                     <span className={styles.levelBand} style={{ flexShrink: 0 }}>{bandList[hi]}</span>
                                                                                 )}
@@ -1193,6 +1267,25 @@ export default function OutputAssessmentBuilder({
                         </div>
 
                         <div className={aiStyles.modalBody}>
+                            {aiConfigCollapsed && aiResult && !aiLoading ? (
+                                <div className={aiStyles.configCollapsedBar}>
+                                    <span className={aiStyles.configCollapsedSummary}>
+                                        {aiScope === 'guide_only'
+                                            ? 'Output Guide Only'
+                                            : aiScope === 'rubric_only'
+                                                ? `Rubric Only · ${aiSelectedIloKeys.size} outcome${aiSelectedIloKeys.size === 1 ? '' : 's'}${aiIncludeScale ? ` · ${aiScale}-level scale` : ''}`
+                                                : `Output Guide & Rubric · ${aiSelectedIloKeys.size} outcome${aiSelectedIloKeys.size === 1 ? '' : 's'}${aiIncludeScale ? ` · ${aiScale}-level scale` : ''}`}
+                                    </span>
+                                    <div className={aiStyles.configCollapsedActions}>
+                                        <button type="button" className={aiStyles.textActionBtn} onClick={() => setAiConfigCollapsed(false)}>
+                                            <Sliders size={12} /> Edit
+                                        </button>
+                                        <button type="button" className={aiStyles.primaryBtnSm} onClick={handleGenerateAiRubric} disabled={aiLoading}>
+                                            <RefreshCw size={12} /> Regenerate
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
                             <div className={aiStyles.configGrid}>
                                 <div className={aiStyles.stackedField}>
                                     <span className={aiStyles.stackedLabel}>What should AI suggest?</span>
@@ -1244,14 +1337,7 @@ export default function OutputAssessmentBuilder({
                                                 {aiSelectedIloKeys.size === outputIlos.length ? 'Deselect all' : 'Select all'}
                                             </button>
                                         </div>
-                                        <div
-                                            style={{
-                                                display: 'grid',
-                                                gridTemplateColumns: `repeat(${Math.min(Math.max(outputIlos.length, 1), 6)}, minmax(0, 1fr))`,
-                                                gap: 8,
-                                                width: '100%'
-                                            }}
-                                        >
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, width: '100%' }}>
                                             {outputIlos.map(ilo => {
                                                 const key = `${ilo.co}|${ilo.id}`;
                                                 const active = aiSelectedIloKeys.has(key);
@@ -1262,12 +1348,11 @@ export default function OutputAssessmentBuilder({
                                                         disabled={aiLoading}
                                                         className={`${aiStyles.optionPill} ${active ? aiStyles.optionPillActive : ''}`}
                                                         style={{
-                                                            width: '100%',
                                                             display: 'inline-flex',
                                                             alignItems: 'center',
                                                             justifyContent: 'center',
                                                             whiteSpace: 'nowrap',
-                                                            padding: '8px 6px',
+                                                            padding: '7px 12px',
                                                             boxSizing: 'border-box'
                                                         }}
                                                         onClick={() => {
@@ -1332,11 +1417,20 @@ export default function OutputAssessmentBuilder({
                                         disabled={aiLoading || outputIlos.length === 0 || (aiScope !== 'guide_only' && aiSelectedIloKeys.size === 0)}
                                         onClick={handleGenerateAiRubric}
                                     >
-                                        {aiLoading ? <Loader size={14} className={aiStyles.spin} /> : (aiResult ? <RefreshCw size={14} /> : <GeminiStar size={13} />)}
+                                        {aiLoading ? <ShimmerProgressBar inline width={26} label="Drafting aligned output suggestions…" /> : (aiResult ? <RefreshCw size={14} /> : <GeminiStar size={13} />)}
                                         <span>{aiLoading ? 'Generating…' : (aiResult ? 'Regenerate' : 'Generate')}</span>
                                     </button>
                                 </div>
                             </div>
+                            )}
+
+                            {aiLoading && (
+                                <AiSuggestionsSkeleton
+                                    count={3}
+                                    label="Drafting aligned output suggestions…"
+                                    sublabel="Generating output instructions, performance scale, and outcome-aligned rubric criteria"
+                                />
+                            )}
 
                             {aiError && (
                                 <div className={`${aiStyles.coaepRow} ${aiStyles.coaepBad}`}>{aiError}</div>
@@ -1426,7 +1520,7 @@ export default function OutputAssessmentBuilder({
                                                                     <span className={aiStyles.metaPill}>{c.co} · {c.ilo}</span>
                                                                     <span className={`${aiStyles.metaPill} ${aiStyles.metaPillBloom}`}>{c.cognitiveLevel}</span>
                                                                 </div>
-                                                                <span className={`${aiStyles.metaPill} ${aiStyles.metaPillPts}`}>{c.points} pts</span>
+                                                                <span className={`${aiStyles.metaPill} ${aiStyles.metaPillPts}`}>{c.points} {Number(c.points) === 1 ? 'pt' : 'pts'}</span>
                                                             </div>
                                                             <div style={{ fontSize: 12.5, color: '#4B5563', lineHeight: 1.45 }}>{c.description}</div>
                                                         </div>
@@ -1454,7 +1548,7 @@ export default function OutputAssessmentBuilder({
                                     : wantGuide && selCritCount > 0
                                         ? `Updates Output Guide and adds ${selCritCount} ${selCritCount === 1 ? 'criterion' : 'criteria'} to your rubric`
                                         : wantGuide
-                                            ? 'Updates Output Title and Student Instructions'
+                                            ? 'Updates Output Title and Instructions'
                                             : `Adds ${selCritCount} ${selCritCount === 1 ? 'criterion' : 'criteria'} without replacing existing ones`;
                             const ctaLabel = wantGuide && selCritCount > 0
                                 ? `Apply Guide & Add ${selCritCount}`

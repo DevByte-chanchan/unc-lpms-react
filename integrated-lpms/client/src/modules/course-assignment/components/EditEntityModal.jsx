@@ -27,6 +27,7 @@
 import React from 'react';
 import { X, Calendar, Lock, Save, ArrowLeft, AlertTriangle } from 'react-feather';
 import SearchableSelect from './SearchableSelect.jsx';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import { formatDateOnly, formatTimestamp } from './RecordTimestamps.jsx';
 
 const C = {
@@ -253,6 +254,7 @@ const EditEntityModal = ({ title, termLabel, record, fields = [], onSave, onClos
       return (
         <div id={idOf(f.key)} aria-describedby={helpId(f.key)}>
           <SearchableSelect value={values[f.key] || ''} onChange={(v) => setField(f.key, v)} options={opts}
+            loading={!!(f.loading || (f.reference && f.reference.loading))}
             placeholder={(f.reference && f.reference.placeholder) || f.placeholder || 'Search…'}
             searchable={f.searchable !== false}
             highlight={invalid || f.highlight} />
@@ -271,6 +273,7 @@ const EditEntityModal = ({ title, termLabel, record, fields = [], onSave, onClos
               setValues((prev) => { const next = { ...prev, [f.key]: v }; if (f.onSelect) Object.assign(next, f.onSelect(v) || {}); return next; });
             }}
             options={f.options || []}
+            loading={!!f.loading}
             placeholder={f.placeholder || (f.required ? 'Select ' + f.label + '…' : '— Select —')}
             highlight={invalid || f.highlight}
           />
@@ -405,7 +408,7 @@ const EditEntityModal = ({ title, termLabel, record, fields = [], onSave, onClos
             <button onClick={handleRemove} disabled={busy}
               style={{ height: 40, padding: '0 16px', borderRadius: 6, fontSize: 14, fontWeight: 500, background: C.bg, color: C.danger,
                 border: '1px solid ' + C.danger, cursor: busy ? 'not-allowed' : 'pointer' }}>
-              {removing ? 'Removing…' : removeLabel}
+              {removing ? <><ShimmerProgressBar inline width={28} label="Removing" style={{ marginRight: 6 }} />Removing…</> : removeLabel}
             </button>
           )}
           <div style={{ display: 'flex', gap: 8 }}>
@@ -418,7 +421,7 @@ const EditEntityModal = ({ title, termLabel, record, fields = [], onSave, onClos
               style={{ height: 40, padding: '0 18px', borderRadius: 6, fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6,
                 border: 'none', background: saveEnabled ? C.primary : '#E5E7EB', color: saveEnabled ? '#FFFFFF' : '#9CA3AF',
                 cursor: saveEnabled ? 'pointer' : 'not-allowed', boxShadow: saveEnabled ? '0 1px 2px rgba(24,25,26,0.25)' : 'none' }}>
-              <Save size={16} /> {saving ? 'Saving…' : 'Save'}
+              {saving ? <ShimmerProgressBar inline width={28} label="Saving changes" /> : <Save size={16} />} {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
         </div>

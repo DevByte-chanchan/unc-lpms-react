@@ -19,6 +19,7 @@
 import React from 'react';
 import { Image as ImageIcon, ArrowRight, FileText } from 'react-feather';
 import { resolveDeptLogo } from '../services/deptLogos.js';
+import { Bone, Loading } from './LoadingSkeleton.jsx';
 
 const ACCENT     = '#B91C1C';
 const SLATE_900  = '#0F172A';
@@ -182,7 +183,44 @@ const DepartmentCard = ({ dept, count, onOpen, onInsertLogo, logoRefreshKey, uni
   );
 };
 
+// The grid both repositories use (cards of at least 280px). Shared by the real cards and their skeletons, so the
+// skeleton fills the page exactly as the cards will.
+const GRID_STYLE = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+  gap: 16,
+};
+
+// One department card while the departments and their counts load: the count badge, the logo circle, the code and
+// name, then the "Change logo" and "Open" footer. Same box as DepartmentCard (padding, radius, border, min-height).
+const DepartmentCardSkeleton = () => (
+  <div aria-hidden="true" style={{
+    background: '#FFFFFF', border: '1px solid ' + SLATE_200, borderRadius: 14, padding: 18,
+    boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 1px 3px rgba(15,23,42,0.04)',
+    display: 'flex', flexDirection: 'column', gap: 14, position: 'relative', minHeight: 184,
+  }}>
+    <Bone w={74} h={24} style={{ position: 'absolute', top: 14, right: 14, borderRadius: 9999 }} />
+    <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+      <Bone w={72} h={72} round style={{ flexShrink: 0 }} />
+      <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Bone w={48} h={11} />
+        <Bone w="85%" h={15} />
+        <Bone w="60%" h={15} />
+      </div>
+    </div>
+    <div style={{
+      marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+      paddingTop: 12, borderTop: '1px solid ' + SLATE_100,
+    }}>
+      <Bone w={104} h={28} style={{ borderRadius: 8 }} />
+      <Bone w={46} h={14} />
+    </div>
+  </div>
+);
+
 const DepartmentRepositoryGrid = ({
+  loading = false,
+  skeletonCount = 6,
   departments,
   counts,
   onOpen,
@@ -190,7 +228,41 @@ const DepartmentRepositoryGrid = ({
   logoRefreshKey,
   emptyMessage,
   unitLabel,
+  // The departments could not be loaded: this message (and Try again) instead of "No departments to display".
+  error = '',
+  onRetry,
 }) => {
+  // While the departments (and the counts on their badges) load, show the cards' shapes, not "No departments".
+  if (loading) {
+    return (
+      <div data-focus-inset style={{ flex: 1, minHeight: 0, overflowY: 'hidden', paddingTop: 2, paddingBottom: 12 }}>
+        <Loading label="Loading departments…">
+          <div style={GRID_STYLE}>
+            {Array.from({ length: skeletonCount }, (_, i) => <DepartmentCardSkeleton key={i} />)}
+          </div>
+        </Loading>
+      </div>
+    );
+  }
+
+  if (error && (!departments || departments.length === 0)) {
+    return (
+      <div role="alert" style={{
+        flex: 1, display: 'flex', flexDirection: 'column',
+        alignItems: 'center', justifyContent: 'center', gap: 12, padding: 40,
+        background: '#FFFFFF', border: '1px solid ' + SLATE_200, borderRadius: 12,
+      }}>
+        <div style={{ fontSize: 16, fontWeight: 600, color: SLATE_900 }}>Could not load the departments</div>
+        <div style={{ color: SLATE_500, fontSize: 13, textAlign: 'center', maxWidth: 380, lineHeight: 1.5 }}>{error}</div>
+        {onRetry && (
+          <button type="button" onClick={onRetry} style={{ height: 34, padding: '0 14px', background: '#FFFFFF', border: '1px solid ' + SLATE_200, borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, color: SLATE_900 }}>
+            Try again
+          </button>
+        )}
+      </div>
+    );
+  }
+
   if (!departments || departments.length === 0) {
     return (
       <div style={{
@@ -222,11 +294,7 @@ const DepartmentRepositoryGrid = ({
       paddingTop: 2,
       paddingBottom: 12,
     }}>
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-        gap: 16,
-      }}>
+      <div style={GRID_STYLE}>
         {departments.map((d) => (
           <DepartmentCard
             key={d.id || d.code}

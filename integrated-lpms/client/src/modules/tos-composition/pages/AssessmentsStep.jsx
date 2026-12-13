@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import {
     X, FileText, Plus, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
-    Upload, Trash2, ExternalLink, RefreshCw, Edit3, Paperclip, AlertCircle, RotateCcw,
+    Upload, Trash2, ExternalLink, RefreshCw, Edit3, Paperclip, AlertCircle, AlertTriangle, RotateCcw,
     CheckCircle, MessageCircle, Sliders
 } from "react-feather";
 import { useSearchParams } from "react-router-dom";
 import layout from "../styles/QuestionCognitiveMapping.module.sass";
 import builderStyles from "../styles/AssessmentBuilder.module.sass";
+import { ShimmerProgressBar } from "../components/LoadingSkeleton.jsx";
 import {
     uploadAttachment,
     replaceAttachment,
@@ -141,6 +142,13 @@ const UploadModal = ({ co, ilo, loading, onClose, onUpload, onNotice, title = 'U
     const [file, setFile] = useState(null);
     const [dragOver, setDragOver] = useState(false);
     const inputRef = useRef(null);
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape' && !loading) onClose?.();
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [loading, onClose]);
     const valid = (f) => f && canPreviewFile(f.name);
     const pick = (f) => {
         if (!f) return;
@@ -188,7 +196,7 @@ const UploadModal = ({ co, ilo, loading, onClose, onUpload, onNotice, title = 'U
                             <>
                                 <Upload size={24} color="#6B7280" style={{ marginBottom: 8 }} />
                                 <div style={{ fontSize: 14, color: '#1A1A1A', fontWeight: 500 }}>Drag a file here, or <span style={{ textDecoration: 'underline' }}>browse</span></div>
-                                <div style={{ fontSize: 12, color: '#6B7280', marginTop: 4 }}>PDF, DOCX, Spreadsheets, Images, or Text (up to 18 MB for AI check)</div>
+                                <div style={{ fontSize: 12, color: '#6B7280', marginTop: 4 }}>PDF, DOCX, Spreadsheets, Images, or Text (up to 18 MB)</div>
                             </>
                         )}
                     </div>
@@ -200,8 +208,9 @@ const UploadModal = ({ co, ilo, loading, onClose, onUpload, onNotice, title = 'U
                         type="button"
                         onClick={() => onUpload(file)}
                         disabled={!file || loading}
-                        style={{ padding: '8px 22px', borderRadius: 6, border: '1px solid #19282C', background: '#19282C', color: '#fff', fontSize: 14, fontWeight: 500, cursor: (!file || loading) ? 'not-allowed' : 'pointer', opacity: (!file || loading) ? 0.5 : 1 }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 22px', borderRadius: 6, border: '1px solid #19282C', background: '#19282C', color: '#fff', fontSize: 14, fontWeight: 500, cursor: (!file || loading) ? 'not-allowed' : 'pointer', opacity: (!file || loading) ? 0.5 : 1 }}
                     >
+                        {loading && <ShimmerProgressBar inline width={24} label={busyLabel} />}
                         {loading ? busyLabel : actionLabel}
                     </button>
                 </div>
@@ -293,6 +302,15 @@ const AssessmentsStep = ({
         }
     }, [isFirstTimeFinalsSetup]);
 
+    useEffect(() => {
+        if (!showFormatModal || isFirstTimeFinalsSetup) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setShowFormatModal(false);
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [showFormatModal, isFirstTimeFinalsSetup]);
+
     // Split outcomeData into Written-assigned COs/ILOs and Output-assigned COs/ILOs for Finals Mixed/Output
     const { writtenOutcomeData, outputOutcomeData, outputIlos } = useMemo(() => {
         const wCos = [];
@@ -361,6 +379,7 @@ const AssessmentsStep = ({
             setSelectedIlo({ co: step.co, ilo: step.ilo });
         } else if (step.kind === 'output_page') {
             setActiveOutputJumpId('output_guide');
+            setSelectedIlo({ co: 'Performance / Output', ilo: 'Output', isOutputPage: true });
         }
     }, [setSelectedIlo]);
 
@@ -380,7 +399,7 @@ const AssessmentsStep = ({
         const isRubric = target === 'output_rubric';
         const navId = isGuide ? 'output_guide' : (isRubric ? 'output_rubric' : `o|${target.co}|${target.id || target.ilo}`);
         const domId = isGuide ? 'output-guide-section' : (isRubric ? 'output-rubric-section' : `output-ilo-${target.co}-${target.id || target.ilo}`);
-        setActiveOutputJumpId(isRubric ? 'output_guide' : navId);
+        setActiveOutputJumpId(navId);
         if (!isGuide && !isRubric && target.co && (target.id || target.ilo)) {
             setSelectedIlo({ co: target.co, ilo: target.id || target.ilo });
         }
@@ -826,18 +845,27 @@ const AssessmentsStep = ({
         const att = deleteTarget;
         if (!att) return;
         setDeleteTarget(null);
+        const prevAttachments = attachments;
+        const prevQuestions = questions;
+        const prevFileAlign = fileAlignmentById;
+        const nextAttachments = prevAttachments.filter(a => a.id !== att.id);
+        // Strip deleted attachment & linked file rows synchronously BEFORE server DELETE
+        // so any pending debounced autosave never sends a stale attachmentId (400).
+        setAttachments(nextAttachments);
+        onAttachmentsChange(nextAttachments);
+        setQuestions(prev => prev.filter(q => Number(q.attachmentId) !== Number(att.id)));
+        setFileAlignmentById(prev => {
+            const copy = { ...prev };
+            delete copy[att.id];
+            return copy;
+        });
         try {
             await deleteAttachment(scopeId, examType, att.id);
-            const next = attachments.filter(a => a.id !== att.id);
-            setAttachments(next);
-            onAttachmentsChange(next);
-            setQuestions(prev => prev.filter(q => Number(q.attachmentId) !== Number(att.id)));
-            setFileAlignmentById(prev => {
-                const copy = { ...prev };
-                delete copy[att.id];
-                return copy;
-            });
         } catch {
+            setAttachments(prevAttachments);
+            onAttachmentsChange(prevAttachments);
+            setQuestions(prevQuestions);
+            setFileAlignmentById(prevFileAlign);
             setModalNotice({
                 title: "Delete Failed",
                 message: "Could not delete the attachment. Please try again."
@@ -1534,8 +1562,8 @@ const AssessmentsStep = ({
         const navTooltip = tooltipParts.length > 0
             ? `${co.co} · ${ilo.id}: ${tooltipParts.join(' · ')}`
             : `${co.co} · ${ilo.id} (${used} of ${target} pts) — jump to rubric section`;
-        const showFlag = overBy > 0 || hasIssues || aiSt === 'mismatch';
-        const flagBad = overBy > 0 || aiSt === 'mismatch';
+        const showFlag = hasIssues || aiSt === 'mismatch';
+        const flagBad = aiSt === 'mismatch';
 
         return (
             <button
@@ -1890,8 +1918,8 @@ const AssessmentsStep = ({
                                                 const navTooltip = tooltipParts.length > 0
                                                     ? `${co.co} · ${ilo.id}: ${tooltipParts.join(' · ')}`
                                                     : `${co.co} · ${ilo.id} (${used} of ${ilo.items} pts)`;
-                                                const showFlag = overBy > 0 || hasIssues || aiSt === 'mismatch';
-                                                const flagBad = overBy > 0 || aiSt === 'mismatch';
+                                                const showFlag = hasIssues || aiSt === 'mismatch';
+                                                const flagBad = aiSt === 'mismatch';
                                                 return (
                                                     <button
                                                         key={stepId}
@@ -1967,7 +1995,7 @@ const AssessmentsStep = ({
                                     aria-current={activeStep?.kind === 'output_page' && activeOutputJumpId === 'output_guide' ? 'true' : undefined}
                                     onClick={() => jumpToOutputSection('output_guide')}
                                     onKeyDown={e => handleStepKeyDown(e, 'output_guide')}
-                                    title={outputValidation?.guideValid ? 'Output Guide: Title and instructions complete' : 'Output Guide: Add output title and student instructions'}
+                                    title={outputValidation?.guideValid ? 'Output Guide: Title and instructions complete' : 'Output Guide: Add output title and instructions'}
                                     className={`${layout.iloNavBtn} ${activeStep?.kind === 'output_page' && activeOutputJumpId === 'output_guide' ? layout.iloNavBtnSelected : ''}`}
                                 >
                                     {outputValidation?.guideValid ? (
@@ -2102,15 +2130,31 @@ const AssessmentsStep = ({
                             <div className={`${builderStyles.iloHeroBudgetStrip} ${activeLocal.overBy > 0 ? builderStyles.iloHeroBudgetStripOver : activeLocal.allocated === activeRequired && activeLocal.completeness.issueCount === 0 ? builderStyles.iloHeroBudgetStripOk : ''}`}>
                                 <div className={builderStyles.budgetTop}>
                                     <div className={builderStyles.budgetBreakdown}>
-                                        <span className={builderStyles.budgetPiece}>
-                                            <span className={builderStyles.swatchBuilt} />
-                                            In-App Items <strong>{activeLocal.builderPts}</strong>
-                                        </span>
-                                        <span className={builderStyles.budgetPlus}>+</span>
-                                        <span className={builderStyles.budgetPiece}>
-                                            <span className={builderStyles.swatchFiles} />
-                                            Files <strong>{activeLocal.filePts}</strong>
-                                        </span>
+                                        {activeLocal.builderPts > 0 && activeLocal.filePts > 0 ? (
+                                            <>
+                                                <span className={builderStyles.budgetPiece}>
+                                                    <span className={builderStyles.swatchBuilt} />
+                                                    In-App Items <strong>{activeLocal.builderPts}</strong>
+                                                </span>
+                                                <span className={builderStyles.budgetPlus}>+</span>
+                                                <span className={builderStyles.budgetPiece}>
+                                                    <span className={builderStyles.swatchFiles} />
+                                                    Files <strong>{activeLocal.filePts}</strong>
+                                                </span>
+                                            </>
+                                        ) : activeLocal.filePts > 0 ? (
+                                            <span className={builderStyles.budgetPiece}>
+                                                <span className={builderStyles.swatchFiles} />
+                                                Uploaded Files <strong>{activeLocal.filePts}</strong>
+                                            </span>
+                                        ) : activeLocal.builderPts > 0 ? (
+                                            <span className={builderStyles.budgetPiece}>
+                                                <span className={builderStyles.swatchBuilt} />
+                                                In-App Items <strong>{activeLocal.builderPts}</strong>
+                                            </span>
+                                        ) : (
+                                            <span className={builderStyles.budgetPiece}>Point budget</span>
+                                        )}
                                     </div>
                                     <div className={`${builderStyles.budgetTotal} ${activeLocal.overBy > 0 ? builderStyles.ptsOverText : activeLocal.allocated === activeRequired ? builderStyles.ptsOkText : ''}`}>
                                         {activeLocal.allocated} of {activeRequired} pts
@@ -2279,7 +2323,7 @@ const AssessmentsStep = ({
                                                 data-filename={att.filename}
                                                 data-co={activeCoData?.co}
                                                 data-ilo={activeIloData?.id}
-                                                className={`${layout.fileCard} ${isZeroPts ? layout.fileCardWarn : ''}`}
+                                                className={layout.fileCard}
                                             >
                                                 <div className={layout.fileCardHeader}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
@@ -2297,13 +2341,14 @@ const AssessmentsStep = ({
                                                         )}
                                                     </div>
                                                     <div className={layout.fileCardActions}>
-                                                        {fileAiState && (
+                                                        {(fileAiState || !readOnly) && (
                                                             <AlignmentStatusPill
                                                                 compact
                                                                 state={fileAiState}
                                                                 isOutdated={isFileOutdated}
+                                                                idleLabel="Check Alignment"
                                                                 onClick={() => {
-                                                                    if (isFileOutdated) runFileAlignmentCheck(att, activeCoData, activeIloData);
+                                                                    if (!fileAiState || isFileOutdated) runFileAlignmentCheck(att, activeCoData, activeIloData);
                                                                     else setFileAlignmentOpenById(prev => ({ ...prev, [att.id]: !prev[att.id] }));
                                                                 }}
                                                             />
@@ -2828,6 +2873,26 @@ const AssessmentsStep = ({
                                         if (!matchedIlo) return false;
                                         const nextMode = getIloEffectiveMode(draftFormat, draftIloModes, matchedIlo);
                                         return isOutItem ? nextMode !== 'output' : nextMode === 'output';
+                                    }
+                                    if (s.fileId || s.filename) {
+                                        const att = (attachments || []).find(a =>
+                                            (s.fileId && Number(a.id) === Number(s.fileId)) ||
+                                            (s.filename && a.filename === s.filename)
+                                        );
+                                        const matchedIlo = att
+                                            ? allIlosList.find(i => Number(i.iloDbId) === Number(att.iloId))
+                                            : (s.co && s.ilo ? allIlosList.find(i => i.co === s.co && i.id === s.ilo) : null);
+                                        if (!matchedIlo) return false;
+                                        const isOutAtt = att?.modeBucket === 'output' || att?.role === 'output_instructions' || att?.role === 'output_rubric';
+                                        const nextMode = getIloEffectiveMode(draftFormat, draftIloModes, matchedIlo);
+                                        return isOutAtt ? nextMode !== 'output' : nextMode === 'output';
+                                    }
+                                    if (s.co && s.ilo && s.ilo !== '\u2014' && s.ilo !== '-') {
+                                        const matchedIlo = allIlosList.find(i => i.co === s.co && i.id === s.ilo);
+                                        if (!matchedIlo) return false;
+                                        const curMode = getIloEffectiveMode(effectiveFormat, iloModes, matchedIlo);
+                                        const nextMode = getIloEffectiveMode(draftFormat, draftIloModes, matchedIlo);
+                                        return curMode !== nextMode;
                                     }
                                     return false;
                                 }).length;

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, RefreshCw, Plus, Loader, Sliders, AlertCircle } from 'react-feather';
+import { X, RefreshCw, Plus, Sliders, AlertCircle } from 'react-feather';
+import { ShimmerProgressBar, AiSuggestionsSkeleton } from './LoadingSkeleton.jsx';
 import lpAi from '../../composition/styles/AiTopicSuggestModal.module.sass';
 import { suggestAssessmentItems } from '../services/api.js';
 import {
@@ -53,6 +54,25 @@ const lastSuggestions = {
     },
 };
 
+const selectFittingIndices = (items, budgetPts) => {
+    const list = Array.isArray(items) ? items : [];
+    const budget = Number(budgetPts) || 0;
+    if (budget <= 0) return new Set(list.map((_, i) => i));
+    const totalPts = list.reduce((s, it) => s + (Number(it.points) || 0), 0);
+    if (totalPts <= budget) return new Set(list.map((_, i) => i));
+    const picked = new Set();
+    let acc = 0;
+    list.forEach((it, i) => {
+        const pts = Number(it.points) || 0;
+        if (acc + pts <= budget) {
+            picked.add(i);
+            acc += pts;
+        }
+    });
+    if (picked.size === 0 && list.length > 0) picked.add(0);
+    return picked;
+};
+
 const AiSuggestModal = ({
     isOpen,
     onClose,
@@ -72,7 +92,7 @@ const AiSuggestModal = ({
     targetPoints = 0,
     existingItems = []
 }) => {
-    const iloRec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '');
+    const iloRec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '', ilo);
     const allocNum = Number(allocatedPoints) || 0;
     const targetNum = Number(targetPoints) || 0;
     const remNum = Math.max(0, Number(remainingPoints) || 0);
@@ -133,7 +153,7 @@ const AiSuggestModal = ({
         setSuggestions(cached.items);
         setDemoMode(Boolean(cached.demoMode));
         setReferencesInfo(cached.references || null);
-        setSelectedIdx(new Set(cached.items.map((_, i) => i)));
+        setSelectedIdx(selectFittingIndices(cached.items, remNum));
         setShowLevelsIdx({});
         setConfigCollapsed(cached.items.length > 0);
         setError('');
@@ -149,7 +169,7 @@ const AiSuggestModal = ({
             return;
         }
         setFromCache(false);
-        const rec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '');
+        const rec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '', ilo);
         const initTypes = Array.isArray(rec.defaultTypes) && rec.defaultTypes.length > 0 ? rec.defaultTypes : ['multiple_choice'];
         // If rec mixed an objective + essay, start with the primary recommendation cleanly
         const cleanInitTypes = initTypes.some(t => isOpenEndedItemType(t)) ? [initTypes[0]] : initTypes;
@@ -177,6 +197,15 @@ const AiSuggestModal = ({
         setShowLevelsIdx({});
         setError('');
     }, [isOpen, cacheId]);
+
+    useEffect(() => {
+        if (!isOpen || loading) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') onClose?.();
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, loading, onClose]);
 
     if (!isOpen) return null;
 
@@ -256,7 +285,7 @@ const AiSuggestModal = ({
             setSuggestions(list);
             setDemoMode(Boolean(data?.demoMode));
             setReferencesInfo(data?.references || null);
-            setSelectedIdx(new Set(list.map((_, i) => i)));
+            setSelectedIdx(selectFittingIndices(list, remNum));
             setShowLevelsIdx({});
             setFromCache(false);
             if (list.length > 0) setConfigCollapsed(true);
@@ -364,9 +393,6 @@ const AiSuggestModal = ({
                         <div className={styles.configCollapsedBar}>
                             <span className={styles.configCollapsedSummary}>{configSummaryText}</span>
                             <div className={styles.configCollapsedActions}>
-                                <button type="button" className={styles.textActionBtn} onClick={toggleAll}>
-                                    {allSelected ? 'Deselect all' : 'Select all'}
-                                </button>
                                 <button type="button" className={styles.textActionBtn} onClick={() => setConfigCollapsed(false)}>
                                     <Sliders size={12} /> Edit
                                 </button>
@@ -403,7 +429,10 @@ const AiSuggestModal = ({
                                         );
                                     })}
                                 </div>
-                                {iloRec.reason && (
+                                {iloRec.reason &&
+                                    Array.isArray(iloRec.types) &&
+                                    iloRec.types.length === selectedTypes.length &&
+                                    iloRec.types.every(t => selectedTypes.includes(t)) && (
                                     <span style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{iloRec.reason}</span>
                                 )}
                                 {!isOpenEnded && selectedTypes.includes('true_false') && (
@@ -438,9 +467,12 @@ const AiSuggestModal = ({
                                         </div>
                                     </div>
 
-                                    <div className={scoringMethod === 'analytic' ? styles.configNumGrid3 : styles.configNumGrid3}>
+                                    <div
+                                        className={styles.configNumGrid3}
+                                        style={scoringMethod === 'points_guide' ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } : undefined}
+                                    >
                                         <label className={styles.stackedField}>
-                                            <span className={styles.stackedLabel}>{isEssay ? 'Essays' : 'Tasks'}</span>
+                                            <span className={styles.stackedLabel}>{isEssay ? 'Essays' : 'Items'}</span>
                                             <input
                                                 type="number"
                                                 min={1}
@@ -493,12 +525,7 @@ const AiSuggestModal = ({
                                                     ))}
                                                 </div>
                                             </div>
-                                        ) : (
-                                            <div className={styles.stackedField}>
-                                                <span className={styles.stackedLabel}>Rubric</span>
-                                                <div className={styles.totalReadout}>Not required</div>
-                                            </div>
-                                        )}
+                                        ) : null}
                                     </div>
 
                                     {scoringMethod === 'analytic' && (
@@ -561,7 +588,7 @@ const AiSuggestModal = ({
                                     <div className={styles.stackedField}>
                                         <span className={styles.stackedLabel}>Total</span>
                                         <div className={styles.totalReadout}>
-                                            {hasBlockObjType ? (remNum > 0 ? fmtPts(remNum) : 'Auto by items') : fmtPts(effectiveObjTotal)}
+                                            {hasBlockObjType ? (remNum > 0 ? fmtPts(remNum) : 'Auto') : fmtPts(effectiveObjTotal)}
                                         </div>
                                     </div>
                                 </div>
@@ -608,7 +635,7 @@ const AiSuggestModal = ({
                                     onClick={() => handleGenerate(suggestions.length > 0)}
                                     disabled={loading}
                                 >
-                                    {loading ? <Loader size={14} className={styles.spin} /> : (suggestions.length ? <RefreshCw size={14} /> : <GeminiStar size={13} />)}
+                                    {loading ? <ShimmerProgressBar inline width={26} label="Generating aligned assessment items…" /> : (suggestions.length ? <RefreshCw size={14} /> : <GeminiStar size={13} />)}
                                     <span>{loading ? 'Generating…' : (suggestions.length ? 'Regenerate' : 'Generate')}</span>
                                 </button>
                             </div>
@@ -620,43 +647,36 @@ const AiSuggestModal = ({
                     )}
 
                     {loading && (
-                        <div className={styles.loadingBox}>
-                            <div className={styles.m3LoaderWrapper}>
-                                <svg className={styles.m3SvgLoader} viewBox="0 0 64 64">
-                                    <defs>
-                                        <linearGradient id="tosAiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                            <stop offset="0%" stopColor="#2563EB" />
-                                            <stop offset="50%" stopColor="#8B5CF6" />
-                                            <stop offset="100%" stopColor="#EC4899" />
-                                        </linearGradient>
-                                    </defs>
-                                    <circle cx="32" cy="32" r="26" fill="none" stroke="#E2E8F0" strokeWidth="4" />
-                                    <circle cx="32" cy="32" r="26" fill="none" stroke="url(#tosAiGrad)" strokeWidth="4" strokeLinecap="round" strokeDasharray="110 56" />
-                                </svg>
-                                <GeminiStar size={20} className={styles.m3LoaderCenterStar} />
-                            </div>
-                            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#1E293B' }}>
-                                Generating aligned assessment items…
-                            </div>
-                        </div>
+                        <AiSuggestionsSkeleton
+                            count={3}
+                            label="Generating aligned assessment items…"
+                            sublabel="Aligning suggested items with your CO, ILO, Bloom's level, and approved references"
+                        />
                     )}
 
                     {!loading && suggestions.length > 0 && (
                         <>
-                            {!configCollapsed && (
-                                <div className={styles.resultsToolbar}>
-                                    <span />
-                                    <button type="button" className={styles.textActionBtn} onClick={toggleAll}>
-                                        {allSelected ? 'Deselect all' : 'Select all'}
-                                    </button>
-                                </div>
-                            )}
+                            <div className={styles.resultsToolbar}>
+                                {(() => {
+                                    const totalSugPts = suggestions.reduce((s, it) => s + (Number(it.points) || 0), 0);
+                                    const hasExtraOptions = remNum > 0 && totalSugPts > remNum && suggestions.length > 1;
+                                    const extraCount = Math.max(1, suggestions.length - selectFittingIndices(suggestions, remNum).size);
+                                    return hasExtraOptions ? (
+                                        <span style={{ fontSize: 12, color: '#64748B' }}>
+                                            {suggestions.length} options · {extraCount} extra {extraCount === 1 ? 'option' : 'options'} included to choose from
+                                        </span>
+                                    ) : <span />;
+                                })()}
+                                <button type="button" className={styles.textActionBtn} onClick={toggleAll}>
+                                    {allSelected ? 'Deselect all' : 'Select all'}
+                                </button>
+                            </div>
 
                             {excludedRefs.length > 0 && (
                                 <div className={lpAi.honestExclusionBanner} style={{ marginBottom: 10 }}>
                                     <AlertCircle size={15} className={lpAi.honestExclusionIcon} />
                                     <div className={lpAi.honestExclusionText}>
-                                        <strong>Anti-Hallucination Notice:</strong>{' '}
+                                        <strong>Unverified Reference Notice:</strong>{' '}
                                         {unverifiedTextbooks.length > 0 && (
                                             <span>
                                                 {unverifiedTextbooks.length} Textbook{unverifiedTextbooks.length === 1 ? '' : 's'} ({unverifiedTextbooks.map(b => `"${b.title}"`).join(', ')})
@@ -721,7 +741,7 @@ const AiSuggestModal = ({
                                                             <div style={{ fontSize: 13.5, fontWeight: 600, color: '#111827' }}>{d.title}</div>
                                                         )}
                                                         <div className={styles.promptEditWrap}>
-                                                            <label className={styles.promptEditLabel}>{isEssayItemType(item.itemType) ? 'Essay prompt' : 'Student instructions'}</label>
+                                                            <label className={styles.promptEditLabel}>Instructions</label>
                                                             <AutoResizeTextarea
                                                                 rows={2}
                                                                 value={item.instruction || ''}

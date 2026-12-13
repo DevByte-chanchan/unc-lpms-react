@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { ExternalLink, Download, ChevronDown, ChevronRight, FileText, Link2, Sliders, Loader, AlertTriangle, Check } from "react-feather";
+import { ExternalLink, Download, ChevronDown, ChevronRight, FileText, Link2, Sliders, AlertTriangle, Check } from "react-feather";
+import { AssessmentOutputSkeleton, ShimmerProgressBar } from "./LoadingSkeleton.jsx";
 import layout from "../styles/TosPreview.module.sass";
 import aiStyles from "../styles/AiAssistant.module.sass";
-import { fetchAttachments, fetchAlignmentResults, ACTIVE_PERIOD } from "../services/api.js";
+import { fetchAttachments, fetchAlignmentResults, getTosAttachmentDownloadUrl, ACTIVE_PERIOD } from "../services/api.js";
 import { downloadIloInAppPdf, downloadFullAssessmentPdf } from "../utils/exportTos.js";
 import AttachmentPreviewModal, { canPreviewFile, getNewTabUrl } from "./AttachmentPreviewModal.jsx";
 import AiAlignmentPanel, { AlignmentStatusPill } from "./AiAlignmentPanel.jsx";
@@ -97,7 +98,7 @@ const InlineAttChip = ({ att, label, allowDownload = false }) => {
                             {label}
                         </span>
                     )}
-                    {ext && (
+                    {ext && !String(att.filename || '').toUpperCase().endsWith(`.${ext}`) && (
                         <span style={{ fontSize: 10.5, fontWeight: 700, color: '#475569', background: '#F1F5F9', padding: '1px 6px', borderRadius: 4 }}>
                             {ext}
                         </span>
@@ -144,7 +145,7 @@ const InlineAttChip = ({ att, label, allowDownload = false }) => {
                 )}
                 {allowDownload && (
                     <a
-                        href={`/api/tos/attachments/download/${encodeURIComponent(att.filepath)}?name=${encodeURIComponent(att.filename)}`}
+                        href={getTosAttachmentDownloadUrl(att.filepath, { name: att.filename })}
                         download={att.filename}
                         target="_blank"
                         rel="noreferrer"
@@ -460,6 +461,9 @@ export default function AssessmentOutput({
                 <div className={layout.aoDocItemHead}>
                     <div className={layout.aoDocItemHeadLeft}>
                         <span className={layout.aoDocNum}>Item {qNum}</span>
+                        {typeBadge && (
+                            <span className={layout.aoMetaPill}>{typeBadge}</span>
+                        )}
                         {row.cognitiveLevel && (
                             <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>{row.cognitiveLevel}</span>
                         )}
@@ -561,11 +565,11 @@ export default function AssessmentOutput({
         const ptsNum = Number(row.points) || 0;
 
         const methodBadgeLabel = refTaskIdx >= 0
-            ? `Shared rubric (Item ${refTaskIdx + 1})`
+            ? ''
             : scoringMethod === 'holistic'
                 ? 'Holistic rubric'
                 : scoringMethod === 'rubric_file'
-                    ? 'Rubric file'
+                    ? (rubricAtt ? '' : 'Rubric file')
                     : scoringMethod === 'points_guide'
                         ? (details.answerGuide ? 'Points + guide' : 'Points only')
                         : 'Analytic rubric';
@@ -589,6 +593,12 @@ export default function AssessmentOutput({
                     <div className={layout.aoDocItemHeadLeft}>
                         <span className={layout.aoDocNum}>Item {tNum}</span>
                         {details.title && <span className={layout.aoDocTitle}>· {details.title}</span>}
+                        {isEssayItemType(row.itemType) && (
+                            <span className={layout.aoMetaPill}>Essay</span>
+                        )}
+                        {methodBadgeLabel && (
+                            <span className={layout.aoMetaPill}>{methodBadgeLabel}</span>
+                        )}
                         {row.cognitiveLevel && (
                             <span className={`${layout.aoMetaPill} ${layout.aoMetaPillBloom}`}>{row.cognitiveLevel}</span>
                         )}
@@ -881,7 +891,7 @@ export default function AssessmentOutput({
                             return (
                                 <div key={grp.co} style={{ borderTop: gIdx > 0 ? '1px solid #E5E7EB' : 'none' }}>
                                     <div
-                                        id={`co-header-${grp.co}`}
+                                        id={writtenCoSet.has(grp.co) ? `output-co-header-${grp.co}` : `co-header-${grp.co}`}
                                         className={layout.coHeader}
                                         onClick={() => toggleOutputCO(grp.co)}
                                         style={{
@@ -914,7 +924,6 @@ export default function AssessmentOutput({
                                         <div style={{ background: '#FFFFFF', padding: '4px 16px 8px 40px' }}>
                                             {grp.ilos.map((ilo, iIdx) => {
                                                 const iloKey = `${ilo.co}|${ilo.id}`;
-                                                const alignState = enableAiCheck ? (alignmentByIlo[iloKey] || null) : null;
                                                 return (
                                                     <div
                                                         key={iloKey}
@@ -946,13 +955,6 @@ export default function AssessmentOutput({
                                                             )}
                                                         </div>
                                                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                                                            {alignState?.result && (
-                                                                <AlignmentStatusPill
-                                                                    compact
-                                                                    state={alignState}
-                                                                    onClick={() => setAlignmentOpenByIlo(prev => ({ ...prev, [iloKey]: !prev[iloKey] }))}
-                                                                />
-                                                            )}
                                                             <span style={{ fontSize: 12, fontWeight: 600, color: '#374151', fontVariantNumeric: 'tabular-nums' }}>
                                                                 {ilo.items} {Number(ilo.items) === 1 ? 'pt' : 'pts'}
                                                             </span>
@@ -967,8 +969,48 @@ export default function AssessmentOutput({
                         })}
                     </div>
 
-                    {/* Output Deliverable Body: Project Title + Instructions + Scoring Rubric */}
+                    {/* Output Deliverable Body: Always-Visible Alignment Pills + Project Title + Instructions + Scoring Rubric */}
                     <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        {enableAiCheck && (() => {
+                            const checkedOutputIlos = outputIlos.filter(ilo => alignmentByIlo[`${ilo.co}|${ilo.id}`]?.result);
+                            if (checkedOutputIlos.length === 0) return null;
+                            return (
+                                <div
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        flexWrap: 'wrap',
+                                        gap: '8px 10px',
+                                        padding: '8px 12px',
+                                        borderRadius: 8,
+                                        background: '#F8FAFC',
+                                        border: '1px solid #E2E8F0'
+                                    }}
+                                >
+                                    <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>
+                                        Alignment Check
+                                    </span>
+                                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                                        {checkedOutputIlos.map(ilo => {
+                                            const iloKey = `${ilo.co}|${ilo.id}`;
+                                            const alignState = alignmentByIlo[iloKey];
+                                            const isOpen = Boolean(alignmentOpenByIlo[iloKey]);
+                                            return (
+                                                <AlignmentStatusPill
+                                                    key={`top-pill-${iloKey}`}
+                                                    compact
+                                                    labelPrefix={`${ilo.co} · ${ilo.id}`}
+                                                    active={isOpen}
+                                                    state={alignState}
+                                                    onClick={() => setAlignmentOpenByIlo(prev => ({ ...prev, [iloKey]: !prev[iloKey] }))}
+                                                />
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })()}
                         {enableAiCheck && outputIlos.map(ilo => {
                             const iloKey = `${ilo.co}|${ilo.id}`;
                             const alignState = alignmentByIlo[iloKey];
@@ -1065,12 +1107,12 @@ export default function AssessmentOutput({
 
                                     {spec.instructionMode === 'file' ? (
                                         <>
-                                            <InlineAttChip att={instAtt} label="Student instructions file" allowDownload={allowDownload} />
+                                            <InlineAttChip att={instAtt} label="Instructions file" allowDownload={allowDownload} />
                                             {spec.instructions && <div className={layout.aoPromptText}>{spec.instructions}</div>}
                                         </>
                                     ) : (
                                         <div className={layout.aoPromptText} style={{ whiteSpace: 'pre-wrap' }}>
-                                            {spec.instructions || 'No student instructions provided.'}
+                                            {spec.instructions || 'No instructions provided.'}
                                         </div>
                                     )}
                                 </div>
@@ -1281,9 +1323,7 @@ export default function AssessmentOutput({
     return (
         <div className={`${layout.assessmentBody} ${layout.tabContent}`}>
             {attLoading ? (
-                <div className={layout.emptyState}>
-                    <p className={layout.emptyText}>Loading assessment preview…</p>
-                </div>
+                <AssessmentOutputSkeleton sections={2} label="Loading assessment preview…" />
             ) : outcomeData.length === 0 ? (
                 <div className={layout.emptyState}>
                     <div className={layout.emptyIcon}>
@@ -1299,7 +1339,17 @@ export default function AssessmentOutput({
                 </div>
             ) : (
                 <div className={layout.coList}>
-                    {allowInAppDownload && questions.some(q => q.source === 'builder') && (() => {
+                    {allowInAppDownload && (() => {
+                        const hasWrittenBuilder = effectiveFormat !== 'output' && writtenOutcomeData.some(co =>
+                            (co.ilos || []).some(ilo => questions.some(q =>
+                                q.source === 'builder' &&
+                                (q.modeBucket || 'written') !== 'output' &&
+                                q.itemType !== 'output_criterion' &&
+                                ((q.co === co.co && q.ilo === ilo.id) || (ilo.iloDbId && Number(q.iloId) === Number(ilo.iloDbId)))
+                            ))
+                        );
+                        const hasOutputBuilder = effectiveFormat !== 'written' && outputCriteria.length > 0;
+                        if (!hasWrittenBuilder && !hasOutputBuilder) return null;
                         const totalCos = outcomeData.length;
                         const totalIlos = outcomeData.reduce((s, c) => s + (c.ilos || []).length, 0);
                         const totalPts = outcomeData.reduce((s, c) => s + (c.ilos || []).reduce((si, i) => si + (Number(i.items) || 0), 0), 0);
@@ -1318,7 +1368,7 @@ export default function AssessmentOutput({
                                     onClick={handleDownloadFullCompilation}
                                     title="Download all in-app assessment items compiled into 1 PDF"
                                 >
-                                    {downloadingFull ? <Loader size={13} className={layout.aoSpin} /> : <Download size={13} />}
+                                    {downloadingFull ? <ShimmerProgressBar inline width={24} label="Compiling assessment PDF…" /> : <Download size={13} />}
                                     <span>{downloadingFull ? 'Compiling PDF…' : 'Download Assessment Compilation'}</span>
                                 </button>
                             </div>
@@ -1406,7 +1456,7 @@ export default function AssessmentOutput({
                                                         title={`Download all ${iloBuilderItems.length} in-app ${iloBuilderItems.length === 1 ? 'item' : 'items'} in ${co.co} · ${ilo.id} as 1 PDF`}
                                                     >
                                                         {downloadingIloKey === iloKey
-                                                            ? <Loader size={13} className={layout.aoSpin} />
+                                                            ? <ShimmerProgressBar inline width={22} label="Downloading ILO PDF…" />
                                                             : <Download size={13} />}
                                                         <span>{downloadingIloKey === iloKey ? 'Downloading…' : 'Download'}</span>
                                                     </button>
@@ -1509,8 +1559,12 @@ export default function AssessmentOutput({
                                                                     data-filename={att.filename}
                                                                     data-co={co.co}
                                                                     data-ilo={ilo.id}
-                                                                    onDoubleClick={() => window.open(getNewTabUrl(att, { allowDownload }), '_blank')}
-                                                                    title="Double-click to open in new tab"
+                                                                    onDoubleClick={() => {
+                                                                        if (canPreview && !addingComment) {
+                                                                            window.open(getNewTabUrl(att, { allowDownload }), '_blank', 'noopener,noreferrer');
+                                                                        }
+                                                                    }}
+                                                                    title={canPreview && !addingComment ? 'Double-click to open in new tab' : undefined}
                                                                     onClick={() => {
                                                                         if (addingComment && onFileClick) {
                                                                             onFileClick(att, co, ilo, fileRows);
@@ -1544,7 +1598,7 @@ export default function AssessmentOutput({
                                                                             )}
                                                                             {allowDownload && (
                                                                                 <a
-                                                                                    href={`/api/tos/attachments/download/${encodeURIComponent(att.filepath)}?name=${encodeURIComponent(att.filename)}`}
+                                                                                    href={getTosAttachmentDownloadUrl(att.filepath, { name: att.filename })}
                                                                                     download={att.filename}
                                                                                     target="_blank"
                                                                                     rel="noreferrer"
@@ -1561,9 +1615,9 @@ export default function AssessmentOutput({
 
                                                                     <div className={layout.pointGrid}>
                                                                         <div className={layout.builderGridHeader}>
-                                                                            <span>Section / Part</span>
+                                                                            <span>Section / Items</span>
                                                                             <span>Points</span>
-                                                                            <span>Bloom&apos;s level</span>
+                                                                            <span>Bloom&apos;s Level</span>
                                                                         </div>
                                                                         {fileRows.length === 0 ? (
                                                                             <div className={layout.emptyPointRows}>No point rows for this file</div>

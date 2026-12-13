@@ -15,6 +15,7 @@ import { Stepper } from '../UploadPreviewFlow.jsx';
 import flow from '../../styles/UploadPreviewFlow.module.sass';
 import styles from '../../styles/VmgoStatements.module.sass';
 import { cx, fmtDate, sameItem, versionMeta, withKeys } from './vmgoUtils.js';
+import { Bone, Loading, ShimmerProgressBar } from '../LoadingSkeleton.jsx';
 
 // Same look as the department/faculty pages' header buttons.
 export const ActionBtn = ({ onClick, icon, label, disabled, variant }) => (
@@ -143,6 +144,38 @@ export const EmptyState = ({ title, children, onUpload }) => (
   </div>
 );
 
+/**
+ * The statements page while the current version loads: the bordered document (its bar and labelled rows) beside the
+ * Previous versions panel, in the real .layout grid, so nothing moves when it arrives. `rows`: the document's rows.
+ */
+export const StatementsSkeleton = ({ label = 'Loading the statements…', rows = 6 }) => (
+  <Loading label={label}>
+    <div className={styles.layout} aria-hidden="true">
+      <div className={styles.doc}>
+        <div className={styles.docBar}><Bone w={120} h={13} style={{ margin: '0 auto' }} /></div>
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className={styles.docRow}>
+            <div className={styles.docLabel}><Bone w="70%" h={12} /></div>
+            <div className={styles.docContent} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <Bone w="95%" h={12} /><Bone w={i % 2 ? '60%' : '80%'} h={12} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <aside className={styles.side}>
+        <div className={styles.sideTitle}><Bone w={130} h={14} /></div>
+        {[0, 1].map((i) => (
+          <div key={i} className={styles.version}>
+            <div className={styles.versionTop}><Bone w={90} h={12} /><Bone w={52} h={18} style={{ borderRadius: 9999 }} /></div>
+            <Bone w="80%" h={11} />
+            <div className={styles.versionActions}><Bone w={64} h={28} /><Bone w={76} h={28} /></div>
+          </div>
+        ))}
+      </aside>
+    </div>
+  </Loading>
+);
+
 export const HistoryPanel = ({ history, restoreError, toRestore, onView, onRestore }) => (
   <aside className={styles.side}>
     <div className={styles.sideTitle}>Previous versions</div>
@@ -245,7 +278,23 @@ export const ReviewDialog = ({ vm, title, ariaLabel, canSave, invalidHint, doneT
         </div>
       ) : (
         <div className={styles.reviewBody}>
-          {extracting && <div className={flow.empty}>Reading {reviewFile ? reviewFile.name : 'file'}…</div>}
+          {/* Reading the PDF: a progress bar, then the shape of the fields it will fill. */}
+          {extracting && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: '#6B7280' }}>
+                <span>{reviewFile ? reviewFile.name : 'The file'}</span>
+                <ShimmerProgressBar label={'Reading ' + (reviewFile ? reviewFile.name : 'the file')} />
+              </div>
+              <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className={styles.field}>
+                    <Bone w={140} h={13} />
+                    <Bone h={i === 2 ? 120 : 84} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {!extracting && extractError && (
             <div className={flow.empty}>
@@ -275,7 +324,7 @@ export const ReviewDialog = ({ vm, title, ariaLabel, canSave, invalidHint, doneT
             <>
               <button className={cx(flow.btn, flow.btnOutline)} onClick={closeReview} disabled={saving}>Cancel</button>
               <button className={cx(flow.btn, flow.btnPrimary)} onClick={() => doSave(canSave)} disabled={!canSave || saving}>
-                {saving ? 'Saving…' : 'Confirm & Save'}
+                {saving ? <>Saving… <ShimmerProgressBar inline label="Saving the new version" style={{ marginLeft: 6 }} /></> : 'Confirm & Save'}
               </button>
             </>
           )}

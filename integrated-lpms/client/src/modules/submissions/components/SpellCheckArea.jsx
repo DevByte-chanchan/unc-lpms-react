@@ -4,7 +4,7 @@ import { findIssues, mergeIssues, segmentText, applySuggestion, issueAt, isReady
 import { autoCorrect, ATTRIBUTION_URL, ONLINE_SERVICE_CONFIG } from '../utils/autoCorrect.js'
 import { findGrammarIssues } from '../utils/grammarRules.js'
 import { harperIssues, withHarper } from '../utils/harperGrammar.js'
-import Spinner from './Spinner.jsx'
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx'
 import styles from '../styles/SpellCheckArea.module.sass'
 import { confirmDialog } from '../utils/appDialog.jsx'
 
@@ -344,7 +344,7 @@ const SpellCheckArea = ({
                     cannot. */}
                 {!ready && hasText && (
                     <span className={`${styles.count} ${styles.pending}`}>
-                        <Spinner inline size={13} label="Working…" /> Loading dictionary…
+                        <ShimmerProgressBar inline label="Loading the dictionary" /> Preparing spell check…
                     </span>
                 )}
 
@@ -358,7 +358,7 @@ const SpellCheckArea = ({
                             ? 'Check grammar online (the full text is sent only after confirmation)'
                             : 'Fix every underlined problem that has only one possible fix'}
                     >
-                        {busy ? <Spinner inline size={13} label="Working…" /> : <Zap size={14} />}
+                        {busy ? <ShimmerProgressBar inline width={28} label="Checking the text" /> : <Zap size={14} />}
                         {busy ? 'Checking…' : buttonLabel}
                     </button>
                 )}

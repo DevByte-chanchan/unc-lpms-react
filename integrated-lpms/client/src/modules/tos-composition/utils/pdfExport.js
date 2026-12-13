@@ -13,7 +13,12 @@ const LETTER_W = 215.9;
 const LETTER_H = 279.4;
 const PORTRAIT_MARGIN = 12;
 
+let serverPdfUnavailable = false;
+
 async function renderHtmlOnServer(html) {
+  if (serverPdfUnavailable) {
+    throw new Error('Server PDF export unavailable in this environment');
+  }
   const token = getStoredToken();
   const res = await fetch(`${API_BASE}/api/export/pdf`, {
     method: 'POST',
@@ -24,6 +29,9 @@ async function renderHtmlOnServer(html) {
     },
     body: html,
   });
+  if (res.status === 503 || res.status === 501 || res.status === 404) {
+    serverPdfUnavailable = true;
+  }
   if (!res.ok) throw new Error(`Server PDF export failed (HTTP ${res.status})`);
   return await res.arrayBuffer();
 }

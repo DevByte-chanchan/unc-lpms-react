@@ -1,5 +1,7 @@
 import React from "react";
 import { ShowingCount } from '../../../shared/table/DataTable.jsx';
+import { Bone } from '../components/LoadingSkeleton.jsx';
+import useTermList, { ListError, StaleListNotice } from '../components/useTermList.jsx';
 import FacultyTable from "../components/FacultyTable.jsx";
 import FacultyDetailModal from "../components/FacultyDetailModal.jsx";
 import TermBar from "../../../shared/TermBar.jsx";
@@ -49,7 +51,11 @@ const DeanFaculty = () => {
   const [selectedFaculty, setSelectedFaculty] = React.useState(null);
   const [roleFilter, setRoleFilter]           = React.useState(null);
   const [roleMenuOpen, setRoleMenuOpen]       = React.useState(false);
-  const [faculty, setFaculty]                 = React.useState([]);
+  // This term's faculty: skeleton until the terms AND this list have answered; refetches keep the rows on screen.
+  const facultyList = useTermList(periodId, (id) => FacultyAPI.list(id));
+  const faculty = facultyList.rows;
+  const setFaculty = facultyList.setRows;
+  const refresh = facultyList.refresh;
   // Bumped on every successful upload so the Undo button re-reads its batch.
   const [uploadCount, setUploadCount]         = React.useState(0);
   // Create account / Send new temporary password: the row being sent, the confirm for "Create accounts for all", and
@@ -66,15 +72,6 @@ const DeanFaculty = () => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   }, []);
 
-  const refresh = React.useCallback(() => {
-    if (!periodId) { setFaculty([]); return; }
-    FacultyAPI.list(periodId)
-      .then((rows) => setFaculty(Array.isArray(rows) ? rows : []))
-      .catch(() => setFaculty([]));
-  }, [periodId]);
-
-  React.useEffect(() => { refresh(); }, [refresh]);
-
   // The result line goes away on its own.
   React.useEffect(() => {
     if (!notice) return undefined;
@@ -83,6 +80,8 @@ const DeanFaculty = () => {
   }, [notice]);
 
   const showTable = faculty.length > 0;
+  const listLoading = facultyList.loading;
+  const listError = facultyList.error;
 
   const handleViewFaculty = (f) => {
     setSelectedFaculty(f);
@@ -256,6 +255,14 @@ const DeanFaculty = () => {
       </>} />
 
       {/* Filter bar — search beside the role filter, left-aligned. */}
+      {listLoading && (
+        <div aria-hidden="true" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <Bone w={360} h={40} style={{ borderRadius: 9999 }} />
+          <Bone w={170} h={40} style={{ borderRadius: 9999 }} />
+          <Bone w={110} h={12} />
+        </div>
+      )}
+      {showTable && listError && <StaleListNotice what="the faculty list" onRetry={refresh} />}
       {showTable && (
         <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div className={syllabusStyles['section-select']} style={{ display: 'flex', alignItems: 'center', padding: '6px 12px', height: 40, borderRadius: 9999, background: 'transparent', border: '1px solid #D1D5DB', flex: '0 1 360px', minWidth: 220, maxWidth: 420 }}>
@@ -302,8 +309,9 @@ const DeanFaculty = () => {
         </div>
       )}
 
-      {showTable && (
+      {(showTable || listLoading) && (
         <FacultyTable
+          loading={listLoading}
           faculty={visibleFaculty}
           onView={handleViewFaculty}
           onEdit={isCurrentTermActive ? (f) => { setEditFromView(false); setEditingFaculty(f); } : undefined}
@@ -315,7 +323,9 @@ const DeanFaculty = () => {
         />
       )}
 
-      {!showTable && (
+      {!showTable && !listLoading && listError && <ListError what="the faculty list" error={listError} onRetry={refresh} />}
+
+      {!showTable && !listLoading && !listError && (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
           <div style={{ width: 100, height: 100, borderRadius: 16, background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Clipboard size={48} color="#9CA3AF" />

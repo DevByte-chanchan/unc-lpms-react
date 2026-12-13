@@ -7,6 +7,7 @@
  */
 import React from 'react';
 import { Layers, ChevronDown, ChevronUp } from 'react-feather';
+import { Bone, Loading, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import { CurriculaAPI } from '../services/api.js';
 
 const SLATE9 = '#0F172A';
@@ -21,15 +22,30 @@ const CurriculumYearLevels = ({ programId, periodId, refreshKey, onChanged }) =>
   const [draft, setDraft] = React.useState({});
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState(null);
+  // Which program + term the summary was last read for: until it matches, pill-shaped placeholders.
+  const [loadedFor, setLoadedFor] = React.useState(null);
+  const key = programId + '|' + periodId;
 
   const load = React.useCallback(() => {
     if (!programId || !periodId) { setData(null); return; }
     CurriculaAPI.get(programId, periodId)
       .then((d) => { setData(d); setDraft(d.mapping || {}); })
-      .catch(() => setData(null));
+      .catch(() => setData(null))
+      .finally(() => setLoadedFor(programId + '|' + periodId));
   }, [programId, periodId]);
   React.useEffect(() => { load(); }, [load, refreshKey]);
 
+  if (programId && periodId && loadedFor !== key && !data) {
+    return (
+      <div style={{ marginTop: 8 }}>
+        <Loading label="Loading the curriculum per year level">
+          <div aria-hidden="true" style={{ display: 'flex', gap: 6 }}>
+            <Bone w={190} h={24} style={{ borderRadius: 9999 }} /><Bone w={170} h={24} style={{ borderRadius: 9999 }} />
+          </div>
+        </Loading>
+      </div>
+    );
+  }
   if (!data || !data.revisions || !data.revisions.length) return null;
   const dirty = [1, 2, 3, 4].some((y) => String(draft[y] || '') !== String((data.mapping || {})[y] || ''));
   const save = async () => {
@@ -80,6 +96,7 @@ const CurriculumYearLevels = ({ programId, periodId, refreshKey, onChanged }) =>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
             <button type="button" onClick={save} disabled={!dirty || saving}
               style={{ height: 32, padding: '0 14px', borderRadius: 8, border: 'none', background: '#18191A', color: '#FFFFFF', fontWeight: 600, fontSize: 13, cursor: dirty && !saving ? 'pointer' : 'not-allowed', opacity: dirty && !saving ? 1 : 0.5 }}>
+              {saving && <ShimmerProgressBar inline width={28} label="Saving the curriculum per year level" style={{ marginRight: 8 }} />}
               {saving ? 'Saving…' : 'Save'}
             </button>
             <span style={{ fontSize: 12, color: SLATE5 }}>This term only. A changed year level's courses are taken from its revision.</span>

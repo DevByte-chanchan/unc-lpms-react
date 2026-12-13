@@ -23,7 +23,8 @@ import { Upload, AlertTriangle } from 'react-feather';
 import { UniversityStatementsAPI } from '../services/api.js';
 import useVmgoVersions from '../components/vmgo/useVmgoVersions.js';
 import { cx, same, listChanged, versionMeta, withKeys, stripItems } from '../components/vmgo/vmgoUtils.js';
-import { Warn, Notice, ListEditor, CurrentText, CurrentList, ColumnHeads, EmptyState, HistoryPanel, PickerDialog, ReviewDialog, VersionDialog, RestoreConfirm } from '../components/vmgo/VmgoShared.jsx';
+import { Warn, Notice, ListEditor, CurrentText, CurrentList, ColumnHeads, EmptyState, HistoryPanel, PickerDialog, ReviewDialog, VersionDialog, RestoreConfirm, StatementsSkeleton } from '../components/vmgo/VmgoShared.jsx';
+import { Bone } from '../components/LoadingSkeleton.jsx';
 import styles from '../styles/VmgoStatements.module.sass';
 import { titleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
@@ -121,7 +122,9 @@ const OVPAAUniversityStatements = ({ userName }) => {
         <div>
           <h1 className={titleClass}>University VMGO</h1>
           {active && <div className={styles.meta}>{versionMeta(active)}</div>}
+          {loading && <div className={styles.meta}><Bone w={280} h={12} /></div>}
         </div>
+        {loading && <Bone w={230} h={40} style={{ borderRadius: 8 }} />}
         {active && (
           <HeaderActions>
             <HeaderButton variant="primary" onClick={vm.openPicker} icon={<Upload />}>Upload New Version (PDF)</HeaderButton>
@@ -129,7 +132,7 @@ const OVPAAUniversityStatements = ({ userName }) => {
         )}
       </div>
 
-      {loading && <div style={{ color: '#6B7280' }}>Loading…</div>}
+      {loading && <StatementsSkeleton label="Loading the university statements…" rows={TEXT_SECTIONS.length + LIST_SECTIONS.length} />}
       {loadError && <div className={styles.notice}><AlertTriangle size={16} />{loadError}</div>}
 
       {!loading && !loadError && !active && (

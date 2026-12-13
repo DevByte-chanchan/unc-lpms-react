@@ -145,21 +145,23 @@ async function getStatus(req, res, next) {
       return res.status(403).json({ error: 'Access denied.' });
     }
 
-    let status = await db.TosStatus.findOne({
+    const status = await db.TosStatus.findOne({
       where: { pc_offering_id: pcOfferingId, exam_period: period },
     });
-    if (!status) {
-      status = await db.TosStatus.create({
-        pc_offering_id: pcOfferingId,
-        exam_period: period,
-        status: 'draft',
-        assessment_name: `${period} Examination`,
-        return_dates: '[]',
-      });
-    }
+    const effectiveRow = status || {
+      pc_offering_id: pcOfferingId,
+      exam_period: period,
+      status: 'draft',
+      assessment_name: `${period} Examination`,
+      return_count: 0,
+      return_dates: '[]',
+      assessment_format: 'written',
+      ilo_modes_json: null,
+      output_spec_json: null,
+    };
 
     const schedule = period === 'Finals' ? record.finalsSchedule : record.midtermSchedule;
-    return res.json(serializeTosStatus(status, schedule || (period === 'Finals' ? record.finalsDeadline : record.midtermDeadline)));
+    return res.json(serializeTosStatus(effectiveRow, schedule || (period === 'Finals' ? record.finalsDeadline : record.midtermDeadline)));
   } catch (err) {
     return next(err);
   }
@@ -169,7 +171,10 @@ async function updateStatus(req, res, next) {
   try {
     const pcOfferingId = Number(req.params.pcOfferingId);
     const period = normalizeExamPeriod(req.params.period);
-    const { status: newStatus } = req.body;
+    const newStatus = typeof req.body?.status === 'string' ? req.body.status.trim().toLowerCase() : '';
+    if (!['draft', 'pending', 'returned', 'approved'].includes(newStatus)) {
+      return res.status(400).json({ error: 'A valid target status (draft, pending, returned, approved) is required.' });
+    }
     const record = req.tosOfferingRecord || await loadOfferingTosRecord(pcOfferingId);
     if (!record) return res.status(404).json({ error: 'Course offering not found' });
 
@@ -180,11 +185,17 @@ async function updateStatus(req, res, next) {
     });
     const currentStatus = status ? (status.status || 'draft') : 'draft';
 
-    // No-op if unchanged
+    // No-op if unchanged (still require access/ownership)
     if (status && newStatus === currentStatus) {
+      if (!(await canUserAccessOfferingTos(req.user, record))) {
+        return res.status(403).json({ error: 'Access denied.' });
+      }
       return res.json(serializeTosStatus(status, scheduleOrDeadline));
     }
-    if (!status && (!newStatus || newStatus === 'draft')) {
+    if (!status && newStatus === 'draft') {
+      if (!isOfferingOwner(req.user, record)) {
+        return res.status(403).json({ error: 'Only the assigned instructor can initialize a draft TOS.' });
+      }
       status = await db.TosStatus.create({
         pc_offering_id: pcOfferingId,
         exam_period: period,
@@ -195,11 +206,9 @@ async function updateStatus(req, res, next) {
       return res.json(serializeTosStatus(status, scheduleOrDeadline));
     }
 
-    if (newStatus && newStatus !== currentStatus) {
-      const allowed = ALLOWED_TRANSITIONS[currentStatus] || [];
-      if (!allowed.includes(newStatus)) {
-        return res.status(400).json({ error: `Invalid status transition from ${currentStatus} to ${newStatus}` });
-      }
+    const allowed = ALLOWED_TRANSITIONS[currentStatus] || [];
+    if (!allowed.includes(newStatus)) {
+      return res.status(400).json({ error: `Invalid status transition from ${currentStatus} to ${newStatus}` });
     }
 
     // Role authorization per transition
@@ -316,6 +325,10 @@ async function updateStatus(req, res, next) {
                   if (criteria.length === 0 || validCriteria.length < criteria.length) {
                     return res.status(400).json({ error: 'Cannot submit TOS: every analytic-rubric criterion needs a name and points' });
                   }
+                  const critSum = criteria.reduce((s, c) => s + (Number(c?.points) || 0), 0);
+                  if (critSum !== Number(b.points || 0)) {
+                    return res.status(400).json({ error: 'Cannot submit TOS: analytic rubric criteria points must sum to the item points' });
+                  }
                   const rawScale = Number(parsed.scaleLevels) || (criteria[0]?.levels?.length) || 3;
                   const scaleCount = [3, 4, 5].includes(rawScale) ? rawScale : 3;
                   const hasAnyMatrix = criteria.some((c) => Array.isArray(c.levels) && c.levels.some((l) => String(l?.desc || '').trim()));
@@ -371,6 +384,32 @@ async function updateStatus(req, res, next) {
               }
             } else if (!String(b.instruction || '').trim()) {
               return res.status(400).json({ error: 'Cannot submit TOS: every in-app question must have text' });
+            } else if (b.item_type === 'true_false') {
+              if (parsed.answerKey !== 'True' && parsed.answerKey !== 'False') {
+                return res.status(400).json({ error: 'Cannot submit TOS: every True / False question needs an answer key' });
+              }
+              if (parsed.tfModified && parsed.answerKey === 'False' && !String(parsed.correction || '').trim()) {
+                return res.status(400).json({ error: 'Cannot submit TOS: every Modified True / False question answered False needs a correction' });
+              }
+            } else if (b.item_type === 'identification') {
+              const accepted = Array.isArray(parsed.acceptedAnswers)
+                ? parsed.acceptedAnswers.filter((a) => String(a || '').trim())
+                : [];
+              if (accepted.length === 0 && !String(parsed.answerKey || '').trim()) {
+                return res.status(400).json({ error: 'Cannot submit TOS: every Identification question needs at least one accepted answer' });
+              }
+            } else {
+              // multiple_choice (default objective item)
+              const rawChoices = Array.isArray(parsed.choices) ? parsed.choices : [];
+              const nonEmptyChoices = rawChoices.filter((c) => String(c || '').trim());
+              if (nonEmptyChoices.length < 2) {
+                return res.status(400).json({ error: 'Cannot submit TOS: every Multiple Choice question needs at least 2 answer choices' });
+              }
+              const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+              const keyIdx = letters.indexOf(String(parsed.answerKey || '').toUpperCase());
+              if (keyIdx < 0 || !String(rawChoices[keyIdx] || '').trim()) {
+                return res.status(400).json({ error: 'Cannot submit TOS: every Multiple Choice question needs a valid answer key' });
+              }
             }
           }
         }
@@ -387,7 +426,7 @@ async function updateStatus(req, res, next) {
               return res.status(400).json({ error: 'Cannot submit TOS: attach an instruction file for the Finals Output assessment' });
             }
           } else if (!String(outputSpec.instructions || '').trim()) {
-            return res.status(400).json({ error: 'Cannot submit TOS: enter student instructions for the Finals Performance / Output assessment' });
+            return res.status(400).json({ error: 'Cannot submit TOS: enter instructions for the Finals Performance / Output assessment' });
           }
 
           const outputItems = await db.TosAssessmentItem.findAll({
@@ -407,6 +446,33 @@ async function updateStatus(req, res, next) {
           }
           if (outputItems.some((it) => !String(it.instruction || '').trim())) {
             return res.status(400).json({ error: 'Cannot submit TOS: every Output rubric criterion needs a name/label' });
+          }
+        }
+
+        // Verify active item points sum per ILO matches target TOS points (when target points are configured)
+        const targetByIloId = new Map(allIloObjs.map((ilo) => [Number(ilo.id), Number(ilo.items || 0)]));
+        const allTargetPositive = allIloObjs.length > 0 && allIloObjs.every((ilo) => Number(ilo.items || 0) > 0);
+        if (allTargetPositive) {
+          const allActiveItems = await db.TosAssessmentItem.findAll({
+            where: { pc_offering_id: pcOfferingId, exam_period: period, ilo_id: iloIds },
+            attributes: ['ilo_id', 'mode_bucket', 'points'],
+            raw: true,
+          });
+          const actualByIloId = new Map();
+          for (const it of allActiveItems) {
+            const iid = Number(it.ilo_id);
+            const expectedMode = iloModeMap.get(iid) || 'written';
+            const itemMode = it.mode_bucket === 'output' ? 'output' : 'written';
+            if (itemMode !== expectedMode) continue;
+            actualByIloId.set(iid, (actualByIloId.get(iid) || 0) + (Number(it.points) || 0));
+          }
+          for (const [iid, targetPts] of targetByIloId.entries()) {
+            const actualPts = actualByIloId.get(iid) || 0;
+            if (actualPts !== targetPts) {
+              return res.status(400).json({
+                error: `Cannot submit TOS: allocated points (${actualPts}) do not match required points (${targetPts}) for all learning outcomes`,
+              });
+            }
           }
         }
       }
@@ -441,26 +507,33 @@ async function updateStatus(req, res, next) {
     const isResubmission = newStatus === 'pending' && currentStatus === 'returned';
 
     if (status) {
-      status.status = newStatus || 'draft';
+      const nextFields = { status: newStatus };
       if (newStatus === 'pending') {
-        status.submitted_at = now;
-        status.submitted_by_user_id = req.user.user_id;
+        nextFields.submitted_at = now;
+        nextFields.submitted_by_user_id = req.user.user_id;
       } else if (newStatus === 'returned') {
-        status.returned_at = now;
-        status.return_count = Number(status.return_count || 0) + 1;
+        nextFields.returned_at = now;
+        nextFields.return_count = Number(status.return_count || 0) + 1;
         const dates = (() => { try { return JSON.parse(status.return_dates || '[]'); } catch { return []; } })();
         dates.push(now.toISOString());
-        status.return_dates = JSON.stringify(dates);
-        status.reviewed_by_user_id = req.user.user_id;
-        status.reviewed_by_role = req.user.activeRole;
-        status.reviewed_by_name = req.user.name;
+        nextFields.return_dates = JSON.stringify(dates);
+        nextFields.reviewed_by_user_id = req.user.user_id;
+        nextFields.reviewed_by_role = req.user.activeRole;
+        nextFields.reviewed_by_name = req.user.name;
       } else if (newStatus === 'approved') {
-        status.approved_at = now;
-        status.reviewed_by_user_id = req.user.user_id;
-        status.reviewed_by_role = req.user.activeRole;
-        status.reviewed_by_name = req.user.name;
+        nextFields.approved_at = now;
+        nextFields.reviewed_by_user_id = req.user.user_id;
+        nextFields.reviewed_by_role = req.user.activeRole;
+        nextFields.reviewed_by_name = req.user.name;
       }
-      await status.save();
+      // Guard against concurrent double-click race (e.g., double Return incrementing return_count twice)
+      const [affected] = await db.TosStatus.update(nextFields, {
+        where: { id: status.id, status: currentStatus },
+      });
+      if (affected === 0) {
+        return res.status(409).json({ error: 'This TOS status was already updated. Please refresh the page.' });
+      }
+      await status.reload();
     } else {
       const extra = {};
       if (newStatus === 'pending') {
@@ -482,7 +555,7 @@ async function updateStatus(req, res, next) {
       status = await db.TosStatus.create({
         pc_offering_id: pcOfferingId,
         exam_period: period,
-        status: newStatus || 'draft',
+        status: newStatus,
         assessment_name: `${period} Examination`,
         return_dates: '[]',
         ...extra,
@@ -498,7 +571,8 @@ async function updateStatus(req, res, next) {
         });
         const inactiveIds = allPeriodItems
           .filter((it) => {
-            const expected = activeIloModeMap.get(Number(it.ilo_id)) || (activeFormatForCleanup === 'output' ? 'output' : 'written');
+            const mapped = it.ilo_id ? activeIloModeMap.get(Number(it.ilo_id)) : null;
+            const expected = mapped || (activeFormatForCleanup === 'output' ? 'output' : 'written');
             const actual = it.mode_bucket === 'output' ? 'output' : 'written';
             return actual !== expected;
           })
@@ -518,9 +592,11 @@ async function updateStatus(req, res, next) {
           attributes: ['id', 'ilo_id', 'mode_bucket', 'role', 'filepath'],
         });
         const hasAnyOutputIlo = [...activeIloModeMap.values()].includes('output');
+        const hasAnyWrittenIlo = [...activeIloModeMap.values()].includes('written');
         const inactiveAtts = allPeriodAtts.filter((att) => {
           const isOutputAtt = att.mode_bucket === 'output' || String(att.role || '').startsWith('output_');
           if (isOutputAtt) return !hasAnyOutputIlo;
+          if (!hasAnyWrittenIlo) return true;
           const expected = att.ilo_id ? activeIloModeMap.get(Number(att.ilo_id)) : 'written';
           return expected && expected !== 'written';
         });
@@ -649,7 +725,7 @@ async function createComment(req, res, next) {
       return res.status(403).json({ error: 'Comments can only be added while TOS is pending review' });
     }
 
-    const { co, ilo, cognitiveLevel, itemNumber, type, body, courseOutcomeId, assessmentItemId, returnNumber } = req.body;
+    const { co, ilo, cognitiveLevel, itemNumber, type, body, courseOutcomeId, assessmentItemId } = req.body;
     if (!String(body || '').trim()) {
       return res.status(400).json({ error: 'Comment text is required.' });
     }
@@ -657,15 +733,15 @@ async function createComment(req, res, next) {
     const comment = await db.TosComment.create({
       pc_offering_id: pcOfferingId,
       exam_period: period,
-      co: co || '',
-      ilo: ilo || '',
-      cognitive_level: cognitiveLevel || '',
-      item_number: itemNumber || '',
-      type: type || '',
+      co: String(co || '').trim().slice(0, 20),
+      ilo: String(ilo || '').trim().slice(0, 20),
+      cognitive_level: String(cognitiveLevel || '').trim().slice(0, 50),
+      item_number: String(itemNumber || '').trim().slice(0, 20),
+      type: String(type || '').trim().slice(0, 50),
       body: String(body).trim(),
       co_id: courseOutcomeId ? Number(courseOutcomeId) : null,
       assessment_item_id: assessmentItemId ? Number(assessmentItemId) : null,
-      return_number: typeof returnNumber === 'number' ? returnNumber : (Number(tos.return_count || 0) + 1),
+      return_number: Number(tos.return_count || 0) + 1,
       author_user_id: req.user.user_id,
       author_name: req.user.name,
       author_role: req.user.activeRole,
@@ -722,9 +798,13 @@ async function deleteComment(req, res, next) {
       return res.status(403).json({ error: 'Comments can only be deleted while TOS is pending review' });
     }
 
-    await db.TosComment.destroy({
-      where: { id, pc_offering_id: pcOfferingId, exam_period: period },
+    const currentRound = Number(tos.return_count || 0) + 1;
+    const deleted = await db.TosComment.destroy({
+      where: { id, pc_offering_id: pcOfferingId, exam_period: period, resolved: false, return_number: currentRound },
     });
+    if (!deleted) {
+      return res.status(403).json({ error: 'Only open comments from the current review round can be deleted.' });
+    }
     return res.json({ ok: true });
   } catch (err) {
     return next(err);
@@ -844,8 +924,9 @@ async function issueNte(req, res, next) {
       }
     }
 
+    const schedule = period === 'Finals' ? record.finalsSchedule : record.midtermSchedule;
     return res.json({
-      status: serializeTosStatus(status, deadline),
+      status: serializeTosStatus(status, schedule || deadline),
       emailResult,
     });
   } catch (err) {

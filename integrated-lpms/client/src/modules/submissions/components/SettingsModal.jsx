@@ -5,6 +5,7 @@ import { CircleAlert as AlertCircle, CircleCheck as CheckCircle, Lock, PenLine, 
 import { changePassword, getSession, roleMeta } from '../utils/session.js'
 import styles from '../styles/SettingsModal.module.sass'
 import SignatureTab from './SignatureTab.jsx'
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx'
 import { initialsOf } from '../../../shared/initials.js'
 
 // The account settings window, opened from the sidebar's Settings item and from the account card: who is signed in
@@ -89,7 +90,7 @@ const SecurityTab = () => {
       {error && <div role="alert" className={`${styles.note} ${styles.bad}`}><AlertCircle size={14} aria-hidden="true" /> {error}</div>}
       {done && <div role="status" className={`${styles.note} ${styles.good}`}><CheckCircle size={14} aria-hidden="true" /> Your password was changed.</div>}
       <div className={styles.actions}>
-        <button type="submit" className="btn btn-primary" disabled={busy || !ready}>{busy ? 'Saving…' : 'Change password'}</button>
+        <button type="submit" className="btn btn-primary" disabled={busy || !ready}>{busy && <ShimmerProgressBar inline width={28} label="Changing the password" />} {busy ? 'Saving…' : 'Change password'}</button>
       </div>
     </form>
   )

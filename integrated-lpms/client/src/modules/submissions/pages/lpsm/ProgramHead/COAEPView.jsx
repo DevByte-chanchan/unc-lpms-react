@@ -37,13 +37,23 @@ const COAEPView = ({ tabs = null }) => {
   const [uploaded, setUploaded] = useState(null);
   // { [offeringId]: { complete, missing } } for the picker's filter and badges (server: coaepController.coaepStatus)
   const [status, setStatus] = useState(null);
+  // The uploaded COAEP's first read (CourseDocumentBar): until it answers, "No COAEP uploaded yet" is not known.
+  const [docLoading, setDocLoading] = useState(false);
+  // The course list could not be loaded: the error shows instead of "No course is assigned".
+  const [loadError, setLoadError] = useState('');
 
   // The Program Head's assigned offerings, one entry per term and revision (like the CO and PO tab),
   // so the COAEP of an older term can be opened too.
   // The Current Term selector's term: the picker lists that term's offerings only.
   const termFilter = useTermFilter();
   useEffect(() => {
+    // Terms not answered yet: wait (the skeleton shows), so the list is not built for no term and then rebuilt.
+    if (!termFilter.periodsLoaded) return undefined;
     let active = true;
+    // A new term: the skeleton until that term's courses are in, not the previous term's list.
+    setCourses(null);
+    setStatus(null);
+    setLoadError('');
     fetchJson('/api/assignments?limit=500&includeOfferings=true')
       .then(response => {
         if (!active) return;
@@ -53,9 +63,9 @@ const COAEPView = ({ tabs = null }) => {
         setOfferingId(selected);
         if (options.length) fetchJson(`/api/coaep-status?ids=${options.map(o => o.id).join(',')}`).then(s => { if (active) setStatus(s); }).catch(() => {});
       })
-      .catch(err => { if (active) { setCourses([]); setError(apiErrorMessage(err, 'Could not load your courses.')); } });
+      .catch(err => { if (active) { setCourses([]); setLoadError(apiErrorMessage(err, 'Could not load your courses.')); } });
     return () => { active = false; };
-  }, [termFilter.year, termFilter.sem]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [termFilter.year, termFilter.sem, termFilter.periodsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const course = (courses || []).find(item => item.id === offeringId);
   const courseCode = course?.code || '';
@@ -152,9 +162,9 @@ const COAEPView = ({ tabs = null }) => {
             <CoursePicker options={courses || []} value={offeringId} onChange={setOfferingId} status={status} loading={courses === null} />
           </div>
 
-          <CourseDocumentBar pcId={offeringId} kind="coaep" label="COAEP" onChange={setUploaded} />
+          <CourseDocumentBar pcId={offeringId} kind="coaep" label="COAEP" onChange={setUploaded} onLoadingChange={setDocLoading} />
 
-          {error && <div role="alert" className={styles.alert}>{error}</div>}
+          {(loadError || error) && <div role="alert" className={styles.alert}>{loadError || error}</div>}
 
           {generatedRecord && incomplete ? (
             // An incomplete COAEP is not shown as a table (a form full of "—" reads as finished): say what is missing.
@@ -194,9 +204,9 @@ const COAEPView = ({ tabs = null }) => {
                   })}
                 </tbody>
             </HeadBodyTable></div>
-          ) : (courses === null && !error) || (serverCoaep === undefined && courseCode) ? (
+          ) : (courses === null && !loadError) || (serverCoaep === undefined && courseCode) || (offeringId && docLoading) ? (
             <Loading label="Loading the plan…">{!offeringId && <div style={{ marginBottom: 10 }}><BarSkeleton /></div>}<TableSkeleton form rows={4} cols={[40, '250fr', '300fr', '260fr', '220fr']} rowHeight={64} /></Loading>
-          ) : courses !== null && courses.length === 0 ? (
+          ) : loadError ? null : courses !== null && courses.length === 0 ? (
             <EmptyState
               icon={<FileText size={22} strokeWidth={1.6} />}
               title="No course is assigned in your program yet"

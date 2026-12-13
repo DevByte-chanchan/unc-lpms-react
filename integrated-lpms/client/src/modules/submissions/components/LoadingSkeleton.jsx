@@ -93,6 +93,18 @@ export const BarSkeleton = ({ buttons = 2 }) => (
   </div>
 )
 
+// A thin bar for work that has no table or card shape to stand in for: saving a form, approving or returning a plan,
+// uploading and reading a file, making a PDF, sending an email. It replaces a spinning ring.
+// `label`: what is happening, said to screen readers. `inline`: a short bar that sits inside a button next to its text.
+// `width`: the bar's width (default: the full width, or 44px inline).
+export const ShimmerProgressBar = ({ label = 'Working…', inline = false, width, style }) => (
+  <span role="status" aria-live="polite" className={inline ? styles.progressInline : styles.progress}
+    style={{ width: width ?? (inline ? 44 : '100%'), ...style }}>
+    <span className={styles.srOnly}>{label}</span>
+    <span className={styles.progressFill} aria-hidden="true" />
+  </span>
+)
+
 // The whole screen while a page is loaded: the sidebar, the top bar and a title with a table, laid out like the real
 // ones, so opening a page shows its frame at once.
 export const PageSkeleton = () => (

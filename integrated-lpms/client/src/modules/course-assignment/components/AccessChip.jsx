@@ -23,6 +23,7 @@
 import React from 'react';
 import { Send } from 'react-feather';
 import Legend from './AccessLegend.jsx';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 export const ACCESS_STATES = {
   none:     { label: 'No account yet',          tone: { background: '#F3F4F6', color: '#374151' }, means: 'This person has no LPMS account. One is created, with a temporary password, when they are added with an email address.' },
@@ -100,7 +101,7 @@ export const accessAction = (access, { canCreate = true } = {}) => {
 export const inviteRowAction = (access, onInvite, busy, opts) => {
   const action = accessAction(access, opts);
   if (!action || !onInvite) return null;
-  return { key: 'invite', label: busy ? 'Sending…' : action.label, icon: <Send size={16} />, onClick: (row) => { if (!busy) onInvite(row, action.kind); } };
+  return { key: 'invite', label: busy ? 'Sending…' : action.label, icon: busy ? <ShimmerProgressBar inline width={20} label="Sending the account email" /> : <Send size={16} />, onClick: (row) => { if (!busy) onInvite(row, action.kind); } };
 };
 
 export default AccessChip;

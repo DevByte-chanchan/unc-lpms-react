@@ -33,11 +33,18 @@ const CoPoAlignment = ({ tabs = null }) => {
   const [error, setError] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploaded, setUploaded] = useState(null);
+  // The uploaded file's first read (CourseDocumentBar): until it answers, "No CO and PO alignment uploaded yet" is not known.
+  const [docLoading, setDocLoading] = useState(false);
 
   // The Current Term selector's term: the picker lists that term's offerings only.
   const termFilter = useTermFilter();
   useEffect(() => {
+    // Terms not answered yet: wait (the skeleton shows), so the list is not built for no term and then rebuilt.
+    if (!termFilter.periodsLoaded) return undefined;
     let live = true;
+    // A new term: the skeleton until that term's courses are in, not the previous term's list.
+    setOfferings(null);
+    setError('');
     fetchJson('/api/assignments?limit=500&includeOfferings=true')
       .then(response => {
         if (!live) return;
@@ -48,7 +55,7 @@ const CoPoAlignment = ({ tabs = null }) => {
       })
       .catch(err => { if (live) { setOfferings([]); setError(apiErrorMessage(err, 'Could not load your courses.')); } });
     return () => { live = false; };
-  }, [termFilter.year, termFilter.sem]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [termFilter.year, termFilter.sem, termFilter.periodsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!offeringId) return undefined;
@@ -95,7 +102,7 @@ const CoPoAlignment = ({ tabs = null }) => {
         <CoursePicker options={offerings || []} value={offeringId} onChange={setOfferingId} loading={offerings === null} />
       </div>
 
-      <CourseDocumentBar pcId={offeringId} kind="co-po" label="CO and PO alignment" onChange={setUploaded} />
+      <CourseDocumentBar pcId={offeringId} kind="co-po" label="CO and PO alignment" onChange={setUploaded} onLoadingChange={setDocLoading} />
 
       {error && <div role="alert" className={styles.alert}>{error}</div>}
 
@@ -118,7 +125,11 @@ const CoPoAlignment = ({ tabs = null }) => {
         <div className={pageStyles.contextBar}><span>No course is assigned in your program yet.</span></div>
       )}
 
-      {current && uploaded !== undefined && !sheet && (
+      {current && docLoading && (
+        <Loading label="Loading the CO and PO alignment…"><TableSkeleton form rows={4} cols={['1fr', 52, 52, 52, 52, 52, 52]} rowHeight={64} /></Loading>
+      )}
+
+      {current && !docLoading && !sheet && (
         <EmptyState icon={<FileText size={22} strokeWidth={1.6} />}
           title={uploaded ? 'The CO and PO alignment is uploaded as a PDF' : 'No CO and PO alignment uploaded yet'}
           hint={uploaded ? 'Open it with Export or View.' : 'It comes before the learning plan: upload it above (Template gives the layout).'} />

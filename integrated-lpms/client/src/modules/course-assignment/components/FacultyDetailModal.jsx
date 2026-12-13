@@ -15,6 +15,7 @@ import { User, X, Edit2 } from 'react-feather';
 import { FacultyAPI } from '../services/api.js';
 import styles from '../styles/FacultyDetailModal.module.sass';
 import { RecordMeta } from './RecordTimestamps.jsx';
+import { Bone, Loading } from './LoadingSkeleton.jsx';
 
 const statusClass = (status) => {
   const s = String(status || '').toLowerCase().replace(/\s+/g, '');
@@ -56,8 +57,9 @@ const FacultyDetailModal = ({ facultyId, onClose, fallback = null, onEdit, canEd
               <User size={56} color="#9CA3AF" />
             </div>
             <div>
-              <div className={styles.name}>{(data && data.name) || (loading ? 'Loading…' : 'Unknown')}</div>
-              <div className={styles.role} style={{ marginBottom: 8 }}>{(data && data.role) || ''}</div>
+              <div className={styles.name}>{(data && data.name) || (loading ? <Bone w={200} h={22} /> : 'Unknown')}</div>
+              <div className={styles.role} style={{ marginBottom: 8 }}>{(data && data.role) || (loading && !data ? <Bone w={120} h={13} style={{ marginTop: 6 }} /> : '')}</div>
+              {loading && !data && <Bone w={64} h={22} style={{ borderRadius: 9999 }} />}
               {data && data.status && (
                 <span className={styles.statusPill + ' ' + statusClass(data.status)} style={{ marginBottom: 0 }}>
                   {data.status}
@@ -71,7 +73,27 @@ const FacultyDetailModal = ({ facultyId, onClose, fallback = null, onEdit, canEd
         </div>
 
         {error && <div className={styles.error}>Could not load faculty profile: {error}</div>}
-        {!error && loading && !data && <div className={styles.loading}>Loading faculty profile…</div>}
+        {/* The profile's own layout (meta line, two sections of two fields) while it loads. */}
+        {!error && loading && !data && (
+          <Loading label="Loading faculty profile…">
+            <div className={styles.divider} aria-hidden="true">
+              <Bone w="55%" h={11} style={{ marginTop: -6, marginBottom: 20 }} />
+              {[0, 1].map((sec) => (
+                <React.Fragment key={sec}>
+                  <div className={styles.sectionLabel}><Bone w={150} h={13} /></div>
+                  <div className={styles.grid} style={{ marginBottom: 14 }}>
+                    {[0, 1].map((f) => (
+                      <div key={f} className={styles.field}>
+                        <div className={styles.fieldLabel}><Bone w={80} h={11} /></div>
+                        <div className={styles.fieldValue}><Bone w="75%" h={14} style={{ marginTop: 6 }} /></div>
+                      </div>
+                    ))}
+                  </div>
+                </React.Fragment>
+              ))}
+            </div>
+          </Loading>
+        )}
 
         {!error && data && (
           <div className={styles.divider}>

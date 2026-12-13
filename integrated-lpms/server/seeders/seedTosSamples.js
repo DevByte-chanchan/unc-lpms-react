@@ -487,7 +487,7 @@ async function seedTosSamples(transaction = null) {
     await db.FormSetting.bulkCreate([
       {
         form_key: 'tos',
-        doc_control_no: 'UNC-FM-VPAA-06',
+        doc_control_no: 'UNC-FM-VPAA-05',
         revision_no: '01',
         effectivity: 'June 2026',
         updated_by_name: 'Carlos Garcia',

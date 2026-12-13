@@ -14,6 +14,7 @@
 import React from 'react';
 import { FileText, ChevronDown, Clock } from 'react-feather';
 import PDFViewerModal from './PDFViewerModal.jsx';
+import { Bone, Loading } from './LoadingSkeleton.jsx';
 import { CurriculumDocumentsAPI } from '../services/api.js';
 import { useProgramOfStudy, shortEffectivity } from '../services/programOfStudy.js';
 
@@ -130,8 +131,18 @@ const linkStyle = { padding: 0, border: 'none', background: 'transparent', font:
 
 /** The header line on Course Offerings. `onUpload` points an empty state at the upload button. */
 export const ProgramOfStudyChip = ({ state, onView, onUpload }) => {
-  const { data, loading } = state;
-  if (loading && !data) return null;
+  const { data, loading, error, loaded } = state;
+  // Until the first read has answered, the chip's shape stands in its place: not "No Program of Study uploaded yet",
+  // and not nothing (the header below would jump when it appears). A refresh keeps the current chip.
+  if (!data && !error && (loading || !loaded)) {
+    return (
+      <Loading label="Loading the Program of Study">
+        <div aria-hidden="true" style={{ ...chipStyle, width: 'fit-content' }}>
+          <Bone w={13} h={13} round /><Bone w={110} h={12} /><Bone w={150} h={12} />
+        </div>
+      </Loading>
+    );
+  }
   const doc = data && data.active && data.active[0];
   if (!doc) {
     return (
@@ -171,10 +182,10 @@ export const ProgramOfStudyLink = ({ programId, courseCode, periodId, style }) =
   const onlyFile = has && !pdfsOf(state.data.active).length ? state.data.active[0] : null;
   return (
     <>
-      <button type="button" onClick={() => (onlyFile ? download(onlyFile) : setOpen(true))} disabled={!has}
-        title={has ? undefined : (state.loading ? 'Loading…' : 'No Program of Study uploaded yet')}
+      <button type="button" onClick={() => (onlyFile ? download(onlyFile) : setOpen(true))} disabled={!has} aria-busy={state.loading || undefined}
+        title={has || state.loading || !state.loaded ? undefined : 'No Program of Study uploaded yet'}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: 0, border: 'none', background: 'transparent', font: 'inherit', fontSize: 13, fontWeight: 600, color: has ? SLATE9 : SLATE5, textDecoration: has ? 'underline' : 'none', cursor: has ? 'pointer' : 'default', ...style }}>
-        <FileText size={14} /> {has ? (onlyFile ? 'Download Program of Study' : 'View Program of Study') : 'No Program of Study yet'}
+        <FileText size={14} /> {has ? (onlyFile ? 'Download Program of Study' : 'View Program of Study') : (state.loading || (!state.loaded && !state.error)) ? <Bone w={150} h={12} style={{ display: 'inline-block' }} /> : 'No Program of Study yet'}
       </button>
       {open && has && !onlyFile && <ProgramOfStudyViewer data={state.data} onClose={() => setOpen(false)} />}
     </>

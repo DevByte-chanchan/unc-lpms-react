@@ -10,6 +10,11 @@ const {
 } = require('../../services/tos/tosService');
 const { getAllowedCognitiveLevels } = require('../../utils/tos/bloomUtils');
 
+const VALID_BLOOM_LEVELS = new Set([
+  'Remembering', 'Understanding', 'Applying',
+  'Analyzing', 'Evaluating', 'Creating',
+]);
+
 function sortItemsByStoredOrder(rows) {
   return [...rows].sort((a, b) => {
     const getOrder = (row) => {
@@ -91,14 +96,22 @@ async function saveItems(req, res, next) {
 
   const items = Array.isArray(req.body) ? req.body : [];
 
-  // Pre-flight Bloom's & points validation (uses COAEP extracted Bloom's + 1 level below per ILO)
-  const periodOutcomes = await buildPeriodOutcomes(pcOfferingId, period);
+  // Pre-flight Bloom's, scope & points validation (uses COAEP extracted Bloom's + 1 level below per ILO)
+  const [periodOutcomes, scopeAttachments] = await Promise.all([
+    buildPeriodOutcomes(pcOfferingId, period),
+    db.TosIloAttachment.findAll({
+      where: { pc_offering_id: pcOfferingId, exam_period: period },
+      attributes: ['id'],
+      raw: true,
+    }),
+  ]);
   const allowedByIloId = new Map();
   for (const co of periodOutcomes) {
     for (const iloObj of (co.ilos || [])) {
       allowedByIloId.set(Number(iloObj.id), iloObj.allowedCognitiveLevels || getAllowedCognitiveLevels(iloObj));
     }
   }
+  const validAttIds = new Set(scopeAttachments.map((a) => Number(a.id)));
 
   for (const item of items) {
     if (item.points !== undefined && item.points !== null && item.points !== '') {
@@ -106,6 +119,19 @@ async function saveItems(req, res, next) {
       if (!Number.isInteger(pts) || pts < 0) {
         return res.status(400).json({ error: `Invalid points value: ${item.points}` });
       }
+    }
+    if (item.iloId !== undefined && item.iloId !== null && item.iloId !== '') {
+      if (!allowedByIloId.has(Number(item.iloId))) {
+        return res.status(400).json({ error: `ILO ${item.iloId} does not belong to this course offering or exam period` });
+      }
+    }
+    if (item.source !== 'builder' && item.attachmentId !== undefined && item.attachmentId !== null && item.attachmentId !== '') {
+      if (!validAttIds.has(Number(item.attachmentId))) {
+        return res.status(400).json({ error: `Attachment ${item.attachmentId} does not belong to this course offering or exam period` });
+      }
+    }
+    if (item.cognitiveLevel && !VALID_BLOOM_LEVELS.has(item.cognitiveLevel)) {
+      return res.status(400).json({ error: `Invalid cognitive level "${item.cognitiveLevel}"` });
     }
     const allowedLevels = (item.iloId && allowedByIloId.get(Number(item.iloId)))
       || (item.ilo ? getAllowedCognitiveLevels(item.ilo) : null);
@@ -142,8 +168,20 @@ async function saveItems(req, res, next) {
         seen.add(item.id);
         const existing = existingMap.get(item.id);
         if (!existing) {
-          await t.rollback();
-          return res.status(400).json({ error: `Assessment item ${item.id} does not belong to this scope` });
+          // If this ID exists under another offering/period, reject for scope security.
+          // If it no longer exists anywhere (stale deleted ID from a rapid concurrent autosave),
+          // drop the stale ID so it is cleanly re-created in this scope.
+          const foreignRow = await db.TosAssessmentItem.findByPk(item.id, {
+            attributes: ['id'],
+            transaction: t,
+          });
+          if (foreignRow) {
+            await t.rollback();
+            return res.status(400).json({ error: `Assessment item ${item.id} does not belong to this scope` });
+          }
+          item.clientId = item.clientId || String(item.id);
+          item.id = null;
+          continue;
         }
         if (item.iloId && existing.ilo_id && Number(existing.ilo_id) !== Number(item.iloId)) {
           const isOutputCriterion =

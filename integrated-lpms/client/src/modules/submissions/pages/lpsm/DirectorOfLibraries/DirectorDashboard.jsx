@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
 import EmptyState from '../../../components/EmptyState.jsx';
-import { Bone } from '../../../components/LoadingSkeleton.jsx';
+import { Bone, Loading } from '../../../components/LoadingSkeleton.jsx';
 import styles from '../../../styles/DirectorDashboard.module.sass';
 import { fetchJson, apiErrorMessage } from '../../../utils/api.js';
 import { loadLibrary, loadReferenceTypes } from '../../../utils/referenceStore.js';
@@ -52,6 +52,8 @@ const DirectorDashboard = () => {
     [health.noLink, 'no link'],
   ].filter(([count]) => count > 0);
 
+  // The two cards fetch on their own: both stay skeletons until both have answered, so they appear together.
+  const settling = waiting.loading || library.loading;
   const content = (
     <div className={styles.page}>
       <h1 className={titleClass}>Dashboard</h1>
@@ -59,9 +61,9 @@ const DirectorDashboard = () => {
       <section className={styles.card} aria-labelledby="waiting-title">
         <div className={styles.cardHead}>
           <h2 id="waiting-title">Waiting for your review</h2>
-          {!waiting.loading && !waiting.error && <span className={styles.count}>{plural(waiting.plans.length, 'plan')}</span>}
+          {!settling && !waiting.error && <span className={styles.count}>{plural(waiting.plans.length, 'plan')}</span>}
         </div>
-        {waiting.loading ? <Bone h={88} />
+        {settling ? <Loading label="Loading the plans waiting for you…"><Bone h={88} /></Loading>
           : waiting.error ? <p role="alert" className={styles.error}>{waiting.error}</p>
             : waiting.plans.length === 0 ? <EmptyState title="Nothing is waiting on you" hint="A plan appears here when an instructor submits it." />
               : (
@@ -86,7 +88,7 @@ const DirectorDashboard = () => {
           <h2 id="library-title">Reference Library</h2>
           <Link to="/role/director-of-libraries/reference-library" className={styles.more}>Open the library</Link>
         </div>
-        {library.loading ? <Bone h={88} />
+        {settling ? <Loading label="Loading the Reference Library…"><Bone h={88} /></Loading>
           : library.error ? <p role="alert" className={styles.error}>{library.error}</p>
             : (
               <div className={styles.libraryGrid}>

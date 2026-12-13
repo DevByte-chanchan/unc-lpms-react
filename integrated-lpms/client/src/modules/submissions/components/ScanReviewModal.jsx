@@ -7,6 +7,7 @@ import styles from '../styles/ScanReviewModal.module.sass'
 import { SOURCE_LABEL } from '../utils/scanSource.js'
 import PdfViewer from './PdfViewer.jsx'
 import { mergedAt, splitAt } from '../utils/scanReview.js'
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx'
 
 // "Scan · Check what was read": the scanned file on the left, what was read from it on the right, every value
 // editable. Nothing is saved until "Use these" (server: utils/documentScan.js reads; the course document's
@@ -170,6 +171,7 @@ const ScanReviewModal = ({ kind, file, result, onUse, onCancel, busy = false, er
             onClick={() => onUse({ cos: kind === 'coaep'
               ? cos.map(c => ({ ...c, ilos: c.ilos.map(i => ({ ...i, assessments: i.assessments.map(a => ({ name: a.name.trim() })).filter(a => a.name) })) }))
               : cos })}>
+            {busy && <ShimmerProgressBar inline width={28} label="Saving" />}
             {busy ? 'Saving…' : 'Use these'}
           </button>
         </div>

@@ -4,6 +4,7 @@ import {
     Copy, ArrowUp, ArrowDown, Upload, FileText, ExternalLink, X, Link2, ChevronDown, ChevronUp
 } from 'react-feather';
 import AutoResizeTextarea from './AutoResizeTextarea.jsx';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import {
     OBJECTIVE_ITEM_TYPES,
     WRITTEN_ITEM_TYPES,
@@ -234,7 +235,9 @@ const InlineFileAttach = ({
                             disabled={uploading}
                             onClick={() => inputRef.current?.click()}
                         >
-                            <Upload size={13} /> {uploading ? 'Uploading…' : 'Attach file'}
+                            {uploading
+                                ? <ShimmerProgressBar inline width={22} label="Uploading file…" />
+                                : <Upload size={13} />} {uploading ? 'Uploading…' : 'Attach file'}
                         </button>
                     )}
                 </div>
@@ -277,6 +280,8 @@ const AssessmentBuilder = ({
     const [uploadingKey, setUploadingKey] = useState('');
     const [chipDraftById, setChipDraftById] = useState({});
     const [distractorDraftById, setDistractorDraftById] = useState({});
+    const builderItemsRef = useRef(builderItems);
+    builderItemsRef.current = builderItems;
 
     const remainingPoints = Math.max(0, iloTargetPoints - allIloAllocated);
 
@@ -580,7 +585,11 @@ const AssessmentBuilder = ({
             nextDetails.holisticLevels = Array.isArray(curDetails.holisticLevels) ? curDetails.holisticLevels : [];
             nextDetails.answerGuide = curDetails.answerGuide || '';
             const curPts = Number(item.points) || 0;
-            if (curPts <= 1 && remainingPoints > 1) {
+            if (nextDetails.scoringMethod === 'analytic' && nextDetails.criteria.length > 0) {
+                onUpdateItem(item.id, 'points', String(sumRubricCriteriaPoints(nextDetails.criteria)));
+            } else if (nextDetails.scoringMethod === 'holistic' && nextDetails.holisticLevels.length > 0) {
+                onUpdateItem(item.id, 'points', String(Math.max(...nextDetails.holisticLevels.map(l => Number(l.points) || 0), 1)));
+            } else if (curPts <= 1 && remainingPoints > 1) {
                 onUpdateItem(item.id, 'points', String(Math.min(remainingPoints + curPts, 10)));
             }
             onUpdateItem(item.id, 'itemType', targetIsEssay ? 'essay' : 'non_objective_task');
@@ -831,7 +840,7 @@ const AssessmentBuilder = ({
                             </span>
                         ) : (
                             <label className={styles.ptsWrap} title="1 to 5 points max per objective question">
-                                <span className={styles.ptsUnitLabel}>{Number(item.points) === 1 ? 'Point:' : 'Points:'}</span>
+                                <span className={styles.ptsUnitLabel}>Points:</span>
                                 <input
                                     type="text"
                                     inputMode="numeric"
@@ -883,7 +892,7 @@ const AssessmentBuilder = ({
                         onChange={e => onUpdateItem(item.id, 'instruction', e.target.value)}
                         placeholder={
                             itemType === 'matching'
-                                ? 'Write a short stem or heading for this matching set…'
+                                ? 'Write instructions or a heading for this matching set…'
                                 : itemType === 'enumeration'
                                     ? 'e.g., List three core principles of human-computer interaction…'
                                     : 'Write your question here…'
@@ -893,18 +902,24 @@ const AssessmentBuilder = ({
                     {/* MULTIPLE CHOICE (2–6 variable choices) */}
                     {itemType === 'multiple_choice' && (
                         <div>
-                            <div className={styles.fieldHintRow}>
-                                <span className={styles.fieldHint}>Select a letter to set the answer key</span>
-                                {!readOnly && choices.length < 6 && (
-                                    <button
-                                        type="button"
-                                        className={styles.quietLinkBtn}
-                                        onClick={() => updateDetails(item, { choices: [...choices, ''] })}
-                                    >
-                                        <Plus size={12} /> Add choice
-                                    </button>
-                                )}
-                            </div>
+                            {(!details.answerKey || (!readOnly && choices.length < 6)) && (
+                                <div className={styles.fieldHintRow}>
+                                    {!details.answerKey ? (
+                                        <span className={styles.fieldHint}>Select a letter to set the answer key</span>
+                                    ) : (
+                                        <span />
+                                    )}
+                                    {!readOnly && choices.length < 6 && (
+                                        <button
+                                            type="button"
+                                            className={styles.quietLinkBtn}
+                                            onClick={() => updateDetails(item, { choices: [...choices, ''] })}
+                                        >
+                                            <Plus size={12} /> Add choice
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                             <div className={styles.choicesGrid}>
                                 {choices.map((ch, ci) => {
                                     const letter = LETTERS[ci];
@@ -978,9 +993,6 @@ const AssessmentBuilder = ({
                                         </button>
                                     ))}
                                 </div>
-                                {!details.answerKey && (
-                                    <span className={styles.answerHint}>Choose the answer key</span>
-                                )}
                                 <label className={styles.inlineToggleCheck}>
                                     <input
                                         type="checkbox"
@@ -988,7 +1000,14 @@ const AssessmentBuilder = ({
                                         checked={Boolean(details.tfModified)}
                                         onChange={e => {
                                             const nextMod = e.target.checked;
-                                            updateDetails(item, { tfModified: nextMod });
+                                            if (!nextMod) {
+                                                updateDetails(item, { tfModified: false, tfSplitPoints: false });
+                                                if (details.tfSplitPoints && Number(item.points) === 2) {
+                                                    onUpdateItem(item.id, 'points', '1');
+                                                }
+                                            } else {
+                                                updateDetails(item, { tfModified: true });
+                                            }
                                         }}
                                     />
                                     <span>Modified (student corrects False)</span>
@@ -1022,7 +1041,7 @@ const AssessmentBuilder = ({
                                                 }
                                             }}
                                         />
-                                        <span>1 + 1 pts</span>
+                                        <span>+1 pt for correction</span>
                                     </label>
                                 </div>
                             )}
@@ -1034,7 +1053,7 @@ const AssessmentBuilder = ({
                         <div className={styles.idAnswerBox}>
                             <div className={styles.fieldHintRow}>
                                 <span className={styles.answerLabel}>Accepted answers</span>
-                                <span className={styles.fieldHint}>Case-insensitive · Press Enter to add variants</span>
+                                <span className={styles.fieldHint}>Case-insensitive</span>
                             </div>
                             <div className={styles.chipsWrap}>
                                 {acceptedAnswers.map((ans, ai) => (
@@ -1091,7 +1110,7 @@ const AssessmentBuilder = ({
                     {itemType === 'matching' && (
                         <div className={styles.structuredBox}>
                             <div className={styles.matchingHead}>
-                                <span>Column A (Premise)</span>
+                                <span>Column A (Item)</span>
                                 <span>Column B (Match)</span>
                                 <span></span>
                             </div>
@@ -1554,11 +1573,27 @@ const AssessmentBuilder = ({
             const prevCriteria = criteria;
             const removed = criteria[ci];
             const next = criteria.filter((_, i) => i !== ci);
+            const targetItemId = item.id;
             commitCriteria(next);
             if (onUndoableAction) {
                 onUndoableAction(
                     `Removed criterion "${removed?.name || `#${ci + 1}`}"`,
-                    () => commitCriteria(prevCriteria)
+                    () => {
+                        const latestList = builderItemsRef.current || [];
+                        const latestItem = latestList.find(x => x.id === targetItemId);
+                        if (!latestItem) return;
+                        const total = sumRubricCriteriaPoints(prevCriteria);
+                        onUpdateItem(targetItemId, 'details', {
+                            ...(latestItem.details || {}),
+                            criteria: prevCriteria
+                        });
+                        onUpdateItem(targetItemId, 'points', String(total));
+                        latestList.forEach(other => {
+                            if (String(other.details?.rubricRef) === String(targetItemId)) {
+                                onUpdateItem(other.id, 'points', String(total));
+                            }
+                        });
+                    }
                 );
             }
         };
@@ -1578,11 +1613,6 @@ const AssessmentBuilder = ({
                 <div className={styles.itemCardHeader}>
                     <span className={styles.itemNumberWrap}>
                         <span className={styles.itemNumber}>Item {idx + 1}</span>
-                        {!directPtsEditable && (
-                            <span className={styles.ptsAutoPill} title={refTask ? 'Synced with shared rubric' : 'Auto-summed from rubric'}>
-                                {Number(item.points) || 0} {Number(item.points) === 1 ? 'point' : 'points'}
-                            </span>
-                        )}
                         {isAiItem && (
                             <span className={styles.aiItemBadge} title="Generated with AI — you can edit freely">
                                 <GeminiStar size={10} /> AI-assisted
@@ -1596,9 +1626,9 @@ const AssessmentBuilder = ({
                     </span>
 
                     <div className={styles.itemHeaderControls}>
-                        {directPtsEditable && (
+                        {directPtsEditable ? (
                             <label className={styles.ptsWrap}>
-                                <span className={styles.ptsUnitLabel}>{Number(item.points) === 1 ? 'Point:' : 'Points:'}</span>
+                                <span className={styles.ptsUnitLabel}>Points:</span>
                                 <input
                                     type="text"
                                     inputMode="numeric"
@@ -1610,6 +1640,10 @@ const AssessmentBuilder = ({
                                     placeholder="5"
                                 />
                             </label>
+                        ) : (
+                            <span className={styles.ptsAutoPill} title={refTask ? 'Synced with shared rubric' : 'Auto-summed from rubric'}>
+                                {Number(item.points) || 0} {Number(item.points) === 1 ? 'point' : 'points'}
+                            </span>
                         )}
 
                         <select
@@ -1659,7 +1693,7 @@ const AssessmentBuilder = ({
 
                                 <div className={styles.taskSubBlock}>
                                     <div className={styles.subBlockHeader}>
-                                        <span className={styles.subBlockLabel}>{isEssayCard ? 'Essay prompt' : 'Instructions'}</span>
+                                        <span className={styles.subBlockLabel}>Instructions</span>
                                         {!readOnly && !isEssayCard && (
                                             <div className={styles.miniSeg} role="group" aria-label="Instruction input mode">
                                                 <button
@@ -1716,7 +1750,7 @@ const AssessmentBuilder = ({
                                                 }
                                                 onUpdateItem(item.id, 'instruction', e.target.value);
                                             }}
-                                            placeholder={isEssayCard ? 'Write the essay prompt or question for students…' : 'Describe what students should do or submit…'}
+                                            placeholder={isEssayCard ? 'Write the essay question or instructions…' : 'Describe what students should do or submit…'}
                                         />
                                     )}
                                 </div>
@@ -1741,7 +1775,7 @@ const AssessmentBuilder = ({
                                         onClick={handleClearRubric}
                                         title="Grade by total points only without a rubric or answer guide"
                                     >
-                                        Remove rubric
+                                        {scoringMethod === 'points_guide' ? 'Remove answer guide' : 'Remove rubric'}
                                     </button>
                                 )}
                             </div>
@@ -2020,7 +2054,7 @@ const AssessmentBuilder = ({
                                                                         rows={2}
                                                                         readOnly={readOnly}
                                                                         value={lv.desc || ''}
-                                                                        placeholder="Describe criteria…"
+                                                                        placeholder="Describe performance for this level…"
                                                                         onChange={e => {
                                                                             const nextLevels = levels.map((l, idx2) => idx2 === li ? { ...l, desc: e.target.value } : l);
                                                                             const next = criteria.map((x, i) => i === ci ? { ...x, levels: nextLevels } : x);
@@ -2055,7 +2089,7 @@ const AssessmentBuilder = ({
                                                     className={styles.quietLinkBtn}
                                                     onClick={() => commitCriteria([...criteria, { name: '', description: '', points: 1, levels: normalizeCriteriaLevels([], scaleCount, scaleHeaders) }])}
                                                 >
-                                                    <Plus size={13} /> Add criterion
+                                                    <Plus size={13} /> Add Criterion
                                                 </button>
                                             ) : <span />}
 
@@ -2076,13 +2110,22 @@ const AssessmentBuilder = ({
                                                         <span className={styles.scalePickerLabel}>levels</span>
                                                     </div>
                                                 )}
-                                                <button
-                                                    type="button"
-                                                    className={styles.quietLinkBtn}
-                                                    onClick={() => setExpandedLevelsByTask(prev => ({ ...prev, [itemKey]: !prev[itemKey] }))}
-                                                >
-                                                    <Sliders size={12} /> {showMatrix ? 'Hide performance scale' : `Add performance scale (${scaleCount} levels · optional)`}
-                                                </button>
+                                                {(() => {
+                                                    const hasMatrixDesc = criteria.some(c =>
+                                                        Array.isArray(c.levels) && c.levels.some(lv => String(lv?.desc || '').trim())
+                                                    );
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            className={styles.quietLinkBtn}
+                                                            onClick={() => setExpandedLevelsByTask(prev => ({ ...prev, [itemKey]: !prev[itemKey] }))}
+                                                        >
+                                                            <Sliders size={12} /> {showMatrix
+                                                                ? 'Hide performance scale'
+                                                                : (hasMatrixDesc ? `Show performance scale (${scaleCount} levels)` : `Add performance scale (${scaleCount} levels · optional)`)}
+                                                        </button>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
                                     </div>
@@ -2132,7 +2175,7 @@ const AssessmentBuilder = ({
                                                     rows={1}
                                                     readOnly={readOnly}
                                                     value={lv.desc || ''}
-                                                    placeholder={lv.label ? `Describe ${lv.label.toLowerCase()} performance for the whole task…` : 'Describe performance for this level…'}
+                                                    placeholder={lv.label ? `Describe ${lv.label.toLowerCase()} performance for this item…` : 'Describe performance for this level…'}
                                                     onChange={e => {
                                                         const next = holisticLevels.map((x, i) => i === li ? { ...x, desc: e.target.value } : x);
                                                         commitHolistic(next);
@@ -2142,7 +2185,7 @@ const AssessmentBuilder = ({
                                         ))}
                                         {!readOnly && (
                                             <div className={styles.rubricFooter}>
-                                                <span className={styles.fieldHint}>Task points equal the highest level</span>
+                                                <span className={styles.fieldHint}>Item points equal the highest level</span>
                                                 <div className={styles.scalePicker} role="group" aria-label="Holistic scale levels">
                                                     <span className={styles.scalePickerLabel}>Scale:</span>
                                                     {[3, 4, 5].map(n => (

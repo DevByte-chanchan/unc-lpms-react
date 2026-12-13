@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
     ChevronRight, ChevronDown, ChevronUp, Download, Eye, Clock, RotateCcw,
@@ -13,6 +13,7 @@ import EmptyState from '../../submissions/components/EmptyState.jsx';
 import dt, { TwoLine, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import tos from '../styles/TosCourseList.module.sass';
 import { TosRowBadges } from './TosStatusBadges.jsx';
+import { Loading, SkeletonRows, TosCourseGridSkeleton, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 const formatDate = (dateString) => (dateString ? shortDate(dateString) : '-');
 
@@ -21,6 +22,236 @@ const EMPTY_ICON = {
     pending: <Clock size={22} strokeWidth={1.6} />,
     returned: <RotateCcw size={22} strokeWidth={1.6} />,
     approved: <CheckCircle size={22} strokeWidth={1.6} />,
+};
+
+const renderReviewCodeWithOverdue = (row, selectedStatus) => {
+    const dueLabel = row.deadline ? shortDate(row.deadline) : '';
+    const showInlineOverdue = selectedStatus !== 'approved' && row.isOverdue;
+    const showInlineLate = !showInlineOverdue && row.isSubmittedLate;
+    return (
+        <span className={styles.codeBadgeGroup}>
+            <span className={styles.cardCode}>{row.code}</span>
+            {showInlineOverdue && (
+                <span
+                    className={styles.inlineOverduePill}
+                    title={dueLabel ? `Due ${dueLabel}` : 'Past due date'}
+                >
+                    <AlertTriangle size={11} aria-hidden="true" />
+                    Overdue
+                </span>
+            )}
+            {showInlineLate && (
+                <span
+                    className={styles.inlineOverduePill}
+                    title={dueLabel ? `Submitted after due date (${dueLabel})` : 'Submitted late'}
+                >
+                    <AlertTriangle size={11} aria-hidden="true" />
+                    Submitted Late
+                </span>
+            )}
+        </span>
+    );
+};
+
+const ReviewDetailsPopup = ({ row, onClose }) => {
+    const popupRef = useRef(null);
+
+    useEffect(() => {
+        if (!row) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') onClose();
+        };
+        const onMouseDown = (e) => {
+            if (popupRef.current && !popupRef.current.contains(e.target)) {
+                onClose();
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        document.addEventListener('mousedown', onMouseDown);
+        return () => {
+            document.removeEventListener('keydown', onKeyDown);
+            document.removeEventListener('mousedown', onMouseDown);
+        };
+    }, [row, onClose]);
+
+    if (!row) return null;
+    return (
+        <div ref={popupRef} role="dialog" aria-label="Submission review details" style={{
+            position: 'fixed',
+            right: 20,
+            top: 80,
+            width: 340,
+            background: '#fff',
+            border: '1px solid #ddd',
+            borderRadius: 6,
+            boxShadow: '0 6px 18px rgba(0,0,0,0.12)',
+            zIndex: 1200,
+            padding: 12
+        }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <strong>View details</strong>
+                <button type="button" onClick={onClose} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }} aria-label="Close details">
+                    <XCircle size={18} />
+                </button>
+            </div>
+
+            <div style={{ fontSize: 13, marginBottom: 4 }}>
+                {row.instructor && (
+                    <div style={{ color: '#666', marginBottom: 8 }}>
+                        <strong>Instructor:</strong> {row.instructor}
+                    </div>
+                )}
+                <div style={{ color: '#666', marginBottom: 8 }}>
+                    <strong>Submitted:</strong> {formatDate(row.dateSubmitted)}
+                </div>
+                {row.deadline && (
+                    <div style={{ color: '#666', marginBottom: 8 }}>
+                        <strong>Due date:</strong> {formatDate(row.deadline)}
+                    </div>
+                )}
+                {(row.status === 'approved' || row.status === 'returned') && (
+                    <div style={{ marginBottom: 10, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
+                        <div style={{ fontWeight: 600 }}>Review Status</div>
+                        <div style={{ fontSize: 13, color: '#333' }}>
+                            {row.status === 'approved' && <div>Approved: {formatDate(row.dateStatus || row.dateSubmitted)}</div>}
+                            {row.status === 'returned' && (
+                                <>
+                                    <div>Returned: {formatDate(row.dateStatus || row.dateSubmitted)}</div>
+                                    <div>
+                                        {row.openComments > 0
+                                            ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
+                                            : 'All comments resolved'}
+                                        {row.returnCount >= 2 ? ` · Return ${row.returnCount}` : ''}
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                )}
+                {row.nteIssuedAt && (
+                    <div style={{ color: '#666' }}>
+                        <strong>Notice to Explain:</strong> Issued {formatDate(row.nteIssuedAt)}
+                        {row.nteIssuedByName ? ` by ${row.nteIssuedByName}` : ''}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
+const TosReviewCard = ({
+    row,
+    isDraftTab,
+    selectedStatus,
+    dateLabel,
+    rowDateValue,
+    reviewerRoleLabel,
+    actionLabel,
+    link,
+    exportingRowId,
+    exportLabel,
+    onExport
+}) => {
+    const [expanded, setExpanded] = useState(false);
+    const showCardBadges = selectedStatus === 'returned'
+        || (selectedStatus === 'pending' && row.returnCount >= 1)
+        || Boolean(row.nteIssuedAt)
+        || (isDraftTab && !row.isOverdue);
+
+    return (
+        <div className={styles.gridCard}>
+            <div className={styles.cardMain}>
+                <div className={styles.cardHeader}>
+                    {renderReviewCodeWithOverdue(row, selectedStatus)}
+                    <span className={styles.cardDate} title={`${dateLabel}: ${formatDate(rowDateValue)}`}>
+                        {formatDate(rowDateValue)}
+                    </span>
+                </div>
+                <div className={tos.cardTopGroup}>
+                    <div className={`${styles.cardTitle} ${tos.cardTitleTight}`} title={row.name}>{row.name}</div>
+                    {row.instructor && <div className={tos.cardMeta}>{row.instructor}</div>}
+                    {showCardBadges && (
+                        <div className={tos.cardBadges}>
+                            <TosRowBadges row={row} selectedStatus={selectedStatus} long includeOverdue={false} includeLate={false} />
+                        </div>
+                    )}
+                </div>
+                <div className={styles.cardFooter}>
+                    <div className={styles.cardActionsGroup}>
+                        {!isDraftTab && (
+                            <Link className={styles.gridActionBtn} to={link.to} state={link.state}>
+                                {actionLabel} <ChevronRight size={16} />
+                            </Link>
+                        )}
+                        {selectedStatus === 'approved' && (
+                            <button type="button" className={styles.gridExportBtn} title="Export Table of Specifications"
+                                disabled={Boolean(exportingRowId)} onClick={() => onExport(row)}>
+                                {exportLabel}
+                                {exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code)
+                                    ? <ShimmerProgressBar inline width={22} label="Preparing Table of Specifications…" />
+                                    : <Download size={14} />}
+                            </button>
+                        )}
+                    </div>
+                    {!isDraftTab && (
+                        <button
+                            type="button"
+                            className={styles.toggleDetailsBtn}
+                            onClick={() => setExpanded((v) => !v)}
+                            title={expanded ? 'Hide details' : 'Show details'}
+                            aria-expanded={expanded}
+                        >
+                            {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {!isDraftTab && expanded && (
+                <div className={styles.cardDetails}>
+                    <div className={styles.detailsContent}>
+                        <div className={styles.detailRow}>
+                            <span style={{ fontWeight: 400 }}>Submitted</span>
+                            <span>{formatDate(row.dateSubmitted)}</span>
+                        </div>
+                        {row.deadline && (
+                            <div className={styles.detailRow}>
+                                <span style={{ fontWeight: 400 }}>Due Date</span>
+                                <span>{formatDate(row.deadline)}</span>
+                            </div>
+                        )}
+                        {(row.status === 'approved' || row.status === 'returned') && (
+                            <div className={styles.detailRowApprover}>
+                                <div className={styles.approverTitle}>{reviewerRoleLabel}</div>
+                                <div className={styles.approverDates}>
+                                    {row.status === 'approved' && <div>Approved: {formatDate(row.dateStatus || row.dateSubmitted)}</div>}
+                                    {row.status === 'returned' && (
+                                        <>
+                                            <div>Returned: {formatDate(row.dateStatus || row.dateSubmitted)}</div>
+                                            <div>
+                                                {row.openComments > 0
+                                                    ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
+                                                    : 'All comments resolved'}
+                                                {row.returnCount >= 2 ? ` · Return ${row.returnCount}` : ''}
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                        {row.nteIssuedAt && (
+                            <div className={styles.detailRowApprover}>
+                                <div className={styles.approverTitle}>Notice to Explain</div>
+                                <div className={styles.approverDates}>
+                                    <div>Issued: {formatDate(row.nteIssuedAt)}{row.nteIssuedByName ? ` by ${row.nteIssuedByName}` : ''}</div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
 };
 
 /**
@@ -55,6 +286,10 @@ export default function TosReviewListView({
     const openPopup = (row) => setPopup({ open: true, row });
     const closePopup = () => setPopup({ open: false, row: null });
 
+    useEffect(() => {
+        setPopup({ open: false, row: null });
+    }, [selectedStatus, examType, schoolYear, semester]);
+
     const isDraftTab = selectedStatus === 'draft';
     const dateHeader = isDraftTab
         ? 'DUE DATE'
@@ -75,41 +310,12 @@ export default function TosReviewListView({
         return selectedStatus === 'pending' ? row.dateSubmitted : row.dateStatus;
     };
     const reviewerRoleLabel = reviewRole === 'dean' ? 'Dean' : 'Program Head';
-    const actionLabel = (row) => (row.status === 'pending' ? 'Review' : row.status === 'returned' ? 'View Remarks' : 'View');
+    const actionLabel = (row) => (row.status === 'pending' ? 'Review' : row.status === 'returned' ? 'View Comments' : 'View');
     const exportLabel = (row) => (exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code) ? 'Exporting…' : 'Export');
     const tosLink = (row) => ({
         to: `/${reviewRole}/tos/${row.pcOfferingId}?period=${encodeURIComponent(examType)}`,
         state: { pcOfferingId: row.pcOfferingId, courseCode: row.code, tosStatus: row.status, courseName: row.name, examType, schoolYear: row.schoolYear || schoolYear, semester: row.semester || semester, role: reviewRole },
     });
-
-    const renderCourseCodeWithOverdue = (row) => {
-        const dueLabel = row.deadline ? shortDate(row.deadline) : '';
-        const showInlineOverdue = selectedStatus !== 'approved' && row.isOverdue;
-        const showInlineLate = !showInlineOverdue && row.isSubmittedLate;
-        return (
-            <span className={styles.codeBadgeGroup}>
-                <span className={styles.cardCode}>{row.code}</span>
-                {showInlineOverdue && (
-                    <span
-                        className={styles.inlineOverduePill}
-                        title={dueLabel ? `Due ${dueLabel}` : 'Past due date'}
-                    >
-                        <AlertTriangle size={11} aria-hidden="true" />
-                        Overdue
-                    </span>
-                )}
-                {showInlineLate && (
-                    <span
-                        className={styles.inlineOverduePill}
-                        title={dueLabel ? `Submitted after due date (${dueLabel})` : 'Submitted late'}
-                    >
-                        <AlertTriangle size={11} aria-hidden="true" />
-                        Submitted Late
-                    </span>
-                )}
-            </span>
-        );
-    };
 
     const rowActions = (row) => {
         const link = tosLink(row);
@@ -124,184 +330,15 @@ export default function TosReviewListView({
                 {selectedStatus === 'approved' && (
                     <button type="button" className={`${dt.btn} ${dt.btnSolid}`} title="Export Table of Specifications"
                         disabled={Boolean(exportingRowId)} onClick={() => onExport(row)}>
-                        <Download size={14} aria-hidden="true" /> {exportLabel(row)}
+                        {exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code)
+                            ? <ShimmerProgressBar inline width={22} label="Preparing Table of Specifications…" />
+                            : <Download size={14} aria-hidden="true" />} {exportLabel(row)}
                     </button>
                 )}
                 {!isDraftTab && (
                     <button type="button" onClick={() => openPopup(row)} className={styles.info} title="View details" aria-label="View approval details">
                         <HelpCircle opacity={0.8} size={16} />
                     </button>
-                )}
-            </div>
-        );
-    };
-
-    const ReviewDetailsPopup = ({ row, onClose }) => {
-        if (!row) return null;
-        return (
-            <div style={{
-                position: 'fixed',
-                right: 20,
-                top: 80,
-                width: 340,
-                background: '#fff',
-                border: '1px solid #ddd',
-                borderRadius: 6,
-                boxShadow: '0 6px 18px rgba(0,0,0,0.12)',
-                zIndex: 1200,
-                padding: 12
-            }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <strong>View details</strong>
-                    <button type="button" onClick={onClose} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4 }} aria-label="Close details">
-                        <XCircle size={18} />
-                    </button>
-                </div>
-
-                <div style={{ fontSize: 13, marginBottom: 4 }}>
-                    {row.instructor && (
-                        <div style={{ color: '#666', marginBottom: 8 }}>
-                            <strong>Instructor:</strong> {row.instructor}
-                        </div>
-                    )}
-                    <div style={{ color: '#666', marginBottom: 8 }}>
-                        <strong>Submitted:</strong> {formatDate(row.dateSubmitted)}
-                    </div>
-                    {row.deadline && (
-                        <div style={{ color: '#666', marginBottom: 8 }}>
-                            <strong>Due date:</strong> {formatDate(row.deadline)}
-                        </div>
-                    )}
-                    <div style={{ marginBottom: 10, paddingBottom: 8, borderBottom: '1px solid #f0f0f0' }}>
-                        <div style={{ fontWeight: 600 }}>{reviewerRoleLabel}</div>
-                        <div style={{ fontSize: 13, color: '#333' }}>
-                            {row.status === 'approved' && <div>Approved: {formatDate(row.dateStatus || row.dateSubmitted)}</div>}
-                            {row.status === 'returned' && (
-                                <>
-                                    <div>Returned: {formatDate(row.dateStatus || row.dateSubmitted)}</div>
-                                    <div>
-                                        {row.openComments > 0
-                                            ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
-                                            : 'All comments resolved'}
-                                        {row.returnCount >= 2 ? ` · Return ${row.returnCount}` : ''}
-                                    </div>
-                                </>
-                            )}
-                            {row.status === 'pending' && (
-                                <div className={styles.pendingText}>
-                                    {row.returnCount >= 1 ? `Resubmitted (${row.returnCount} prior ${row.returnCount === 1 ? 'return' : 'returns'}) · Pending review` : 'Pending review'}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                    {row.nteIssuedAt && (
-                        <div style={{ color: '#666' }}>
-                            <strong>Notice to Explain:</strong> Issued {formatDate(row.nteIssuedAt)}
-                            {row.nteIssuedByName ? ` by ${row.nteIssuedByName}` : ''}
-                        </div>
-                    )}
-                </div>
-            </div>
-        );
-    };
-
-    const TosReviewCard = ({ row }) => {
-        const [expanded, setExpanded] = useState(false);
-        const link = tosLink(row);
-        const showCardBadges = selectedStatus === 'returned'
-            || (selectedStatus === 'pending' && row.returnCount >= 1)
-            || Boolean(row.nteIssuedAt)
-            || (isDraftTab && !row.isOverdue);
-
-        return (
-            <div className={styles.gridCard}>
-                <div className={styles.cardMain}>
-                    <div className={styles.cardHeader}>
-                        {renderCourseCodeWithOverdue(row)}
-                        <span className={styles.cardDate} title={`${dateLabel}: ${formatDate(rowDate(row))}`}>
-                            {formatDate(rowDate(row))}
-                        </span>
-                    </div>
-                    <div className={styles.cardTitle} title={row.name}>{row.name}</div>
-                    {row.instructor && <div className={tos.cardMeta}>{row.instructor}</div>}
-                    {showCardBadges && (
-                        <div className={tos.cardBadges}>
-                            <TosRowBadges row={row} selectedStatus={selectedStatus} long includeOverdue={false} includeLate={false} />
-                        </div>
-                    )}
-                    <div className={styles.cardFooter}>
-                        <div className={styles.cardActionsGroup}>
-                            {!isDraftTab && (
-                                <Link className={styles.gridActionBtn} to={link.to} state={link.state}>
-                                    {actionLabel(row)} <ChevronRight size={16} />
-                                </Link>
-                            )}
-                            {selectedStatus === 'approved' && (
-                                <button type="button" className={styles.gridExportBtn} title="Export Table of Specifications"
-                                    disabled={Boolean(exportingRowId)} onClick={() => onExport(row)}>
-                                    {exportLabel(row)} <Download size={14} />
-                                </button>
-                            )}
-                        </div>
-                        {!isDraftTab && (
-                            <button
-                                type="button"
-                                className={styles.toggleDetailsBtn}
-                                onClick={() => setExpanded((v) => !v)}
-                                title={expanded ? 'Hide details' : 'Show details'}
-                                aria-expanded={expanded}
-                            >
-                                {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                {!isDraftTab && expanded && (
-                    <div className={styles.cardDetails}>
-                        <div className={styles.detailsContent}>
-                            <div className={styles.detailRow}>
-                                <span style={{ fontWeight: 400 }}>Submitted</span>
-                                <span>{formatDate(row.dateSubmitted)}</span>
-                            </div>
-                            {row.deadline && (
-                                <div className={styles.detailRow}>
-                                    <span style={{ fontWeight: 400 }}>Due Date</span>
-                                    <span>{formatDate(row.deadline)}</span>
-                                </div>
-                            )}
-                            <div className={styles.detailRowApprover}>
-                                <div className={styles.approverTitle}>{reviewerRoleLabel}</div>
-                                <div className={styles.approverDates}>
-                                    {row.status === 'approved' && <div>Approved: {formatDate(row.dateStatus || row.dateSubmitted)}</div>}
-                                    {row.status === 'returned' && (
-                                        <>
-                                            <div>Returned: {formatDate(row.dateStatus || row.dateSubmitted)}</div>
-                                            <div>
-                                                {row.openComments > 0
-                                                    ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}`
-                                                    : 'All comments resolved'}
-                                                {row.returnCount >= 2 ? ` · Return ${row.returnCount}` : ''}
-                                            </div>
-                                        </>
-                                    )}
-                                    {row.status === 'pending' && (
-                                        <div className={styles.pendingText}>
-                                            {row.returnCount >= 1 ? 'Resubmitted · Pending review' : 'Pending review'}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                            {row.nteIssuedAt && (
-                                <div className={styles.detailRowApprover}>
-                                    <div className={styles.approverTitle}>Notice to Explain</div>
-                                    <div className={styles.approverDates}>
-                                        <div>Issued: {formatDate(row.nteIssuedAt)}{row.nteIssuedByName ? ` by ${row.nteIssuedByName}` : ''}</div>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
                 )}
             </div>
         );
@@ -351,23 +388,37 @@ export default function TosReviewListView({
             />
 
             <div className={styles.workspaceBody}>
-                {loading && <div style={{ padding: '0 10px', color: '#666' }}>Loading...</div>}
-
-                {!loading && viewMode === 'cards' && (
-                    isEmpty
-                        ? <table><tbody>{emptyRow(1)}</tbody></table>
-                        : (
-                            <div className={styles.gridContainer}>
-                                {filteredCourses.map((row, index) => (
-                                    <TosReviewCard key={row.pcOfferingId || index} row={row} />
-                                ))}
-                            </div>
-                        )
+                {viewMode === 'cards' && (
+                    loading ? (
+                        <TosCourseGridSkeleton count={6} className={styles.gridContainer} showInstructor label="Loading tables of specifications…" />
+                    ) : isEmpty ? (
+                        <table><tbody>{emptyRow(1)}</tbody></table>
+                    ) : (
+                        <div className={styles.gridContainer}>
+                            {filteredCourses.map((row, index) => (
+                                <TosReviewCard
+                                    key={row.pcOfferingId || index}
+                                    row={row}
+                                    isDraftTab={isDraftTab}
+                                    selectedStatus={selectedStatus}
+                                    dateLabel={dateLabel}
+                                    rowDateValue={rowDate(row)}
+                                    reviewerRoleLabel={reviewerRoleLabel}
+                                    actionLabel={actionLabel(row)}
+                                    link={tosLink(row)}
+                                    exportingRowId={exportingRowId}
+                                    exportLabel={exportLabel(row)}
+                                    onExport={onExport}
+                                />
+                            ))}
+                        </div>
+                    )
                 )}
 
-                {!loading && viewMode === 'list' && (
+                {viewMode === 'list' && (
                     <TableScrollRegion label={title} minWidth={0} className={`${styles['table-container']} ${dt.card}`}>
-                        <table ref={fit} className={dt.table}>
+                        {loading && <Loading label="Loading tables of specifications…" />}
+                        <table ref={fit} className={dt.table} aria-busy={loading || undefined}>
                             <thead>
                             <tr>
                                 <th className={dt.cDate}>{dateHeader}</th>
@@ -377,23 +428,30 @@ export default function TosReviewListView({
                             </tr>
                             </thead>
                             <tbody>
-                            {!isEmpty && filteredCourses.map((row, index) => (
+                            {loading && (
+                                <SkeletonRows
+                                    rows={5}
+                                    cols={['text', 'two', 'text', 'actions']}
+                                    classes={[dt.cDate, dt.cMain, dt.cPerson, dt.cActions]}
+                                />
+                            )}
+                            {!loading && !isEmpty && filteredCourses.map((row, index) => (
                                 <tr key={row.pcOfferingId || index}>
                                     <td className={dt.cDate}>{formatDate(rowDate(row))}</td>
                                     <td className={dt.cMain} title={`${row.code} — ${row.name}`}>
-                                        <TwoLine primary={renderCourseCodeWithOverdue(row)} secondary={row.name} />
+                                        <TwoLine primary={renderReviewCodeWithOverdue(row, selectedStatus)} secondary={row.name} />
                                     </td>
                                     <td className={dt.cPerson} title={row.instructor || ''}>{row.instructor || '—'}</td>
                                     <td className={dt.cActions}>{rowActions(row)}</td>
                                 </tr>
                             ))}
-                            {isEmpty && emptyRow(4)}
+                            {!loading && isEmpty && emptyRow(4)}
                             </tbody>
                         </table>
                     </TableScrollRegion>
                 )}
 
-                {popup.open && <ReviewDetailsPopup row={popup.row} onClose={closePopup} />}
+                {popup.open && <ReviewDetailsPopup row={popup.row} reviewerRoleLabel={reviewerRoleLabel} onClose={closePopup} />}
             </div>
         </div>
     );

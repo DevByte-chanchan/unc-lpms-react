@@ -16,6 +16,7 @@ import React from 'react';
 import { X, Save } from 'react-feather';
 import styles from '../styles/AddRecordModal.module.sass';
 import SearchableSelect from './SearchableSelect.jsx';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 const AddRecordModal = ({ title, fields, initial, onSubmit, onClose }) => {
   const [values, setValues] = React.useState(() => {
@@ -116,6 +117,7 @@ const AddRecordModal = ({ title, fields, initial, onSubmit, onClose }) => {
                   return next;
                 })}
                 options={f.options || []}
+                loading={!!f.loading}
                 placeholder={f.placeholder || 'Search…'}
               />
             ) : f.type === 'select' ? (
@@ -129,6 +131,7 @@ const AddRecordModal = ({ title, fields, initial, onSubmit, onClose }) => {
                   return next;
                 })}
                 options={f.options || []}
+                loading={!!f.loading}
                 placeholder={f.placeholder || (f.required ? 'Select ' + f.label + '…' : '— Select —')}
               />
             ) : f.type === 'textarea' ? (
@@ -168,7 +171,7 @@ const AddRecordModal = ({ title, fields, initial, onSubmit, onClose }) => {
             style={{ height: 40, padding: '0 18px', borderRadius: 6, fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6,
               border: 'none', background: saving ? '#E5E7EB' : '#18191A', color: saving ? '#9CA3AF' : '#FFFFFF',
               cursor: saving ? 'not-allowed' : 'pointer', boxShadow: saving ? 'none' : '0 1px 2px rgba(24,25,26,0.25)' }}>
-            <Save size={16} /> {saving ? 'Saving…' : 'Save'}
+            {saving ? <ShimmerProgressBar inline width={28} label="Saving the record" /> : <Save size={16} />} {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
       </div>

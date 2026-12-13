@@ -4,20 +4,16 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronRight, ChevronDown, ChevronUp, Edit, Lock, AlertTriangle, Download } from 'react-feather';
 import DashPanelHeader from './DashPanelHeader.jsx';
 import { MiniCardGridSkeleton } from './LoadingSkeleton.jsx';
+import { ShimmerProgressBar } from '../../tos-composition/components/LoadingSkeleton.jsx';
 import styles from '../styles/Dashboard.module.sass';
 import { useCurrentUser } from '../services/currentUser.jsx';
 import { fetchCourses as fetchTosCourses } from '../../tos-composition/services/api.js';
 import DocumentViewerModal from '../../tos-composition/components/DocumentViewerModal.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../../tos-composition/utils/exportTos.js';
 import { shortDate } from '../../../shared/table/DataTable.jsx';
-import { isDeadlineOverdue, toManilaDay } from '../../../shared/deadlines.js';
+import { isTosOverdue, toManilaDay } from '../../../shared/deadlines.js';
 
-const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    const d = new Date(dateString);
-    if (isNaN(d.getTime())) return '-';
-    return d.toISOString().split('T')[0];
-};
+const formatDate = (dateString) => toManilaDay(dateString) || '-';
 
 const MiniTosCard = ({ row, onOpen, onExport, exportingId }) => {
     const [expanded, setExpanded] = useState(false);
@@ -75,7 +71,7 @@ const MiniTosCard = ({ row, onOpen, onExport, exportingId }) => {
                                 className={styles.miniActionBtn}
                                 onClick={() => onOpen(row)}
                             >
-                                Update <Edit size={13} />
+                                Revise <Edit size={13} />
                             </button>
                         ) : (
                             <button
@@ -98,7 +94,9 @@ const MiniTosCard = ({ row, onOpen, onExport, exportingId }) => {
                                 }}
                             >
                                 {exportingId === row.pcOfferingId ? 'Exporting…' : 'Export'}
-                                <Download size={12} />
+                                {exportingId === row.pcOfferingId
+                                    ? <ShimmerProgressBar inline width={20} label="Preparing Table of Specifications…" />
+                                    : <Download size={12} />}
                             </button>
                         )}
                     </div>
@@ -170,7 +168,9 @@ const MiniAssignedTOS = () => {
     const [tosRows, setTosRows] = useState([]);
     const [loading, setLoading] = useState(true);
     const [docFile, setDocFile] = useState(null);
+    const [pendingDoc, setPendingDoc] = useState(null);
     const [exportingId, setExportingId] = useState(null);
+    const buildRef = useRef(0);
     const docFileRef = useRef(null);
     docFileRef.current = docFile;
 
@@ -179,10 +179,16 @@ const MiniAssignedTOS = () => {
     const closeDoc = () => {
         setDocFile((f) => { revokeExportFiles(f); return null; });
     };
+    const cancelPending = () => {
+        buildRef.current += 1;
+        setPendingDoc(null);
+    };
 
     const handleExport = async (row) => {
         if (exportingId !== null) return;
+        const build = ++buildRef.current;
         setExportingId(row.pcOfferingId);
+        setPendingDoc({ title: [row.code, row.name].filter(Boolean).join(' — ') });
         try {
             const tos = row.midtermTos;
             const file = await buildTosExportFiles({
@@ -199,11 +205,13 @@ const MiniAssignedTOS = () => {
                 submittedAt: tos?.submittedAt,
                 approvedAt: tos?.approvedAt,
             });
-            setDocFile(file);
+            if (build === buildRef.current) setDocFile(file);
+            else revokeExportFiles(file);
         } catch (err) {
             console.error('Failed to export TOS:', err);
         } finally {
             setExportingId(null);
+            setPendingDoc(null);
         }
     };
 
@@ -250,7 +258,8 @@ const MiniAssignedTOS = () => {
                     : (c.dateAssigned || c.updatedAt);
         const deadline = c.midtermDeadline || tos?.deadline || null;
         const deadlineDate = toManilaDay(deadline);
-        const isOverdue = isDeadlineOverdue(deadline, status);
+        const overdueAt = c.midtermOverdueAt || tos?.overdueAt || c.midtermExamDate || tos?.examDate;
+        const isOverdue = !locked && isTosOverdue(overdueAt, status.toLowerCase());
         return {
             ...c,
             status,
@@ -294,6 +303,7 @@ const MiniAssignedTOS = () => {
                 examType: 'Midterm',
                 schoolYear: row.schoolYear,
                 semester: row.semester,
+                isPastTerm: isPastYear,
                 role: 'instructor',
             },
         });
@@ -330,15 +340,24 @@ const MiniAssignedTOS = () => {
                     </div>
                 ) : (
                     <div className={styles.emptyState}>
-                        No {currentTab?.label || selectedStatus} table of specifications found for {selectedYear} - {Number(selectedYear) + 1} ({selectedSem}).
+                        No {(currentTab?.label || selectedStatus).toLowerCase()} TOS found for {selectedYear} - {Number(selectedYear) + 1} ({selectedSem}).
                     </div>
                 )}
             </div>
+            {pendingDoc && !docFile && (
+                <DocumentViewerModal
+                    loading
+                    file={pendingDoc}
+                    kind="Table of Specifications"
+                    onClose={cancelPending}
+                />
+            )}
             {docFile && (
                 <DocumentViewerModal
                     file={docFile}
                     kind="Table of Specifications"
                     onClose={closeDoc}
+                    progressBar
                 />
             )}
         </section>

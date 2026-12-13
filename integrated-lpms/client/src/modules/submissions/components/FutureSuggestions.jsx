@@ -4,6 +4,8 @@ import { X } from 'lucide-react'
 import { fetchJson, apiErrorMessage } from '../utils/api.js'
 import useDialogFocus from '../utils/useDialogFocus.js'
 import styles from '../styles/DueDateDialog.module.sass'
+import { Loading } from './LoadingSkeleton.jsx'
+import { NoteCardsSkeleton } from './SectionSkeleton.jsx'
 
 // "Future Suggestions": the Industry Consultant's suggestions on this plan and the versions it came from
 // (GET /api/comments/suggestions/:pcId). The consultant suggests on approved plans; the instructor applies the
@@ -21,6 +23,8 @@ const FutureSuggestions = ({ pcId, onClose }) => {
 
   useEffect(() => {
     let live = true
+    // Another plan: its skeleton again until its suggestions are in, not the last plan's list or "No suggestions yet".
+    setItems(null); setError('')
     fetchJson(`/api/comments/suggestions/${pcId}`)
       .then(res => { if (live) setItems(res?.suggestions || []) })
       .catch(err => { if (live) { setItems([]); setError(apiErrorMessage(err, 'The suggestions could not be loaded.')) } })
@@ -52,7 +56,7 @@ const FutureSuggestions = ({ pcId, onClose }) => {
               Reviewed and signed by {signoffs.map(s => `${s.name} (${new Date(s.signedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })})`).join(', ')}.
             </div>
           )}
-          {items === null && <div className={styles.hint}>Loading…</div>}
+          {items === null && <Loading label="Loading suggestions…"><NoteCardsSkeleton /></Loading>}
           {items?.length === 0 && !error && <div className={styles.hint}>No suggestions yet.</div>}
           {error && <div role="alert" className={styles.error}>{error}</div>}
           {(items || []).map(s => (

@@ -7,6 +7,32 @@ import styles from '../../../styles/ViewReference.module.scss';
 import { loadReference, loadReferenceTypes } from '../../../utils/referenceStore.js';
 import { typeLabel } from '../../../utils/referenceCatalog.js';
 import { titleClass } from '../../../../../shared/PageTitle.jsx';
+import { Loading, Bone } from '../../../components/LoadingSkeleton.jsx';
+
+// The details page while the reference loads: the same title and label / value rows, with bones for the values.
+const DetailsSkeleton = () => (
+  <Loading label="Loading the reference…">
+    <div className={styles.container}>
+      <div className={styles.header}><h1 className={titleClass}>Reference Details</h1></div>
+      <div className={styles.detailGrid} aria-hidden="true">
+        {[['TITLE'], ['AUTHORS'], ['REFERENCE TYPE', 'PUBLICATION YEAR'], ['PUBLISHER'], ['STATUS', 'COPIES IN THE LIBRARY']].map((labels, i) => (
+          labels.length === 1 ? (
+            <div key={i} className={styles.detailRow}>
+              <span className={styles.detailLabel}>{labels[0]}</span>
+              <Bone w={i === 0 ? '70%' : '45%'} h={16} />
+            </div>
+          ) : (
+            <div key={i} className={styles.detailRow2col}>
+              {labels.map(label => (
+                <div key={label}><span className={styles.detailLabel}>{label}</span><Bone w="50%" h={16} /></div>
+              ))}
+            </div>
+          )
+        ))}
+      </div>
+    </div>
+  </Loading>
+);
 
 
 const ViewReference = () => {
@@ -20,7 +46,8 @@ const ViewReference = () => {
     loadReferenceTypes()
       .then(() => loadReference(id))
       .then(found => { if (live) { setRef(found); setState(found ? 'ready' : 'missing'); } })
-      .catch(() => { if (live) setState('missing'); });
+      // A failed request is not "not found": say it could not be loaded.
+      .catch(err => { if (live) setState(err && err.status === 404 ? 'missing' : 'error'); });
     return () => { live = false; };
   }, [id]);
 
@@ -28,7 +55,9 @@ const ViewReference = () => {
     return (
       <SkeletonA
         header={<HeaderA role="Director of Libraries" />}
-        content={<div style={{ background: 'white', height: '100%' }}>{state === 'loading' ? 'Loading…' : 'Reference not found.'}</div>}
+        content={state === 'loading'
+          ? <DetailsSkeleton />
+          : <div style={{ background: 'white', height: '100%' }} role={state === 'error' ? 'alert' : undefined}>{state === 'error' ? 'The reference could not be loaded. Reload the page to try again.' : 'Reference not found.'}</div>}
       />
     );
   }

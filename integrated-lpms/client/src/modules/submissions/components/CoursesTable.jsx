@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import PeriodSelector from '../../../shared/PeriodSelector.jsx';
 import { useTermFilter } from '../../../shared/period.jsx';
 import { offeringPath } from '../utils/offeringKey.js'
-import Spinner from './Spinner.jsx';
+import { Loading, CardGridSkeleton, SkeletonRows, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import Select from './Select.jsx';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
 import TermBar from '../../../shared/TermBar.jsx';
 import Reveal from './Reveal.jsx';
-import { ChevronRight, Pencil as Edit, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, FileText, Clock, RotateCcw, CircleCheck as CheckCircle, List, LayoutGrid as Grid, ChevronDown, Search, Eye } from 'lucide-react';
+import { ChevronRight, Pencil as Edit, CircleX as XCircle, CircleQuestionMark as HelpCircle, Download, FileText, Clock, RotateCcw, CircleCheck as CheckCircle, TriangleAlert as AlertTriangle, List, LayoutGrid as Grid, ChevronDown, Search, Eye } from 'lucide-react';
 import EmptyState from './EmptyState.jsx';
 import { fetchJson, apiErrorMessage } from "../utils/api.js";
 import { revisionLabel } from '../utils/offeringLabels.js';
@@ -61,7 +61,10 @@ const CoursesTable = () => {
     });
 
     const [assignments, setAssignments] = useState([]);
-    const [loading, setLoading] = useState(false);
+    // true from the first render: the list is fetched on mount, so the empty state must not flash first.
+    const [loading, setLoading] = useState(true);
+    // The list could not be loaded: an error, not "nothing here yet".
+    const [loadError, setLoadError] = useState('');
     const [popup, setPopup] = useState({ open: false, data: null });
     const [sort, setSort] = useState({ sortKey: 'date_assigned', sortDir: 'desc' });
     // One of the two list tables shows at a time; both use this.
@@ -82,7 +85,10 @@ const CoursesTable = () => {
     }, [selectedYear, currentYear, urlStatus]);
 
     const loadAssignments = useCallback(async () => {
+        // Terms not answered yet: keep the skeleton (the year and semester above are only a fallback until then).
+        if (!termFilter.periodsLoaded) return;
         setLoading(true);
+        setLoadError('');
         try {
             const url = `/api/assignments?year=${selectedYear}&semester=${encodeURIComponent(selectedSem)}`;
             const data = await fetchJson(url);
@@ -91,10 +97,11 @@ const CoursesTable = () => {
         } catch (err) {
             console.error("Error loading assignments architecture:", err);
             setAssignments([]);
+            setLoadError(apiErrorMessage(err, 'Your learning plans could not be loaded.'));
         } finally {
             setLoading(false);
         }
-    }, [selectedYear, selectedSem]);
+    }, [selectedYear, selectedSem, termFilter.periodsLoaded]);
 
     // Fetch data whenever Year or Semester changes
     useEffect(() => {
@@ -238,6 +245,7 @@ const CoursesTable = () => {
     };
 
     const emptyRow = (colSpan) => {
+        if (loadError) return <EmptyState colSpan={colSpan} icon={<AlertTriangle size={22} strokeWidth={1.6} />} title="Could not load your learning plans" hint={loadError} />;
         const meta = EMPTY_BY_STATUS[selectedStatus] || EMPTY_BY_STATUS.DRAFT;
         return <EmptyState colSpan={colSpan} icon={meta.icon} title={meta.title} hint={meta.hint} />;
     };
@@ -279,7 +287,7 @@ const CoursesTable = () => {
                                     onClick={() => !exporting && handleExport(row)}
                                 >
                                     Export
-                                    <Download size={14} />
+                                    {exporting ? <ShimmerProgressBar inline width={24} label="Exporting the learning plan" /> : <Download size={14} />}
                                 </button>
                             )}
                             {isApproved && (
@@ -291,6 +299,7 @@ const CoursesTable = () => {
                                     onClick={() => !startingId && startRevision(row)}
                                 >
                                     Revise
+                                    {startingId === getOfferingID(row) && <ShimmerProgressBar inline width={24} label="Starting a revision" />}
                                 </button>
                             )}
                         </div>
@@ -397,7 +406,7 @@ const CoursesTable = () => {
 
             {layoutMode === 'grid' && (
                 loading
-                    ? <Spinner label="Loading course offerings…" />
+                    ? <Loading label="Loading course offerings…"><CardGridSkeleton count={6} className={styles.gridContainer} /></Loading>
                     : filteredRows.length === 0
                         ? <table><tbody>{emptyRow(1)}</tbody></table>
                         : (
@@ -413,10 +422,18 @@ const CoursesTable = () => {
                 minWidth={0}
                 className={`${styles['table-container']} ${dt.card}`}
             >
-                {loading && <Spinner label="Loading course offerings…" />}
+                {/* While loading: the real header, with placeholder rows shaped like the real ones. */}
+                {loading && <Loading label="Loading course offerings…">
+                    <table className={dt.table}>
+                        <thead><tr>{columns.map(column => <SortableTh key={column.key} col={column} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={() => {}} />)}</tr></thead>
+                        <tbody><SkeletonRows rows={5}
+                            cols={selectedStatus === 'APPROVED' ? ['text', 'two', 'text', 'actions'] : ['text', 'two', 'actions']}
+                            classes={selectedStatus === 'APPROVED' ? [dt.cDate, dt.cMain, dt.cDate, dt.cActions] : [dt.cDate, dt.cMain, dt.cActions]} /></tbody>
+                    </table>
+                </Loading>}
 
                 {/* DRAFT and APPROVED TABLE.
-                    `!loading` matters: without it the spinner and an empty
+                    `!loading` matters: without it the skeleton and an empty
                     table are on screen together, which says two different
                     things at once. */}
                 {!loading && (selectedStatus === 'DRAFT' || selectedStatus === 'APPROVED') &&
@@ -456,7 +473,7 @@ const CoursesTable = () => {
                                             <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={exporting}
                                                 onClick={() => !exporting && handleExport(row)}
                                             >
-                                                <Download size={14} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export'}
+                                                {exporting ? <ShimmerProgressBar inline width={28} label="Exporting the learning plan" /> : <Download size={14} aria-hidden="true" />} {exporting ? 'Exporting…' : 'Export'}
                                             </button>
                                         }
 
@@ -468,6 +485,7 @@ const CoursesTable = () => {
                                             <button type="button" className={`${dt.btn} ${dt.btnOutline}`} disabled={Boolean(startingId)}
                                                 onClick={() => !startingId && startRevision(row)}
                                             >
+                                                {startingId === getOfferingID(row) && <ShimmerProgressBar inline width={28} label="Starting a revision" />}
                                                 {startingId === getOfferingID(row) ? 'Starting…' : 'Start revision'}
                                             </button>
                                         }

@@ -55,6 +55,8 @@ const inferYearLevel = (code = '', explicit = '') => {
   return 'SECOND YEAR';
 };
 
+const stripBloomTag = (raw) => String(raw || '').replace(/^\s*\[[^\]]+\]\s*/, '').trim();
+
 const htmlUrl = (html) => URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
 
 export async function buildTosExportFiles({
@@ -179,8 +181,10 @@ export async function buildTosExportFiles({
 
   const normalizedOutcomes = (liveOutcomes || []).map((co) => ({
     ...co,
+    description: stripBloomTag(co.description),
     ilos: (co.ilos || []).map((ilo) => ({
       ...ilo,
+      description: stripBloomTag(ilo.description),
       points: ilo.points !== undefined && ilo.points !== null && ilo.points !== '' ? ilo.points : ilo.items,
     })),
   }));
@@ -226,7 +230,7 @@ export async function buildTosExportFiles({
 
   return {
     title: `TOS ${code} — ${activeExamPeriod}`,
-    kicker: 'Table of Specification · Approved',
+    kicker: 'Table of Specifications · Approved',
     course_id: code,
     course_name: name,
     period_label: [finalTos.yearLevel, finalTos.periodLabel].filter(Boolean).join(' — '),

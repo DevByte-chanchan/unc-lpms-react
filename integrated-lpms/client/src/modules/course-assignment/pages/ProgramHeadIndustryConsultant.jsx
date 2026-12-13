@@ -1,5 +1,7 @@
 import React from "react";
 import { ShowingCount } from '../../../shared/table/DataTable.jsx';
+import { Bone, Loading } from '../components/LoadingSkeleton.jsx';
+import useTermList, { ListError, StaleListNotice } from '../components/useTermList.jsx';
 import ReactDOM from "react-dom";
 import SkeletonA from "../layouts/SkeletonA.jsx";
 import HeaderA from "../components/HeaderA.jsx";
@@ -79,6 +81,18 @@ const yearLevelNum = (yearLvl) => {
   if (s.includes('fourth') || s.includes('4th') || s.trim() === '4') return 4;
   return null;
 };
+
+// The course picker while this term's courses are loading: the search box and a few course chips.
+const CoursePickerSkeleton = () => (
+  <Loading label="Loading the courses…">
+    <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0' }}>
+      <Bone h={36} style={{ borderRadius: 8 }} />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {[92, 120, 104, 136, 88, 112].map((w, i) => <Bone key={i} w={w} h={28} style={{ borderRadius: 9999 }} />)}
+      </div>
+    </div>
+  </Loading>
+);
 
 const CourseTagPicker = ({ courses, value, onChange, excludedByCode }) => {
   const [query, setQuery] = React.useState('');
@@ -340,8 +354,12 @@ const ProgramHeadIndustryConsultant = () => {
   // while this is set — the commit only happens on "Confirm & Import".
   const [pendingFile, setPendingFile]   = React.useState(null);
   const [searchQuery, setSearchQuery]   = React.useState('');
-  const [consultants, setConsultants]   = React.useState([]);
+  // This term's consultants: skeleton until the terms AND this list have answered; refetches keep the rows on screen.
+  const consultantList = useTermList(periodId, (id) => ConsultantsAPI.list(id));
+  const consultants = consultantList.rows;
   const [courses, setCourses]           = React.useState([]);
+  // Which term's courses have answered: the picker shows a skeleton, not "No courses in this period yet", until then.
+  const [coursesFor, setCoursesFor]     = React.useState(null);
   const [facultyOptions, setFacultyOptions] = React.useState([]); // Name dropdown: { value: name, label: name, sub: role }
   const fileInputRef = React.useRef(null);
 
@@ -361,20 +379,24 @@ const ProgramHeadIndustryConsultant = () => {
         // Only update when the catalog actually changed (archived courses are
         // already excluded server-side), so polling never causes flicker.
         setCourses((prev) => (sameCourseList(prev, next) ? prev : next));
+        setCoursesFor(periodId);
       })
-      .catch(() => setCourses([]));
+      .catch(() => { setCourses([]); setCoursesFor(periodId); });
   }, [periodId, currentPeriod]);
+  const coursesLoading = !!periodId && coursesFor !== periodId;
 
   // Bumped on every successful upload so the Undo button re-reads its batch.
   const [uploadCount, setUploadCount]         = React.useState(0);
 
+  // The consultant list loads itself (useTermList); this refetches it and the course picker, and resolves when the
+  // list has answered.
+  const reloadConsultants = consultantList.refresh;
   const refresh = React.useCallback(() => {
-    if (!periodId) { setConsultants([]); setCourses([]); return; }
-    ConsultantsAPI.list(periodId).then((rows) => setConsultants(Array.isArray(rows) ? rows : [])).catch(() => setConsultants([]));
     refetchCourses();
-  }, [periodId, refetchCourses]);
+    return reloadConsultants();
+  }, [reloadConsultants, refetchCourses]);
 
-  React.useEffect(() => { refresh(); }, [refresh]);
+  React.useEffect(() => { refetchCourses(); }, [refetchCourses]);
 
   // Faculty for the consultant Name dropdown — the same list the Dean manages
   // (period-scoped). Each option shows the faculty's role. Sorted, de-duplicated.
@@ -423,6 +445,8 @@ const ProgramHeadIndustryConsultant = () => {
   }, [refetchCourses]);
 
   const showTable = consultants.length > 0;
+  const listLoading = consultantList.loading;
+  const listError = consultantList.error;
 
   // Drop whatever is in the picker, so re-opening it never shows a stale file
   // name from a run the user already abandoned.
@@ -675,6 +699,13 @@ const ProgramHeadIndustryConsultant = () => {
       )}
 
       {/* Filter bar — search, left-aligned above the table. */}
+      {listLoading && (
+        <div aria-hidden="true" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <Bone w={360} h={40} style={{ borderRadius: 9999 }} />
+          <Bone w={110} h={12} />
+        </div>
+      )}
+      {showTable && listError && <StaleListNotice what="the consultants" onRetry={refresh} />}
       {showTable && (
         <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div className={syllabusStyles['section-select']} style={{ display: 'flex', alignItems: 'center', padding: '6px 12px', height: 40, borderRadius: 9999, background: 'transparent', border: '1px solid #D1D5DB', flex: '0 1 360px', minWidth: 220, maxWidth: 420 }}>
@@ -685,8 +716,9 @@ const ProgramHeadIndustryConsultant = () => {
         </div>
       )}
 
-      {showTable && (
+      {(showTable || listLoading) && (
         <ConsultantsTable
+          loading={listLoading}
           consultants={renderedConsultants}
           hideDepartment={true}
           onAssign={(row) => { const full = visibleConsultants.find((c) => c.id === row.id); if (full) { setEditFromView(false); setEditingConsultant(full); } }}
@@ -698,7 +730,9 @@ const ProgramHeadIndustryConsultant = () => {
         />
       )}
 
-      {!showTable && (
+      {!showTable && !listLoading && listError && <ListError what="the consultants" error={listError} onRetry={refresh} />}
+
+      {!showTable && !listLoading && !listError && (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <div style={{ width: 92, height: 92, borderRadius: 12, background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Clipboard size={40} color="#9CA3AF" />
@@ -730,7 +764,8 @@ const ProgramHeadIndustryConsultant = () => {
             { key: 'assigned_course_codes', label: 'Assigned Course Offering',
               // Same grouped / searchable / year-filtered picker as the Manage modal.
               render: ({ value, onChange }) => (
-                courses.length === 0
+                coursesLoading ? <CoursePickerSkeleton />
+                : courses.length === 0
                   ? <div style={{ fontSize: 13, color: '#6B7280', padding: '8px 12px', border: '1px solid #D1D5DB', borderRadius: 6 }}>No courses in this period yet.</div>
                   : <CourseTagPicker courses={courses} value={Array.isArray(value) ? value : []} onChange={onChange} excludedByCode={takenByOther} />
               ) },
@@ -769,7 +804,8 @@ const ProgramHeadIndustryConsultant = () => {
             { key: 'name', label: 'Name', required: true, type: 'searchable-select', options: facultyOptions, placeholder: 'Search faculty…' },
             { key: 'assigned_course_codes', label: 'Assigned Course Offering', type: 'checkboxes',
               render: ({ value, onChange }) => (
-                courses.length === 0
+                coursesLoading ? <CoursePickerSkeleton />
+                : courses.length === 0
                   ? <div style={{ fontSize: 13, color: '#6B7280', padding: '8px 12px', border: '1px solid #D1D5DB', borderRadius: 6 }}>No courses in this period yet.</div>
                   : <CourseTagPicker courses={courses} value={value} onChange={onChange} excludedByCode={takenByOther} />
               ) },
@@ -876,7 +912,7 @@ const ProgramHeadIndustryConsultant = () => {
                   Unavailable consultants cannot be assigned to courses.
                 </div>
               )}
-              {courses.length === 0 ? (
+              {coursesLoading ? <CoursePickerSkeleton /> : courses.length === 0 ? (
                 <div style={{ fontSize: 13, color: '#6B7280', padding: '8px 12px', border: '1px solid #D1D5DB', borderRadius: 6 }}>
                   No courses in this period yet.
                 </div>

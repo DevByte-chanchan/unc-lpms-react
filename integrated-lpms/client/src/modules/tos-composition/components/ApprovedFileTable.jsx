@@ -11,7 +11,8 @@
  *   rows     the department's approved TOS (one per course and exam period)
  *   programs the department's program codes, for the Program filter
  *   onView   open a row in the in-app viewer (the OVPAA has no TOS export)
- *   busyId   the row whose document is being prepared: its View button says "Opening…"
+ *   busyId   the row whose document is being prepared: its View button says "Opening…" with a progress bar
+ *   loading  the rows are still loading: card or row skeletons in the real grid / under the real header
  */
 import React from 'react';
 import { Eye, FileText, Layers, List, LayoutGrid as Grid, ChevronRight, ChevronDown } from 'lucide-react';
@@ -22,6 +23,7 @@ import TableScrollRegion from '../../submissions/components/TableScrollRegion.js
 import EmptyState from '../../submissions/components/EmptyState.jsx';
 import { sortRows } from '../../submissions/utils/tableSort.js';
 import Reveal from '../../submissions/components/Reveal.jsx';
+import { Loading, CardGridSkeleton, SkeletonRows, ShimmerProgressBar } from '../../submissions/components/LoadingSkeleton.jsx';
 
 // The card of the grid view: the same card as an approved learning plan (submissions ApprovalCard).
 const TosCard = ({ row, onView, busy }) => {
@@ -40,7 +42,7 @@ const TosCard = ({ row, onView, busy }) => {
         <div className={styles.cardFooter}>
           <div className={styles.cardActionsGroup}>
             <button type="button" className={styles.gridActionBtn} disabled={busy} onClick={() => onView(row)}>
-              {busy ? 'Opening…' : 'View'} <ChevronRight size={16} />
+              {busy ? 'Opening…' : 'View'} {busy ? <ShimmerProgressBar inline width={24} label="Opening the Table of Specifications" /> : <ChevronRight size={16} />}
             </button>
           </div>
           <button type="button" className={styles.toggleDetailsBtn} onClick={() => setExpanded(!expanded)}
@@ -80,7 +82,7 @@ const matches = (query, row) => {
     .some((v) => String(v).toLowerCase().includes(q));
 };
 
-const ApprovedFileTable = ({ rows, programs, onView, busyId = null }) => {
+const ApprovedFileTable = ({ rows, programs, onView, busyId = null, loading = false }) => {
   const [query, setQuery] = React.useState('');
   const [program, setProgram] = React.useState('');
   const [sort, setSort] = React.useState({ sortKey: 'approved_date', sortDir: 'desc' });
@@ -147,7 +149,9 @@ const ApprovedFileTable = ({ rows, programs, onView, busyId = null }) => {
         </div>
       </div>
 
-      {layoutMode === 'grid' && (sorted.length === 0
+      {layoutMode === 'grid' && (loading
+        ? <Loading label="Loading approved TOS…"><CardGridSkeleton count={6} className={styles.gridContainer} /></Loading>
+        : sorted.length === 0
         ? <table><tbody>{empty}</tbody></table>
         : (
           <div className={styles.gridContainer}>
@@ -156,7 +160,8 @@ const ApprovedFileTable = ({ rows, programs, onView, busyId = null }) => {
         ))}
 
       {layoutMode === 'list' && <TableScrollRegion label="Approved TOS" minWidth={0} className={`${styles['table-container']} ${styles.approvalRegion} ${dt.card}`}>
-        <table ref={fit} className={`${styles.truncate} ${dt.table}`}>
+        {loading && <Loading label="Loading approved TOS…" />}
+        <table ref={fit} className={`${styles.truncate} ${dt.table}`} aria-busy={loading || undefined}>
           <thead>
             <tr>
               {COLUMNS.map((col) => (
@@ -165,7 +170,9 @@ const ApprovedFileTable = ({ rows, programs, onView, busyId = null }) => {
             </tr>
           </thead>
           <tbody>
-            {sorted.map((r) => (
+            {/* While loading: placeholder rows under the real header, in the real columns. */}
+            {loading && <SkeletonRows rows={5} cols={['text', 'two', 'text', 'text', 'actions']} classes={COLUMNS.map((col) => col.className)} />}
+            {!loading && sorted.map((r) => (
               <tr key={r.id}>
                 <td className={dt.cDate}>{shortDate(r.date_assigned)}</td>
                 {/* `title` is not decoration: the cell clips, so it is the only way to read a long name in full. */}
@@ -181,13 +188,15 @@ const ApprovedFileTable = ({ rows, programs, onView, busyId = null }) => {
                   <div className={dt.rowActions}>
                     <button type="button" className={`${dt.btn} ${dt.btnOutline}`} style={{ borderRadius: 20 }}
                       disabled={busyId === r.id} onClick={() => onView(r)}>
-                      <Eye size={14} aria-hidden="true" /> {busyId === r.id ? 'Opening…' : 'View'}
+                      {busyId === r.id
+                        ? <ShimmerProgressBar inline width={24} label="Opening the Table of Specifications" />
+                        : <Eye size={14} aria-hidden="true" />} {busyId === r.id ? 'Opening…' : 'View'}
                     </button>
                   </div>
                 </td>
               </tr>
             ))}
-            {sorted.length === 0 && empty}
+            {!loading && sorted.length === 0 && empty}
           </tbody>
         </table>
       </TableScrollRegion>}

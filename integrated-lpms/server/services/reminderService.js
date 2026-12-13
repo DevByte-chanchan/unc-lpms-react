@@ -203,8 +203,8 @@ const claim = async (subject, kind, day) => {
 const notify = (recipientUserId, recipientRole, type, title, message, link, offeringId = null, academicPeriodId = null) =>
   createNotification({ recipientUserId, recipientRole, type, title, message, link, offeringId, academicPeriodId, actorRole: 'SYSTEM' });
 const mailOn = () => currentMode() !== 'off';
-const email = (to, courseCode, text) => sendMail({
-  to, subject: `LPMS reminder: ${courseCode}`, text: `${courseCode} - ${text}.\n\nOpen LPMS and submit it from your assigned learning plans.`,
+const email = (to, courseCode, text, areaLabel = 'assigned learning plans') => sendMail({
+  to, subject: `LPMS reminder: ${courseCode}`, text: `${courseCode} - ${text}.\n\nOpen LPMS and submit it from your ${areaLabel}.`,
 });
 
 // Every plan with its people, stage, academic period calendar, and term deadline (the newest assignment of each offering).
@@ -515,7 +515,7 @@ const runReminders = async ({ now = new Date(), env = process.env, log = () => {
               termLabel: p.termLabel,
             });
             await notify(p.instructorId, 'Instructor', 'reminder', notice.title, notice.message, tosLink, p.offeringId, p.academicPeriodId);
-            if (mailOn() && p.instructorEmail) await email(p.instructorEmail, p.courseCode, notice.emailText);
+            if (mailOn() && p.instructorEmail) await email(p.instructorEmail, p.courseCode, notice.emailText, 'assigned tables of specifications');
             result.tosTwoWeeksAheadNotices += 1;
           }
         } else if (win.sendSubmissionDueUnsubmitted) {
@@ -528,7 +528,7 @@ const runReminders = async ({ now = new Date(), env = process.env, log = () => {
               termLabel: p.termLabel,
             });
             await notify(p.instructorId, 'Instructor', 'reminder', notice.title, notice.message, tosLink, p.offeringId, p.academicPeriodId);
-            if (mailOn() && p.instructorEmail) await email(p.instructorEmail, p.courseCode, notice.emailText);
+            if (mailOn() && p.instructorEmail) await email(p.instructorEmail, p.courseCode, notice.emailText, 'assigned tables of specifications');
             result.tosSubmissionDueNotices += 1;
           }
         }
@@ -548,8 +548,8 @@ const startReminders = ({ env = process.env, log = console.log } = {}) => {
     running = true;
     try {
       const r = await runReminders({ env, log });
-      const total = r.twoWeeksAheadNotices + r.submissionDueNotices + r.startNotices + r.sent + r.returned + r.digests + r.referenceDigests + r.deanEscalations + r.approverReminders;
-      if (total) log(`[reminders] ${r.day}: 2wk ${r.twoWeeksAheadNotices}, due-unsubmitted ${r.submissionDueNotices}, start ${r.startNotices}, due ${r.sent}, returned ${r.returned}, digests ${r.digests}, references ${r.referenceDigests}, Dean escalations ${r.deanEscalations}, approvers ${r.approverReminders}.`);
+      const total = r.twoWeeksAheadNotices + r.submissionDueNotices + r.tosTwoWeeksAheadNotices + r.tosSubmissionDueNotices + r.startNotices + r.sent + r.returned + r.digests + r.referenceDigests + r.deanEscalations + r.approverReminders;
+      if (total) log(`[reminders] ${r.day}: 2wk ${r.twoWeeksAheadNotices}, due-unsubmitted ${r.submissionDueNotices}, tos-2wk ${r.tosTwoWeeksAheadNotices}, tos-due ${r.tosSubmissionDueNotices}, start ${r.startNotices}, due ${r.sent}, returned ${r.returned}, digests ${r.digests}, references ${r.referenceDigests}, Dean escalations ${r.deanEscalations}, approvers ${r.approverReminders}.`);
     } catch (err) {
       console.error(`[reminders] did not run: ${err.message}`);
     } finally {
