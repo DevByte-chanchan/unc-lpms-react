@@ -12,6 +12,7 @@ import DocumentViewerModal from './DocumentViewerModal.jsx';
 import { TosRowBadges, LockedNote } from './TosStatusBadges.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
 import { isTosOverdue } from '../../../shared/deadlines.js';
+import { Loading, SkeletonRows, TosCourseGridSkeleton, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 const formatDate = (dateString) => (dateString ? shortDate(dateString) : '-');
 
@@ -186,7 +187,9 @@ const TosCourseCard = ({
                             <button type="button" className={styles.gridExportBtn} title="Export Table of Specifications"
                                 disabled={Boolean(exportingRowId)} onClick={() => onExport(row)}>
                                 {exportLabel}
-                                <Download size={14} />
+                                {exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code)
+                                    ? <ShimmerProgressBar inline width={22} label="Preparing Table of Specifications…" />
+                                    : <Download size={14} />}
                             </button>
                         )}
                     </div>
@@ -263,14 +266,20 @@ const TOSCoursesTable = () => {
     const location = useLocation();
     const [errorMsg, setErrorMsg] = useState(null);
     const [docFile, setDocFile] = useState(null);
+    const [pendingDoc, setPendingDoc] = useState(null);
     const [exportingRowId, setExportingRowId] = useState(null);
     const [popup, setPopup] = useState({ open: false, row: null });
+    const buildRef = React.useRef(0);
     const docFileRef = React.useRef(null);
     docFileRef.current = docFile;
     useEffect(() => () => { revokeExportFiles(docFileRef.current); }, []);
 
     const closeDoc = React.useCallback(() => {
         setDocFile((f) => { revokeExportFiles(f); return null; });
+    }, []);
+    const cancelPending = React.useCallback(() => {
+        buildRef.current += 1;
+        setPendingDoc(null);
     }, []);
 
     const appliedNavUpdateRef = React.useRef(false);
@@ -396,7 +405,9 @@ const TOSCoursesTable = () => {
         const code = row ? row.code : rowOrCode;
         const name = row ? row.name : courseName;
         if (exportingRowId) return;
+        const build = ++buildRef.current;
         setExportingRowId(row?.pcOfferingId || code || 'export');
+        setPendingDoc({ title: [code, name].filter(Boolean).join(' — ') });
         try {
             const file = await buildTosExportFiles({
                 row,
@@ -412,11 +423,13 @@ const TOSCoursesTable = () => {
                 submittedAt: row?.dateSubmitted,
                 approvedAt: row?.dateStatus,
             });
-            setDocFile(file);
+            if (build === buildRef.current) setDocFile(file);
+            else revokeExportFiles(file);
         } catch (err) {
             console.error('Failed to export TOS:', err);
         } finally {
             setExportingRowId(null);
+            setPendingDoc(null);
         }
     };
 
@@ -464,7 +477,9 @@ const TOSCoursesTable = () => {
                 {selectedStatus === 'approved' && (
                     <button type="button" className={`${dt.btn} ${dt.btnSolid}`} title="Export Table of Specifications"
                         disabled={Boolean(exportingRowId)} onClick={() => handleExportDemoPdf(row)}>
-                        <Download size={14} aria-hidden="true" /> {exportLabel(row)}
+                        {exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code)
+                            ? <ShimmerProgressBar inline width={22} label="Preparing Table of Specifications…" />
+                            : <Download size={14} aria-hidden="true" />} {exportLabel(row)}
                     </button>
                 )}
                 {nonDraft && (
@@ -517,11 +532,10 @@ const TOSCoursesTable = () => {
             />
 
             <div className={styles.workspaceBody}>
-            {loading && <div style={{ padding: '0 10px', color: '#666' }}>Loading...</div>}
-
-            {!loading && viewMode === 'list' && (
+            {viewMode === 'list' && (
                 <div className={`${styles['table-container']} ${dt.card}`}>
-                    <table ref={fit} className={dt.table}>
+                    {loading && <Loading label="Loading assigned tables of specifications…" />}
+                    <table ref={fit} className={dt.table} aria-busy={loading || undefined}>
                         <thead>
                         <tr>
                             <th className={dt.cDate}>{nonDraft ? 'DATE SUBMITTED' : 'DATE ASSIGNED'}</th>
@@ -533,7 +547,26 @@ const TOSCoursesTable = () => {
                         </tr>
                         </thead>
                         <tbody>
-                        {!errorMsg && filteredCourses.map((row, index) => (
+                        {loading && (
+                            <SkeletonRows
+                                rows={5}
+                                cols={[
+                                    'text',
+                                    'two',
+                                    ...(showReviewer ? ['text', 'text'] : []),
+                                    ...(!nonDraft ? ['text'] : []),
+                                    'actions',
+                                ]}
+                                classes={[
+                                    dt.cDate,
+                                    dt.cMain,
+                                    ...(showReviewer ? [dt.cDate, dt.cPerson] : []),
+                                    ...(!nonDraft ? [dt.cDate] : []),
+                                    dt.cActions,
+                                ]}
+                            />
+                        )}
+                        {!loading && !errorMsg && filteredCourses.map((row, index) => (
                             <tr key={row.pcOfferingId || index}>
                                 <td className={dt.cDate}>{formatDate(nonDraft ? row.dateSubmitted : row.dateAssigned)}</td>
                                 <td className={dt.cMain} title={`${row.code} — ${row.name}`}>
@@ -545,7 +578,7 @@ const TOSCoursesTable = () => {
                                 <td className={dt.cActions}>{rowActions(row)}</td>
                             </tr>
                         ))}
-                        {(errorMsg || filteredCourses.length === 0) && (
+                        {!loading && (errorMsg || filteredCourses.length === 0) && (
                             <tr>
                                 <td colSpan={colCount} className={dt.empty} style={errorMsg ? { color: '#DC2626' } : undefined}>{emptyMessage}</td>
                             </tr>
@@ -555,35 +588,48 @@ const TOSCoursesTable = () => {
                 </div>
             )}
 
-            {!loading && viewMode === 'cards' && (
-                <div className={styles.gridContainer}>
-                    {!errorMsg && filteredCourses.map((row, index) => (
-                        <TosCourseCard
-                            key={row.pcOfferingId || index}
-                            row={row}
-                            nonDraft={nonDraft}
-                            selectedStatus={selectedStatus}
-                            dateLabel={dateLabel}
-                            lock={lockFor(row)}
-                            link={tosLink(row)}
-                            exportingRowId={exportingRowId}
-                            exportLabel={exportLabel(row)}
-                            onExport={handleExportDemoPdf}
-                        />
-                    ))}
-                    {(errorMsg || filteredCourses.length === 0) && (
-                        <div style={{ padding: '20px', color: errorMsg ? '#DC2626' : '#666', gridColumn: '1 / -1' }}>{emptyMessage}</div>
-                    )}
-                </div>
+            {viewMode === 'cards' && (
+                loading ? (
+                    <TosCourseGridSkeleton count={6} className={styles.gridContainer} label="Loading assigned tables of specifications…" />
+                ) : (
+                    <div className={styles.gridContainer}>
+                        {!errorMsg && filteredCourses.map((row, index) => (
+                            <TosCourseCard
+                                key={row.pcOfferingId || index}
+                                row={row}
+                                nonDraft={nonDraft}
+                                selectedStatus={selectedStatus}
+                                dateLabel={dateLabel}
+                                lock={lockFor(row)}
+                                link={tosLink(row)}
+                                exportingRowId={exportingRowId}
+                                exportLabel={exportLabel(row)}
+                                onExport={handleExportDemoPdf}
+                            />
+                        ))}
+                        {(errorMsg || filteredCourses.length === 0) && (
+                            <div style={{ padding: '20px', color: errorMsg ? '#DC2626' : '#666', gridColumn: '1 / -1' }}>{emptyMessage}</div>
+                        )}
+                    </div>
+                )
             )}
 
             {popup.open && <TosDetailsPopup row={popup.row} onClose={closePopup} />}
 
+            {pendingDoc && !docFile && (
+                <DocumentViewerModal
+                    loading
+                    file={pendingDoc}
+                    kind="Table of Specifications"
+                    onClose={cancelPending}
+                />
+            )}
             {docFile && (
                 <DocumentViewerModal
                     file={docFile}
                     kind="Table of Specifications"
                     onClose={closeDoc}
+                    progressBar
                 />
             )}
             </div>

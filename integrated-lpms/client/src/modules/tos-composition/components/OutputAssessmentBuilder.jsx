@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
     Plus, Trash2, Copy, ArrowUp, ArrowDown, Upload, FileText, ExternalLink,
-    X, Sliders, AlertCircle, CheckCircle, Loader, RefreshCw, Layers, Paperclip
+    X, Sliders, AlertCircle, CheckCircle, RefreshCw, Layers, Paperclip
 } from 'react-feather';
+import { ShimmerProgressBar, AiSuggestionsSkeleton } from './LoadingSkeleton.jsx';
 import AutoResizeTextarea from './AutoResizeTextarea.jsx';
 import AiAlignmentPanel, { AlignmentStatusPill, GeminiStar } from './AiAlignmentPanel.jsx';
 import { getNewTabUrl } from './AttachmentPreviewModal.jsx';
@@ -167,7 +168,9 @@ const OutputFileAttach = ({
                             disabled={uploading}
                             onClick={() => inputRef.current?.click()}
                         >
-                            <Upload size={13} /> {uploading ? 'Uploading…' : 'Attach file'}
+                            {uploading
+                                ? <ShimmerProgressBar inline width={22} label="Uploading file…" />
+                                : <Upload size={13} />} {uploading ? 'Uploading…' : 'Attach file'}
                         </button>
                     )}
                 </div>
@@ -754,7 +757,9 @@ export default function OutputAssessmentBuilder({
                                         disabled={uploadingRole === 'output_rubric'}
                                         onClick={() => rubricFileInputRef.current?.click()}
                                     >
-                                        <Paperclip size={12} /> {uploadingRole === 'output_rubric' ? 'Uploading…' : 'Attach file'}
+                                        {uploadingRole === 'output_rubric'
+                                            ? <ShimmerProgressBar inline width={20} label="Uploading rubric file…" />
+                                            : <Paperclip size={12} />} {uploadingRole === 'output_rubric' ? 'Uploading…' : 'Attach file'}
                                     </button>
                                 </>
                             )}
@@ -1413,7 +1418,7 @@ export default function OutputAssessmentBuilder({
                                         disabled={aiLoading || outputIlos.length === 0 || (aiScope !== 'guide_only' && aiSelectedIloKeys.size === 0)}
                                         onClick={handleGenerateAiRubric}
                                     >
-                                        {aiLoading ? <Loader size={14} className={aiStyles.spin} /> : (aiResult ? <RefreshCw size={14} /> : <GeminiStar size={13} />)}
+                                        {aiLoading ? <ShimmerProgressBar inline width={26} label="Drafting aligned output suggestions…" /> : (aiResult ? <RefreshCw size={14} /> : <GeminiStar size={13} />)}
                                         <span>{aiLoading ? 'Generating…' : (aiResult ? 'Regenerate' : 'Generate')}</span>
                                     </button>
                                 </div>
@@ -1421,10 +1426,11 @@ export default function OutputAssessmentBuilder({
                             )}
 
                             {aiLoading && (
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '24px 12px', color: '#475569', fontSize: 13, fontWeight: 500 }}>
-                                    <Loader size={16} className={aiStyles.spin} style={{ color: '#4F46E5' }} />
-                                    <span>Drafting aligned output suggestions…</span>
-                                </div>
+                                <AiSuggestionsSkeleton
+                                    count={3}
+                                    label="Drafting aligned output suggestions…"
+                                    sublabel="Generating output instructions, performance scale, and outcome-aligned rubric criteria"
+                                />
                             )}
 
                             {aiError && (

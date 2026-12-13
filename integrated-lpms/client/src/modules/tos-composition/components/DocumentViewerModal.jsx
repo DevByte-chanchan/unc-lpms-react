@@ -29,7 +29,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, Download, File, Columns, ZoomIn, ZoomOut, Maximize, Minimize2, Printer,
-  ChevronLeft, ChevronRight, ChevronDown, Loader,
+  ChevronLeft, ChevronRight, ChevronDown,
 } from 'react-feather';
 import styles from '../styles/DocumentViewerModal.module.sass';
 import useDialogFocus from '../utils/useDialogFocus.js';
@@ -65,7 +65,7 @@ const SheetSkeleton = ({ zoom }) => (
   </div>
 );
 
-const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, progressBar = false }) => {
+const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, progressBar = true }) => {
   const docs = React.useMemo(() => docsOf(file), [file]);
   const [tab, setTab] = React.useState(0);
   const [zoom, setZoom] = React.useState(0.65);
@@ -333,14 +333,14 @@ const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, 
                 title={'Download ' + (active.file_name || 'PDF')}
               >
                 {exporting === 'one'
-                  ? (progressBar ? <ShimmerProgressBar inline width={28} label="Exporting the PDF…" /> : <Loader size={15} className={styles.spin} />)
+                  ? <ShimmerProgressBar inline width={28} label="Exporting the PDF…" />
                   : <Download size={15} />}
                 {exporting === 'one' ? 'Exporting…' : 'Download PDF'}
               </button>
               {docs.length > 1 && (
                 <button type="button" className={styles.caretBtn} onClick={() => setMenuOpen((o) => !o)} disabled={!!exporting} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="More download options">
                   {exporting === 'all'
-                    ? (progressBar ? <ShimmerProgressBar inline width={20} label="Exporting the PDFs…" /> : <Loader size={14} className={styles.spin} />)
+                    ? <ShimmerProgressBar inline width={20} label="Exporting the PDFs…" />
                     : <ChevronDown size={14} />}
                 </button>
               )}

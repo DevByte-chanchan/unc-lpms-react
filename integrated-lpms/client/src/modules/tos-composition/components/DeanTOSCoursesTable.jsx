@@ -14,13 +14,19 @@ const DeanTOSCoursesTable = () => {
     const [loading, setLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState(null);
     const [docFile, setDocFile] = useState(null);
+    const [pendingDoc, setPendingDoc] = useState(null);
     const [exportingRowId, setExportingRowId] = useState(null);
+    const buildRef = React.useRef(0);
     const docFileRef = React.useRef(null);
     docFileRef.current = docFile;
     useEffect(() => () => { revokeExportFiles(docFileRef.current); }, []);
 
     const closeDoc = React.useCallback(() => {
         setDocFile((f) => { revokeExportFiles(f); return null; });
+    }, []);
+    const cancelPending = React.useCallback(() => {
+        buildRef.current += 1;
+        setPendingDoc(null);
     }, []);
 
     const appliedNavUpdateRef = React.useRef(false);
@@ -137,7 +143,9 @@ const DeanTOSCoursesTable = () => {
         const code = row ? row.code : rowOrCode;
         const name = row ? row.name : courseName;
         if (exportingRowId) return;
+        const build = ++buildRef.current;
         setExportingRowId(row?.pcOfferingId || code || 'export');
+        setPendingDoc({ title: [code, name].filter(Boolean).join(' — ') });
         try {
             const file = await buildTosExportFiles({
                 row,
@@ -153,11 +161,13 @@ const DeanTOSCoursesTable = () => {
                 submittedAt: row?.dateSubmitted,
                 approvedAt: row?.dateStatus,
             });
-            setDocFile(file);
+            if (build === buildRef.current) setDocFile(file);
+            else revokeExportFiles(file);
         } catch (err) {
             console.error('Failed to export TOS:', err);
         } finally {
             setExportingRowId(null);
+            setPendingDoc(null);
         }
     };
 
@@ -196,11 +206,20 @@ const DeanTOSCoursesTable = () => {
                 onExport={handleExportDemoPdf}
             />
 
+            {pendingDoc && !docFile && (
+                <DocumentViewerModal
+                    loading
+                    file={pendingDoc}
+                    kind="Table of Specifications"
+                    onClose={cancelPending}
+                />
+            )}
             {docFile && (
                 <DocumentViewerModal
                     file={docFile}
                     kind="Table of Specifications"
                     onClose={closeDoc}
+                    progressBar
                 />
             )}
         </>

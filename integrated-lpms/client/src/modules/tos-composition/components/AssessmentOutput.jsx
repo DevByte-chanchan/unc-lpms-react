@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { ExternalLink, Download, ChevronDown, ChevronRight, FileText, Link2, Sliders, Loader, AlertTriangle, Check } from "react-feather";
+import { ExternalLink, Download, ChevronDown, ChevronRight, FileText, Link2, Sliders, AlertTriangle, Check } from "react-feather";
+import { AssessmentOutputSkeleton, ShimmerProgressBar } from "./LoadingSkeleton.jsx";
 import layout from "../styles/TosPreview.module.sass";
 import aiStyles from "../styles/AiAssistant.module.sass";
 import { fetchAttachments, fetchAlignmentResults, getTosAttachmentDownloadUrl, ACTIVE_PERIOD } from "../services/api.js";
@@ -1319,9 +1320,7 @@ export default function AssessmentOutput({
     return (
         <div className={`${layout.assessmentBody} ${layout.tabContent}`}>
             {attLoading ? (
-                <div className={layout.emptyState}>
-                    <p className={layout.emptyText}>Loading assessment preview…</p>
-                </div>
+                <AssessmentOutputSkeleton sections={2} label="Loading assessment preview…" />
             ) : outcomeData.length === 0 ? (
                 <div className={layout.emptyState}>
                     <div className={layout.emptyIcon}>
@@ -1366,7 +1365,7 @@ export default function AssessmentOutput({
                                     onClick={handleDownloadFullCompilation}
                                     title="Download all in-app assessment items compiled into 1 PDF"
                                 >
-                                    {downloadingFull ? <Loader size={13} className={layout.aoSpin} /> : <Download size={13} />}
+                                    {downloadingFull ? <ShimmerProgressBar inline width={24} label="Compiling assessment PDF…" /> : <Download size={13} />}
                                     <span>{downloadingFull ? 'Compiling PDF…' : 'Download Assessment Compilation'}</span>
                                 </button>
                             </div>
@@ -1454,7 +1453,7 @@ export default function AssessmentOutput({
                                                         title={`Download all ${iloBuilderItems.length} in-app ${iloBuilderItems.length === 1 ? 'item' : 'items'} in ${co.co} · ${ilo.id} as 1 PDF`}
                                                     >
                                                         {downloadingIloKey === iloKey
-                                                            ? <Loader size={13} className={layout.aoSpin} />
+                                                            ? <ShimmerProgressBar inline width={22} label="Downloading ILO PDF…" />
                                                             : <Download size={13} />}
                                                         <span>{downloadingIloKey === iloKey ? 'Downloading…' : 'Download'}</span>
                                                     </button>

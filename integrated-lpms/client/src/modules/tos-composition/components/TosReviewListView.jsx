@@ -13,6 +13,7 @@ import EmptyState from '../../submissions/components/EmptyState.jsx';
 import dt, { TwoLine, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import tos from '../styles/TosCourseList.module.sass';
 import { TosRowBadges } from './TosStatusBadges.jsx';
+import { Loading, SkeletonRows, TosCourseGridSkeleton, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 const formatDate = (dateString) => (dateString ? shortDate(dateString) : '-');
 
@@ -185,7 +186,10 @@ const TosReviewCard = ({
                         {selectedStatus === 'approved' && (
                             <button type="button" className={styles.gridExportBtn} title="Export Table of Specifications"
                                 disabled={Boolean(exportingRowId)} onClick={() => onExport(row)}>
-                                {exportLabel} <Download size={14} />
+                                {exportLabel}
+                                {exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code)
+                                    ? <ShimmerProgressBar inline width={22} label="Preparing Table of Specifications…" />
+                                    : <Download size={14} />}
                             </button>
                         )}
                     </div>
@@ -326,7 +330,9 @@ export default function TosReviewListView({
                 {selectedStatus === 'approved' && (
                     <button type="button" className={`${dt.btn} ${dt.btnSolid}`} title="Export Table of Specifications"
                         disabled={Boolean(exportingRowId)} onClick={() => onExport(row)}>
-                        <Download size={14} aria-hidden="true" /> {exportLabel(row)}
+                        {exportingRowId && String(exportingRowId) === String(row.pcOfferingId || row.code)
+                            ? <ShimmerProgressBar inline width={22} label="Preparing Table of Specifications…" />
+                            : <Download size={14} aria-hidden="true" />} {exportLabel(row)}
                     </button>
                 )}
                 {!isDraftTab && (
@@ -382,36 +388,37 @@ export default function TosReviewListView({
             />
 
             <div className={styles.workspaceBody}>
-                {loading && <div style={{ padding: '0 10px', color: '#666' }}>Loading...</div>}
-
-                {!loading && viewMode === 'cards' && (
-                    isEmpty
-                        ? <table><tbody>{emptyRow(1)}</tbody></table>
-                        : (
-                            <div className={styles.gridContainer}>
-                                {filteredCourses.map((row, index) => (
-                                    <TosReviewCard
-                                        key={row.pcOfferingId || index}
-                                        row={row}
-                                        isDraftTab={isDraftTab}
-                                        selectedStatus={selectedStatus}
-                                        dateLabel={dateLabel}
-                                        rowDateValue={rowDate(row)}
-                                        reviewerRoleLabel={reviewerRoleLabel}
-                                        actionLabel={actionLabel(row)}
-                                        link={tosLink(row)}
-                                        exportingRowId={exportingRowId}
-                                        exportLabel={exportLabel(row)}
-                                        onExport={onExport}
-                                    />
-                                ))}
-                            </div>
-                        )
+                {viewMode === 'cards' && (
+                    loading ? (
+                        <TosCourseGridSkeleton count={6} className={styles.gridContainer} showInstructor label="Loading tables of specifications…" />
+                    ) : isEmpty ? (
+                        <table><tbody>{emptyRow(1)}</tbody></table>
+                    ) : (
+                        <div className={styles.gridContainer}>
+                            {filteredCourses.map((row, index) => (
+                                <TosReviewCard
+                                    key={row.pcOfferingId || index}
+                                    row={row}
+                                    isDraftTab={isDraftTab}
+                                    selectedStatus={selectedStatus}
+                                    dateLabel={dateLabel}
+                                    rowDateValue={rowDate(row)}
+                                    reviewerRoleLabel={reviewerRoleLabel}
+                                    actionLabel={actionLabel(row)}
+                                    link={tosLink(row)}
+                                    exportingRowId={exportingRowId}
+                                    exportLabel={exportLabel(row)}
+                                    onExport={onExport}
+                                />
+                            ))}
+                        </div>
+                    )
                 )}
 
-                {!loading && viewMode === 'list' && (
+                {viewMode === 'list' && (
                     <TableScrollRegion label={title} minWidth={0} className={`${styles['table-container']} ${dt.card}`}>
-                        <table ref={fit} className={dt.table}>
+                        {loading && <Loading label="Loading tables of specifications…" />}
+                        <table ref={fit} className={dt.table} aria-busy={loading || undefined}>
                             <thead>
                             <tr>
                                 <th className={dt.cDate}>{dateHeader}</th>
@@ -421,7 +428,14 @@ export default function TosReviewListView({
                             </tr>
                             </thead>
                             <tbody>
-                            {!isEmpty && filteredCourses.map((row, index) => (
+                            {loading && (
+                                <SkeletonRows
+                                    rows={5}
+                                    cols={['text', 'two', 'text', 'actions']}
+                                    classes={[dt.cDate, dt.cMain, dt.cPerson, dt.cActions]}
+                                />
+                            )}
+                            {!loading && !isEmpty && filteredCourses.map((row, index) => (
                                 <tr key={row.pcOfferingId || index}>
                                     <td className={dt.cDate}>{formatDate(rowDate(row))}</td>
                                     <td className={dt.cMain} title={`${row.code} — ${row.name}`}>
@@ -431,7 +445,7 @@ export default function TosReviewListView({
                                     <td className={dt.cActions}>{rowActions(row)}</td>
                                 </tr>
                             ))}
-                            {isEmpty && emptyRow(4)}
+                            {!loading && isEmpty && emptyRow(4)}
                             </tbody>
                         </table>
                     </TableScrollRegion>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle, AlertTriangle, XCircle, RefreshCw, X, ArrowRight, Loader, Clock, MessageSquare, Check } from 'react-feather';
+import { CheckCircle, AlertTriangle, XCircle, RefreshCw, X, ArrowRight, Clock, MessageSquare, Check } from 'react-feather';
 import styles from '../styles/AiAssistant.module.sass';
+import { ShimmerProgressBar, Bone } from './LoadingSkeleton.jsx';
 
 const ALIGNMENT_CATEGORIES = [
     { key: 'co', label: 'CO', fullName: 'Course Outcome' },
@@ -44,7 +45,7 @@ export const AlignmentStatusPill = ({
     if (state?.loading) {
         return (
             <button type="button" className={`${styles.aiBtn} ${compact ? styles.aiBtnCompact : ''}`} disabled>
-                <Loader size={compact ? 12 : 13} className={styles.spin} />
+                <ShimmerProgressBar inline width={compact ? 22 : 28} label={withPrefix('Checking alignment…')} />
                 <span>{withPrefix('Checking…')}</span>
             </button>
         );
@@ -177,10 +178,14 @@ const AiAlignmentPanel = ({
 
     if (loading) {
         return (
-            <div className={styles.aiCompactStrip} style={{ borderColor: '#E5E7EB', background: '#F9FAFB', color: '#4B5563' }}>
-                <div className={styles.aiCompactLeft}>
-                    <Loader size={13} className={styles.spin} style={{ color: '#4F46E5' }} />
-                    <span>Checking alignment…</span>
+            <div className={styles.aiCompactStrip} style={{ borderColor: '#E5E7EB', background: '#F9FAFB', color: '#4B5563', flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+                <ShimmerProgressBar label="Checking alignment…" />
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} aria-hidden="true">
+                    <Bone w={56} h={18} radius={9999} />
+                    <Bone w={52} h={18} radius={9999} />
+                    <Bone w={68} h={18} radius={9999} />
+                    <Bone w={64} h={18} radius={9999} />
+                    <Bone w={66} h={18} radius={9999} />
                 </div>
             </div>
         );

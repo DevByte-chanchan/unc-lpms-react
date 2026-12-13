@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Download, ExternalLink, FileText, Loader, AlertCircle, Image as ImageIcon } from 'react-feather';
+import { X, Download, ExternalLink, FileText, AlertCircle, Image as ImageIcon } from 'react-feather';
 import { renderAsync } from 'docx-preview';
 import * as XLSX from 'xlsx';
 import DOMPurify from 'dompurify';
 import { getTosAttachmentDownloadUrl } from '../services/api.js';
 import { getStoredToken } from '../../../shared/api.js';
+import { DocumentPreviewSkeleton } from './LoadingSkeleton.jsx';
 import styles from '../styles/AttachmentPreviewModal.module.sass';
 
 export const getFileType = (filename = '') => {
@@ -30,7 +31,10 @@ export const getNewTabUrl = (file, { allowDownload = true } = {}) => {
 };
 
 const DocumentViewer = ({ file, mode = 'modal', onClose, allowDownload = true }) => {
-    const [loading, setLoading] = useState(false);
+    const filename = file?.filename || file?.filepath || 'Document';
+    const fileType = file ? getFileType(filename) : null;
+    const needsFetch = Boolean(file && (fileType === 'docx' || fileType === 'excel' || fileType === 'text'));
+    const [loading, setLoading] = useState(needsFetch);
     const [error, setError] = useState(null);
     const [sheetsData, setSheetsData] = useState(null);
     const [activeSheet, setActiveSheet] = useState('');
@@ -38,8 +42,6 @@ const DocumentViewer = ({ file, mode = 'modal', onClose, allowDownload = true })
     const [docxBuffer, setDocxBuffer] = useState(null);
     const docxRef = useRef(null);
 
-    const filename = file?.filename || file?.filepath || 'Document';
-    const fileType = file ? getFileType(filename) : null;
     const fileUrl = file ? (file.url || getTosAttachmentDownloadUrl(file.filepath, { inline: true })) : '';
     const downloadUrl = file ? getTosAttachmentDownloadUrl(file.filepath, { name: filename }) : '';
     const buildFetchOpts = () => {
@@ -168,12 +170,7 @@ const DocumentViewer = ({ file, mode = 'modal', onClose, allowDownload = true })
 
     const renderContent = () => {
         if (loading) {
-            return (
-                <div className={styles.loadingWrap}>
-                    <Loader size={32} className={styles.spinner} />
-                    <span>Loading document preview…</span>
-                </div>
-            );
+            return <DocumentPreviewSkeleton label="Loading document preview…" />;
         }
 
         if (error) {

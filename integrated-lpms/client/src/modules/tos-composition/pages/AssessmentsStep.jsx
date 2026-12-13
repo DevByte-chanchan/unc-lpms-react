@@ -7,6 +7,7 @@ import {
 import { useSearchParams } from "react-router-dom";
 import layout from "../styles/QuestionCognitiveMapping.module.sass";
 import builderStyles from "../styles/AssessmentBuilder.module.sass";
+import { ShimmerProgressBar } from "../components/LoadingSkeleton.jsx";
 import {
     uploadAttachment,
     replaceAttachment,
@@ -207,8 +208,9 @@ const UploadModal = ({ co, ilo, loading, onClose, onUpload, onNotice, title = 'U
                         type="button"
                         onClick={() => onUpload(file)}
                         disabled={!file || loading}
-                        style={{ padding: '8px 22px', borderRadius: 6, border: '1px solid #19282C', background: '#19282C', color: '#fff', fontSize: 14, fontWeight: 500, cursor: (!file || loading) ? 'not-allowed' : 'pointer', opacity: (!file || loading) ? 0.5 : 1 }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 22px', borderRadius: 6, border: '1px solid #19282C', background: '#19282C', color: '#fff', fontSize: 14, fontWeight: 500, cursor: (!file || loading) ? 'not-allowed' : 'pointer', opacity: (!file || loading) ? 0.5 : 1 }}
                     >
+                        {loading && <ShimmerProgressBar inline width={24} label={busyLabel} />}
                         {loading ? busyLabel : actionLabel}
                     </button>
                 </div>

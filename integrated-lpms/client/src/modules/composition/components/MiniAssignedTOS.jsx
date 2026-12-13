@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronRight, ChevronDown, ChevronUp, Edit, Lock, AlertTriangle, Download } from 'react-feather';
 import DashPanelHeader from './DashPanelHeader.jsx';
 import { MiniCardGridSkeleton } from './LoadingSkeleton.jsx';
+import { ShimmerProgressBar } from '../../tos-composition/components/LoadingSkeleton.jsx';
 import styles from '../styles/Dashboard.module.sass';
 import { useCurrentUser } from '../services/currentUser.jsx';
 import { fetchCourses as fetchTosCourses } from '../../tos-composition/services/api.js';
@@ -93,7 +94,9 @@ const MiniTosCard = ({ row, onOpen, onExport, exportingId }) => {
                                 }}
                             >
                                 {exportingId === row.pcOfferingId ? 'Exporting…' : 'Export'}
-                                <Download size={12} />
+                                {exportingId === row.pcOfferingId
+                                    ? <ShimmerProgressBar inline width={20} label="Preparing Table of Specifications…" />
+                                    : <Download size={12} />}
                             </button>
                         )}
                     </div>
@@ -165,7 +168,9 @@ const MiniAssignedTOS = () => {
     const [tosRows, setTosRows] = useState([]);
     const [loading, setLoading] = useState(true);
     const [docFile, setDocFile] = useState(null);
+    const [pendingDoc, setPendingDoc] = useState(null);
     const [exportingId, setExportingId] = useState(null);
+    const buildRef = useRef(0);
     const docFileRef = useRef(null);
     docFileRef.current = docFile;
 
@@ -174,10 +179,16 @@ const MiniAssignedTOS = () => {
     const closeDoc = () => {
         setDocFile((f) => { revokeExportFiles(f); return null; });
     };
+    const cancelPending = () => {
+        buildRef.current += 1;
+        setPendingDoc(null);
+    };
 
     const handleExport = async (row) => {
         if (exportingId !== null) return;
+        const build = ++buildRef.current;
         setExportingId(row.pcOfferingId);
+        setPendingDoc({ title: [row.code, row.name].filter(Boolean).join(' — ') });
         try {
             const tos = row.midtermTos;
             const file = await buildTosExportFiles({
@@ -194,11 +205,13 @@ const MiniAssignedTOS = () => {
                 submittedAt: tos?.submittedAt,
                 approvedAt: tos?.approvedAt,
             });
-            setDocFile(file);
+            if (build === buildRef.current) setDocFile(file);
+            else revokeExportFiles(file);
         } catch (err) {
             console.error('Failed to export TOS:', err);
         } finally {
             setExportingId(null);
+            setPendingDoc(null);
         }
     };
 
@@ -331,11 +344,20 @@ const MiniAssignedTOS = () => {
                     </div>
                 )}
             </div>
+            {pendingDoc && !docFile && (
+                <DocumentViewerModal
+                    loading
+                    file={pendingDoc}
+                    kind="Table of Specifications"
+                    onClose={cancelPending}
+                />
+            )}
             {docFile && (
                 <DocumentViewerModal
                     file={docFile}
                     kind="Table of Specifications"
                     onClose={closeDoc}
+                    progressBar
                 />
             )}
         </section>

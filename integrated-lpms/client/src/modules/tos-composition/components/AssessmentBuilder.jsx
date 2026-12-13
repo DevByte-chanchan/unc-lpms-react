@@ -4,6 +4,7 @@ import {
     Copy, ArrowUp, ArrowDown, Upload, FileText, ExternalLink, X, Link2, ChevronDown, ChevronUp
 } from 'react-feather';
 import AutoResizeTextarea from './AutoResizeTextarea.jsx';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import {
     OBJECTIVE_ITEM_TYPES,
     WRITTEN_ITEM_TYPES,
@@ -234,7 +235,9 @@ const InlineFileAttach = ({
                             disabled={uploading}
                             onClick={() => inputRef.current?.click()}
                         >
-                            <Upload size={13} /> {uploading ? 'Uploading…' : 'Attach file'}
+                            {uploading
+                                ? <ShimmerProgressBar inline width={22} label="Uploading file…" />
+                                : <Upload size={13} />} {uploading ? 'Uploading…' : 'Attach file'}
                         </button>
                     )}
                 </div>

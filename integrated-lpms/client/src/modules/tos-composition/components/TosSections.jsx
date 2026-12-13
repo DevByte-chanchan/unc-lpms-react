@@ -1,5 +1,6 @@
 import styles from '../styles/SyllabusSections.module.sass'
-import {ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Loader, Trash2, CheckCircle, RotateCcw, Download, Clock, AlertTriangle, Send, MessageSquare, Plus, Eye, X, Check, Lock} from 'react-feather';
+import {ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Trash2, CheckCircle, RotateCcw, Download, Clock, AlertTriangle, Send, MessageSquare, Plus, Eye, X, Check, Lock} from 'react-feather';
+import { Bone, ShimmerProgressBar, TosWorkspaceSkeleton } from './LoadingSkeleton.jsx';
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import {useNavigate, useSearchParams, useLocation, useParams} from "react-router-dom";
 import layout from "../styles/TosSections.module.sass";
@@ -50,13 +51,19 @@ const TosSections = ({role = 'instructor'}) => {
     const [attachments, setAttachments] = useState([]);
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [docFile, setDocFile] = useState(null);
+    const [pendingDoc, setPendingDoc] = useState(null);
     const [exportingDoc, setExportingDoc] = useState(false);
+    const buildRef = useRef(0);
     const docFileRef = useRef(null);
     docFileRef.current = docFile;
     useEffect(() => () => { revokeExportFiles(docFileRef.current); }, []);
 
     const closeDoc = useCallback(() => {
         setDocFile((f) => { revokeExportFiles(f); return null; });
+    }, []);
+    const cancelPendingDoc = useCallback(() => {
+        buildRef.current += 1;
+        setPendingDoc(null);
     }, []);
     const [assessmentMode] = useState("question");
     const [expandedCOs, setExpandedCOs] = useState(new Set());
@@ -1771,7 +1778,9 @@ const TosSections = ({role = 'instructor'}) => {
     // Opens the generated TOS document in DocumentViewerModal (matches OVPAA TOS layout)
     const handleExportDemoPdf = async () => {
         if (exportingDoc) return;
+        const build = ++buildRef.current;
         setExportingDoc(true);
+        setPendingDoc({ title: [courseCode || 'TOS', displayCourseName].filter(Boolean).join(' — ') });
         try {
             const file = await buildTosExportFiles({
                 pcOfferingId,
@@ -1792,11 +1801,13 @@ const TosSections = ({role = 'instructor'}) => {
                 submittedAt: statusTimestamps.submittedAt,
                 approvedAt: statusTimestamps.approvedAt,
             });
-            setDocFile(file);
+            if (build === buildRef.current) setDocFile(file);
+            else revokeExportFiles(file);
         } catch (err) {
             console.error('Failed to export TOS:', err);
         } finally {
             setExportingDoc(false);
+            setPendingDoc(null);
         }
     };
 
@@ -2209,7 +2220,14 @@ const TosSections = ({role = 'instructor'}) => {
                                 >
                                     <ChevronLeft size={15} strokeWidth={1.85} />
                                 </button>
-                                {courseCode && (
+                                {Boolean(pcOfferingId) && !initialLoadSettled && !courseCodeState ? (
+                                    <div className={nav.crumbText} role="status" aria-live="polite" style={{ gap: 8 }}>
+                                        <span className="sr-only">Loading course header…</span>
+                                        <Bone inline w={68} h={14} />
+                                        <Bone inline w={180} h={14} />
+                                        <Bone inline w={62} h={18} radius={9999} />
+                                    </div>
+                                ) : courseCode ? (
                                     <div className={nav.crumbText} title={`${courseCode}${displayCourseName ? ` — ${displayCourseName}` : ''} (${fromExamType})`}>
                                         <span className={nav.crumbCode}>{courseCode}</span>
                                         {displayCourseName && <span className={nav.crumbSep}>/</span>}
@@ -2234,7 +2252,7 @@ const TosSections = ({role = 'instructor'}) => {
                                             </span>
                                         )}
                                     </div>
-                                )}
+                                ) : null}
                             </div>
 
                             <div className={nav.nav04Actions}>
@@ -2261,8 +2279,11 @@ const TosSections = ({role = 'instructor'}) => {
                                     <button type="button" className={nav.btnGhost} onClick={() => setShowHistoryLog(true)}>
                                         <Clock size={14} strokeWidth={1.85} /> History Log
                                     </button>
-                                    <button type="button" className={nav.btnGhost} onClick={handleExportDemoPdf}>
-                                        <Download size={14} strokeWidth={1.85} /> Export
+                                    <button type="button" className={nav.btnGhost} disabled={exportingDoc} onClick={handleExportDemoPdf}>
+                                        {exportingDoc
+                                            ? <ShimmerProgressBar inline width={22} label="Preparing Table of Specifications…" />
+                                            : <Download size={14} strokeWidth={1.85} />}
+                                        {exportingDoc ? 'Exporting…' : 'Export'}
                                     </button>
                                 </>
                             ) : effectiveStatus === 'pending' ? (
@@ -2294,12 +2315,12 @@ const TosSections = ({role = 'instructor'}) => {
                                             disabled={returnLoading}
                                             onClick={handleStartReturn}
                                         >
-                                            {returnLoading ? <Loader size={14} className={layout.spinner} /> : <RotateCcw size={14} strokeWidth={1.85} />}
+                                            {returnLoading ? <ShimmerProgressBar inline width={24} label="Returning Table of Specifications…" /> : <RotateCcw size={14} strokeWidth={1.85} />}
                                             {returnLoading ? 'Returning…' : 'Return'}
                                         </button>
                                     ) : (
                                         <button type="button" className={nav.btnSubmit} onClick={handleStartApprove} disabled={approveLoading}>
-                                            {approveLoading ? <Loader size={14} className={layout.spinner} /> : <CheckCircle size={14} strokeWidth={1.85} />}
+                                            {approveLoading ? <ShimmerProgressBar inline width={24} label="Approving Table of Specifications…" /> : <CheckCircle size={14} strokeWidth={1.85} />}
                                             {approveLoading ? 'Approving…' : 'Approve'}
                                         </button>
                                     )}
@@ -2314,8 +2335,11 @@ const TosSections = ({role = 'instructor'}) => {
                                     <button type="button" className={nav.btnGhost} onClick={() => setShowHistoryLog(true)}>
                                         <Clock size={14} strokeWidth={1.85} /> History Log
                                     </button>
-                                    <button type="button" className={nav.btnGhost} onClick={handleExportDemoPdf}>
-                                        <Download size={14} strokeWidth={1.85} /> Export
+                                    <button type="button" className={nav.btnGhost} disabled={exportingDoc} onClick={handleExportDemoPdf}>
+                                        {exportingDoc
+                                            ? <ShimmerProgressBar inline width={22} label="Preparing Table of Specifications…" />
+                                            : <Download size={14} strokeWidth={1.85} />}
+                                        {exportingDoc ? 'Exporting…' : 'Export'}
                                     </button>
                                 </>
                             ) : (
@@ -2351,7 +2375,7 @@ const TosSections = ({role = 'instructor'}) => {
                             </button>
                         ) : (draftSaveState === 'saving' || isDirty) ? (
                             <span className={`${tosNav.autoSaveStatus} ${tosNav.autoSaveSaving}`} role="status" aria-live="polite">
-                                <Loader size={13} className={layout.spinner} /> Saving…
+                                <ShimmerProgressBar inline width={22} label="Saving draft changes…" /> Saving…
                             </span>
                         ) : initialLoadSettled ? (
                             <span
@@ -2420,7 +2444,7 @@ const TosSections = ({role = 'instructor'}) => {
                                         }
                                     }}
                             >
-                                {submitLoading ? <Loader size={14} className={layout.spinner} /> : <Send size={14} strokeWidth={1.85} />}
+                                {submitLoading ? <ShimmerProgressBar inline width={24} label={isInstructorReturned ? 'Preparing resubmission…' : 'Preparing submission…'} /> : <Send size={14} strokeWidth={1.85} />}
                                 {submitLoading ? (isInstructorReturned ? 'Resubmitting…' : 'Submitting…') : (isInstructorReturned ? 'Resubmit' : 'Submit')}
                             </button>
                             {!canSubmit && (
@@ -2490,15 +2514,22 @@ const TosSections = ({role = 'instructor'}) => {
                 )}
 
                 <div className={styles['dynamic-sections']} style={{ position: 'relative' }}>
-                    {(navigating) && (
-                        <div className={styles.loadingContainer} style={{ position: 'absolute', inset: 0, zIndex: 50, background: 'rgba(255,255,255,0.8)' }}>
-                            <div className={styles.spinner}></div>
+                    {navigating && (
+                        <div style={{ position: 'sticky', top: 0, zIndex: 50, marginBottom: 8 }}>
+                            <ShimmerProgressBar label="Loading section…" style={{ padding: 0 }} />
                         </div>
                     )}
-                    {isLoading ? (
-                        <div className={styles.loadingContainer}>
-                            <div className={styles.spinner}></div>
-                        </div>
+                    {(isLoading || (Boolean(pcOfferingId) && !initialLoadSettled)) ? (
+                        <TosWorkspaceSkeleton
+                            mode={
+                                selectedSection === 'Assessments'
+                                    ? 'assessments'
+                                    : (selectedSection === 'Table of Specifications Report' || selectedSection === 'TOS Summary')
+                                        ? 'report'
+                                        : 'overview'
+                            }
+                            label="Loading Table of Specifications…"
+                        />
                     ) : isProgramHead ? (
                         <div className={layout.panelLayout}>
                             <div className={layout.panelMain}>
@@ -3621,11 +3652,20 @@ const TosSections = ({role = 'instructor'}) => {
                 parkedItemsCount={parkedItemsCount}
             />
 
+            {pendingDoc && !docFile && (
+                <DocumentViewerModal
+                    loading
+                    file={pendingDoc}
+                    kind="Table of Specifications"
+                    onClose={cancelPendingDoc}
+                />
+            )}
             {docFile && (
                 <DocumentViewerModal
                     file={docFile}
                     kind="Table of Specifications"
                     onClose={closeDoc}
+                    progressBar
                 />
             )}
 
@@ -3717,7 +3757,7 @@ const TosSections = ({role = 'instructor'}) => {
                         <div className={layout.modalActions}>
                             <button className={layout.cancelBtn} disabled={approveLoading} onClick={() => setShowApproveConfirm(false)}>Cancel</button>
                             <button className={layout.confirmBtn} disabled={approveLoading} onClick={handleApprove}>
-                                {approveLoading ? <Loader size={15} className={layout.spinner} /> : <CheckCircle size={15} />}
+                                {approveLoading ? <ShimmerProgressBar inline width={24} label="Approving Table of Specifications…" /> : <CheckCircle size={15} />}
                                 {approveLoading ? 'Approving…' : (openComments.length > 0 ? 'Proceed' : 'Approve TOS')}
                             </button>
                         </div>
@@ -3781,7 +3821,7 @@ const TosSections = ({role = 'instructor'}) => {
                             <div className={layout.modalActions}>
                                 <button className={layout.cancelBtn} disabled={returnLoading} onClick={() => setShowReturnConfirm(false)}>Cancel</button>
                                 <button className={layout.returnConfirmBtn} disabled={returnLoading} onClick={handleReturn}>
-                                    {returnLoading ? <Loader size={15} className={layout.spinner} /> : <RotateCcw size={15} />}
+                                    {returnLoading ? <ShimmerProgressBar inline width={24} label="Returning Table of Specifications…" /> : <RotateCcw size={15} />}
                                     {returnLoading ? 'Returning…' : 'Confirm Return'}
                                 </button>
                             </div>

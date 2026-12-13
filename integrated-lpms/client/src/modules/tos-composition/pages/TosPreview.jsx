@@ -7,7 +7,8 @@ import TosSuccessModal from "../components/TosSuccessModal.jsx";
 import { GeminiStar } from "../components/AiAlignmentPanel.jsx";
 import { getAllowedCognitiveLevels } from "../utils/assessmentTool.js";
 import { trimBlankMcChoices } from "../utils/localAlignment.js";
-import { Send, X, CheckCircle, AlertTriangle, Loader, ChevronDown, ChevronUp, RefreshCw } from 'react-feather';
+import { Send, X, CheckCircle, AlertTriangle, ChevronDown, ChevronUp, RefreshCw } from 'react-feather';
+import { ShimmerProgressBar } from '../components/LoadingSkeleton.jsx';
 
 const PRECHECK_STORAGE_KEY = 'lpms.tos_precheck_cache.v1';
 const PRECHECK_MAX_ENTRIES = 30;
@@ -535,25 +536,29 @@ const TOSPreview = ({
                             style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, cursor: hasFlagged ? 'pointer' : 'default' }}
                             onClick={() => hasFlagged && setPreCheckExpanded(p => !p)}
                         >
-                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 7, color: '#1F2937', fontWeight: 500, lineHeight: 1.45 }}>
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, color: '#1F2937', fontWeight: 500, lineHeight: 1.45, flex: preCheck.loading ? 1 : undefined }}>
                                 {preCheck.loading ? (
-                                    <Loader size={13} color="#4F46E5" style={{ flexShrink: 0, marginTop: 2.5, animation: 'spin 1s linear infinite' }} />
-                                ) : preCheck.error ? (
-                                    <AlertTriangle size={14} color="#6B7280" style={{ flexShrink: 0, marginTop: 2 }} />
-                                ) : !hasFlagged ? (
-                                    <CheckCircle size={14} color="#15803D" style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <div style={{ width: '100%' }}>
+                                        <ShimmerProgressBar label="Running automatic pre-submit alignment check…" />
+                                    </div>
                                 ) : (
-                                    <AlertTriangle size={14} color={bannerStatus === 'mismatch' ? '#B91C1C' : '#B45309'} style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <>
+                                        {preCheck.error ? (
+                                            <AlertTriangle size={14} color="#6B7280" style={{ flexShrink: 0, marginTop: 2 }} />
+                                        ) : !hasFlagged ? (
+                                            <CheckCircle size={14} color="#15803D" style={{ flexShrink: 0, marginTop: 2 }} />
+                                        ) : (
+                                            <AlertTriangle size={14} color={bannerStatus === 'mismatch' ? '#B91C1C' : '#B45309'} style={{ flexShrink: 0, marginTop: 2 }} />
+                                        )}
+                                        <span>
+                                            {preCheck.error
+                                                ? 'Pre-submit alignment check is temporarily unavailable — you may still review and submit.'
+                                                : !hasFlagged
+                                                    ? (preCheck.data?.summary || 'All Course Outcomes and ILOs are aligned.')
+                                                    : `${flaggedResults.length} ILO${flaggedResults.length === 1 ? '' : 's'} with alignment ${flaggedResults.length === 1 ? 'note' : 'notes'} — ${preCheck.data?.summary || 'review below before submitting.'}`}
+                                        </span>
+                                    </>
                                 )}
-                                <span>
-                                    {preCheck.loading
-                                        ? 'Running automatic pre-submit alignment check…'
-                                        : preCheck.error
-                                            ? 'Pre-submit alignment check is temporarily unavailable — you may still review and submit.'
-                                            : !hasFlagged
-                                                ? (preCheck.data?.summary || 'All Course Outcomes and ILOs are aligned.')
-                                                : `${flaggedResults.length} ILO${flaggedResults.length === 1 ? '' : 's'} with alignment ${flaggedResults.length === 1 ? 'note' : 'notes'} — ${preCheck.data?.summary || 'review below before submitting.'}`}
-                                </span>
                             </div>
                             {!preCheck.loading && (
                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexShrink: 0, marginTop: 1 }}>
@@ -709,7 +714,7 @@ const TOSPreview = ({
                                     onClick={handleConfirm}
                                 >
                                     {isSubmitting ? (
-                                        <><Loader size={14} style={{ animation: 'spin 1s linear infinite' }} /> {isResubmission ? 'Resubmitting…' : 'Submitting…'}</>
+                                        <><ShimmerProgressBar inline width={26} label={isResubmission ? 'Resubmitting Table of Specifications…' : 'Submitting Table of Specifications…'} /> {isResubmission ? 'Resubmitting…' : 'Submitting…'}</>
                                     ) : (
                                         <><Send size={14} /> {isResubmission ? 'Confirm Resubmit' : 'Confirm Submit'}</>
                                     )}

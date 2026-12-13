@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, RefreshCw, Plus, Loader, Sliders, AlertCircle } from 'react-feather';
+import { X, RefreshCw, Plus, Sliders, AlertCircle } from 'react-feather';
+import { ShimmerProgressBar, AiSuggestionsSkeleton } from './LoadingSkeleton.jsx';
 import lpAi from '../../composition/styles/AiTopicSuggestModal.module.sass';
 import { suggestAssessmentItems } from '../services/api.js';
 import {
@@ -615,7 +616,7 @@ const AiSuggestModal = ({
                                     onClick={() => handleGenerate(suggestions.length > 0)}
                                     disabled={loading}
                                 >
-                                    {loading ? <Loader size={14} className={styles.spin} /> : (suggestions.length ? <RefreshCw size={14} /> : <GeminiStar size={13} />)}
+                                    {loading ? <ShimmerProgressBar inline width={26} label="Generating aligned assessment items…" /> : (suggestions.length ? <RefreshCw size={14} /> : <GeminiStar size={13} />)}
                                     <span>{loading ? 'Generating…' : (suggestions.length ? 'Regenerate' : 'Generate')}</span>
                                 </button>
                             </div>
@@ -627,25 +628,11 @@ const AiSuggestModal = ({
                     )}
 
                     {loading && (
-                        <div className={styles.loadingBox}>
-                            <div className={styles.m3LoaderWrapper}>
-                                <svg className={styles.m3SvgLoader} viewBox="0 0 64 64">
-                                    <defs>
-                                        <linearGradient id="tosAiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                            <stop offset="0%" stopColor="#2563EB" />
-                                            <stop offset="50%" stopColor="#8B5CF6" />
-                                            <stop offset="100%" stopColor="#EC4899" />
-                                        </linearGradient>
-                                    </defs>
-                                    <circle cx="32" cy="32" r="26" fill="none" stroke="#E2E8F0" strokeWidth="4" />
-                                    <circle cx="32" cy="32" r="26" fill="none" stroke="url(#tosAiGrad)" strokeWidth="4" strokeLinecap="round" strokeDasharray="110 56" />
-                                </svg>
-                                <GeminiStar size={20} className={styles.m3LoaderCenterStar} />
-                            </div>
-                            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#1E293B' }}>
-                                Generating aligned assessment items…
-                            </div>
-                        </div>
+                        <AiSuggestionsSkeleton
+                            count={3}
+                            label="Generating aligned assessment items…"
+                            sublabel="Aligning suggested items with your CO, ILO, Bloom's level, and approved references"
+                        />
                     )}
 
                     {!loading && suggestions.length > 0 && (
