@@ -39,10 +39,6 @@
   100%
     transform: translateX(300%)
 
-@keyframes spin
-  to
-    transform: rotate(360deg)
-
 @keyframes shimmer
   0%
     background-position: 200% 0
@@ -618,13 +614,28 @@
   &:hover
     color: #C81E1E
 
+// Busy button: a small sliding bar (no circular spinner), the same shape as ShimmerProgressBar.
 .spinner
-  width: 16px
-  height: 16px
-  border: 2px solid rgba(255, 255, 255, 0.35)
-  border-top-color: #FFFFFF
-  border-radius: 50%
-  animation: spin 0.7s linear infinite
+  position: relative
+  display: inline-block
+  width: 28px
+  height: 4px
+  overflow: hidden
+  border-radius: 999px
+  background: rgba(255, 255, 255, 0.35)
+  vertical-align: middle
+  &::after
+    content: ''
+    position: absolute
+    inset: 0
+    width: 40%
+    border-radius: inherit
+    background: #FFFFFF
+    animation: bootSlide 1.1s ease-in-out infinite
+  @media (prefers-reduced-motion: reduce)
+    &::after
+      animation: none
+      left: 30%
 
 // ================= UAT AUTO-LOGIN ANIMATION STATES =================
 .autoLoginBanner

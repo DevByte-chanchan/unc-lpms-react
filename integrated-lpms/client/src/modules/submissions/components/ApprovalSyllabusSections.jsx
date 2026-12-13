@@ -1007,7 +1007,8 @@ ${suggestionLine}` : text,
           {(approved || exportInfo.allowed) && wholePlanAccess && (
             <button type="button" className={styles.popoverItem} disabled={exportingPdf} onClick={(e) => { e.stopPropagation(); setIsOpen(false); runExport(); }}>
               <Download strokeWidth={1.85} size={14} />
-              <span>{exportingPdf ? 'Exporting...' : (exportInfo.pendingDean ? 'Export (pending Dean approval)' : 'Export')}</span>
+              {exportingPdf && <ShimmerProgressBar inline width={28} label="Exporting the learning plan" />}
+              <span>{exportingPdf ? 'Exporting…' : (exportInfo.pendingDean ? 'Export (pending Dean approval)' : 'Export')}</span>
             </button>
           )}
         </div>
