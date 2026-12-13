@@ -168,8 +168,20 @@ async function saveItems(req, res, next) {
         seen.add(item.id);
         const existing = existingMap.get(item.id);
         if (!existing) {
-          await t.rollback();
-          return res.status(400).json({ error: `Assessment item ${item.id} does not belong to this scope` });
+          // If this ID exists under another offering/period, reject for scope security.
+          // If it no longer exists anywhere (stale deleted ID from a rapid concurrent autosave),
+          // drop the stale ID so it is cleanly re-created in this scope.
+          const foreignRow = await db.TosAssessmentItem.findByPk(item.id, {
+            attributes: ['id'],
+            transaction: t,
+          });
+          if (foreignRow) {
+            await t.rollback();
+            return res.status(400).json({ error: `Assessment item ${item.id} does not belong to this scope` });
+          }
+          item.clientId = item.clientId || String(item.id);
+          item.id = null;
+          continue;
         }
         if (item.iloId && existing.ilo_id && Number(existing.ilo_id) !== Number(item.iloId)) {
           const isOutputCriterion =

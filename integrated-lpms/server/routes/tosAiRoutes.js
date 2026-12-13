@@ -197,6 +197,59 @@ function truncateWords(str = '', maxLen = 70) {
     return `${safe.replace(/[,:;.-]+$/, '')}…`;
 }
 
+function resolveMcAnswerKey(it, choices) {
+    const validKeys = ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, Math.max(2, choices.length));
+    const candidates = [
+        it?.details?.answerKey,
+        it?.details?.answer_key,
+        it?.details?.correctAnswer,
+        it?.details?.correct_answer,
+        it?.details?.correctOption,
+        it?.answerKey,
+        it?.answer_key,
+        it?.correctAnswer,
+        it?.correct_answer,
+    ];
+
+    for (const raw of candidates) {
+        if (raw === undefined || raw === null || raw === '') continue;
+
+        // Numeric index (supports 0-based or 1-based when unambiguously within range)
+        if (typeof raw === 'number' && Number.isInteger(raw)) {
+            if (raw >= 0 && raw < validKeys.length) return validKeys[raw];
+            if (raw >= 1 && raw <= validKeys.length) return validKeys[raw - 1];
+        }
+
+        const txt = cleanText(String(raw));
+        if (!txt) continue;
+        const upper = txt.toUpperCase();
+
+        // Exact letter ("A".."F")
+        if (validKeys.includes(upper)) return upper;
+
+        // Leading option letter like "B.", "B)", "Option B", "Choice C:", "(D)"
+        const letterMatch = upper.match(/^(?:(?:OPTION|CHOICE|LETTER|ANSWER)\s+)?\(?([A-F])\)?(?:\s*[.):\-–—]\s*|\s*$)/);
+        if (letterMatch && validKeys.includes(letterMatch[1])) {
+            return letterMatch[1];
+        }
+
+        // Match against actual choice text (exact or normalized)
+        const normTxt = txt.replace(/^[A-F]\s*[.):\-–—]\s*/i, '').trim().toLowerCase();
+        if (normTxt) {
+            const exactIdx = choices.findIndex((c) => cleanText(c).toLowerCase() === normTxt);
+            if (exactIdx >= 0 && validKeys[exactIdx]) return validKeys[exactIdx];
+
+            const partialIdx = choices.findIndex((c) => {
+                const lc = cleanText(c).toLowerCase();
+                return lc.length >= 4 && (lc.includes(normTxt) || normTxt.includes(lc));
+            });
+            if (partialIdx >= 0 && validKeys[partialIdx]) return validKeys[partialIdx];
+        }
+    }
+
+    return validKeys[0] || 'A';
+}
+
 function rotateChoices(choices, correctIdx, shift) {
     if (!Array.isArray(choices) || choices.length < 2) {
         return { choices: choices || [], answerKey: 'A' };
@@ -1127,9 +1180,7 @@ Return strictly valid JSON:
                     const choices = Array.isArray(it.details?.choices)
                         ? it.details.choices.map(c => stripPlaceholder(c).replace(/^[A-F][.)]\s*/i, '')).filter(Boolean).slice(0, 6)
                         : [];
-                    const rawKey = cleanText(it.details?.answerKey || '').toUpperCase();
-                    const validKeys = ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, Math.max(2, choices.length));
-                    details = { choices, answerKey: validKeys.includes(rawKey) ? rawKey : 'A' };
+                    details = { choices, answerKey: resolveMcAnswerKey(it, choices) };
                 } else if (itemType === 'true_false') {
                     const isFalse = /^false$/i.test(cleanText(it.details?.answerKey || ''));
                     const isMod = Boolean(tfModified || it.details?.tfModified);

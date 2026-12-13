@@ -54,6 +54,25 @@ const lastSuggestions = {
     },
 };
 
+const selectFittingIndices = (items, budgetPts) => {
+    const list = Array.isArray(items) ? items : [];
+    const budget = Number(budgetPts) || 0;
+    if (budget <= 0) return new Set(list.map((_, i) => i));
+    const totalPts = list.reduce((s, it) => s + (Number(it.points) || 0), 0);
+    if (totalPts <= budget) return new Set(list.map((_, i) => i));
+    const picked = new Set();
+    let acc = 0;
+    list.forEach((it, i) => {
+        const pts = Number(it.points) || 0;
+        if (acc + pts <= budget) {
+            picked.add(i);
+            acc += pts;
+        }
+    });
+    if (picked.size === 0 && list.length > 0) picked.add(0);
+    return picked;
+};
+
 const AiSuggestModal = ({
     isOpen,
     onClose,
@@ -134,7 +153,7 @@ const AiSuggestModal = ({
         setSuggestions(cached.items);
         setDemoMode(Boolean(cached.demoMode));
         setReferencesInfo(cached.references || null);
-        setSelectedIdx(new Set(cached.items.map((_, i) => i)));
+        setSelectedIdx(selectFittingIndices(cached.items, remNum));
         setShowLevelsIdx({});
         setConfigCollapsed(cached.items.length > 0);
         setError('');
@@ -266,7 +285,7 @@ const AiSuggestModal = ({
             setSuggestions(list);
             setDemoMode(Boolean(data?.demoMode));
             setReferencesInfo(data?.references || null);
-            setSelectedIdx(new Set(list.map((_, i) => i)));
+            setSelectedIdx(selectFittingIndices(list, remNum));
             setShowLevelsIdx({});
             setFromCache(false);
             if (list.length > 0) setConfigCollapsed(true);
@@ -638,7 +657,16 @@ const AiSuggestModal = ({
                     {!loading && suggestions.length > 0 && (
                         <>
                             <div className={styles.resultsToolbar}>
-                                <span />
+                                {(() => {
+                                    const totalSugPts = suggestions.reduce((s, it) => s + (Number(it.points) || 0), 0);
+                                    const hasExtraOptions = remNum > 0 && totalSugPts > remNum && suggestions.length > 1;
+                                    const extraCount = Math.max(1, suggestions.length - selectFittingIndices(suggestions, remNum).size);
+                                    return hasExtraOptions ? (
+                                        <span style={{ fontSize: 12, color: '#64748B' }}>
+                                            {suggestions.length} options · {extraCount} extra {extraCount === 1 ? 'option' : 'options'} included to choose from
+                                        </span>
+                                    ) : <span />;
+                                })()}
                                 <button type="button" className={styles.textActionBtn} onClick={toggleAll}>
                                     {allSelected ? 'Deselect all' : 'Select all'}
                                 </button>

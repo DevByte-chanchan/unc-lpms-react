@@ -558,9 +558,37 @@ const TosSections = ({role = 'instructor'}) => {
         });
     }, [attachments, questions]);
 
+    const autoFilterInitRef = useRef(false);
+    useEffect(() => {
+        autoFilterInitRef.current = false;
+    }, [pcOfferingId, fromExamType]);
+
     useEffect(() => {
         if (isReturnedView || isInstructorReturned) setShowComment(true);
     }, [isReturnedView, isInstructorReturned]);
+
+    useEffect(() => {
+        if (autoFilterInitRef.current) return;
+        if (!isInstructorReturned || !initialLoadSettled || !showComment || selectedSection !== 'Assessments' || !selectedIlo) return;
+        const openAll = comments.filter(c => !c.resolved);
+        if (openAll.length === 0) return;
+        autoFilterInitRef.current = true;
+        const outputIloKeys = new Set(outputIlosForValidation.map(i => `${i.co}|${i.id}`));
+        const currentCount = selectedIlo.isOutputPage
+            ? openAll.filter(c => {
+                const outSec = c.scope?.outputSection || (
+                    c.scope?.cognitiveLevel === 'Output Instructions'
+                        ? 'instructions'
+                        : (c.scope?.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+                );
+                if (outSec) return true;
+                return Boolean(c.scope?.co && c.scope?.ilo && outputIloKeys.has(`${c.scope.co}|${c.scope.ilo}`));
+            }).length
+            : openAll.filter(c => c.scope?.co === selectedIlo.co && c.scope?.ilo === selectedIlo.ilo).length;
+        if (currentCount === 0) {
+            setCommentIloFilter('all');
+        }
+    }, [isInstructorReturned, initialLoadSettled, showComment, selectedSection, selectedIlo, comments, outputIlosForValidation]);
 
     const clearFieldError = (key) => {
         setErrorFields(prev => { const n = { ...prev }; delete n[key]; return n; });
@@ -1930,7 +1958,7 @@ const TosSections = ({role = 'instructor'}) => {
                     const lookup = iloLookupRef.current;
                     if (editSeqRef.current === saveStartSeq) {
                         // No newer edits occurred during the save: sync DB IDs while preserving stable _clientKey and cleared points input
-                        setQuestions(savedData.map((q, idx) => {
+                        const nextQuestions = savedData.map((q, idx) => {
                             const sent = latestQuestions[idx];
                             const info = lookup[q.iloId] || {};
                             const clientKey = sent?._clientKey || String(sent?.id ?? q.id);
@@ -1942,7 +1970,9 @@ const TosSections = ({role = 'instructor'}) => {
                                 co: info.co || q.iloItem?.courseOutcome?.co || q.iloItem?.outcome?.co || sent?.co || '',
                                 ilo: info.iloLabel || sent?.ilo || ''
                             };
-                        }));
+                        });
+                        questionsRef.current = nextQuestions;
+                        setQuestions(nextQuestions);
                     } else {
                         // User kept editing while save was in flight: never overwrite newer text.
                         // Backfill newly assigned DB IDs onto matching temporary-ID items so the next save updates them in place.
@@ -1954,7 +1984,7 @@ const TosSections = ({role = 'instructor'}) => {
                             }
                         });
                         if (tempIdToRealId.size > 0) {
-                            setQuestions(prev => prev.map(q => {
+                            const applyIdRemap = (list) => list.map(q => {
                                 const mappedId = tempIdToRealId.get(String(q.id));
                                 if (mappedId == null) return q;
                                 return {
@@ -1962,7 +1992,11 @@ const TosSections = ({role = 'instructor'}) => {
                                     id: mappedId,
                                     _clientKey: q._clientKey || String(q.id)
                                 };
-                            }));
+                            });
+                            if (Array.isArray(questionsRef.current)) {
+                                questionsRef.current = applyIdRemap(questionsRef.current);
+                            }
+                            setQuestions(prev => applyIdRemap(prev));
                         }
                     }
                 }
