@@ -22,6 +22,7 @@ import { useAuth } from '../../../shared/AuthContext.jsx';
 import { fetchJson } from '../utils/api.js';
 import headerStyles from '../styles/Header.module.sass';
 import styles from '../styles/NotificationBell.module.sass';
+import { NotificationsSkeleton } from './LoadingSkeleton.jsx';
 
 const POLL_MS = 45000;
 
@@ -396,10 +397,7 @@ const NotificationBell = () => {
                 </div>
               )}
               {!failed && loadingList && shown.length === 0 && (
-                <div className={styles.empty}>
-                  <Bell size={22} strokeWidth={1.6} aria-hidden="true" />
-                  <strong>Loading notifications...</strong>
-                </div>
+                <NotificationsSkeleton count={4} />
               )}
               {!failed && !loadingList && shown.length === 0 && (
                 <div className={styles.empty}>

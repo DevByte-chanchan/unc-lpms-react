@@ -5,6 +5,7 @@ import HeadBodyTable from './HeadBodyTable.jsx';
 import { TriangleAlert as AlertTriangle } from 'lucide-react';
 import EmptyState from './EmptyState.jsx';
 import { describeCourseLoadError } from '../utils/courseLoadError.js';
+import SectionSkeleton from './SectionSkeleton.jsx';
 import { stripOutcomeBrackets } from '../../../shared/outcomeText.js';
 
 const TlaGroup = ({ title, tlas, stylesB }) => {
@@ -35,7 +36,8 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
         topics: [],
         assessments: []
     });
-    const [isMatrixLoading, setIsMatrixLoading] = useState(true);
+    // Only while there is something to fetch: with no offering the request is never sent, so it must not wait for it.
+    const [isMatrixLoading, setIsMatrixLoading] = useState(Boolean(offeringID));
     const [coverageCommentCounts, setCoverageCommentCounts] = useState({});
     const [coverageError, setCoverageError] = useState('');
 
@@ -121,9 +123,7 @@ const CourseCoverage = ({ offeringID, revisionNum, status, selectedSection, styl
     if (isMatrixLoading) {
         return (
             <div className={stylesB.ccContainer}>
-                <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '0.95rem' }}>
-                    Loading Course Coverage Data Matrix...
-                </div>
+                <SectionSkeleton section="Course Coverage" label="Loading course coverage…" />
             </div>
         );
     }

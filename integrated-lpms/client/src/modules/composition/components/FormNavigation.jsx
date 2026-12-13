@@ -12,6 +12,7 @@ import {
 } from "react-feather";
 import styles from "../styles/FormNavigation.module.sass";
 import { stripOutcomeBrackets } from "../../../shared/outcomeText.js";
+import { Bone } from "./LoadingSkeleton.jsx";
 
 const PushPinIcon = () => (
     <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -72,7 +73,8 @@ const FormNavigation = ({
     weekCommentCounts = {},
     isSaveDisabled = false,
     saveDisabledReason = "",
-    blockedUnpinStep = null
+    blockedUnpinStep = null,
+    isContextLoading = false
 }) => {
     const [isExpanded, setIsExpanded] = useState(false);
 
@@ -113,18 +115,26 @@ const FormNavigation = ({
     const fallbackWeeks = getFallbackWeeks(coNumber, isOrientation);
     const isReturned = String(status).toLowerCase() === "returned";
 
-    // Calculate unresolved comment count for a specific week
-    const getWeekUnresolvedCount = (week) => {
+    // Calculate unresolved comment count for a specific week (scoped to orientation vs. regular content)
+    const getWeekUnresolvedCount = (week, targetIsOrientation = isOrientation) => {
         if (!isReturned || !week) return 0;
         const wid = Number(week.week_id);
-        if (wid === Number(activeWeekId)) {
+        const wantOrient = Boolean(targetIsOrientation);
+        const isCurrentBucket = wid === Number(activeWeekId) && wantOrient === Boolean(isOrientation);
+        const entry = weekCommentCounts ? weekCommentCounts[wid] : undefined;
+
+        if (isCurrentBucket) {
             const liveTotal = (stepCommentCounts || []).reduce((acc, n) => acc + (Number(n) || 0), 0);
-            if (liveTotal > 0 || weekCommentCounts[wid] !== undefined) {
+            if (liveTotal > 0 || entry !== undefined) {
                 return liveTotal;
             }
         }
-        if (weekCommentCounts && weekCommentCounts[wid] !== undefined) {
-            return Number(weekCommentCounts[wid]?.total) || 0;
+        if (entry !== undefined) {
+            const bucket = wantOrient ? entry.orientation : entry.regular;
+            if (bucket && bucket.total !== undefined) {
+                return Number(bucket.total) || 0;
+            }
+            return wantOrient ? 0 : (Number(entry.total) || 0);
         }
         return Number(week.unresolvedComments?.total) || 0;
     };
@@ -132,8 +142,9 @@ const FormNavigation = ({
     // Calculate unresolved comment count for a Course Outcome pill
     const getCoUnresolvedCount = (co) => {
         if (!isReturned || !co) return 0;
+        const coIsOrientation = Boolean(co.isOrientation || Number(co.coNumber) === 0);
         if (Array.isArray(co.weeks) && co.weeks.length > 0) {
-            return co.weeks.reduce((sum, w) => sum + getWeekUnresolvedCount(w), 0);
+            return co.weeks.reduce((sum, w) => sum + getWeekUnresolvedCount(w, coIsOrientation), 0);
         }
         return Number(co.unresolvedTotal) || 0;
     };
@@ -173,6 +184,18 @@ const FormNavigation = ({
                 <div className={styles.plannerTopRow}>
                     <div className={styles.calendarSection}>
                         {/* Recognizable CO # + Examination Period Toggler Button (COMP-007) */}
+                        {isContextLoading && weeks.length === 0 ? (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                                <Bone w={138} h={34} radius={8} />
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                    <Bone w={46} h={36} radius={7} />
+                                    <Bone w={46} h={36} radius={7} />
+                                    <Bone w={46} h={36} radius={7} />
+                                    <Bone w={46} h={36} radius={7} />
+                                </div>
+                            </div>
+                        ) : (
+                        <>
                         <button
                             type="button"
                             className={`${styles.coToggleBtn} ${isExpanded ? styles.coToggleBtnActive : ""}`}
@@ -261,6 +284,8 @@ const FormNavigation = ({
                                 ))
                             )}
                         </div>
+                        </>
+                        )}
                     </div>
 
                     <div className={styles.barDivider} />

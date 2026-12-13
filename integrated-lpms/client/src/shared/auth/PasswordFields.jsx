@@ -12,6 +12,7 @@ export const PasswordField = ({ id, label, value, onChange, autoComplete, autoFo
         id={id}
         className={cx(styles.input, styles.inputWithToggle)}
         type={show ? 'text' : 'password'}
+        placeholder="••••••••"
         autoComplete={autoComplete}
         autoFocus={autoFocus}
         value={value}
@@ -24,7 +25,7 @@ export const PasswordField = ({ id, label, value, onChange, autoComplete, autoFo
         aria-label={show ? 'Hide passwords' : 'Show passwords'}
         aria-pressed={show}
       >
-        {show ? <EyeOff size={18} /> : <Eye size={18} />}
+        {show ? <EyeOff size={17} /> : <Eye size={17} />}
       </button>
     </div>
   </div>

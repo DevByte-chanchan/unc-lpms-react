@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Upload, X, Download } from 'react-feather';
 import DialogShell from '../../course-assignment/components/DialogShell.jsx';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 // The Reference Library's bulk upload window, in the same look as Course Assignment's upload windows: drop or pick a
 // CSV file, read what it needs, then "Review file" opens the import check (nothing is saved before that).
@@ -108,7 +109,7 @@ const ReferenceUploadDialog = ({ open, onClose, onReview }) => {
       {error && <div role="alert" style={{ color: '#B91C1C', fontSize: 13 }}>{error}</div>}
       <div style={{ display: 'flex', gap: 12 }}>
         <button type="button" disabled={busy} onClick={close} style={{ flex: 1, height: 40, background: '#FFFFFF', border: '1px solid #18191A', borderRadius: 8, color: '#18191A', cursor: busy ? 'not-allowed' : 'pointer', fontWeight: 500 }}>Cancel</button>
-        <button type="button" disabled={!file || busy} onClick={review} style={{ flex: 1, height: 40, background: '#18191A', border: 'none', borderRadius: 8, color: '#FFFFFF', cursor: file && !busy ? 'pointer' : 'not-allowed', fontWeight: 500, opacity: file && !busy ? 1 : 0.6 }}>{busy ? 'Reading…' : 'Review file'}</button>
+        <button type="button" disabled={!file || busy} onClick={review} style={{ flex: 1, height: 40, background: '#18191A', border: 'none', borderRadius: 8, color: '#FFFFFF', cursor: file && !busy ? 'pointer' : 'not-allowed', fontWeight: 500, opacity: file && !busy ? 1 : 0.6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>{busy && <ShimmerProgressBar inline width={28} label="Reading the file" />}{busy ? 'Reading…' : 'Review file'}</button>
       </div>
     </DialogShell>
   );

@@ -1332,7 +1332,7 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
   // An approved plan (default) or one that is currently returned (RETURNED_PLAN_DATA).
   const isReturned = revData.workflow === 'returned';
   const courseMeta = revData.courseMeta || OOP_COURSE_META;
-  const instructor = revData.instructor || { userId: 2, facultyId: 2, name: 'Kristine San Lorenzo' };
+  const instructor = revData.instructor || { userId: 7, facultyId: 6, name: 'Rafael Mendoza' };
 
   // 1. Offering
   const offering = await db.ProgramCourseOffering.create(
@@ -1366,7 +1366,7 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
       course_code: courseMeta.course_no,
       course_name: courseMeta.course_title,
       year_level: courseMeta.year_lvl,
-      stakeholder_id: instructor.userId, // Kristine San Lorenzo (Program Head + Instructor) by default
+      stakeholder_id: instructor.userId, // Rafael Mendoza (Instructor) by default
       faculty_id: instructor.facultyId,
       faculty_name: instructor.name,
       contributors: [],
@@ -1385,9 +1385,9 @@ async function seedSingleOopRevision(revData, { courseId, basePcOfferingId, tran
   // 3. Workflow Logs (Full realistic cycle: Assigned -> Submitted -> PH Return -> Resubmit -> LD Accept -> PH Accept -> Dean Approve -> IC Suggest)
   const workflowLogRows = isReturned ? revData.workflowLogs(assignId) : [
     { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ASSIGNED', is_viewed: true, createdAt: dates.assigned, updatedAt: dates.assigned },
-    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: dates.submitted1, updatedAt: dates.submitted1 },
+    { co_assign_id: assignId, stakeholder_id: String(instructor.userId), actor_user_id: instructor.userId, actor_name: instructor.name, actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: dates.submitted1, updatedAt: dates.submitted1 },
     { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'RETURNED', is_viewed: true, createdAt: dates.phReturned, updatedAt: dates.phReturned },
-    { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: dates.resubmitted, updatedAt: dates.resubmitted },
+    { co_assign_id: assignId, stakeholder_id: String(instructor.userId), actor_user_id: instructor.userId, actor_name: instructor.name, actor_role: 'INSTRUCTOR', action_type: 'SUBMITTED', is_viewed: true, createdAt: dates.resubmitted, updatedAt: dates.resubmitted },
     { co_assign_id: assignId, stakeholder_id: '3', actor_user_id: 3, actor_name: 'Maria Santos', actor_role: 'LIBRARY_DIRECTOR', action_type: 'ACCEPTED', is_viewed: true, createdAt: dates.ldAccepted, updatedAt: dates.ldAccepted },
     { co_assign_id: assignId, stakeholder_id: '2', actor_user_id: 2, actor_name: 'Kristine San Lorenzo', actor_role: 'PROGRAM_HEAD', action_type: 'ACCEPTED', is_viewed: true, createdAt: dates.phAccepted, updatedAt: dates.phAccepted },
     { co_assign_id: assignId, stakeholder_id: '5', actor_user_id: 5, actor_name: 'Edrian Lait', actor_role: 'DEAN', action_type: 'ACCEPTED', is_viewed: revData.revision_number === 1, createdAt: dates.deanApproved, updatedAt: dates.deanApproved },

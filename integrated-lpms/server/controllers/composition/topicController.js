@@ -1,3 +1,4 @@
+const db = require('../../models');
 const {
     Topic,
     Subtopic,
@@ -7,8 +8,14 @@ const {
     CourseOutcome,
     ProgramCourseOffering,
     Course
-} = require('../../models');
+} = db;
 const { Op } = require('sequelize');
+const {
+    loadWeekOrientationLookup,
+    resolveCommentOrientationSides,
+    emptyBucket,
+    addCommentToBucket
+} = require('../../utils/commentOrientation');
 const {
     resolveWeekLineageContext,
     markOfferingModified
@@ -172,33 +179,39 @@ async function getWeekContext(req, res) {
 
         const allWeekIds = allWeeks.map(w => w.week_id);
 
-        // Fetch unresolved comment counts grouped by week_id and comment_for
+        // Fetch unresolved comment counts grouped by week_id and split by orientation vs. regular content
         const commentCountsByWeek = {};
         if (allWeekIds.length > 0) {
             try {
-                const [commentRows] = await sequelize.query(`
-                    SELECT
-                        c.week_id,
-                        c.comment_for,
-                        COUNT(DISTINCT c.comment_id) AS unresolved_count
-                    FROM Comments c
-                    WHERE c.week_id IN (:weekIds)
-                      AND c.resolved_status = 0
-                    GROUP BY c.week_id, c.comment_for
-                `, {
-                    replacements: { weekIds: allWeekIds }
+                const unresolvedRows = await db.Comment.findAll({
+                    where: {
+                        week_id: { [Op.in]: allWeekIds },
+                        resolved_status: false,
+                        commenter_role: { [Op.ne]: 'INDUSTRY_CONSULTANT' }
+                    },
+                    include: [{ model: db.CommentTarget, as: 'targets' }]
                 });
 
-                for (const row of commentRows) {
-                    const wid = Number(row.week_id);
-                    const type = row.comment_for;
-                    const count = Number(row.unresolved_count) || 0;
-                    if (!commentCountsByWeek[wid]) {
-                        commentCountsByWeek[wid] = { topics: 0, tlas: 0, references: 0, total: 0 };
-                    }
-                    if (type === 'topics' || type === 'tlas' || type === 'references') {
-                        commentCountsByWeek[wid][type] = count;
-                        commentCountsByWeek[wid].total += count;
+                if (unresolvedRows.length > 0) {
+                    const commentWeekIds = unresolvedRows.map((c) => Number(c.week_id)).filter(Boolean);
+                    const orientationLookup = await loadWeekOrientationLookup(db, commentWeekIds);
+
+                    for (const c of unresolvedRows) {
+                        const wid = Number(c.week_id);
+                        const type = String(c.comment_for || '').toLowerCase();
+                        if (!commentCountsByWeek[wid]) {
+                            commentCountsByWeek[wid] = {
+                                ...emptyBucket(),
+                                orientation: emptyBucket(),
+                                regular: emptyBucket()
+                            };
+                        }
+                        if (type.includes('topic') || type.includes('tla') || type.includes('ref')) {
+                            addCommentToBucket(commentCountsByWeek[wid], type);
+                            const sides = resolveCommentOrientationSides(c, orientationLookup);
+                            if (sides.orientation) addCommentToBucket(commentCountsByWeek[wid].orientation, type);
+                            if (sides.regular) addCommentToBucket(commentCountsByWeek[wid].regular, type);
+                        }
                     }
                 }
             } catch (commentErr) {
@@ -241,7 +254,8 @@ async function getWeekContext(req, res) {
                     isFirstWeekOfCourse: cNum === 1 && wIdx === 0
                 });
 
-                const weekComments = commentCountsByWeek[Number(w.week_id)] || { topics: 0, tlas: 0, references: 0, total: 0 };
+                const rawWeekComments = commentCountsByWeek[Number(w.week_id)];
+                const weekComments = rawWeekComments?.regular || rawWeekComments || emptyBucket();
 
                 weeksByCo[cid].push({
                     week_id: w.week_id,
@@ -278,12 +292,16 @@ async function getWeekContext(req, res) {
         const firstCo = allCos[0] || currentCo;
         const firstCoId = Number(firstCo.co_id);
         const firstCoWeeks = weeksByCo[firstCoId] || [];
+        const firstWeekOrientComments = firstCoWeeks.length > 0
+            ? (commentCountsByWeek[Number(firstCoWeeks[0].week_id)]?.orientation || emptyBucket())
+            : emptyBucket();
         const orientationWeeks = firstCoWeeks.length > 0
             ? [{
                 ...firstCoWeeks[0],
                 weekNumber: 1,
                 globalWeekNumber: 1,
-                hours: orientationHours
+                hours: orientationHours,
+                unresolvedComments: firstWeekOrientComments
             }]
             : [];
 

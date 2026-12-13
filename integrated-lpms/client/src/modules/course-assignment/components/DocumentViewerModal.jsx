@@ -24,10 +24,11 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, Download, File, Columns, ZoomIn, ZoomOut, Maximize, Minimize2, Printer,
-  ChevronLeft, ChevronRight, ChevronDown, Loader,
+  ChevronLeft, ChevronRight, ChevronDown,
 } from 'react-feather';
 import styles from '../styles/DocumentViewerModal.module.sass';
 import useDialogFocus from '../utils/useDialogFocus.js';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import { PAGE_W, downloadDocumentPdf } from '../utils/pdfExport.js';
 
 const PAGE_H = 816; // 216 mm at 96 dpi
@@ -276,12 +277,12 @@ const DocumentViewerModal = ({ file, kind, onClose, layer = 0 }) => {
                 disabled={!!exporting}
                 title={'Download ' + (active.file_name || 'PDF')}
               >
-                {exporting === 'one' ? <Loader size={15} className={styles.spin} /> : <Download size={15} />}
+                {exporting === 'one' ? <ShimmerProgressBar inline width={24} label="Exporting the PDF" /> : <Download size={15} />}
                 {exporting === 'one' ? 'Exporting…' : 'Download PDF'}
               </button>
               {docs.length > 1 && (
                 <button type="button" className={styles.caretBtn} onClick={() => setMenuOpen((o) => !o)} disabled={!!exporting} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="More download options">
-                  {exporting === 'all' ? <Loader size={14} className={styles.spin} /> : <ChevronDown size={14} />}
+                  {exporting === 'all' ? <ShimmerProgressBar inline width={16} label="Exporting the PDFs" /> : <ChevronDown size={14} />}
                 </button>
               )}
               {menuOpen && (

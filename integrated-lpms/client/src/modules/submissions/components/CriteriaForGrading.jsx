@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { offeringKey } from '../utils/offeringKey.js'
-import Spinner from './Spinner.jsx';
+import { SkeletonRows } from './LoadingSkeleton.jsx';
 import TableScrollRegion from './TableScrollRegion.jsx';
 import { describeCourseLoadError } from '../utils/courseLoadError.js';
 import { fetchJson as defaultFetchJson, apiErrorMessage } from '../utils/api';
@@ -14,7 +14,8 @@ const CriteriaForGrading = ({ offeringID, revisionNum, styles, stylesB, fetchJso
     const [editData, setEditData] = useState([]);
     const [isSaving, setIsSaving] = useState(false);
 
-    const [criteriaLoading, setCriteriaLoading] = useState(false);
+    // True from the start when there is something to fetch, so the empty table never flashes first.
+    const [criteriaLoading, setCriteriaLoading] = useState(Boolean(offeringID));
     const [criteriaError, setCriteriaError] = useState(null);
     const apiFetch = fetchJson || defaultFetchJson;
 
@@ -161,7 +162,7 @@ const CriteriaForGrading = ({ offeringID, revisionNum, styles, stylesB, fetchJso
             )}
 
             <TableScrollRegion label="Criteria for grading" minWidth={900} className={stylesB.gradingContainer + ' cfg-table-wrapper'}>
-                <table className={stylesB.documentTable + ' mobile-grading-table'}>
+                <table className={stylesB.documentTable + ' mobile-grading-table'} aria-busy={criteriaLoading || undefined}>
                     <thead>
                     <tr>
                         <th rowSpan="2" className={stylesB.labelCell} style={{ width: '10%' }}>Course Outcome</th>
@@ -179,9 +180,8 @@ const CriteriaForGrading = ({ offeringID, revisionNum, styles, stylesB, fetchJso
                     </thead>
                     <tbody>
                     {criteriaLoading ? (
-                        <tr>
-                            <td colSpan="8" style={{ flex: '1 1 auto', justifyContent: 'center', padding: 0 }}><Spinner label="Loading grading criteria…" minHeight={140} /></td>
-                        </tr>
+                        // The real header stays; the body is rows of bones in its eight columns.
+                        <SkeletonRows rows={4} cols={['mark', 'text', 'text', 'mark', 'mark', 'mark', 'mark', 'mark']} />
                     ) : criteriaError ? (
                         <tr>
                             <td colSpan="8" style={{ textAlign: 'center', padding: '20px' }}>{criteriaError}</td>

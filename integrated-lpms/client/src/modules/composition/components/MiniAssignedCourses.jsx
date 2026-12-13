@@ -12,6 +12,7 @@ import PDFViewerModal from '../../submissions/components/PDFViewerModal.jsx';
 import unclogo from '../../submissions/assets/unclogo.png';
 import { alertDialog } from '../../../shared/shell/AppDialog.jsx';
 import DashPanelHeader from './DashPanelHeader.jsx';
+import { MiniCardGridSkeleton } from './LoadingSkeleton.jsx';
 import styles from '../styles/Dashboard.module.sass';
 
 const formatDate = (dateString) => {
@@ -480,7 +481,7 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
             {/* Content Body */}
             <div className={styles.blockBody}>
                 {activeLoading ? (
-                    <div className={styles.emptyState}>Loading assigned learning plans...</div>
+                    <MiniCardGridSkeleton count={2} label="Loading assigned learning plans..." />
                 ) : filteredRows.length === 0 ? (
                     <div className={styles.emptyState}>
                         No {statusTabs.find((t) => t.key === selectedStatus)?.label || selectedStatus} learning plans found for {selectedYear} - {Number(selectedYear) + 1} ({selectedSem}).

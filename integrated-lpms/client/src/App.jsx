@@ -3,7 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'rea
 import { AuthProvider, useAuth } from './shared/AuthContext.jsx';
 import { getDefaultRouteForRole } from './shared/navConfig.js';
 import RequireRole from './shared/RequireRole.jsx';
-import Login from './shared/auth/Login.jsx';
+import Login, { FullPageSpinner } from './shared/auth/Login.jsx';
 import ForgotPassword from './shared/auth/ForgotPassword.jsx';
 import ChangePassword from './shared/auth/ChangePassword.jsx';
 import { ResetPassword, SetPassword } from './shared/auth/PasswordLinkPage.jsx';
@@ -54,7 +54,7 @@ import TosAttachmentViewerPage from './modules/tos-composition/pages/AttachmentV
 
 function RoleHomeRedirect() {
   const { isAuthenticated, activeRole, loading } = useAuth();
-  if (loading) return null;
+  if (loading) return <FullPageSpinner />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return <Navigate to={getDefaultRouteForRole(activeRole)} replace />;
 }

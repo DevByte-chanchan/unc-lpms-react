@@ -33,7 +33,9 @@
   box-sizing: border-box
   position: sticky
   top: 0
-  z-index: 10
+  // Sit above .stickySearchSlot (15) so header popups (e.g. Continue Prev) render on top of the search bar,
+  // while staying below .formLoadingOverlay (30) and NavRail (40)
+  z-index: 25
 
 .headerTopRow
   width: 100%

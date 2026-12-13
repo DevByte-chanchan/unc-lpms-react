@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
 import editStyles from '../styles/SectionEditActions.module.sass';
+import { CourseDetailsSkeleton } from './LoadingSkeleton.jsx';
 
 const MIN_DESCRIPTION_CHARS = 50;
 
@@ -15,7 +16,7 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
     const [showConfirm, setShowConfirm] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     
-    const [courseDetailsLoading, setCourseDetailsLoading] = useState(false);
+    const [courseDetailsLoading, setCourseDetailsLoading] = useState(Boolean(offeringID && revisionNum));
     const [courseDetailsError, setCourseDetailsError] = useState(null);
 
     const apiFetch = fetchJson || defaultFetchJson;
@@ -102,7 +103,7 @@ const CourseDetails = ({ offeringID, revisionNum, stylesB, fetchJson = defaultFe
         }
     };
 
-    if (courseDetailsLoading) return <div className={stylesB.loadingContainer}>Loading course details...</div>;
+    if (courseDetailsLoading) return <CourseDetailsSkeleton showAction={!isReadOnly} />;
     if (courseDetailsError) return <div className={stylesB.errorContainer}>Error: {courseDetailsError}</div>;
 
     // In edit mode, all course detail rows remain static text

@@ -7,7 +7,8 @@ import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, MessageSquare, Downl
 import EmptyState from './EmptyState.jsx'
 import CommentsSidebar from './CommentsSidebar.jsx'
 import { useCommentFocus, useCommentFromLink, useWeekCommentsLink, sectionOfComment } from '../utils/useCommentFocus.js'
-import Spinner from './Spinner.jsx'
+import { Bone, Loading, ShimmerProgressBar } from './LoadingSkeleton.jsx'
+import { SectionShape } from './SectionSkeleton.jsx'
 import TableScrollRegion from './TableScrollRegion.jsx'
 import styles from '../styles/ApprovalSyllabusSections.module.sass'
 import subStyles from '../styles/SyllabusSections.module.sass'
@@ -23,7 +24,7 @@ import { getSuggestions, addSuggestion, acceptSuggestion, rejectSuggestion } fro
 import { loadLibrary, serverId } from '../utils/referenceStore.js'
 import { normalizeRoleKey } from '../utils/approvalHelpers.js'
 import { getSession } from '../utils/session'
-import ApprovalChainStatus from './ApprovalChainStatus.jsx'
+import ApprovalChainStatus, { ApprovalChainSkeleton } from './ApprovalChainStatus.jsx'
 import SendBackDialog from './SendBackDialog.jsx'
 import PlanChangesDialog from './PlanChangesDialog.jsx'
 import {
@@ -83,7 +84,7 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
   const effectiveFromUrl = (statusParam || status || '').toLowerCase()
   // A plan's stage and who may act come from the server workflow log, never from local storage.
   const validPcId = pcId && !Number.isNaN(Number(pcId)) && String(Number(pcId)) === String(pcId) ? pcId : null
-  const { workflow: serverWorkflow, plan: workflowPlan, error: workflowError, reload: reloadWorkflow } = useServerWorkflow(validPcId, courseCode)
+  const { workflow: serverWorkflow, plan: workflowPlan, loaded: workflowLoaded, error: workflowError, reload: reloadWorkflow } = useServerWorkflow(validPcId, courseCode)
   const workflowState = workflowProp || serverWorkflow
   // Exportable once the Director of Libraries and the Program Head have accepted, even before the Dean.
   const exportInfo = exportEligibility(workflowState)
@@ -143,6 +144,13 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
   const [planChangesOpen, setPlanChangesOpen] = useState(false)
 
   const [globalComments, setGlobalComments] = useState([])
+  // Whether the first comments request has answered, so the panel shows skeleton cards, not "No comments yet", until it has.
+  const [commentsLoaded, setCommentsLoaded] = useState(false)
+  // The comments request failed: the panel says so instead of "No comments yet".
+  const [commentsError, setCommentsError] = useState('')
+  // Which plan the comments belong to: another plan shows the skeleton again until its own comments are in. A reload
+  // of the same plan (refreshKey, after posting) keeps the current list on screen.
+  const commentsKeyRef = useRef(null)
   const [suggestions, setSuggestions] = useState([])
   const [refreshKey, setRefreshKey] = useState(0)
   // The panel is 380px wide. Open by default it would swallow a phone screen
@@ -153,6 +161,9 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
   )
   const [previewFile, setPreviewFile] = useState(null)
   const [exportingPdf, setExportingPdf] = useState(false)
+  // A workflow action in flight (forward, submit): what it is, shown at once in a progress window; its buttons are
+  // disabled meanwhile so a second click cannot send it twice.
+  const [actionPending, setActionPending] = useState(null)
 
   // Shared export routine so the Export action can live both as a standalone
   // button and inside the "more" dropdown stack (next to Revisions).
@@ -250,16 +261,41 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
     error: visibleSections.includes('Course Details') ? courseDetailsError : workflowError,
   })
 
-  // A SPINNER MUST HAVE SOMETHING TO WAIT FOR.
+  // A LOADING STATE MUST HAVE SOMETHING TO WAIT FOR.
   //
   // This used to start with `!codeToUse ||` — so a screen opened without a
-  // course code showed the spinner FOREVER. Nothing was in flight; nothing
-  // would ever arrive to end it. That is the spinning circle over an empty
+  // course code showed the loading state FOREVER. Nothing was in flight; nothing
+  // would ever arrive to end it. That is a loader over an empty
   // panel: not a slow server, a wait for something that was never requested.
   //
   // Now it is true only while a request is genuinely outstanding. A role that does not cover the
   // course details never requests them, so it never waits for them.
   const initialLoading = !!(validPcId && visibleSections.includes('Course Details') && courseDetailsLoading && courseDetails === null)
+  // The review page shows its columns together: the plan, the approval chain and actions (from the workflow log) and
+  // the comments panel stay one skeleton until all three first requests have answered, so they appear at the same time
+  // instead of one by one. Only the first load: a later reload keeps what is on screen.
+  const workflowPending = !workflowProp && !workflowLoaded
+  // The version history and the earlier consultant notes sit at the top of the plan: they report their first fetch
+  // here (onLoadingChange) so they appear with the plan, not a moment later pushing it down.
+  const [historyPending, setHistoryPending] = useState(true)
+  const [notesPending, setNotesPending] = useState(true)
+  const showsHistory = roleKey !== 'instructor'
+  const showsNotes = roleKey === 'program-head' || roleKey === 'industry-consultant'
+  const [firstLoadDone, setFirstLoadDone] = useState(false)
+  const reviewLoading = !firstLoadDone && (initialLoading || workflowPending || !commentsLoaded
+    || (showsHistory && historyPending) || (showsNotes && notesPending))
+  useEffect(() => { if (!reviewLoading) setFirstLoadDone(true) }, [reviewLoading])
+  // Another plan or revision opened on this page: the whole review shows its skeleton again until that plan's first
+  // requests are in, instead of the last plan's header, actions and sections.
+  const gateKeyRef = useRef(`${validPcId}|${validRevNum}`)
+  useEffect(() => {
+    const key = `${validPcId}|${validRevNum}`
+    if (gateKeyRef.current === key) return
+    gateKeyRef.current = key
+    setFirstLoadDone(false)
+    setCourseDetails(null)
+    setCourseDetailsLoading(Boolean(validPcId))
+  }, [validPcId, validRevNum])
 
   const handleSectionChange = (e) => {
     setSelectedSection(e.target.value)
@@ -291,14 +327,21 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
   }, [])
 
   useEffect(() => {
-    if (!codeToUse) { setGlobalComments([]); return undefined }
+    if (!codeToUse) { setGlobalComments([]); setCommentsError(''); setCommentsLoaded(true); return undefined }
+    const commentsKey = `${validPcId}|${codeToUse}`
+    if (commentsKeyRef.current !== commentsKey) {
+      if (commentsKeyRef.current !== null) { setCommentsLoaded(false); setGlobalComments([]) }
+      commentsKeyRef.current = commentsKey
+    }
     let mounted = true
     const qs = validPcId ? `?pcId=${validPcId}` : ''
     fetchJson(`/api/comments/by-course/${encodeURIComponent(codeToUse)}${qs}`)
-      .then(rows => { if (mounted) setGlobalComments(toPanelComments(rows, codeToUse)) })
+      .then(rows => { if (mounted) { setGlobalComments(toPanelComments(rows, codeToUse)); setCommentsError(''); setCommentsLoaded(true) } })
       .catch(err => {
         if (!mounted) return
         setGlobalComments([])
+        setCommentsError('The comments could not be loaded. Reload the page to try again.')
+        setCommentsLoaded(true)
         if (import.meta.env.DEV) console.warn('Comments could not be loaded:', err?.message)
       })
     return () => { mounted = false }
@@ -596,6 +639,7 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
       : `${codeToUse} goes to the Director of Libraries and the Program Head, who review it at the same time.`,
       { title: isReturned ? 'Submit the revision?' : 'Submit for review?', confirmLabel: isReturned ? 'Submit revision' : 'Submit' })
     if (!ok) return
+    setActionPending('Submitting the learning plan')
     recordWorkflowAction('SUBMITTED').then(() => {
       reloadWorkflow()
       setRefreshKey(k => k + 1)
@@ -603,7 +647,7 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
       navigate(backPath)
     }).catch(e => {
       alertDialog(apiErrorMessage(e, 'Could not submit the learning plan.'), { title: 'Not submitted' })
-    })
+    }).finally(() => setActionPending(null))
   }
 
   // Whether this role may act on the plan at its current stage. One rule for the
@@ -648,9 +692,14 @@ const ApprovalSyllabusSections = ({ status = 'pending', currentRole = '', course
     return () => { live = false }
   }, [validPcId, workflowState.currentStage])
   const yourChanged = planChanges ? planChanges.changes.filter(c => c.yours).length : 0
-  const forwardToInstructor = () => recordWorkflowAction('FORWARDED')
-    .then(() => { reloadWorkflow(); setRefreshKey(k => k + 1); showToastMsg('Forwarded to the instructor, with the Dean’s comments.') })
-    .catch(e => showToastMsg(apiErrorMessage(e, 'The plan could not be forwarded.'), 'error'))
+  const forwardToInstructor = () => {
+    if (actionPending) return undefined
+    setActionPending('Forwarding to the instructor')
+    return recordWorkflowAction('FORWARDED')
+      .then(() => { reloadWorkflow(); setRefreshKey(k => k + 1); showToastMsg('Forwarded to the instructor, with the Dean’s comments.') })
+      .catch(e => showToastMsg(apiErrorMessage(e, 'The plan could not be forwarded.'), 'error'))
+      .finally(() => setActionPending(null))
+  }
   const sendBackToDean = (note) => recordWorkflowAction('COUNTERED', note)
     .then(() => { reloadWorkflow(); setRefreshKey(k => k + 1); showToastMsg('Sent back to the Dean.'); return true })
     .catch(e => apiErrorMessage(e, 'The plan could not be sent back.'))
@@ -1024,10 +1073,14 @@ ${suggestionLine}` : text,
                 <ChevronLeft size={15} strokeWidth={1.85} />
               </Link>
               <div className={styles.crumbText}>
-                <span className={styles.crumbCode}>{codeToUse || 'Course'}</span>
+                <span className={styles.crumbCode}>{codeToUse || (reviewLoading ? <Bone w={72} h={14} style={{ display: 'inline-block' }} /> : 'Course')}</span>
+                {reviewLoading && !resolvedCourse?.name && visibleSections.includes('Course Details') && (<>
+                  <span className={styles.crumbSep}>/</span>
+                  <Bone w={220} h={14} style={{ display: 'inline-block' }} />
+                </>)}
                 {resolvedCourse?.name && <span className={styles.crumbSep}>/</span>}
                 {resolvedCourse?.name && <span className={styles.crumbTitle} title={resolvedCourse.name}>{resolvedCourse.name}</span>}
-                {reviewStatusMeta && (
+                {reviewLoading ? <Bone w={96} h={22} style={{ display: 'inline-block', borderRadius: 999 }} /> : reviewStatusMeta && (
                   <span className={`${styles.statusPill} ${styles[`statusPill_${reviewStatusMeta.key}`] || ''}`}>
                     {reviewStatusMeta.label}
                   </span>
@@ -1036,6 +1089,12 @@ ${suggestionLine}` : text,
             </div>
 
             <div className={styles.nav04Actions}>
+              {/* Which buttons a reviewer has depends on the workflow stage: placeholders until it is known, never the wrong ones. */}
+              {reviewLoading ? (<>
+                <Bone w={132} h={34} />
+                <Bone w={104} h={34} />
+                <Bone w={34} h={34} />
+              </>) : (<>
               {(() => {
                 if (effectiveStatus !== 'approved' && roleKey === 'instructor') {
                   const stage = workflowState.currentStage || 'submitted'
@@ -1043,7 +1102,7 @@ ${suggestionLine}` : text,
                   // Industry Consultant comments are documentation: they never block a resubmission.
                   const hasUnresolved = globalComments.some(c => c.recipientRole === 'instructor' && !c.resolved && c.role !== 'Industry Consultant')
                   return (
-                    <button type="button" className={styles.btnSubmit} onClick={() => {
+                    <button type="button" className={styles.btnSubmit} disabled={!!actionPending} onClick={() => {
                       if (!isRoleActive()) {
                         showToastMsg('Previous approvers have not completed their review yet.', 'warning')
                         return
@@ -1064,7 +1123,7 @@ ${suggestionLine}` : text,
                       <MessageSquare size={14} strokeWidth={1.85} /> Add comment
                     </button>
                     <button type="button" className={styles.btnGhost} onClick={() => setSendBackOpen(true)}>Send back to the Dean</button>
-                    <button type="button" className={styles.btnSubmit} onClick={forwardToInstructor}>Forward to instructor</button>
+                    <button type="button" className={styles.btnSubmit} onClick={forwardToInstructor} disabled={!!actionPending}>Forward to instructor</button>
                   </>)
                 }
                 if (roleKey === 'industry-consultant') {
@@ -1139,6 +1198,7 @@ ${suggestionLine}` : text,
                 return null
               })()}
               {effectiveStatus !== 'approved' && roleKey !== 'vpaa' && exportMenu(false)}
+              </>)}
             </div>
           </div>
 
@@ -1162,6 +1222,7 @@ ${suggestionLine}` : text,
       {/* The VPAA sees it too: an approved plan should say who approved it and when, not only who signed the consultant review. */}
       {!embedded && (
         <div className={styles['chain-strip']}>
+          {reviewLoading ? <ApprovalChainSkeleton /> : (<>
           <ApprovalChainStatus
             workflow={workflowState}
             signoffs={signoffs}
@@ -1189,22 +1250,29 @@ ${suggestionLine}` : text,
           {roleKey === 'dean' && workflowState.counterNote && workflowState.currentStage !== 'approved' && (
             <p className={styles.waitingNotice} role="status"><Clock size={14} /> Sent back by the Program Head: &ldquo;{workflowState.counterNote}&rdquo;</p>
           )}
+          </>)}
         </div>
       )}
 
       <div className={styles['review-workspace']}>
         <div className={styles['plan-pane']}>
           <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`} ref={containerRef}>
-            {initialLoading ? (
-              <Spinner label="Loading learning plan…" minHeight={320} />
+            {/* Mounted during the skeleton too (hidden), so their requests run alongside the plan's and feed the gate. */}
+            {/* (display: contents only once shown: an inline display would override hidden.) */}
+            <div hidden={reviewLoading} style={reviewLoading ? undefined : { display: 'contents' }}>
+              {showsHistory && <VersionHistory pcId={validPcId} onLoadingChange={setHistoryPending} />}
+              {!reviewLoading && signedLine}
+              {showsNotes && <EarlierConsultantNotes pcId={validPcId} onLoadingChange={setNotesPending} />}
+            </div>
+            {reviewLoading ? (
+              <Loading label="Loading learning plan…">
+                <SectionShape section={activeSelectedSection} />
+              </Loading>
             ) : (
             <>
-            {roleKey !== 'instructor' && <VersionHistory pcId={validPcId} />}
-            {signedLine}
             {reviewOpen && <ConsultantReview pcId={validPcId} signedAt={mySignoff?.signedAt}
               onSigned={(row) => { setSignoffs(list => [...list, row]); showToastMsg('Signed as reviewed. Your signature is on the exported plan.') }} onClose={closeReview} />}
             {suggestionsOpen && <FutureSuggestions pcId={validPcId} onClose={closeSuggestions} />}
-            {(roleKey === 'program-head' || roleKey === 'industry-consultant') && <EarlierConsultantNotes pcId={validPcId} />}
             {/* A table of blank rows is the worst of both worlds — it looks
                 like the screen loaded but lost the data. Say plainly that
                 there is nothing recorded instead. */}
@@ -1409,6 +1477,8 @@ ${suggestionLine}` : text,
           <CommentsSidebar
             panelId="approval-comments-panel"
             comments={visibleComments}
+            loading={reviewLoading || !commentsLoaded}
+            error={commentsError}
             iloLabels={iloLabels}
             collapsed={sidebarCollapsed}
             onToggle={() => setSidebarCollapsed(value => !value)}
@@ -1454,7 +1524,7 @@ ${suggestionLine}` : text,
           {approvePhase === 'SUBMITTING' && (
             <div className={subStyles.submitModal}>
               <div className={subStyles.waitingBodyCenter}>
-                <Spinner inline size={32} label="Recording approval" />
+                <ShimmerProgressBar label="Recording approval" width={220} />
                 <div className={subStyles.waitingTextSmall}>Recording approval…</div>
               </div>
             </div>
@@ -1468,6 +1538,19 @@ ${suggestionLine}` : text,
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Export / Review record build the document before the viewer can open, and Forward / Submit wait for the
+          server: show that at once instead of a click that seems to do nothing. */}
+      {(actionPending || (exportingPdf && !previewFile)) && (
+        <div className={subStyles.submitOverlay}>
+          <div className={subStyles.submitModal}>
+            <div className={subStyles.waitingBodyCenter}>
+              <ShimmerProgressBar label={actionPending || 'Preparing the document'} width={220} />
+              <div className={subStyles.waitingTextSmall}>{actionPending || 'Preparing the document'}…</div>
+            </div>
+          </div>
         </div>
       )}
 

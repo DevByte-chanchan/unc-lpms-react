@@ -29,6 +29,8 @@ const DEMO_CREDENTIAL_HINTS = {
   'roberto.cruz@unc.edu.ph': 'Consultant@2026',
   // Edrian Lait is Dean and Instructor (one account).
   'edrian.lait@unc.edu.ph': '12345678',
+  // Two dedicated Instructor demo accounts (Rafael Mendoza holds primary LP assignments; Juan Dela Cruz holds BIT205).
+  'rafael.mendoza@unc.edu.ph': 'Instructor@2026',
   'juan.delacruz@unc.edu.ph': '12345678',
   'carlos.garcia@unc.edu.ph': 'Vpaa@2026',
   // System account: User Accounts, audit logs and (development only) Wipe & Reseed.
@@ -94,12 +96,17 @@ async function buildClientUserPayload(userRow, activeRoleOverride = null) {
   };
 }
 
+function isDemoModeEnabled() {
+  return String(process.env.LPMS_SHOW_DEMO_ACCOUNTS || '').trim() === '1';
+}
+exports.isDemoModeEnabled = isDemoModeEnabled;
+
 exports.getDemoAccounts = async (_req, res, next) => {
   try {
-    // The list carries the demo passwords, so it is served only on a development server that asks for it
-    // (LPMS_SHOW_DEMO_ACCOUNTS=1, NODE_ENV not production); anywhere else the login page shows no demo accounts.
-    if (process.env.NODE_ENV === 'production' || String(process.env.LPMS_SHOW_DEMO_ACCOUNTS || '').trim() !== '1') {
-      return res.json({ accounts: [] });
+    // Controlled explicitly by LPMS_SHOW_DEMO_ACCOUNTS=1 so temporary UAT deployments
+    // (e.g. Render + Cloudflare + TiDB) can toggle UAT demo mode and wipe/reseed on or off via env.
+    if (!isDemoModeEnabled()) {
+      return res.json({ demoMode: false, canDevReset: false, accounts: [] });
     }
     // Only the demo accounts: Kristine (Program Head + Instructor), Edrian (Dean +
     // Instructor), and one account for each other role. Accounts made by uploads
@@ -115,7 +122,7 @@ exports.getDemoAccounts = async (_req, res, next) => {
       roles: normalizeRoleList(u.roles || u.role),
       password: DEMO_CREDENTIAL_HINTS[u.email] || null,
     }));
-    return res.json({ accounts });
+    return res.json({ demoMode: true, canDevReset: true, accounts });
   } catch (err) {
     return next(err);
   }
@@ -419,14 +426,14 @@ exports.acceptInvitation = async (req, res, next) => {
  * shows from the same rule (canResetDatabase in the user payload).
  */
 function canResetDatabase(activeRole) {
-  return process.env.NODE_ENV === 'development' && activeRole === 'Superuser';
+  return (process.env.NODE_ENV === 'development' || isDemoModeEnabled()) && activeRole === 'Superuser';
 }
 exports.canResetDatabase = canResetDatabase;
 
 exports.resetDatabase = async (req, res, next) => {
   try {
-    if (process.env.NODE_ENV !== 'development') {
-      return res.status(403).json({ error: 'Resetting the database is only available on a development server.' });
+    if (process.env.NODE_ENV !== 'development' && !isDemoModeEnabled()) {
+      return res.status(403).json({ error: 'Resetting the database is only available in development or UAT demo mode.' });
     }
     if (!req.user || req.user.activeRole !== 'Superuser') {
       return res.status(403).json({ error: 'Only the Superuser can reset the database.' });
@@ -469,8 +476,9 @@ exports.resetDatabase = async (req, res, next) => {
 };
 
 /**
- * Local developer keyboard-shortcut wipe & reseed endpoint.
- * Strictly disabled in production and restricted to localhost requests.
+ * Keyboard-shortcut wipe & reseed endpoint.
+ * Automatically enabled whenever LPMS_SHOW_DEMO_ACCOUNTS=1 (including deployed UAT servers),
+ * or on local localhost development servers. Strictly blocked in production when LPMS_SHOW_DEMO_ACCOUNTS != 1.
  */
 function isLocalDevRequest(req) {
   const ip = String(req.ip || req.socket?.remoteAddress || '').trim();
@@ -479,11 +487,11 @@ function isLocalDevRequest(req) {
 
 exports.devResetDatabase = async (req, res, next) => {
   try {
-    if (process.env.NODE_ENV === 'production') {
-      return res.status(403).json({ error: 'Developer database reset is disabled in production.' });
-    }
-    if (!isLocalDevRequest(req)) {
-      return res.status(403).json({ error: 'Developer database reset is only allowed from localhost.' });
+    const allowed = isDemoModeEnabled() || (process.env.NODE_ENV !== 'production' && isLocalDevRequest(req));
+    if (!allowed) {
+      return res.status(403).json({
+        error: 'Database wipe & reseed is only available when LPMS_SHOW_DEMO_ACCOUNTS=1 or on localhost development.',
+      });
     }
 
     const { wipeAndReseedLiveDatabase } = require('../../services/resetDatabaseService');

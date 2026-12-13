@@ -14,6 +14,7 @@
 import React from 'react';
 import { FileText, ChevronDown, Clock } from 'react-feather';
 import PDFViewerModal from './PDFViewerModal.jsx';
+import { Bone, Loading } from './LoadingSkeleton.jsx';
 import { CurriculumDocumentsAPI } from '../services/api.js';
 import { useProgramOfStudy, shortEffectivity } from '../services/programOfStudy.js';
 
@@ -29,6 +30,11 @@ const shortDate = (s) => {
   const d = s ? new Date(s) : null;
   return d && !Number.isNaN(d.getTime()) ? MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear() : '';
 };
+
+/** PDFs open in the viewer; the registrar's workbook (.xlsx/.xls) or Word curriculum is downloaded. */
+const isPdf = (d) => !d.file_type || d.file_type === 'pdf';
+const pdfsOf = (docs) => (docs || []).filter(isPdf);
+const download = (d) => { window.location.href = CurriculumDocumentsAPI.fileUrl(d, { download: true }); };
 
 /** The viewer's tab list for a set of documents. `page` adds #page=N to the iframe URL. */
 const tabsFor = (docs, page) => docs.map((d) => ({
@@ -51,10 +57,17 @@ const versionsOf = (previous) => {
 export const ProgramOfStudyViewer = ({ data, onClose, initialPart = null, page }) => {
   const [version, setVersion] = React.useState(null); // null = current; else an array of docs
   const [menuOpen, setMenuOpen] = React.useState(false);
-  const docs = version || (data && data.active) || [];
-  const versions = versionsOf(data && data.previous);
+  const docs = pdfsOf(version || (data && data.active) || []);
+  const versions = versionsOf(pdfsOf(data && data.previous));
   const first = docs[0] || {};
   const initialTab = initialPart ? Math.max(0, docs.findIndex((d) => d.part_label === initialPart)) : 0;
+  // Only a workbook / Word file kept (no PDF): download it instead of opening an empty viewer.
+  const onlyFile = !version && !docs.length && data && data.active && data.active[0];
+  React.useEffect(() => {
+    if (!onlyFile) return;
+    download(onlyFile);
+    if (onClose) onClose();
+  }, [onlyFile]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!docs.length) return null;
 
   const record = {
@@ -118,8 +131,18 @@ const linkStyle = { padding: 0, border: 'none', background: 'transparent', font:
 
 /** The header line on Course Offerings. `onUpload` points an empty state at the upload button. */
 export const ProgramOfStudyChip = ({ state, onView, onUpload }) => {
-  const { data, loading } = state;
-  if (loading && !data) return null;
+  const { data, loading, error, loaded } = state;
+  // Until the first read has answered, the chip's shape stands in its place: not "No Program of Study uploaded yet",
+  // and not nothing (the header below would jump when it appears). A refresh keeps the current chip.
+  if (!data && !error && (loading || !loaded)) {
+    return (
+      <Loading label="Loading the Program of Study">
+        <div aria-hidden="true" style={{ ...chipStyle, width: 'fit-content' }}>
+          <Bone w={13} h={13} round /><Bone w={110} h={12} /><Bone w={150} h={12} />
+        </div>
+      </Loading>
+    );
+  }
   const doc = data && data.active && data.active[0];
   if (!doc) {
     return (
@@ -130,6 +153,8 @@ export const ProgramOfStudyChip = ({ state, onView, onUpload }) => {
       </div>
     );
   }
+  const pdfs = pdfsOf(data.active);
+  const file = pdfs.length ? null : doc; // only a workbook / Word file: download it
   const parts = [
     doc.revision ? 'Rev ' + doc.revision : null,
     doc.cmo,
@@ -140,8 +165,11 @@ export const ProgramOfStudyChip = ({ state, onView, onUpload }) => {
       <FileText size={13} color={SLATE5} />
       <strong style={{ color: SLATE9 }}>Program of Study</strong>
       {parts.map((p) => <span key={p}>· {p}</span>)}
+      {file && <span>· {file.file_type === 'docx' ? 'Word' : 'Workbook'}</span>}
       <span>·</span>
-      <button type="button" onClick={onView} style={linkStyle}>View</button>
+      {file
+        ? <button type="button" onClick={() => download(file)} style={linkStyle} title={file.original_name}>Download</button>
+        : <button type="button" onClick={onView} style={linkStyle}>View</button>}
     </div>
   );
 };
@@ -151,14 +179,15 @@ export const ProgramOfStudyLink = ({ programId, courseCode, periodId, style }) =
   const [open, setOpen] = React.useState(false);
   const state = useProgramOfStudy({ programId, courseCode, periodId });
   const has = !!(state.data && state.data.active && state.data.active.length);
+  const onlyFile = has && !pdfsOf(state.data.active).length ? state.data.active[0] : null;
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} disabled={!has}
-        title={has ? undefined : (state.loading ? 'Loading…' : 'No Program of Study uploaded yet')}
+      <button type="button" onClick={() => (onlyFile ? download(onlyFile) : setOpen(true))} disabled={!has} aria-busy={state.loading || undefined}
+        title={has || state.loading || !state.loaded ? undefined : 'No Program of Study uploaded yet'}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: 0, border: 'none', background: 'transparent', font: 'inherit', fontSize: 13, fontWeight: 600, color: has ? SLATE9 : SLATE5, textDecoration: has ? 'underline' : 'none', cursor: has ? 'pointer' : 'default', ...style }}>
-        <FileText size={14} /> {has ? 'View Program of Study' : 'No Program of Study yet'}
+        <FileText size={14} /> {has ? (onlyFile ? 'Download Program of Study' : 'View Program of Study') : (state.loading || (!state.loaded && !state.error)) ? <Bone w={150} h={12} style={{ display: 'inline-block' }} /> : 'No Program of Study yet'}
       </button>
-      {open && has && <ProgramOfStudyViewer data={state.data} onClose={() => setOpen(false)} />}
+      {open && has && !onlyFile && <ProgramOfStudyViewer data={state.data} onClose={() => setOpen(false)} />}
     </>
   );
 };

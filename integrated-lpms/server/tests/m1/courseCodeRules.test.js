@@ -111,3 +111,22 @@ test('splitting a course no keeps hyphenated codes intact', () => {
 module.exports = {
 
 };
+
+test('GEE-LITE is imported for every SCIS program but stays a shared course', () => {
+  const { programImportPrefixes, departmentCourseCodes, DEPARTMENT_COURSES } = require('../../utils/m1/courseCodeRules');
+  const { leftOutCourses } = require('../../utils/m1/teachingAssignmentParser');
+  assert.deepEqual([...DEPARTMENT_COURSES.SCIS], ['GEE-LITE']);
+  for (const program of ['BSIT', 'BSCS', 'ACT', 'BLIS']) {
+    const prefixes = programImportPrefixes(program);
+    assert.ok(matchesPrefixes('GEE-LITE', prefixes), program + ' imports GEE-LITE');
+    assert.ok(!matchesPrefixes('MATH311L', prefixes), program + ' still leaves MATH311L out');
+    const left = leftOutCourses([{ baseCode: 'GEE-LITE' }, { baseCode: 'PE3K' }], prefixes).map((c) => c.code);
+    assert.deepEqual(left, ['PE3K'], program + ' does not list GEE-LITE as left out');
+  }
+  // A department passed explicitly wins; another department gets none.
+  assert.deepEqual(departmentCourseCodes('XYZ', 'SCIS'), ['GEE-LITE']);
+  assert.deepEqual(departmentCourseCodes('BSIT', 'OTHER'), []);
+  assert.ok(!isOwnedPrefix('GEE-LITE'), 'ownership is unchanged');
+  // Program prefixes themselves are unchanged.
+  assert.deepEqual(programCoursePrefixes('BSIT').sort(), ['BIT', 'BSIT']);
+});

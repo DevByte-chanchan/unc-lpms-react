@@ -59,6 +59,25 @@ const PROGRAM_PREFIX_ALIASES = Object.freeze({
 });
 
 /**
+ * Department-wide courses: a code here is shared (rule 3, not owned by one
+ * program) but is still imported as a course of EVERY program in that
+ * department. GEE-LITE is taken by all SCIS programs.
+ */
+const DEPARTMENT_COURSES = Object.freeze({
+  SCIS: Object.freeze(['GEE-LITE']),
+});
+
+/** Program code → department code, for callers that only know the program. */
+const PROGRAM_DEPARTMENT = Object.freeze({
+  BSIT: 'SCIS',
+  BSCS: 'SCIS',
+  ACT: 'SCIS',
+  BLIS: 'SCIS',
+  ABLIS: 'SCIS',
+  LIS: 'SCIS',
+});
+
+/**
  * Every prefix that belongs to SOME program. A base code starting with none of
  * these is a shared course (GEE, MATH, …) and falls to rule 3.
  */
@@ -214,6 +233,20 @@ function programCoursePrefixes(programCode) {
   return [...set];
 }
 
+/** Department-wide course codes a program imports as its own (GEE-LITE for SCIS). */
+function departmentCourseCodes(programCode, departmentCode = null) {
+  const dept = String(departmentCode || PROGRAM_DEPARTMENT[String(programCode || '').toUpperCase().trim()] || '').toUpperCase().trim();
+  return [...(DEPARTMENT_COURSES[dept] || [])];
+}
+
+/**
+ * What a course upload imports for a program: its own prefixes plus its
+ * department's shared courses. Ownership (isOwnedPrefix) is unchanged.
+ */
+function programImportPrefixes(programCode, departmentCode = null) {
+  return [...new Set([...programCoursePrefixes(programCode), ...departmentCourseCodes(programCode, departmentCode)])];
+}
+
 /**
  * Which program a prefix list stands for, in the vocabulary SECTION_PROGRAM
  * speaks — so a shared course's section can be compared against the program
@@ -254,6 +287,10 @@ module.exports = {
   SECTION_PROGRAM,
   PROGRAM_PREFIX_ALIASES,
   OWNED_PREFIXES,
+  DEPARTMENT_COURSES,
+  PROGRAM_DEPARTMENT,
+  departmentCourseCodes,
+  programImportPrefixes,
   WEEKS_PER_SEMESTER,
   EXAM_WEEKS,
   clean,

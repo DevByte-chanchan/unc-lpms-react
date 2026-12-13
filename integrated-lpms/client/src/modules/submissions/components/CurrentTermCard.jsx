@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Calendar, RotateCw, CircleCheck as CheckCircle, Clock, TriangleAlert as AlertTriangle } from 'lucide-react';
 import styles from '../styles/Dashboard.module.sass';
+import { Bone, Loading } from './LoadingSkeleton.jsx';
 import { fmtDate, formatSemester } from '../services/periodLabel.js';
 import {
     manilaToday,
@@ -19,7 +20,11 @@ const CurrentTermCard = ({ term, loading }) => {
     if (loading) {
         return (
             <div className={styles.termCardLoading}>
-                <div className={styles.loadingText}>Loading current term...</div>
+                <Loading label="Loading the current term…">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%' }} aria-hidden="true">
+                        <Bone w={140} h={12} /><Bone w="60%" h={22} /><Bone h={8} style={{ borderRadius: 999 }} /><Bone w="40%" h={12} />
+                    </div>
+                </Loading>
             </div>
         );
     }

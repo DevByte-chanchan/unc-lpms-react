@@ -9,6 +9,7 @@
  */
 import React from 'react';
 import { Check, CheckCircle, Clock, Bell, AlertCircle, MinusCircle, Send } from 'react-feather';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 const LOOK = {
   sent:       { Icon: CheckCircle, color: '#15803D' },
@@ -95,7 +96,7 @@ export const DeliveryPanel = ({ row, onResend, readOnly }) => {
             {!readOnly && s && s.canResend && p.faculty_id && (
               <button type="button" onClick={() => resend(p)} disabled={!!busy}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 10px', borderRadius: 6, border: '1px solid #D1D5DB', background: '#FFFFFF', color: '#374151', fontFamily: 'inherit', fontSize: 12.5, cursor: busy ? 'wait' : 'pointer', whiteSpace: 'nowrap' }}>
-                <Send size={13} /> {busy === p.key ? 'Sending…' : (s.state === 'queued' ? 'Send' : 'Send again')}
+                {busy === p.key ? <ShimmerProgressBar inline width={24} label={'Sending to ' + p.name} /> : <Send size={13} />} {busy === p.key ? 'Sending…' : (s.state === 'queued' ? 'Send' : 'Send again')}
               </button>
             )}
           </div>

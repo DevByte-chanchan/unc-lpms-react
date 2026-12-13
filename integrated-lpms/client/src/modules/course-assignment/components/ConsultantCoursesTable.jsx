@@ -1,6 +1,7 @@
 import React from 'react'
 import styles from '../styles/CoursesTable.module.sass'
 import { ConsultantsAPI } from '../services/api.js'
+import { Loading, TableSkeleton } from './LoadingSkeleton.jsx'
 
 /**
  * The Industry Consultant's Syllabus page: the courses their Program Head
@@ -29,7 +30,7 @@ const ConsultantCoursesTable = () => {
       </div>
 
       <div className={styles['table-container']}>
-        {rows === null && note('Loading…')}
+        {rows === null && <Loading label="Loading your courses…"><TableSkeleton rows={4} cols={[150, '1fr', 160]} rowHeight={52} /></Loading>}
         {rows !== null && error && note(error)}
         {rows !== null && !error && rows.length === 0 &&
           note('No courses assigned to you yet. Your Program Head assigns courses in the Industry Consultant page.')}

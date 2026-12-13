@@ -4,6 +4,7 @@ import SpellCheckArea from './SpellCheckArea.jsx';
 import styles from '../styles/ReferenceFields.module.sass';
 import { getReferenceTypes, fieldsFor, referenceTypeLabel, YEAR_MIN, yearMax, completeLink, localDay } from '../utils/referenceTypes.js';
 import { fetchJson, apiErrorMessage } from '../utils/api.js';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 // The reference form, drawn from the server's type definitions: the type dropdown, then exactly the
 // fields that type requires or allows, with its own labels. Adding a type or a field on the server
@@ -100,7 +101,7 @@ const IsbnLookup = ({ value, fields, onChange }) => {
   return (
     <div className={styles.lookup}>
       <button type="button" className="btn btn-secondary btn-sm" onClick={lookUp} disabled={state.busy || !String(value.isbn || '').trim()}>
-        {state.busy ? 'Looking up…' : 'Look up by ISBN'}
+        {state.busy && <ShimmerProgressBar inline width={28} label="Looking up the ISBN" />} {state.busy ? 'Looking up…' : 'Look up by ISBN'}
       </button>
       {state.note && <span className={styles.note} role="status">{state.note}</span>}
       {state.error && <span className={styles.error} role="alert">{state.error}</span>}

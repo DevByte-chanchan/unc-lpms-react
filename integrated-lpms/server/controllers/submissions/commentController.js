@@ -5,6 +5,12 @@ const db = require('../../models');
 const { computeWorkflowState, sortLogsChronologically, normalizeAction } = require('../../utils/workflowRules');
 const { createNotification } = require('../../services/notifyService');
 const { normalizeCommentType, splitLegacyMessage } = require('../../utils/commentTypes');
+const {
+  loadWeekOrientationLookup,
+  resolveCommentOrientationSides,
+  emptyBucket,
+  addCommentToBucket,
+} = require('../../utils/commentOrientation');
 
 // The comment's type and its plain text from a request body. The type may come
 // as `comment_type` (new) or as an old "[Suggested TLA] " prefix on the text.
@@ -290,12 +296,16 @@ exports.getUnresolvedCounts = async (req, res, next) => {
         resolved_status: false,
         commenter_role: { [Op.ne]: 'INDUSTRY_CONSULTANT' },
       },
+      include: [{ model: db.CommentTarget, as: 'targets' }],
     });
 
     const rows = rawRows.filter((c) => {
       const stage = stageByAssign.get(Number(c.co_assign_id)) || 'draft';
       return filterVisibleComments([c], req.user?.activeRole, stage).length > 0;
     });
+
+    const weekIdsInRows = rows.map((c) => Number(c.week_id)).filter((id) => Number.isFinite(id) && id > 0);
+    const orientationLookup = await loadWeekOrientationLookup(db, weekIdsInRows);
 
     const byType = { topics: 0, tlas: 0, references: 0, general: 0 };
     const byWeek = {};
@@ -309,11 +319,17 @@ exports.getUnresolvedCounts = async (req, res, next) => {
 
       if (c.week_id) {
         const w = String(c.week_id);
-        if (!byWeek[w]) byWeek[w] = { topics: 0, tlas: 0, references: 0, total: 0 };
-        if (t.includes('topic')) byWeek[w].topics += 1;
-        else if (t.includes('tla')) byWeek[w].tlas += 1;
-        else if (t.includes('ref')) byWeek[w].references += 1;
-        byWeek[w].total += 1;
+        if (!byWeek[w]) {
+          byWeek[w] = {
+            ...emptyBucket(),
+            orientation: emptyBucket(),
+            regular: emptyBucket(),
+          };
+        }
+        addCommentToBucket(byWeek[w], t);
+        const sides = resolveCommentOrientationSides(c, orientationLookup);
+        if (sides.orientation) addCommentToBucket(byWeek[w].orientation, t);
+        if (sides.regular) addCommentToBucket(byWeek[w].regular, t);
       }
     }
 
@@ -389,23 +405,64 @@ exports.getCommentsByWeekAndType = async (req, res, next) => {
 
     const subtopicById = new Map();
     const topicById = new Map();
+    const subtopicOrientById = new Map();
+    const topicOrientByWeekKey = new Map();
     for (const s of weekSubtopics) {
       subtopicById.set(Number(s.subtopic_id), s);
+      const isOrient = Boolean(s.is_orientation);
+      subtopicOrientById.set(Number(s.subtopic_id), isOrient);
+      if (s.topic_id != null) {
+        const key = `${weekId}:${Number(s.topic_id)}`;
+        const entry = topicOrientByWeekKey.get(key) || { hasOrientation: false, hasRegular: false };
+        if (isOrient) entry.hasOrientation = true;
+        else entry.hasRegular = true;
+        topicOrientByWeekKey.set(key, entry);
+      }
       if (s.topic) topicById.set(Number(s.topic.topic_id), s.topic);
     }
     const tlaById = new Map();
+    const tlaOrientById = new Map();
     for (const t of weekTlas) {
       tlaById.set(Number(t.tla_id), t);
+      tlaOrientById.set(Number(t.tla_id), Boolean(t.is_orientation));
     }
     const weeklyRefById = new Map();
     const refById = new Map();
+    const weeklyRefOrientById = new Map();
+    const refOrientByWeekKey = new Map();
     for (const wr of weekRefs) {
       weeklyRefById.set(Number(wr.weekly_reference_id), wr);
+      const isOrient = Boolean(wr.is_orientation);
+      weeklyRefOrientById.set(Number(wr.weekly_reference_id), isOrient);
+      if (wr.reference_id != null) {
+        const key = `${weekId}:${Number(wr.reference_id)}`;
+        const entry = refOrientByWeekKey.get(key) || { hasOrientation: false, hasRegular: false };
+        if (isOrient) entry.hasOrientation = true;
+        else entry.hasRegular = true;
+        refOrientByWeekKey.set(key, entry);
+      }
       if (wr.reference) refById.set(Number(wr.reference.reference_id), wr.reference);
     }
     const struct = { subtopicById, topicById, tlaById, weeklyRefById, refById };
+    const orientationLookup = {
+      subtopicById: subtopicOrientById,
+      topicOrientByWeekKey,
+      tlaById: tlaOrientById,
+      weeklyRefById: weeklyRefOrientById,
+      refOrientByWeekKey,
+    };
 
-    const enriched = visible.map((c) => {
+    const rawOrientQuery = req.query?.isOrientation ?? req.query?.orientation;
+    const filterOrientation = rawOrientQuery === 'true' || rawOrientQuery === '1'
+      ? true
+      : (rawOrientQuery === 'false' || rawOrientQuery === '0' ? false : null);
+
+    const enriched = [];
+    for (const c of visible) {
+      const sides = resolveCommentOrientationSides(c, orientationLookup);
+      if (filterOrientation === true && !sides.orientation) continue;
+      if (filterOrientation === false && !sides.regular) continue;
+
       const json = c.toJSON();
       const targetIds = (c.targets || []).map((t) => Number(t.target_id)).filter(Boolean);
       const targetTitles = targetIds
@@ -428,8 +485,9 @@ exports.getCommentsByWeekAndType = async (req, res, next) => {
       );
       const roundInfo = computeReviewRoundForComment(new Date(c.createdAt || 0).getTime(), sortedLogs);
 
-      return {
+      enriched.push({
         ...json,
+        is_orientation: Boolean(sides.orientation && !sides.regular),
         target_ids: targetIds,
         target_id: targetIds[0] || null,
         target_title: targetTitles[0] || null,
@@ -441,8 +499,8 @@ exports.getCommentsByWeekAndType = async (req, res, next) => {
         return_date: roundInfo.return_date || c.createdAt,
         review_round: roundInfo.review_round,
         review_returned: roundInfo.review_returned,
-      };
-    });
+      });
+    }
 
     return res.json(enriched);
   } catch (err) {

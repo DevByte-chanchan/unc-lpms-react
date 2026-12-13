@@ -13,6 +13,7 @@ import { apiErrorMessage } from '../../submissions/utils/api.js';
 import PDFViewerModal from '../../submissions/components/PDFViewerModal.jsx';
 import unclogo from '../../submissions/assets/unclogo.png';
 import { alertDialog } from '../../../shared/shell/AppDialog.jsx';
+import { CourseGridSkeleton, SkeletonRows } from './LoadingSkeleton.jsx';
 
 // --- Custom Date Formatters to Ensure Global Consistency ---
 // Short dates, e.g. "Jun 17, 2026" (shared table design).
@@ -65,7 +66,7 @@ const CoursesTable = () => {
     const [searchTerm, setSearchTerm] = useState(''); // New search term state
 
     const [assignments, setAssignments] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [popup, setPopup] = useState({ open: false, data: null });
     const [exportFile, setExportFile] = useState(null);
     const [exportingId, setExportingId] = useState(null);
@@ -603,9 +604,7 @@ const CoursesTable = () => {
             />
 
             <div className={styles.workspaceBody}>
-            {loading && <div style={{ padding: '0 10px', color: '#666' }}>Loading...</div>}
-
-            {!loading && layoutMode === 'list' && (
+            {layoutMode === 'list' && (
                 <div className={`${styles['table-container']} ${dt.card}`}>
                     {/* DRAFT and APPROVED TABLE */}
                     {(selectedStatus === 'DRAFT' || selectedStatus === 'APPROVED') &&
@@ -619,6 +618,14 @@ const CoursesTable = () => {
                             </tr>
                             </thead>
                             <tbody>
+                            {loading ? (
+                                <SkeletonRows
+                                    rows={5}
+                                    cols={selectedStatus === 'APPROVED' ? ['text', 'two', 'text', 'actions'] : ['text', 'two', 'actions']}
+                                    classes={selectedStatus === 'APPROVED' ? [dt.cDate, dt.cMain, dt.cDate, dt.cActions] : [dt.cDate, dt.cMain, dt.cActions]}
+                                />
+                            ) : (
+                            <>
                             {filteredRows.map((row, index) => {
                                 const overallStatus = computeOverallStatus(row);
                                 const deadlineMeta = getDeadlineMeta(row, overallStatus);
@@ -676,6 +683,8 @@ const CoursesTable = () => {
                                     </td>
                                 </tr>
                             )}
+                            </>
+                            )}
                             </tbody>
                         </table>
                     }
@@ -691,6 +700,14 @@ const CoursesTable = () => {
                             </tr>
                             </thead>
                             <tbody>
+                            {loading ? (
+                                <SkeletonRows
+                                    rows={5}
+                                    cols={['text', 'two', 'actions']}
+                                    classes={[dt.cDate, dt.cMain, dt.cActions]}
+                                />
+                            ) : (
+                            <>
                             {filteredRows.map((row, index) => {
                                 const overallStatus = computeOverallStatus(row);
                                 const deadlineMeta = getDeadlineMeta(row, overallStatus);
@@ -734,22 +751,32 @@ const CoursesTable = () => {
                                     </td>
                                 </tr>
                             )}
+                            </>
+                            )}
                             </tbody>
                         </table>
                     }
                 </div>
             )}
 
-            {!loading && layoutMode === 'grid' && (
-                <div className={styles.gridContainer}>
-                    {filteredRows.map((row, index) => {
-                        const overallStatus = computeOverallStatus(row);
-                        return <CourseCard key={index} row={row} overallStatus={overallStatus} selectedStatus={selectedStatus} />
-                    })}
-                    {filteredRows.length === 0 && (
-                        <div style={{ padding: '20px', color: '#666', gridColumn: '1 / -1' }}>No offerings found matching your search.</div>
-                    )}
-                </div>
+            {layoutMode === 'grid' && (
+                loading ? (
+                    <CourseGridSkeleton
+                        count={6}
+                        className={styles.gridContainer}
+                        label="Loading assigned learning plans..."
+                    />
+                ) : (
+                    <div className={styles.gridContainer}>
+                        {filteredRows.map((row, index) => {
+                            const overallStatus = computeOverallStatus(row);
+                            return <CourseCard key={index} row={row} overallStatus={overallStatus} selectedStatus={selectedStatus} />
+                        })}
+                        {filteredRows.length === 0 && (
+                            <div style={{ padding: '20px', color: '#666', gridColumn: '1 / -1' }}>No offerings found matching your search.</div>
+                        )}
+                    </div>
+                )
             )}
 
             {popup.open && <DetailsPopup data={popup.data} onClose={closePopup} />}

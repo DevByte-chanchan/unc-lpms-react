@@ -28,6 +28,7 @@ import { Send, Key } from 'react-feather';
 import { useAuth } from '../../../shared/AuthContext.jsx';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
+import { Bone, SkeletonRows } from '../components/LoadingSkeleton.jsx';
 
 // Highest role first; each role its own colour so a mixed set reads at a glance.
 const ROLE_ORDER = ['VPAA', 'Dean', 'Program Head', 'Instructor', 'Industry Consultant'];
@@ -193,15 +194,15 @@ const UserAccounts = () => {
             ))}
           </div>
         )}
-        <ShowingCount count={visible.length} noun="accounts" singular="account" />
+        {loading ? <Bone w={96} h={12} /> : <ShowingCount count={visible.length} noun="accounts" singular="account" />}
       </div>
 
       {loadError && <div style={{ color: '#B91C1C', fontSize: 14, marginBottom: 12 }}>{loadError}</div>}
 
-      {loading ? (
-        <div style={{ color: '#6B7280', fontSize: 14 }}>Loading accounts…</div>
-      ) : (
-        <div className={`${tableStyles['table-container']} ${dt.card}`} style={{ overflowY: 'auto' }}>
+      {/* The real header stays while the accounts load; skeleton rows stand in for the body. */}
+      {(
+        <div className={`${tableStyles['table-container']} ${dt.card}`} style={{ overflowY: 'auto' }}
+          role={loading ? 'status' : undefined} aria-live={loading ? 'polite' : undefined} aria-label={loading ? 'Loading accounts…' : undefined}>
           <table ref={fit} className={dt.table}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
               <tr>
@@ -213,7 +214,8 @@ const UserAccounts = () => {
               </tr>
             </thead>
             <tbody>
-              {visible.map((a) => {
+              {loading && <SkeletonRows rows={8} cols={['two', 'text', 'text', 'text', 'actions']} classes={[dt.cMain, dt.cHead, dt.cShort, dt.cAccess, dt.cActions]} />}
+              {!loading && visible.map((a) => {
                 // Not on your own row: your own password is changed from Settings.
                 const self = user && Number(a.id) === Number(user.id);
                 const action = self ? null : rowAction(a.access, deanMode);
@@ -233,7 +235,8 @@ const UserAccounts = () => {
                   </tr>
                 );
               })}
-              {visible.length === 0 && (
+              {/* A failed load shows its error above, not "No accounts yet". */}
+              {!loading && !(loadError && accounts.length === 0) && visible.length === 0 && (
                 <EmptyTable colSpan={5}>{query || roleFilter !== 'all' ? 'No accounts match.' : (deanMode ? 'No accounts yet. One is made when a person is added to your faculty list.' : 'No accounts yet. One is made when a person is first added.')}</EmptyTable>
               )}
             </tbody>

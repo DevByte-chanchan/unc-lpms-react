@@ -7,7 +7,7 @@ import { PenLine as Edit3, Check, X, Plus, Trash as Trash2, Upload, Zap, Downloa
 import { SOURCE_LABEL } from '../../../utils/scanSource.js';
 import { DocumentBar, TemplateButton } from '../../../components/CourseDocumentBar.jsx';
 import SkeletonA from '../../../layouts/SkeletonA.jsx';
-import { Loading, TableSkeleton, BarSkeleton, Bone } from '../../../components/LoadingSkeleton.jsx';
+import { Loading, TableSkeleton, BarSkeleton, Bone, ShimmerProgressBar } from '../../../components/LoadingSkeleton.jsx';
 import HeaderA from '../../../components/HeaderA.jsx';
 import PDFViewerModal from '../../../components/PDFViewerModal.jsx';
 import { buildPoPeoHtml } from '../../../utils/syllabusPdfHtml.js';
@@ -43,6 +43,8 @@ const PoPeoAlignment = ({ tabs = null }) => {
   const [draft, setDraft] = useState(null)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
+  // The button that started the reading ('import' or 'scan'): that one shows the progress bar while the file is read.
+  const [readKind, setReadKind] = useState('scan')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
@@ -229,7 +231,7 @@ const PoPeoAlignment = ({ tabs = null }) => {
                 <X size={16} /> Cancel
               </button>
               <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>
-                <Check size={16} /> {busy ? 'Saving…' : 'Save'}
+                {busy ? <ShimmerProgressBar inline width={28} label="Saving the PO and PEO" /> : <Check size={16} />} {busy ? 'Saving…' : 'Save'}
               </button>
             </>
           )}
@@ -244,7 +246,8 @@ const PoPeoAlignment = ({ tabs = null }) => {
         <TermSelect />
       </div>
 
-      {!data && !error && (
+      {/* Until the programs and the chosen program are in (not when there is no program at all: that says so below). */}
+      {!data && !error && !(programs !== null && programs.length === 0) && (
         <Loading label="Loading the program…">
           <BarSkeleton buttons={3} />
           <Bone w={420} h={18} style={{ margin: '18px 0 12px' }} />
@@ -261,12 +264,12 @@ const PoPeoAlignment = ({ tabs = null }) => {
         <DocumentBar label="Import" status={editing ? 'check, then Save.' : 'Excel or PDF fills the tables below.'}>
           <TemplateButton path="/api/program-outcomes/template.xlsx" name="PO-PEO-template.xlsx" onError={setError} />
           <input ref={importRef} type="file" accept=".xlsx,.xls,.pdf,application/pdf" hidden aria-label="PO and PEO spreadsheet" onChange={e => importSheet(e.target.files?.[0])} />
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => importRef.current?.click()} disabled={busy || editing}>
-            <Upload size={14} /> Upload Excel or PDF
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setReadKind('import'); importRef.current?.click() }} disabled={busy || editing}>
+            {busy && !editing && readKind === 'import' ? <ShimmerProgressBar inline width={24} label="Reading the file" /> : <Upload size={14} />} {busy && readKind === 'import' ? 'Reading…' : 'Upload Excel or PDF'}
           </button>
           <input ref={scanRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple hidden aria-label="Scan PO and PEO pages" onChange={e => scanSheets(e.target.files)} />
-          <button type="button" className="btn btn-secondary btn-sm" title="Read photos or a PDF of the PEO / PO tables, then check them" onClick={() => scanRef.current?.click()} disabled={busy || editing}>
-            <Zap size={14} /> {busy ? 'Reading…' : 'Scan'}
+          <button type="button" className="btn btn-secondary btn-sm" title="Read photos or a PDF of the PEO / PO tables, then check them" onClick={() => { setReadKind('scan'); scanRef.current?.click() }} disabled={busy || editing}>
+            {busy && !editing && readKind === 'scan' ? <ShimmerProgressBar inline width={24} label="Reading the scanned pages" /> : <Zap size={14} />} {busy && readKind === 'scan' ? 'Reading…' : 'Scan'}
           </button>
         </DocumentBar>
       )}

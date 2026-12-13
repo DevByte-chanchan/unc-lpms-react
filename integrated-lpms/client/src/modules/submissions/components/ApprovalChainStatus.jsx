@@ -2,6 +2,7 @@ import React from 'react'
 import { Check, Clock, RotateCcw, Eye } from 'lucide-react'
 import { consolidatedStatus, verifySignature, canAcceptOnStage } from '../utils/reviewGate.js'
 import styles from '../styles/ApprovalChainStatus.module.sass'
+import { Bone } from './LoadingSkeleton.jsx'
 
 /**
  * "consolidated status po sya" [53:22] — one strip showing every stage of the
@@ -119,5 +120,16 @@ const ApprovalChainStatus = ({ workflow, compact = false, activeRole = null, onA
         </div>
     )
 }
+
+// The strip while the workflow log loads: the approver chips (pill bones at the chips' height) and the summary line,
+// so the band keeps its height and nothing jumps when the real chips arrive. The page says what is loading.
+export const ApprovalChainSkeleton = ({ steps = 4, compact = false }) => (
+    <div className={`${styles.strip} ${compact ? styles.compact : ''}`} aria-hidden="true">
+        {Array.from({ length: steps }, (_, i) => (
+            <Bone key={i} w={[150, 128, 92, 140][i % 4]} h="var(--control-h-sm)" style={{ borderRadius: 999 }} />
+        ))}
+        <Bone w={210} h={12} />
+    </div>
+)
 
 export default ApprovalChainStatus

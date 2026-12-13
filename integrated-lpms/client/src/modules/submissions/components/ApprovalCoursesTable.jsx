@@ -15,15 +15,15 @@ import { buildSyllabusExportFile } from "../utils/exportSyllabus.js";
 import { revisionOf } from "../utils/offeringKey.js";
 import PDFViewerModal from "./PDFViewerModal.jsx";
 import EmptyState from "./EmptyState.jsx";
-import Spinner from "./Spinner.jsx";
 import { loadReviewAssignments } from '../utils/reviewAssignments.js';
 import unclogo from '../assets/unclogo.png';
 import TableScrollRegion from './TableScrollRegion.jsx';
 import { usePageSearch, matchesSearch, setPageSearch } from '../utils/pageSearch.js';
-import NotSubmittedPanel from './NotSubmittedPanel.jsx';
+// Not submitted tab + Syllabus due date (on hold, team decision): commented out, not removed.
+// import NotSubmittedPanel from './NotSubmittedPanel.jsx';
 import ApprovalDetailsPopup from './ApprovalDetailsPopup.jsx';
 import Reveal from './Reveal.jsx';
-import { Loading, CardGridSkeleton, SkeletonRows } from './LoadingSkeleton.jsx';
+import { Loading, CardGridSkeleton, SkeletonRows, Bone, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import { buildApproverStatus, canExportRow, computeOverallStatus, latestSubmissionAt } from '../utils/assignmentStatus.js';
 import { filterAssignmentsByCourse, readAssignedCourseFilters } from '../utils/referenceCourseNavigation.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
@@ -154,13 +154,14 @@ const ApprovalCoursesTable = ({
     // "Export all as ZIP" then gives that term and program's plans.
     const [selectedProgram, setSelectedProgram] = useState('');
     // The Program Head's list also has the plans still waiting on their instructor, as its fourth tab.
-    const statuses = approvedOnly ? ["APPROVED"] : ['program-head', 'dean'].includes(role) ? ["PENDING", "RETURNED", "APPROVED", "NOT_SUBMITTED"] : ["PENDING", "RETURNED", "APPROVED"];
+    // const statuses = approvedOnly ? ["APPROVED"] : ['program-head', 'dean'].includes(role) ? ["PENDING", "RETURNED", "APPROVED", "NOT_SUBMITTED"] : ["PENDING", "RETURNED", "APPROVED"];
+    const statuses = approvedOnly ? ["APPROVED"] : ["PENDING", "RETURNED", "APPROVED"]; // Not submitted tab on hold
     const STATUS_LABEL = { NOT_SUBMITTED: 'Not submitted' };
     const statusLabel = (status) => STATUS_LABEL[status] || status.charAt(0) + status.slice(1).toLowerCase();
 
     const defaultStatus = approvedOnly ? 'APPROVED' : 'PENDING';
     const [selectedStatus, setSelectedStatus] = useState(() => {
-        if (['program-head', 'dean'].includes(role) && searchParams.get('status') === 'not-submitted') return 'NOT_SUBMITTED';
+        // if (['program-head', 'dean'].includes(role) && searchParams.get('status') === 'not-submitted') return 'NOT_SUBMITTED';
         if (statuses.includes(linkedCourseFilters.status)) {
             return linkedCourseFilters.status;
         }
@@ -172,7 +173,8 @@ const ApprovalCoursesTable = ({
     useEffect(() => {
         if (!urlStatus) return;
         const wanted = urlStatus === 'not-submitted' ? 'NOT_SUBMITTED' : urlStatus.toUpperCase();
-        const allowed = approvedOnly ? ['APPROVED'] : ['program-head', 'dean'].includes(role) ? ['PENDING', 'RETURNED', 'APPROVED', 'NOT_SUBMITTED'] : ['PENDING', 'RETURNED', 'APPROVED'];
+        // const allowed = approvedOnly ? ['APPROVED'] : ['program-head', 'dean'].includes(role) ? ['PENDING', 'RETURNED', 'APPROVED', 'NOT_SUBMITTED'] : ['PENDING', 'RETURNED', 'APPROVED'];
+        const allowed = approvedOnly ? ['APPROVED'] : ['PENDING', 'RETURNED', 'APPROVED']; // Not submitted tab on hold
         if (allowed.includes(wanted)) setSelectedStatus(wanted);
     }, [urlStatus, role, approvedOnly]);
     const updateStatus = (status) => {
@@ -182,7 +184,8 @@ const ApprovalCoursesTable = ({
     const [notSubmittedCount, setNotSubmittedCount] = useState(null);
     const notSubmitted = selectedStatus === 'NOT_SUBMITTED';
     const [assignments, setAssignments] = useState([]);
-    const [loading, setLoading] = useState(false);
+    // true from the first render when this table fetches its own rows, so the empty state never flashes first.
+    const [loading, setLoading] = useState(!Array.isArray(externalAssignments));
     const [loadError, setLoadError] = useState(false);
     // Newest first is the useful default for an approver: the plan that just
     // arrived is the one they have not seen.
@@ -289,6 +292,9 @@ const ApprovalCoursesTable = ({
             if (typeof onReload === 'function') onReload();
             return;
         }
+        // Terms not answered yet (and no term in the link): keep the skeleton; the year and semester are only a
+        // fallback until then, and fetching them would show the wrong term's plans or an empty list first.
+        if (!linkedTerm && !termFilter.periodsLoaded) return;
         setLoading(true);
         setLoadError(false);
         try {
@@ -301,7 +307,7 @@ const ApprovalCoursesTable = ({
         } finally {
             setLoading(false);
         }
-    }, [useExternalData, onReload, selectedYear, selectedSem]);
+    }, [useExternalData, onReload, selectedYear, selectedSem, linkedTerm, termFilter.periodsLoaded]);
 
     // Fetch data whenever Year or Semester changes (skipped when parent supplies externalAssignments)
     useEffect(() => {
@@ -396,7 +402,7 @@ const ApprovalCoursesTable = ({
             {(selectedStatus === 'APPROVED' || canExportRow(row)) && EXPORT_ROLES.includes(role) &&
                 <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={exporting}
                       onClick={() => !exporting && handleExport(row)}>
-                    <Download size={14} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export'}
+                    {exporting ? <ShimmerProgressBar inline width={28} label="Exporting the learning plan" /> : <Download size={14} aria-hidden="true" />} {exporting ? 'Exporting…' : 'Export'}
                 </button>
             }
 
@@ -513,7 +519,7 @@ const ApprovalCoursesTable = ({
                     statusTabs={approvedOnly ? [] : statuses.map((status) => ({
                         key: status,
                         label: statusLabel(status),
-                        count: status === 'NOT_SUBMITTED' ? notSubmittedCount : (effectiveLoading ? '…' : rowsFor(status).length),
+                        count: status === 'NOT_SUBMITTED' ? notSubmittedCount : (effectiveLoading ? <Bone w={14} h={10} style={{ display: 'inline-block', verticalAlign: 'middle' }} /> : effectiveLoadError ? '—' : rowsFor(status).length),
                     }))}
                     selectedStatus={selectedStatus}
                     onSelectStatus={updateStatus}
@@ -542,7 +548,7 @@ const ApprovalCoursesTable = ({
                     {selectedStatus === 'APPROVED' && EXPORT_ROLES.includes(role) && role !== 'instructor' && sortedRows.length >= 2 && (
                         <button type="button" className={`btn btn-secondary btn-sm ${styles.termExport}`} onClick={exportTerm} disabled={termProgress !== null}
                             title="Every approved plan in this list as a ZIP: one PDF per plan, each with its program's front pages">
-                            <Download size={14} /> {termProgress === 'stopping' ? 'Stopping after this plan…' : termProgress ? `Exporting ${termProgress}…` : `Export all (${sortedRows.length}) as ZIP`}
+                            {termProgress !== null ? <ShimmerProgressBar inline width={28} label="Exporting the term's learning plans" /> : <Download size={14} />} {termProgress === 'stopping' ? 'Stopping after this plan…' : termProgress ? `Exporting ${termProgress}…` : `Export all (${sortedRows.length}) as ZIP`}
                         </button>
                     )}
                     {termProgress !== null && (
@@ -589,7 +595,7 @@ const ApprovalCoursesTable = ({
                                             exportButton={(selectedStatus === 'APPROVED' || canExportRow(row)) && EXPORT_ROLES.includes(role) && (
                                                 <button type="button" className={styles.gridExportBtn} disabled={exporting}
                                                     onClick={() => !exporting && handleExport(row)}>
-                                                    {exporting ? 'Exporting…' : 'Export'} <Download size={16} />
+                                                    {exporting ? 'Exporting…' : 'Export'} {exporting ? <ShimmerProgressBar inline width={28} label="Exporting the learning plan" /> : <Download size={16} />}
                                                 </button>
                                             )}
                                         />
@@ -604,10 +610,11 @@ const ApprovalCoursesTable = ({
                 minWidth={0}
                 className={`${styles['table-container']} ${styles.approvalRegion} ${dt.card}`}
             >
-                {/* While loading, show ONLY the spinner. Rendering it above the
-                    table meant the empty state ("No learning plans waiting for
-                    you") was on screen at the same time as "Loading…", which
-                    tells the reader two contradictory things. */}
+                {/* While loading, show ONLY the skeleton (the real header with
+                    placeholder rows). Rendering a loader above the table meant
+                    the empty state ("No learning plans waiting for you") was on
+                    screen at the same time, which tells the reader two
+                    contradictory things. */}
                 {effectiveLoading && <Loading label="Loading learning plans…">
                     <table className={`${styles.truncate} ${dt.table}`}>
                         <thead><tr>{COLUMNS.map(col => <SortableTh key={col.key} col={col} sortKey={sort.sortKey} sortDir={sort.sortDir} onSort={() => {}} />)}</tr></thead>
@@ -671,6 +678,7 @@ const ApprovalCoursesTable = ({
                 }
             </TableScrollRegion>}
 
+            {/* Not submitted tab + Syllabus due date: on hold (team decision), commented out, not removed.
             {['program-head', 'dean'].includes(role) && (
                 <NotSubmittedPanel
                     readOnly={role !== 'program-head'}
@@ -681,6 +689,7 @@ const ApprovalCoursesTable = ({
                     onCount={setNotSubmittedCount}
                 />
             )}
+            */}
 
 
             {details && <ApprovalDetailsPopup data={details} onClose={() => setDetails(null)} />}

@@ -35,6 +35,8 @@ exports.listPrograms = async (req, res, next) => {
     if (req.query?.dept_id || req.query?.department_id) {
       where.dept_id = Number(req.query.dept_id || req.query.department_id);
     }
+    // A Dean sees only their own department's programs (not other departments' BSA, BSCE, …).
+    if (req.user?.activeRole === 'Dean' && req.user?.departmentId) where.dept_id = Number(req.user.departmentId);
     if (req.query?.status) where.status = req.query.status;
     if (req.query?.search) {
       where[Op.or] = [

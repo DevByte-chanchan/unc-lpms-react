@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { X, Upload } from 'lucide-react';
 import { apiErrorMessage } from '../utils/api.js';
+import { Bone, Loading, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import { importReferences } from '../utils/referenceStore.js';
 import useDialogFocus from '../utils/useDialogFocus.js';
 import styles from '../styles/DueDateDialog.module.sass';
@@ -78,6 +79,20 @@ const ImportPreviewModal = ({ source, onClose, onImported }) => {
         <div className={styles.body}>
           {error && <div role="alert" className={styles.error}>{error}</div>}
 
+          {/* While the rows are checked against the library: the bar, then the four counts' shapes. */}
+          {!shown && !error && (
+            <Loading label="Checking the file against the library…">
+              <ShimmerProgressBar label="Checking the file against the library" />
+              <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, marginTop: 12 }}>
+                {[0, 1, 2, 3].map(i => (
+                  <div key={i} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <Bone w={36} h={20} /><Bone w="70%" h={11} />
+                  </div>
+                ))}
+              </div>
+            </Loading>
+          )}
+
           {shown && (
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${result ? 3 : 4}, minmax(0, 1fr))`, gap: 10 }}>
               {result ? (
@@ -123,7 +138,7 @@ const ImportPreviewModal = ({ source, onClose, onImported }) => {
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{result ? 'Close' : 'Cancel'}</button>
             {!result && (
               <button type="button" className="btn btn-primary" onClick={commit} disabled={busy || !preview || preview.valid === 0}>
-                <Upload size={16} /> {busy ? 'Importing…' : !preview ? 'Checking…' : preview.valid === 0 ? 'Nothing to import' : `Import ${preview.valid} valid row${preview.valid === 1 ? '' : 's'}`}
+                {busy || !preview ? <ShimmerProgressBar inline width={28} label={busy ? 'Importing the references' : 'Checking the file'} /> : <Upload size={16} />} {busy ? 'Importing…' : !preview ? 'Checking…' : preview.valid === 0 ? 'Nothing to import' : `Import ${preview.valid} valid row${preview.valid === 1 ? '' : 's'}`}
               </button>
             )}
           </div>

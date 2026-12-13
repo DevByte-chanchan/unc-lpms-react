@@ -14,6 +14,7 @@ import {
 import { X, AlertCircle, BookOpen } from 'react-feather';
 import { fetchJson } from "../utils/api.js";
 import styles from '../styles/Form.module.sass';
+import { WeeklyColumnSkeleton } from '../components/LoadingSkeleton.jsx';
 
 export function InlineModal({ isOpen, title, onClose, children, actions }) {
     if (!isOpen) return null;
@@ -162,11 +163,12 @@ const ReferenceForm = forwardRef(({
     onCommentsChange,
     onValidationStateChange,
     courseCode,
-    pcOfferingId
+    pcOfferingId,
+    onLoadingChange
 }, ref) => {
     const [allReferences, setAllReferences] = useState([]);
     const [selectedRefs, setSelectedRefs] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(iloId));
     const [modalSubmitError, setModalSubmitError] = useState(null);
     const [isSubmittingDraft, setIsSubmittingDraft] = useState(false);
     const [touchedFields, setTouchedFields] = useState({});
@@ -206,9 +208,14 @@ const ReferenceForm = forwardRef(({
     }, []);
 
     useEffect(() => {
-        if (!iloId) return;
+        if (!iloId) {
+            setLoading(false);
+            if (onLoadingChange) onLoadingChange(false);
+            return;
+        }
         let mounted = true;
         setLoading(true);
+        if (onLoadingChange) onLoadingChange(true);
         initialRefsRef.current = null;
         initialCommentsRef.current = null;
         initialOpenCommentIdsRef.current = new Set();
@@ -224,7 +231,7 @@ const ReferenceForm = forwardRef(({
 
                 const refsUrl = `/api/references?${queryParams.toString()}`;
                 const assignedUrl = `/api/ilo-references/${encodeURIComponent(iloId)}?isOrientation=${orientParam}`;
-                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/references`;
+                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/references?isOrientation=${orientParam}`;
 
                 const pRefs = fetchJson(refsUrl).catch(() => []);
                 const pAssigned = fetchJson(assignedUrl).catch(() => []);
@@ -282,7 +289,10 @@ const ReferenceForm = forwardRef(({
             } catch (err) {
                 console.error('Load initial targets failure: ', err);
             } finally {
-                if (mounted) setLoading(false);
+                if (mounted) {
+                    setLoading(false);
+                    if (onLoadingChange) onLoadingChange(false);
+                }
             }
         }
 
@@ -537,13 +547,25 @@ const ReferenceForm = forwardRef(({
                         body: JSON.stringify(payload)
                     });
 
-                    const merged = { ...editingRef, ...updated };
+                    const {
+                        typeKey: _staleTypeKey,
+                        displayYear: _staleDisplayYear,
+                        year: _staleYear,
+                        ...baseEditingRef
+                    } = editingRef;
+                    const merged = { ...baseEditingRef, ...updated };
                     setAllReferences(prev => prev.map(r => (r.reference_id === editingRef.reference_id ? merged : r)));
                     setSelectedRefs(prev => prev.map(r => (r.reference_id === editingRef.reference_id ? merged : r)));
                 } else {
                     // Updating unpersisted temp reference
+                    const {
+                        typeKey: _staleTypeKey,
+                        displayYear: _staleDisplayYear,
+                        year: _staleYear,
+                        ...baseEditingRef
+                    } = editingRef;
                     const updatedDraft = {
-                        ...editingRef,
+                        ...baseEditingRef,
                         title: newRefDraft.title.trim(),
                         type,
                         author: newRefDraft.author.trim(),
@@ -1007,7 +1029,7 @@ const ReferenceForm = forwardRef(({
         );
     };
 
-    if (loading) return <div className={styles.emptyChecklist} style={{padding: '20px'}}>Loading Target Environment...</div>;
+    if (loading) return <WeeklyColumnSkeleton kind="references" label="Loading weekly references..." />;
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, minHeight: 0 }}>
@@ -1051,7 +1073,11 @@ const ReferenceForm = forwardRef(({
                     <Dropdown
                         label="Type"
                         value={newRefDraft.type}
-                        options={['Textbook', 'Open Educational Resources', 'Online Resources']}
+                        options={
+                            isEditing && editingRef?.reference_id && !isTextbookReference(editingRef)
+                                ? ['Open Educational Resources', 'Online Resources']
+                                : ['Textbook', 'Open Educational Resources', 'Online Resources']
+                        }
                         onChange={(v) => {
                             setNewRefDraft(prev => ({ ...prev, type: v }));
                             if (modalSubmitError) setModalSubmitError(null);

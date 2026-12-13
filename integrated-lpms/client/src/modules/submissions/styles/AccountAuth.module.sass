@@ -9,10 +9,6 @@
     opacity: 1
     transform: none
 
-@keyframes spin
-  to
-    transform: rotate(360deg)
-
 .screen
   height: 100dvh
   width: 100%
@@ -216,22 +212,6 @@
 
   &:hover
     color: #18191A
-
-.spinner
-  width: 16px
-  height: 16px
-  border: 2px solid rgba(255, 255, 255, 0.4)
-  border-top-color: #FFFFFF
-  border-radius: 50%
-  animation: spin 0.7s linear infinite
-
-.spinnerDark
-  width: 28px
-  height: 28px
-  border: 3px solid var(--line)
-  border-top-color: #18191A
-  border-radius: 50%
-  animation: spin 0.7s linear infinite
 
 // "Continue as…" — one row per role.
 .roleList

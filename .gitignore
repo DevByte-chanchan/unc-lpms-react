@@ -20,3 +20,15 @@ yarn-debug.log*
 
 # Ignore standalone root composition folder if present locally (root-anchored!)
 /composition/
+
+# Local backups, tool folders and scratch (never commit)
+.claude/
+Claude outputs/
+_to_delete/
+backups/
+*.sql
+*.tgz
+/e2e/
+/sample-uploads/
+/server/
+~$*

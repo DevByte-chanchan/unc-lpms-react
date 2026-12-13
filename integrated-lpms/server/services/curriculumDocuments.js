@@ -20,12 +20,27 @@ const DEFAULT_STORAGE_DIR = path.resolve(__dirname, '..', 'storage', 'curriculum
 const storageDir = () => process.env.CURRICULUM_STORAGE_DIR || DEFAULT_STORAGE_DIR;
 const SHA_RE = /^[a-f0-9]{64}$/;
 
+/** The kinds of Program of Study file kept: the PDFs, and the registrar's workbook / Word curriculum. */
+const EXTS = ['pdf', 'xlsx', 'xls', 'docx'];
+const MIME_OF_EXT = {
+  pdf: 'application/pdf',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
+/** 'pdf' / 'xlsx' / 'xls' / 'docx' from a file name (anything else counts as a PDF, as before). */
+function extOf(name) {
+  const e = String(path.extname(String(name || ''))).slice(1).toLowerCase();
+  return EXTS.includes(e) ? e : 'pdf';
+}
+
 /** The stored file for a hash, or null for anything that isn't one (no path tricks). */
-function storedPath(sha256, dir = storageDir()) {
+function storedPath(sha256, ext = 'pdf', dir = storageDir()) {
   const sha = String(sha256 || '');
   if (!SHA_RE.test(sha)) return null;
+  if (!EXTS.includes(ext)) return null;
   const base = path.resolve(dir);
-  const full = path.resolve(base, `${sha}.pdf`);
+  const full = path.resolve(base, `${sha}.${ext}`);
   return path.dirname(full) === base ? full : null;
 }
 
@@ -49,8 +64,8 @@ async function programIdsLike(programId) {
 
 const yearsKey = (years) => (Array.isArray(years) ? years.slice().sort().join(',') : String(years || ''));
 
-async function copyIn(srcPath, sha256) {
-  const dest = storedPath(sha256);
+async function copyIn(srcPath, sha256, ext = 'pdf') {
+  const dest = storedPath(sha256, ext);
   if (!dest) throw new Error('Invalid file hash.');
   await fs.promises.mkdir(path.dirname(dest), { recursive: true });
   if (fs.existsSync(dest)) return false;
@@ -72,7 +87,7 @@ async function storeDocuments({ files, programId, periodId, batchId, actorId }) 
   let reused = 0;
   for (const f of files) {
     const p = f.parsed;
-    if (await copyIn(f.path, p.sha256)) copied += 1;
+    if (await copyIn(f.path, p.sha256, extOf(f.originalname))) copied += 1;
     const existing = await db.CurriculumDocument.findOne({
       where: { sha256: p.sha256, program_id: { [Op.in]: programIds } },
       order: [['curriculum_document_id', 'DESC']],
@@ -127,9 +142,11 @@ async function pruneUnusedFiles(shas) {
   for (const sha of [...new Set(shas)]) {
     const inUse = await db.CurriculumDocument.count({ where: { sha256: sha, status: { [Op.ne]: 'removed' } } });
     if (inUse > 0) continue;
-    const p = storedPath(sha);
-    if (!p) continue;
-    try { await fs.promises.unlink(p); deleted.push(sha); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    for (const ext of EXTS) {
+      const p = storedPath(sha, ext);
+      if (!p) continue;
+      try { await fs.promises.unlink(p); deleted.push(sha); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    }
   }
   return deleted;
 }
@@ -170,6 +187,7 @@ function presentDocument(r, names = new Map()) {
     uploaded_by_name: plain.uploaded_by_account_id ? (names.get(plain.uploaded_by_account_id) || null) : null,
     created_at: plain.createdAt || plain.created_at,
     url: `/api/curriculum-documents/${id}/file`,
+    file_type: extOf(plain.original_name),
   };
 }
 
@@ -200,6 +218,8 @@ async function listForProgram(programId) {
 module.exports = {
   storageDir,
   storedPath,
+  extOf,
+  MIME_OF_EXT,
   sanitizeName,
   programIdsLike,
   storeDocuments,

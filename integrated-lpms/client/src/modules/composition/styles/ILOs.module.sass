@@ -1,0 +1,505 @@
+// Modified COV13-D — Pinned Classroom Schedule Board (Instructor Draft/Editable Course Coverage)
+
+// Higher specificity overrides SyllabusSections.module.sass `.container section` (display: flex; height: 100%; overflow: auto)
+section.plannerRoot
+  display: flex
+  flex-direction: column
+  width: 100%
+  height: auto
+  overflow: visible
+
+// ================= SUMMARY STRIP =================
+.statusStrip
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 14px
+  padding: 10px 15px
+  border: 1px solid #e5e7eb
+  border-radius: 10px
+  background: #fafbfc
+  margin-bottom: 18px
+  flex-wrap: wrap
+  font-size: 13px
+  color: #374151
+
+.statusStripLeft
+  display: flex
+  align-items: center
+  gap: 10px
+  flex-wrap: wrap
+
+.statusStripHint
+  font-size: 12.5px
+  color: #6b7280
+
+.emptyPill
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  font-size: 11.5px
+  font-weight: 600
+  color: #b91c1c
+  background: #fef2f2
+  border: 1px solid #fecaca
+  padding: 2px 9px
+  border-radius: 9999px
+  white-space: nowrap
+
+.donePill
+  display: inline-flex
+  align-items: center
+  gap: 4px
+  font-size: 11.5px
+  font-weight: 500
+  color: #6b7280
+  background: #ffffff
+  border: 1px solid #e5e7eb
+  padding: 2px 9px
+  border-radius: 9999px
+  white-space: nowrap
+
+// ================= CARDS LIST WRAPPER =================
+.boardList
+  display: flex
+  flex-direction: column
+  width: 100%
+  padding-bottom: 12px
+
+// ================= MODIFIED COV13-D SPLIT CARD =================
+// `.boardList .splitCard` has specificity (0,2,0) so it beats `.container section` (0,1,1)
+.boardList .splitCard
+  border: 1px solid #e5e7eb
+  border-radius: 13px
+  background: #ffffff
+  display: grid
+  grid-template-columns: 280px minmax(0, 1fr)
+  width: 100%
+  height: auto
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05)
+  overflow: visible
+  position: relative
+  box-sizing: border-box
+
+  & + .splitCard
+    margin-top: 14px
+
+.splitCardElevated
+  z-index: 300
+
+// Textured Left Schedule Board (NO bottom footer row)
+.splitLeft
+  width: 100%
+  padding: 16px
+  border-right: 1px solid #e5e7eb
+  border-radius: 13px 0 0 13px
+  display: flex
+  flex-direction: column
+  justify-content: center
+  align-items: stretch
+  gap: 12px
+  position: relative
+  box-sizing: border-box
+
+// Subtle diagonal studio-linen texture
+.texDiag
+  background-color: #f9fafc
+  background-image: repeating-linear-gradient(-45deg, transparent, transparent 7px, rgba(148, 163, 184, 0.1) 7px, rgba(148, 163, 184, 0.1) 8px)
+
+// Left Header Strip: CO Number (Left) + Accomplished Count (Right-Aligned)
+.vdHeadStrip
+  width: 100%
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  padding: 7px 11px
+  background: #ffffff
+  border: 1px solid #e5e7eb
+  border-radius: 8px
+  font-size: 12px
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05)
+  box-sizing: border-box
+
+.vdCoLabel
+  font-size: 12.5px
+  font-weight: 700
+  color: #2c4a70
+  letter-spacing: 0.02em
+
+.vdProgressPill
+  font-size: 11.5px
+  font-weight: 600
+  font-variant-numeric: tabular-nums
+  padding: 2px 9px
+  border-radius: 9999px
+  white-space: nowrap
+
+.isComplete
+  color: #4b5563
+  background: #f1f3f6
+  border: 1px solid #e5e7eb
+
+.isIncomplete
+  color: #b91c1c
+  background: #fef2f2
+  border: 1px solid #fecaca
+
+// 2-Column Pinned Week Buttons Grid
+.grid2x2
+  width: 100%
+  display: grid
+  grid-template-columns: repeat(2, minmax(0, 1fr))
+  gap: 10px
+  box-sizing: border-box
+
+.tileAnchor
+  position: relative
+  display: flex
+  width: 100%
+  min-width: 0
+
+.vdTile
+  position: relative
+  width: 100%
+  min-height: 74px
+  border: 1px solid #d9e0e9
+  border-radius: 10px
+  background: #ffffff
+  padding: 16px 12px 12px
+  display: flex
+  flex-direction: column
+  align-items: center
+  justify-content: center
+  gap: 2px
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.05)
+  cursor: pointer
+  transition: all 0.16s ease
+  font-family: inherit
+  box-sizing: border-box
+
+  &:hover
+    transform: translateY(-2px)
+    border-color: #b9d2ea
+    box-shadow: 0 5px 12px rgba(44, 74, 112, 0.1)
+
+  &:focus-visible
+    outline: 2px solid #2c4a70
+    outline-offset: 2px
+
+.vdPin
+  position: absolute
+  top: 7px
+  width: 6px
+  height: 6px
+  border-radius: 50%
+  background: #16a34a
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.12)
+
+.vaWk
+  font-size: 10.5px
+  font-weight: 600
+  text-transform: uppercase
+  letter-spacing: 0.07em
+  color: #9ca3af
+
+.vaNum
+  font-size: 21px
+  font-weight: 700
+  color: #111827
+  line-height: 1.15
+  font-variant-numeric: tabular-nums
+
+// Empty / Incomplete Week Tile State (Red)
+.vdTileEmpty
+  background: #fef2f2
+  border-color: #fecaca
+
+  &:hover
+    background: #fee2e2
+    border-color: #f87171
+    box-shadow: 0 5px 12px rgba(185, 28, 28, 0.1)
+
+  .vdPin
+    background: #ef4444
+
+  .vaWk,
+  .vaNum
+    color: #b91c1c
+
+.vdTileActive
+  border-color: #2c4a70
+  box-shadow: 0 0 0 2px rgba(44, 74, 112, 0.16)
+
+// Subtle corner comment count badge (only shown on returned plans with unresolved comments)
+.tileCommentBadge
+  position: absolute
+  top: -5px
+  right: -5px
+  min-width: 18px
+  height: 18px
+  padding: 0 4px
+  border-radius: 9999px
+  background: #dc2626
+  color: #ffffff
+  font-size: 10.5px
+  font-weight: 700
+  line-height: 18px
+  text-align: center
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2)
+  border: 1.5px solid #ffffff
+  box-sizing: border-box
+
+// ================= WEEK 1 CHOOSER POPOVER =================
+.wk1Popover
+  position: absolute
+  top: calc(100% + 8px)
+  left: 0
+  width: 316px
+  background: #ffffff
+  border: 1px solid #e5e7eb
+  border-radius: 12px
+  box-shadow: 0 12px 32px -4px rgba(17, 24, 39, 0.14), 0 4px 10px -2px rgba(17, 24, 39, 0.06)
+  padding: 6px
+  z-index: 250
+  box-sizing: border-box
+
+.wk1PopoverHeader
+  padding: 5px 10px 4px
+  font-size: 10.5px
+  font-weight: 600
+  text-transform: uppercase
+  letter-spacing: 0.06em
+  color: #9ca3af
+
+.wk1Option
+  width: 100%
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+  padding: 8px 10px
+  border-radius: 8px
+  border: 1px solid transparent
+  background: transparent
+  text-align: left
+  cursor: pointer
+  transition: background 0.15s ease, border-color 0.15s ease
+  font-family: inherit
+  box-sizing: border-box
+
+  & + .wk1Option
+    margin-top: 4px
+
+  &:hover
+    background: #f8f9fb
+
+  &:focus-visible
+    outline: 2px solid #2c4a70
+    outline-offset: -1px
+
+.wk1OptionHasComments
+  background: #fef2f2
+  border-color: #fecaca
+
+  &:hover
+    background: #fee2e2
+    border-color: #fca5a5
+
+.wk1OptionMain
+  display: flex
+  flex-direction: column
+  gap: 2px
+  min-width: 0
+
+.wk1OptionMeta
+  display: inline-flex
+  align-items: center
+  gap: 8px
+  flex-shrink: 0
+
+.wk1CommentBadge
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  padding: 2px 8px
+  border-radius: 9999px
+  background: #dc2626
+  color: #ffffff
+  font-size: 11px
+  font-weight: 600
+  line-height: 1.35
+  white-space: nowrap
+  font-variant-numeric: tabular-nums
+
+.wk1Title
+  font-size: 13px
+  font-weight: 600
+  color: #111827
+
+.wk1Sub
+  font-size: 11.5px
+  color: #6b7280
+
+.wk1Dot
+  width: 8px
+  height: 8px
+  border-radius: 50%
+  flex-shrink: 0
+  box-sizing: border-box
+
+.wk1DotDone
+  background: #16a34a
+
+.wk1DotEmpty
+  background: #dc2626
+
+// ================= RIGHT PANEL (CO + ILOs) =================
+.splitRight
+  padding: 18px 22px
+  display: flex
+  flex-direction: column
+  justify-content: center
+  gap: 14px
+  border-radius: 0 13px 13px 0
+  background: #ffffff
+  min-width: 0
+  box-sizing: border-box
+
+.coTitleRow
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+  flex-wrap: wrap
+
+.coTitleText
+  font-size: 15px
+  font-weight: 700
+  color: #0f172a
+  letter-spacing: -0.01em
+
+.hrsPill
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  font-size: 12px
+  font-weight: 600
+  color: #475569
+  background: #ffffff
+  border: 1px solid #e5e7eb
+  padding: 3px 10px
+  border-radius: 9999px
+  white-space: nowrap
+
+.coStatement
+  font-size: 13.5px
+  color: #334155
+  line-height: 1.55
+  margin: 5px 0 0 0
+
+.iloLabel
+  font-size: 11px
+  font-weight: 700
+  text-transform: uppercase
+  letter-spacing: 0.05em
+  color: #64748b
+  margin-bottom: 8px
+
+.iloGrid3
+  display: grid
+  grid-template-columns: repeat(3, minmax(0, 1fr))
+  gap: 10px
+
+.iloGrid2
+  grid-template-columns: repeat(2, minmax(0, 1fr))
+
+.iloGrid1
+  grid-template-columns: minmax(0, 1fr)
+
+.iloBox
+  padding: 12px 14px
+  border: 1px solid #eceff3
+  border-radius: 9px
+  background: #ffffff
+  font-size: 13px
+  color: #334155
+  line-height: 1.5
+  word-break: break-word
+
+.iloTag
+  display: inline-block
+  font-size: 11px
+  font-weight: 600
+  color: #2c4a70
+  background: #f4f8fc
+  border: 1px solid #d4e3f2
+  padding: 2px 8px
+  border-radius: 5px
+  margin-bottom: 6px
+
+// ================= MILESTONE DIVIDER BAR (COV13-D) =================
+.msBarD
+  margin: 14px 0
+  padding: 9px 18px
+  border-radius: 10px
+  border: 1px solid #e5e7eb
+  background: #fafbfc
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 12px
+  font-size: 13px
+  font-weight: 600
+  color: #374151
+
+.msBarMajor
+  background: #f4f8fc
+  border-color: #d4e3f2
+  color: #2c4a70
+
+.msBarLeft
+  display: inline-flex
+  align-items: center
+  gap: 7px
+
+.msRightTag
+  font-size: 12px
+  font-weight: 500
+  background: #ffffff
+  border: 1px solid #d4e3f2
+  color: #2c4a70
+  padding: 2px 10px
+  border-radius: 9999px
+  white-space: nowrap
+
+// ================= ICONS =================
+.icon
+  width: 14px
+  height: 14px
+  flex-shrink: 0
+  stroke: currentColor
+  fill: none
+  stroke-width: 1.85
+  stroke-linecap: round
+  stroke-linejoin: round
+
+.iconXs
+  width: 13px
+  height: 13px
+
+@media (max-width: 1024px)
+  .boardList .splitCard
+    grid-template-columns: 1fr
+
+  .splitLeft
+    border-right: none
+    border-bottom: 1px solid #e5e7eb
+    border-radius: 13px 13px 0 0
+
+  .splitRight
+    border-radius: 0 0 13px 13px
+
+  .iloGrid3,
+  .iloGrid2
+    grid-template-columns: 1fr

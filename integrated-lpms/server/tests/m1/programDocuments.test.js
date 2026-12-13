@@ -3,9 +3,9 @@
 /**
  * Program Documents are final once uploaded (services/programDocumentPolicy.js):
  * a new version is allowed only until a learning plan of the course is submitted in
- * the current term; every version is kept; the instructor can't edit the CO–PO
- * alignment once its document is uploaded. Throwaway database
- * unc_lpms_programdocs_test, LPMS_DB_TESTS=1.
+ * the current term; every version is kept; instructors may still edit the learning
+ * plan's CO–PO alignment even when the Program Head's CO–PO document is uploaded.
+ * Throwaway database unc_lpms_programdocs_test, LPMS_DB_TESTS=1.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -40,7 +40,7 @@ function call(handler, req) {
   });
 }
 
-test('final after upload; new versions until a plan is submitted; CO–PO read-only in the plan', { skip: skip || false }, async (t) => {
+test('final after upload; new versions until a plan is submitted; instructor may still edit CO–PO alignment', { skip: skip || false }, async (t) => {
   const db = require('../../models');
   const policy = require('../../services/programDocumentPolicy');
   const { updateCourseProgramOutcomeAlignment } = require('../../controllers/composition/courseOutcomeAlignmentController');
@@ -74,12 +74,13 @@ test('final after upload; new versions until a plan is submitted; CO–PO read-o
   assert.match(await policy.courseDocumentLock(offering.pc_offering_id), /BIT213L .* was submitted on .*final/);
   assert.match(await policy.programDocumentLock(program.program_id), /was submitted/);
 
-  // The learning plan's CO–PO: editable with no document, refused once one is uploaded.
+  // The learning plan's CO–PO remains editable by the instructor even after a CO–PO document is uploaded/locked.
   const req = { params: { pcId: offering.pc_offering_id, revNum: 1 }, body: { courseOutcomes: [], programOutcomes: [] }, user: { id: 9, role: 'instructor' } };
   let r = await call(updateCourseProgramOutcomeAlignment, req);
-  assert.notEqual(r.status, 403);
+  assert.equal(r.status, 200);
   await db.CourseDocument.create({ pc_offering_id: offering.pc_offering_id, kind: 'co-po', file_name: 'copo.xlsx', content_type: 'application/octet-stream', data: Buffer.from('x'), uploaded_by: 5 });
+  assert.equal(await policy.coPoEditProblem(offering.pc_offering_id), null);
   r = await call(updateCourseProgramOutcomeAlignment, req);
-  assert.equal(r.status, 403);
-  assert.match(r.body.message, /uploaded CO–PO document/);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.message, 'Successfully updated');
 });

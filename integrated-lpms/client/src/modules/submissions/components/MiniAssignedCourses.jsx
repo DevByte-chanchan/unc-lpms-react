@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ExternalLink, ChevronRight, Pencil as Edit, ChevronDown } from 'lucide-react';
 import Reveal from './Reveal.jsx';
 import styles from '../styles/Dashboard.module.sass';
+import { Bone, Loading, CardGridSkeleton } from './LoadingSkeleton.jsx';
 
 const formatDate = (dateString) => {
     if (!dateString) return '-';
@@ -278,7 +279,7 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
                                     onClick={() => setSelectedStatus(tab.key)}
                                 >
                                     <span>{tab.label}</span>
-                                    <span className={styles.itemBadge}>{count}</span>
+                                    {loading ? <Bone w={18} h={12} style={{ display: 'inline-block' }} /> : <span className={styles.itemBadge}>{count}</span>}
                                 </button>
                             );
                         })}
@@ -300,7 +301,7 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
             {/* Content Body */}
             <div className={styles.blockBody}>
                 {loading ? (
-                    <div className={styles.emptyState}>Loading assigned learning plans...</div>
+                    <Loading label="Loading assigned learning plans…"><CardGridSkeleton count={4} className={styles.miniGridContainer} /></Loading>
                 ) : filteredRows.length === 0 ? (
                     <div className={styles.emptyState}>
                         No {statusTabs.find((t) => t.key === selectedStatus)?.label || selectedStatus} learning plans found for the current term.

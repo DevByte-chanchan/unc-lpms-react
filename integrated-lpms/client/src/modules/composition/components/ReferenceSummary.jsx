@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronDown, ExternalLink } from 'react-feather';
+import { ReferenceSummarySkeleton } from './LoadingSkeleton.jsx';
 
 const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, styles, stylesB, fetchJson }) => {
     const [viewType, setViewType] = useState('Textbook');
     const [selectOpen, setSelectOpen] = useState(false);
     const [referenceData, setReferenceData] = useState(null);
-    const [isReferencesLoading, setIsReferencesLoading] = useState(false);
+    const [isReferencesLoading, setIsReferencesLoading] = useState(
+        Boolean(offeringID && revisionNum && selectedSection === 'References Summary')
+    );
     const [referenceCommentCounts, setReferenceCommentCounts] = useState({});
 
     // 1. Fetch live syllabus materials configuration datasets
@@ -99,9 +102,7 @@ const ReferenceSummary = ({ offeringID, revisionNum, status, selectedSection, st
     if (isReferencesLoading) {
         return (
             <div className={stylesB.refContainer}>
-                <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '0.95rem' }}>
-                    Loading References Summary Matrix...
-                </div>
+                <ReferenceSummarySkeleton rows={5} />
             </div>
         );
     }

@@ -17,6 +17,7 @@
 import React from 'react';
 import { Upload, AlertTriangle, CheckCircle } from 'react-feather';
 import DialogShell from './DialogShell.jsx';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import { CourseOfferingAssignmentsAPI } from '../services/api.js';
 import { displayName } from '../utils/nameCase.js';
 
@@ -203,6 +204,7 @@ export default function OfficialCompareModal({ open, onClose, periodId, programI
             style={{ border: '2px dashed #D1D5DB', borderRadius: 8, padding: 28, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, cursor: busy ? 'wait' : 'pointer' }}>
             <Upload size={36} color="#9CA3AF" />
             <div style={{ fontWeight: 600, color: '#18191A' }}>{busy ? 'Reading ' + (file ? file.name : 'file') + '…' : 'Drag & drop the Registrar\'s Subject Offerings file here'}</div>
+            {busy && <ShimmerProgressBar width="60%" label={'Reading ' + (file ? file.name : 'the file')} style={{ margin: '4px 0' }} />}
             <div style={{ color: '#6B7280', fontSize: 13, textAlign: 'center' }}>PDF, .xls, .xlsx or .csv — the list with sections and faculty (e.g. CS_26271-Course-Offerings.pdf)</div>
             <input type="file" ref={inputRef} accept=".pdf,.csv,.xlsx,.xls" style={{ display: 'none' }}
               onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) runPreview(f); }} />
@@ -293,6 +295,7 @@ export default function OfficialCompareModal({ open, onClose, periodId, programI
             <button type="button" disabled={busy || blocked || rows.length === 0} onClick={apply}
               title={blocked ? 'Pick a Lead for every accepted course that needs one' : undefined}
               style={{ height: 40, padding: '0 18px', background: (busy || blocked) ? '#9CA3AF' : '#18191A', color: '#FFFFFF', border: 'none', borderRadius: 8, fontWeight: 600, cursor: (busy || blocked) ? 'not-allowed' : 'pointer' }}>
+              {busy && <ShimmerProgressBar inline width={28} label="Applying the changes" style={{ marginRight: 8 }} />}
               {busy ? 'Applying…' : 'Apply'}
             </button>
           )}

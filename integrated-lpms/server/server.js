@@ -34,6 +34,20 @@ app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 app.use(cookieParser());
 app.use(attachUser);
 
+// Deployed version (public): which commit is running, from the host's commit variable.
+const DEPLOY_COMMIT =
+  process.env.RENDER_GIT_COMMIT ||
+  process.env.VERCEL_GIT_COMMIT_SHA ||
+  process.env.RAILWAY_GIT_COMMIT_SHA ||
+  process.env.SOURCE_VERSION || // Heroku-style buildpacks
+  process.env.GIT_COMMIT ||
+  'unknown';
+const STARTED_AT = new Date().toISOString();
+app.get('/api/version', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return res.json({ service: 'unc-lpms-integrated-server', commit: DEPLOY_COMMIT, startedAt: STARTED_AT });
+});
+
 // Health Check (public)
 app.get('/api/health', async (_req, res) => {
   try {

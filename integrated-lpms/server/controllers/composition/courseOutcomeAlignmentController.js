@@ -88,9 +88,8 @@ async function updateCourseProgramOutcomeAlignment(req, res) {
 
         const pco = await findOfferingByPcIdAndRev(pcId, revNum);
 
-        // The alignment comes from the Program Head's uploaded CO-PO document: read-only here (services/programDocumentPolicy.js).
-        const locked = pco ? await require('../../services/programDocumentPolicy').coPoEditProblem(pco.pc_offering_id) : null;
-        if (locked) return res.status(403).json({ message: locked });
+        // Instructors may edit CO–PO alignments on editable learning plans even when a Program Head CO–PO document is uploaded/locked.
+        // Route middleware (requireEditableByOffering) already enforces draft/returned & ownership permissions.
 
         // Iterate through all courseOutcomes and perform an upsert on ProgramOutcomeAlignment
         for (const co of courseOutcomes) {

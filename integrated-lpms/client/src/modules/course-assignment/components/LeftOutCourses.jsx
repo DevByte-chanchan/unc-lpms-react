@@ -1,5 +1,5 @@
 /**
- * "Left out N courses that aren't BSIT courses (e.g. PE3K, GEE-LITE, MATH101)"
+ * "Left out N courses that aren't BSIT courses (e.g. PE3K, MATH101; GEE-LITE is imported for SCIS programs)"
  * — the one preview line for the rows a program-only upload skipped, with the
  * full list behind a toggle. Renders nothing when nothing was left out.
  *

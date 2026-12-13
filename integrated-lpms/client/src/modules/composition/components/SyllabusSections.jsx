@@ -14,6 +14,7 @@ import { apiErrorMessage } from '../../submissions/utils/api.js';
 import PDFViewerModal from '../../submissions/components/PDFViewerModal.jsx';
 import unclogo from '../../submissions/assets/unclogo.png';
 import { alertDialog } from '../../../shared/shell/AppDialog.jsx';
+import { Bone, BlockSkeleton, ShimmerProgressBar, SuggestionsListSkeleton } from './LoadingSkeleton.jsx';
 
 import CourseDetails from "./CourseDetails";
 import OutcomeAlignment from './OutcomeAlignment';
@@ -34,11 +35,10 @@ const SyllabusSections = () => {
     const isEditableStatus = status === 'draft' || status === 'returned';
     const isDraftCoverage = status === 'draft' && selectedSection === 'Intended Learning Outcomes';
 
-    const [isLoading, setIsLoading] = useState(false);
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [isRevisionsOpen, setIsRevisionsOpen] = useState(false);
-    const [suggestionsModal, setSuggestionsModal] = useState({ isOpen: false, data: [] });
-    const [infoModal, setInfoModal] = useState({ isOpen: false, title: '', message: '' });
+    const [suggestionsModal, setSuggestionsModal] = useState({ isOpen: false, loading: false, data: [] });
+    const [infoModal, setInfoModal] = useState({ isOpen: false, loading: false, title: '', message: '' });
     const [exportFile, setExportFile] = useState(null);
     const [exportingPdf, setExportingPdf] = useState(false);
     const exportFileRef = useRef(null);
@@ -126,7 +126,6 @@ const SyllabusSections = () => {
         return () => window.removeEventListener('focus', onFocus);
     }, [fetchWeeklyValidation, isEditableStatus]);
 
-    const invalidGroups = weeklyValidation.data?.invalidGroups || [];
     const invalidSlicesCount = Number(weeklyValidation.data?.invalidSlicesCount || 0);
     const totalSlices = Number(weeklyValidation.data?.totalSlices || 0);
     const unresolvedCommentCount = status === 'returned' ? Number(weeklyValidation.data?.unresolvedCommentCount || 0) : 0;
@@ -136,7 +135,7 @@ const SyllabusSections = () => {
     const handleSubmitMouseEnter = () => {
         if (!isSubmitDisabled || !submitBtnRef.current) return;
         const rect = submitBtnRef.current.getBoundingClientRect();
-        const tooltipW = 340;
+        const tooltipW = 388;
         const vw = window.innerWidth;
         let left = rect.right - tooltipW;
         if (left < 12) left = 12;
@@ -190,14 +189,22 @@ const SyllabusSections = () => {
             setIsRevisionsOpen(true);
             return;
         }
+        setInfoModal({
+            isOpen: true,
+            loading: true,
+            title: 'Revisions',
+            message: ''
+        });
         try {
             const res = await fetchJson(`/api/revisions/${offeringID}`);
             const list = Array.isArray(res?.revisions) ? res.revisions : [];
             if (list.length > 1) {
+                setInfoModal({ isOpen: false, loading: false, title: '', message: '' });
                 setIsRevisionsOpen(true);
             } else {
                 setInfoModal({
                     isOpen: true,
+                    loading: false,
                     title: 'Revisions',
                     message: 'This learning plan has no revisions yet. It is the first submission.'
                 });
@@ -205,6 +212,7 @@ const SyllabusSections = () => {
         } catch (err) {
             setInfoModal({
                 isOpen: true,
+                loading: false,
                 title: 'Revisions',
                 message: 'This learning plan has no revisions yet. It is the first submission.'
             });
@@ -214,37 +222,27 @@ const SyllabusSections = () => {
     const handleSuggestionsClick = async (e) => {
         e.stopPropagation();
         setIsOpen(false);
+        setSuggestionsModal({ isOpen: true, loading: true, data: [] });
         try {
             const res = await fetchJson(`/api/comments/suggestions/${offeringID}`);
             const suggestions = Array.isArray(res?.suggestions) ? res.suggestions : [];
-            if (suggestions.length === 0) {
-                setInfoModal({
-                    isOpen: true,
-                    title: 'Future Suggestions',
-                    message: 'This learning plan has no suggestions yet.'
-                });
-            } else {
-                setSuggestionsModal({
-                    isOpen: true,
-                    data: suggestions
-                });
-            }
+            setSuggestionsModal({
+                isOpen: true,
+                loading: false,
+                data: suggestions
+            });
         } catch (err) {
             console.error('Failed to load suggestions:', err);
-            setInfoModal({
+            setSuggestionsModal({
                 isOpen: true,
-                title: 'Future Suggestions',
-                message: 'This learning plan has no suggestions yet.'
+                loading: false,
+                data: []
             });
         }
     };
 
     // Submission Modal States
     const [submitPhase, setSubmitPhase] = useState('IDLE');
-
-    useEffect(() => {
-        setIsLoading(false);
-    }, [selectedSection]);
 
     const handleSectionChange = (e) => {
         setSearchParams({ section: e.target.value });
@@ -280,10 +278,15 @@ const SyllabusSections = () => {
     }, [isOpen]);
 
     // Document identity (course code / title / deadline) for the header breadcrumb
+    const [courseInfoLoading, setCourseInfoLoading] = useState(Boolean(offeringID && revisionNum));
     const [courseInfo, setCourseInfo] = useState({ code: '', name: '', deadline: null, deadlineDate: null, classesStartDate: null, overdueDate: null, overdueAt: null, approvedAt: null });
     useEffect(() => {
-        if (!offeringID || !revisionNum) return undefined;
+        if (!offeringID || !revisionNum) {
+            setCourseInfoLoading(false);
+            return undefined;
+        }
         let mounted = true;
+        setCourseInfoLoading(true);
         fetchJson(`/api/course-details/${offeringID}/${revisionNum}`)
             .then((data) => {
                 if (mounted) {
@@ -299,7 +302,10 @@ const SyllabusSections = () => {
                     });
                 }
             })
-            .catch((err) => console.error('Failed to load course identity:', err));
+            .catch((err) => console.error('Failed to load course identity:', err))
+            .finally(() => {
+                if (mounted) setCourseInfoLoading(false);
+            });
         return () => { mounted = false; };
     }, [offeringID, revisionNum]);
 
@@ -331,7 +337,10 @@ const SyllabusSections = () => {
     const handleInitialSubmitClick = async () => {
         if (isSubmitDisabled) return;
         setSubmitTooltipPos(null);
-        setSubmitCheck(await fetchJson(`/api/assignments/${offeringID}/submit-check`).catch(() => null));
+        setSubmitCheck(null);
+        setSubmitPhase('CHECKING');
+        const checkRes = await fetchJson(`/api/assignments/${offeringID}/submit-check`).catch(() => null);
+        setSubmitCheck(checkRes);
         setSubmitPhase('CONFIRM');
     };
     const blockers = submitCheck?.blockers || [];
@@ -378,9 +387,18 @@ const SyllabusSections = () => {
                             <ChevronLeft size={15} strokeWidth={1.85}/>
                         </Link>
                         <div className={styles.crumbText}>
-                            {courseInfo.code && <span className={styles.crumbCode}>{courseInfo.code}</span>}
-                            {courseInfo.code && courseInfo.name && <span className={styles.crumbSep}>/</span>}
-                            {courseInfo.name && <span className={styles.crumbTitle} title={courseInfo.name}>{courseInfo.name}</span>}
+                            {courseInfoLoading && !courseInfo.code && !courseInfo.name ? (
+                                <>
+                                    <Bone w={76} h={15} inline />
+                                    <Bone w={210} h={15} inline style={{ marginLeft: 4 }} />
+                                </>
+                            ) : (
+                                <>
+                                    {courseInfo.code && <span className={styles.crumbCode}>{courseInfo.code}</span>}
+                                    {courseInfo.code && courseInfo.name && <span className={styles.crumbSep}>/</span>}
+                                    {courseInfo.name && <span className={styles.crumbTitle} title={courseInfo.name}>{courseInfo.name}</span>}
+                                </>
+                            )}
                             {statusLabel && (
                                 <span className={`${styles.statusPill} ${styles[`statusPill_${String(status).toLowerCase()}`] || ''}`}>
                                     {statusLabel}
@@ -530,36 +548,28 @@ const SyllabusSections = () => {
             </nav>
 
             <div className={`${styles['dynamic-sections']} ${stylesB.syllabusSkin}`}>
-                {isLoading ? (
-                    <div className={styles.loadingContainer}>
-                        <div className={styles.spinner}></div>
-                    </div>
-                ) : (
-                    <>
-                        {selectedSection === 'Course Details' &&
-                            <CourseDetails offeringID={offeringID} revisionNum={revisionNum} stylesB={stylesB} fetchJson={fetchJson} isReadOnly={!(status === 'draft' || status === 'returned')} />
-                        }
+                {selectedSection === 'Course Details' &&
+                    <CourseDetails offeringID={offeringID} revisionNum={revisionNum} stylesB={stylesB} fetchJson={fetchJson} isReadOnly={!(status === 'draft' || status === 'returned')} />
+                }
 
-                        {selectedSection === 'Course and Program Outcome Alignment' &&
-                            <OutcomeAlignment offeringID={offeringID} revisionNum={revisionNum} styles={styles} stylesB={stylesB} fetchJson={fetchJson} isReadOnly={!(status === 'draft' || status === 'returned')} />
-                        }
+                {selectedSection === 'Course and Program Outcome Alignment' &&
+                    <OutcomeAlignment offeringID={offeringID} revisionNum={revisionNum} styles={styles} stylesB={stylesB} fetchJson={fetchJson} isReadOnly={!(status === 'draft' || status === 'returned')} />
+                }
 
-                        {selectedSection === 'Intended Learning Outcomes' && (
-                            <ILOs key={iloRefreshKey} offeringID={offeringID} revisionNum={revisionNum} status={status} styles={styles} fetchJson={fetchJson} />
-                        )}
+                {selectedSection === 'Intended Learning Outcomes' && (
+                    <ILOs key={iloRefreshKey} offeringID={offeringID} revisionNum={revisionNum} status={status} styles={styles} fetchJson={fetchJson} />
+                )}
 
-                        {selectedSection === 'Criteria for Grading' && (
-                            <CriteriaForGrading offeringID={offeringID} revisionNum={revisionNum} status={status} styles={styles} stylesB={stylesB} fetchJson={fetchJson} isReadOnly={!(status === 'draft' || status === 'returned')} />
-                        )}
+                {selectedSection === 'Criteria for Grading' && (
+                    <CriteriaForGrading offeringID={offeringID} revisionNum={revisionNum} status={status} styles={styles} stylesB={stylesB} fetchJson={fetchJson} isReadOnly={!(status === 'draft' || status === 'returned')} />
+                )}
 
-                        {selectedSection === 'Course Coverage' && (
-                            <CourseCoverage offeringID={offeringID} revisionNum={revisionNum} status={status} selectedSection={selectedSection} styles={styles} stylesB={stylesB} fetchJson={fetchJson} />
-                        )}
+                {selectedSection === 'Course Coverage' && (
+                    <CourseCoverage offeringID={offeringID} revisionNum={revisionNum} status={status} selectedSection={selectedSection} styles={styles} stylesB={stylesB} fetchJson={fetchJson} />
+                )}
 
-                        {selectedSection === 'References Summary' && (
-                            <ReferenceSummary offeringID={offeringID} revisionNum={revisionNum} status={status} selectedSection={selectedSection} styles={styles} stylesB={stylesB} fetchJson={fetchJson} />
-                        )}
-                    </>
+                {selectedSection === 'References Summary' && (
+                    <ReferenceSummary offeringID={offeringID} revisionNum={revisionNum} status={status} selectedSection={selectedSection} styles={styles} stylesB={stylesB} fetchJson={fetchJson} />
                 )}
             </div>
             </div>
@@ -568,7 +578,7 @@ const SyllabusSections = () => {
 
             <Revisions isOpen={isRevisionsOpen} onClose={() => setIsRevisionsOpen(false)} pcId={offeringID} revNum={revisionNum} />
 
-            {/* Disabled Submit Hover Tooltip Portal */}
+            {/* Disabled Submit Hover Card Portal */}
             {submitTooltipPos && isSubmitDisabled && createPortal(
                 <div
                     className={styles.submitTooltipPortal}
@@ -576,58 +586,158 @@ const SyllabusSections = () => {
                     role="tooltip"
                 >
                     <div className={styles.submitTooltipHeader}>
-                        <span>Submission Unavailable</span>
-                        {!weeklyValidation.loading && !weeklyValidation.error && invalidSlicesCount > 0 && (
-                            <span className={styles.submitTooltipCount}>
-                                {invalidSlicesCount}/{totalSlices} invalid
+                        <div className={styles.submitTooltipTitleWrap}>
+                            <span className={styles.submitTooltipTitle}>Submit Requirements</span>
+                            <span className={styles.submitTooltipCaption}>
+                                Complete all weekly slices before submitting
+                            </span>
+                        </div>
+                        {!weeklyValidation.loading && !weeklyValidation.error && totalSlices > 0 && (
+                            <span
+                                className={`${styles.submitTooltipCount} ${invalidSlicesCount === 0 ? styles.submitTooltipCountDone : ''}`}
+                            >
+                                {totalSlices - invalidSlicesCount}/{totalSlices} ready
                             </span>
                         )}
                     </div>
 
+                    {!weeklyValidation.loading && !weeklyValidation.error && totalSlices > 0 && (
+                        <div className={styles.submitProgressTrack} aria-hidden="true">
+                            <div
+                                className={styles.submitProgressFill}
+                                style={{
+                                    width: `${Math.round(((totalSlices - invalidSlicesCount) / totalSlices) * 100)}%`
+                                }}
+                            />
+                        </div>
+                    )}
+
                     {weeklyValidation.loading ? (
-                        <p className={styles.submitTooltipSub} style={{ marginBottom: 0 }}>
-                            Checking weekly content validation across all Course Outcomes...
-                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
+                            <Bone w="100%" h={32} radius={8} />
+                            <Bone w="100%" h={38} radius={8} />
+                            <Bone w="100%" h={38} radius={8} />
+                            <Bone w="100%" h={38} radius={8} />
+                        </div>
                     ) : weeklyValidation.error ? (
-                        <p className={styles.submitTooltipSub} style={{ marginBottom: 0 }}>
+                        <p className={styles.submitTooltipError}>
                             {weeklyValidation.error}
                         </p>
                     ) : (
                         <>
-                            {invalidGroups.length > 0 && (
-                                <>
-                                    <p className={styles.submitTooltipSub}>
-                                        Invalid weekly content found in the following Course Outcomes:
-                                    </p>
-                                    <ul className={styles.submitTooltipList}>
-                                        {invalidGroups.map((group) => {
-                                            const weekSummary = group.invalidWeeks.length <= 2
-                                                ? group.invalidWeeks
-                                                    .map((w) => {
-                                                        const cols = Array.isArray(w.invalidColumns) && w.invalidColumns.length > 0
-                                                            ? ` (${w.invalidColumns.join(', ')})`
-                                                            : '';
-                                                        return `${w.weekLabel}${cols}`;
-                                                    })
-                                                    .join(', ')
-                                                : group.invalidWeeks.map((w) => w.weekLabel).join(', ');
-                                            return (
-                                                <li key={group.key} className={styles.submitTooltipRow}>
-                                                    <span className={styles.submitTooltipCo}>{group.label}</span>
-                                                    <span className={styles.submitTooltipWeeks}>
-                                                        Invalid: {weekSummary}
-                                                    </span>
-                                                </li>
-                                            );
-                                        })}
-                                    </ul>
-                                </>
-                            )}
+                            {Array.isArray(weeklyValidation.data?.groups) && weeklyValidation.data.groups.length > 0 && (() => {
+                                const allGroups = weeklyValidation.data.groups;
+                                const orientGroup = allGroups.find((g) => g.isOrientation);
+                                const coGroups = allGroups.filter((g) => !g.isOrientation);
+                                const orientWeek = orientGroup?.weeks?.[0] || null;
+                                const orientMissing = Array.isArray(orientWeek?.invalidColumns) ? orientWeek.invalidColumns : [];
+
+                                return (
+                                    <div className={styles.submitGroupsWrap}>
+                                        {orientGroup && orientWeek && (
+                                            <div
+                                                className={`${styles.submitOrientCard} ${orientWeek.isValid ? styles.submitCardValid : styles.submitCardInvalid}`}
+                                            >
+                                                <div className={styles.submitOrientLeft}>
+                                                    <span
+                                                        className={`${styles.submitStatusDot} ${orientWeek.isValid ? styles.dotValid : styles.dotInvalid}`}
+                                                    />
+                                                    <span className={styles.submitOrientLabel}>Course Orientation</span>
+                                                </div>
+                                                <span
+                                                    className={`${styles.submitWeekChip} ${orientWeek.isValid ? styles.chipValid : styles.chipInvalid}`}
+                                                >
+                                                    W1
+                                                    {!orientWeek.isValid && orientMissing.length > 0 && orientMissing.length < 3
+                                                        ? ` · ${orientMissing.join(', ')}`
+                                                        : (orientWeek.isValid ? ' · Done' : ' · Empty')}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        <div className={styles.submitCoBoard}>
+                                            {coGroups.map((group) => {
+                                                const weeksList = Array.isArray(group.weeks) ? group.weeks : [];
+                                                const validCount = weeksList.filter((w) => w.isValid).length;
+                                                const totalCount = weeksList.length;
+                                                const isGroupDone = totalCount > 0 && validCount === totalCount;
+                                                const invalidWeeks = weeksList.filter((w) => !w.isValid);
+                                                const partialHint = invalidWeeks.length > 0 && invalidWeeks.length <= 2
+                                                    ? invalidWeeks
+                                                        .map((w) => {
+                                                            const cols = Array.isArray(w.invalidColumns) && w.invalidColumns.length > 0 && w.invalidColumns.length < 3
+                                                                ? ` (${w.invalidColumns.join(', ')})`
+                                                                : '';
+                                                            return `W${w.weekNumber}${cols}`;
+                                                        })
+                                                        .join(' · ')
+                                                    : '';
+
+                                                return (
+                                                    <div
+                                                        key={group.key}
+                                                        className={`${styles.submitCoRow} ${isGroupDone ? styles.submitCardValid : styles.submitCardInvalid}`}
+                                                    >
+                                                        <div className={styles.submitCoRowTop}>
+                                                            <div className={styles.submitCoTitleGroup}>
+                                                                <span className={styles.submitCoLabel}>
+                                                                    {String(group.label || '').replace(/^CO\s+/i, 'CO')}
+                                                                </span>
+                                                                <span
+                                                                    className={`${styles.submitCoFraction} ${isGroupDone ? styles.fractionValid : styles.fractionInvalid}`}
+                                                                >
+                                                                    {validCount}/{totalCount}
+                                                                </span>
+                                                            </div>
+                                                            <div className={styles.submitWeekChipsGrid}>
+                                                                {weeksList.map((w) => (
+                                                                    <span
+                                                                        key={w.week_id || w.weekNumber}
+                                                                        className={`${styles.submitWeekChip} ${w.isValid ? styles.chipValid : styles.chipInvalid}`}
+                                                                    >
+                                                                        <span
+                                                                            className={`${styles.submitChipDot} ${w.isValid ? styles.dotValid : styles.dotInvalid}`}
+                                                                        />
+                                                                        <span>W{w.weekNumber}</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                        {partialHint && (
+                                                            <div className={styles.submitCoHint}>
+                                                                Needs completion: {partialHint}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+
                             {unresolvedCommentCount > 0 && (
                                 <div className={styles.submitTooltipCommentWarn}>
-                                    {unresolvedCommentCount} unresolved review {unresolvedCommentCount === 1 ? 'comment' : 'comments'} must be addressed before resubmitting.
+                                    <span className={styles.submitWarnDot} />
+                                    <span>
+                                        <strong>{unresolvedCommentCount}</strong> unresolved review {unresolvedCommentCount === 1 ? 'comment' : 'comments'} must be addressed before resubmitting.
+                                    </span>
                                 </div>
                             )}
+
+                            <div className={styles.submitTooltipFooter}>
+                                <span className={styles.submitLegendItem}>
+                                    <span className={`${styles.submitStatusDot} ${styles.dotValid}`} />
+                                    Complete
+                                </span>
+                                <span className={styles.submitLegendItem}>
+                                    <span className={`${styles.submitStatusDot} ${styles.dotInvalid}`} />
+                                    Incomplete
+                                </span>
+                                <span className={styles.submitFooterTip}>
+                                    Open any red week tile in Course Coverage
+                                </span>
+                            </div>
                         </>
                     )}
                 </div>,
@@ -693,29 +803,35 @@ const SyllabusSections = () => {
 
             {/* Info / Notice Modal */}
             {infoModal.isOpen && (
-                <div className={styles.submitOverlay} onClick={() => setInfoModal({ isOpen: false, title: '', message: '' })}>
+                <div className={styles.submitOverlay} onClick={() => !infoModal.loading && setInfoModal({ isOpen: false, loading: false, title: '', message: '' })}>
                     <div className={styles.submitModal} onClick={(e) => e.stopPropagation()}>
                         <div className={styles.submitModalHeader}>
                             {infoModal.title}
                         </div>
                         <div className={styles.submitModalBody}>
-                            {infoModal.message}
+                            {infoModal.loading ? (
+                                <BlockSkeleton rows={2} />
+                            ) : (
+                                infoModal.message
+                            )}
                         </div>
-                        <div className={styles.submitModalActions}>
-                            <button
-                                className={styles.btnConfirmDark}
-                                onClick={() => setInfoModal({ isOpen: false, title: '', message: '' })}
-                            >
-                                Close
-                            </button>
-                        </div>
+                        {!infoModal.loading && (
+                            <div className={styles.submitModalActions}>
+                                <button
+                                    className={styles.btnConfirmDark}
+                                    onClick={() => setInfoModal({ isOpen: false, loading: false, title: '', message: '' })}
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
 
             {/* Industry Consultant Future Suggestions Modal */}
             {suggestionsModal.isOpen && (
-                <div className={styles.submitOverlay} onClick={() => setSuggestionsModal({ isOpen: false, data: [] })}>
+                <div className={styles.submitOverlay} onClick={() => setSuggestionsModal({ isOpen: false, loading: false, data: [] })}>
                     <div className={styles.suggestionModalBox} onClick={(e) => e.stopPropagation()}>
                         <div className={styles.submitModalHeader} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span>Future Suggestions</span>
@@ -723,7 +839,7 @@ const SyllabusSections = () => {
                                 type="button"
                                 className="app-icon-close"
                                 aria-label="Close"
-                                onClick={() => setSuggestionsModal({ isOpen: false, data: [] })}
+                                onClick={() => setSuggestionsModal({ isOpen: false, loading: false, data: [] })}
                             >
                                 <X size={18} />
                             </button>
@@ -732,38 +848,46 @@ const SyllabusSections = () => {
                             <p style={{ margin: '0 0 12px 0', fontSize: '12.5px', color: '#6b7280' }}>
                                 Industry consultant recommendations for future use (to be applied next school year/term):
                             </p>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '50vh', overflowY: 'auto' }}>
-                                {suggestionsModal.data.map(item => (
-                                    <div key={item.id} style={{
-                                        background: '#f8fafc',
-                                        border: '1px solid #e2e8f0',
-                                        borderRadius: '8px',
-                                        padding: '12px'
-                                    }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                <span style={{ fontWeight: 600, fontSize: '13px', color: '#1e293b' }}>{item.commenterName}</span>
-                                                <span style={{ fontSize: '11px', color: '#b45309', background: '#fef3c7', padding: '1px 6px', borderRadius: '4px', fontWeight: 500 }}>{item.commenterRole}</span>
+                            {suggestionsModal.loading ? (
+                                <SuggestionsListSkeleton count={3} />
+                            ) : suggestionsModal.data.length === 0 ? (
+                                <div style={{ padding: '24px 14px', textAlign: 'center', color: '#64748b', fontSize: '13px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #e2e8f0' }}>
+                                    This learning plan has no suggestions yet.
+                                </div>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '50vh', overflowY: 'auto' }}>
+                                    {suggestionsModal.data.map(item => (
+                                        <div key={item.id} style={{
+                                            background: '#f8fafc',
+                                            border: '1px solid #e2e8f0',
+                                            borderRadius: '8px',
+                                            padding: '12px'
+                                        }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                    <span style={{ fontWeight: 600, fontSize: '13px', color: '#1e293b' }}>{item.commenterName}</span>
+                                                    <span style={{ fontSize: '11px', color: '#b45309', background: '#fef3c7', padding: '1px 6px', borderRadius: '4px', fontWeight: 500 }}>{item.commenterRole}</span>
+                                                </div>
+                                                <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                                                    {new Date(item.date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                                                </span>
                                             </div>
-                                            <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                                                {new Date(item.date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
-                                            </span>
+                                            <div style={{ fontSize: '11.5px', color: '#475569', marginBottom: '6px' }}>
+                                                <strong>Target:</strong> {item.targetTitle} {item.weekNumber ? `(Week ${item.weekNumber})` : ''}
+                                            </div>
+                                            <div style={{ fontSize: '12.5px', color: '#1e293b', fontStyle: 'italic', background: '#ffffff', padding: '8px 10px', borderRadius: '4px', borderLeft: '3px solid #f59e0b' }}>
+                                                "{item.message}"
+                                            </div>
                                         </div>
-                                        <div style={{ fontSize: '11.5px', color: '#475569', marginBottom: '6px' }}>
-                                            <strong>Target:</strong> {item.targetTitle} {item.weekNumber ? `(Week ${item.weekNumber})` : ''}
-                                        </div>
-                                        <div style={{ fontSize: '12.5px', color: '#1e293b', fontStyle: 'italic', background: '#ffffff', padding: '8px 10px', borderRadius: '4px', borderLeft: '3px solid #f59e0b' }}>
-                                            "{item.message}"
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                         <div className={styles.submitModalActions}>
                             <button
                                 type="button"
                                 className={styles.btnConfirmDark}
-                                onClick={() => setSuggestionsModal({ isOpen: false, data: [] })}
+                                onClick={() => setSuggestionsModal({ isOpen: false, loading: false, data: [] })}
                             >
                                 Close
                             </button>
@@ -775,6 +899,18 @@ const SyllabusSections = () => {
             {/* --- Custom Submission Modals --- */}
             {submitPhase !== 'IDLE' && (
                 <div className={styles.submitOverlay}>
+
+                    {/* Checking Submit Readiness Phase */}
+                    {submitPhase === 'CHECKING' && (
+                        <div className={styles.submitModal}>
+                            <div className={styles.submitModalHeader}>
+                                Checking Submission Readiness
+                            </div>
+                            <div className={styles.submitModalBody}>
+                                <BlockSkeleton rows={3} />
+                            </div>
+                        </div>
+                    )}
 
                     {/* Confirmation Phase */}
                     {submitPhase === 'CONFIRM' && (
@@ -813,9 +949,14 @@ const SyllabusSections = () => {
                     {/* Submitting / Loading Phase */}
                     {submitPhase === 'SUBMITTING' && (
                         <div className={styles.submitModal}>
-                            <div className={styles.waitingBodyCenter}>
-                                <div className={styles.spinnerDark}></div>
-                                <div className={styles.waitingTextSmall}>Processing Submission...</div>
+                            <div className={styles.submitModalHeader}>
+                                Submitting Learning Plan
+                            </div>
+                            <div className={styles.submitModalBody}>
+                                <ShimmerProgressBar
+                                    label="Processing submission..."
+                                    sublabel="Sending your learning plan for review"
+                                />
                             </div>
                         </div>
                     )}

@@ -5,6 +5,8 @@ import { X, Pen as Edit2, Trash as Trash2, PenLine as PenTool } from 'lucide-rea
 import { fetchJson, apiErrorMessage } from '../utils/api.js'
 import useDialogFocus from '../utils/useDialogFocus.js'
 import styles from '../styles/DueDateDialog.module.sass'
+import { Loading, ShimmerProgressBar } from './LoadingSkeleton.jsx'
+import { NoteCardsSkeleton } from './SectionSkeleton.jsx'
 
 // The Industry Consultant's "Suggest & Sign" window on an approved learning plan: their suggestions on this plan
 // (saved as comments, kept out of the comment panel), which they can add, edit and remove, and the sign-off that puts
@@ -18,6 +20,8 @@ const ConsultantReview = ({ pcId, signedAt, onSigned, onClose }) => {
   const [editing, setEditing] = useState(null) // { id, text }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The list itself could not be loaded: show that error, not "No suggestions yet" (an action's error keeps the list).
+  const [loadFailed, setLoadFailed] = useState(false)
   // Closing with an unsent suggestion or an unsaved edit asks first (Escape, the X, the dim and Close alike).
   const closeRef = useRef(null)
   closeRef.current = async () => { if (await confirmDiscard(!!draft.trim() || !!editing, 'The suggestion you wrote will be lost.')) onClose() }
@@ -27,9 +31,9 @@ const ConsultantReview = ({ pcId, signedAt, onSigned, onClose }) => {
   const load = useCallback(async () => {
     try {
       const res = await fetchJson(`/api/comments/suggestions/${pcId}`)
-      setItems((res?.suggestions || []).filter(s => s.thisPlan))
+      setItems((res?.suggestions || []).filter(s => s.thisPlan)); setLoadFailed(false)
     } catch (err) {
-      setItems([]); setError(apiErrorMessage(err, 'Your suggestions could not be loaded.'))
+      setItems([]); setLoadFailed(true); setError(apiErrorMessage(err, 'Your suggestions could not be loaded.'))
     }
   }, [pcId])
   useEffect(() => { load() }, [load])
@@ -74,8 +78,8 @@ const ConsultantReview = ({ pcId, signedAt, onSigned, onClose }) => {
           <button type="button" className="app-icon-close" aria-label="Close" onClick={() => closeRef.current()} disabled={busy}><X size={16} strokeWidth={2} color="currentColor" /></button>
         </div>
         <div className={styles.body} style={{ maxHeight: '60vh', overflowY: 'auto', display: 'grid', gap: 10 }}>
-          {items === null && <div className={styles.hint}>Loading…</div>}
-          {items?.length === 0 && <div className={styles.hint}>No suggestions yet.</div>}
+          {items === null && <Loading label="Loading your suggestions…"><NoteCardsSkeleton count={2} /></Loading>}
+          {items?.length === 0 && !loadFailed && <div className={styles.hint}>No suggestions yet.</div>}
           {(items || []).map(s => (
             <div key={s.id} style={{ border: '1px solid var(--line, var(--line))', borderRadius: 8, padding: 12, display: 'grid', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--ink-soft)' }}>
@@ -107,6 +111,7 @@ const ConsultantReview = ({ pcId, signedAt, onSigned, onClose }) => {
               style={{ width: '100%', boxSizing: 'border-box', font: 'inherit', fontWeight: 400, fontSize: 13, padding: 8, borderRadius: 6, border: '1px solid #D1D5DB' }} />
           </label>
           {error && <div role="alert" className={styles.error}>{error}</div>}
+          {busy && <ShimmerProgressBar label="Saving" />}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-secondary" disabled={busy || !draft.trim()} onClick={add}>Add suggestion</button>
             {!signedAt && <button type="button" className="btn btn-primary" disabled={busy} onClick={sign}><PenTool size={16} /> Sign as reviewed</button>}

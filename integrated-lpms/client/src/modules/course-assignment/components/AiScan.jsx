@@ -1,6 +1,6 @@
 /**
- * The AI look shared by the features that scan a file (school calendar picture/PDF,
- * Program of Study PDF): the blue → purple → pink gradient used by the AI Topic &
+ * The AI look shared by the features that scan a file (school calendar
+ * picture/PDF): the blue → purple → pink gradient used by the AI Topic &
  * Subtopic Suggestions dialog, so every "the system reads this for you" feature
  * looks the same.
  *

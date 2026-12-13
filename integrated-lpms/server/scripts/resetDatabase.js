@@ -15,6 +15,7 @@ async function resetDatabase() {
     port: cfg.port,
     user: cfg.username,
     password: cfg.password,
+    ...(cfg.dialectOptions?.ssl ? { ssl: cfg.dialectOptions.ssl } : {}),
   });
   try {
     await conn.query(`DROP DATABASE IF EXISTS \`${cfg.database}\``);

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchJson as defaultFetchJson } from '../utils/api';
 import editStyles from '../styles/SectionEditActions.module.sass';
+import { CriteriaGradingSkeletonRows } from './LoadingSkeleton.jsx';
 
 const GRADING_PERIODS = [
     { key: 'prelim', label: 'Prelim' },
@@ -31,7 +32,7 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
     const [showConfirm, setShowConfirm] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
 
-    const [criteriaLoading, setCriteriaLoading] = useState(false);
+    const [criteriaLoading, setCriteriaLoading] = useState(Boolean(offeringID && revisionNum));
     const [criteriaError, setCriteriaError] = useState(null);
     const apiFetch = fetchJson || defaultFetchJson;
 
@@ -297,7 +298,7 @@ const CriteriaForGrading = ({ offeringID, revisionNum, status, styles, stylesB, 
                     </thead>
                     <tbody>
                     {criteriaLoading ? (
-                        <tr><td colSpan="8" style={{ textAlign: 'center', padding: '20px' }}>Loading...</td></tr>
+                        <CriteriaGradingSkeletonRows rows={6} />
                     ) : currentSystem.length > 0 ? (
                         currentSystem.map((group, coIndex) => (
                             <React.Fragment key={group.co}>

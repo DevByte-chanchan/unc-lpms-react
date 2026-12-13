@@ -27,6 +27,7 @@
  */
 import React from 'react';
 import { AlertTriangle, Trash2 } from 'react-feather';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 
 const ConfirmModal = ({
   open,
@@ -128,7 +129,7 @@ const ConfirmModal = ({
               boxShadow: focused === 'confirm' ? focusRing : 'none',
             }}
           >
-            {busy ? busyLabel : confirmLabel}
+            {busy ? <><ShimmerProgressBar inline width={32} label={busyLabel} style={{ marginRight: 8 }} />{busyLabel}</> : confirmLabel}
           </button>
         </div>
       </div>

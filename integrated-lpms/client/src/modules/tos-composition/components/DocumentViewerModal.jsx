@@ -19,6 +19,11 @@
  *
  * (src/components/PDFViewerModal.jsx stays the pdf.js viewer for uploaded PDFs:
  * the Program of Study.)
+ *
+ * Opt-in props (both default off, so every existing caller looks and behaves exactly as before):
+ *   loading      open at once while the document is still being made: the frame with a page-shaped
+ *                skeleton (file may be null; file.title / kind are used when given). Only Close works.
+ *   progressBar  the Download buttons show the shimmer progress bar while exporting, not a spinning icon.
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
@@ -29,6 +34,7 @@ import {
 import styles from '../styles/DocumentViewerModal.module.sass';
 import useDialogFocus from '../utils/useDialogFocus.js';
 import { PAGE_W, downloadDocumentPdf } from '../utils/pdfExport.js';
+import { Bone, Loading, ShimmerProgressBar } from '../../submissions/components/LoadingSkeleton.jsx';
 
 const PAGE_H = 816; // 216 mm at 96 dpi
 
@@ -43,7 +49,23 @@ const docsOf = (file) => (Array.isArray(file && file.documents) && file.document
   ? file.documents
   : file && file.file_url ? [{ label: file.title || 'Document', file_url: file.file_url, file_name: file.file_name, appendix_pdfs: file.appendix_pdfs }] : []);
 
-const DocumentViewerModal = ({ file, kind, onClose, layer = 0 }) => {
+// One landscape sheet (330 × 216 mm) of grey lines: what the document will look like, before it exists.
+const SheetSkeleton = ({ zoom }) => (
+  <div aria-hidden="true" style={{ width: PAGE_W * zoom, height: PAGE_H * zoom, background: '#FFFFFF', boxShadow: '0 1px 4px rgba(15, 23, 42, 0.12)', padding: 28 * zoom, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 14 * zoom, flexShrink: 0 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 16 * zoom }}>
+      <Bone w={56 * zoom} h={56 * zoom} round />
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 * zoom }}><Bone w="45%" h={14 * zoom} /><Bone w="30%" h={11 * zoom} /></div>
+    </div>
+    <Bone w="60%" h={18 * zoom} style={{ alignSelf: 'center' }} />
+    {Array.from({ length: 9 }, (_, i) => (
+      <div key={i} style={{ display: 'grid', gridTemplateColumns: '1.2fr 3fr 1fr 1fr 1fr', gap: 10 * zoom }}>
+        {Array.from({ length: 5 }, (__, j) => <Bone key={j} h={12 * zoom} w={j === 1 ? `${70 + ((i + j) % 3) * 10}%` : '80%'} />)}
+      </div>
+    ))}
+  </div>
+);
+
+const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, progressBar = false }) => {
   const docs = React.useMemo(() => docsOf(file), [file]);
   const [tab, setTab] = React.useState(0);
   const [zoom, setZoom] = React.useState(0.65);
@@ -193,6 +215,40 @@ const DocumentViewerModal = ({ file, kind, onClose, layer = 0 }) => {
     }
   };
 
+  if (loading) {
+    const pendingTitle = (file && file.title) || '';
+    return createPortal(
+      <>
+        <div className={styles.backdrop} style={{ zIndex: 100 + layer }} onClick={onClose} />
+        <div ref={dialogRef} role="dialog" aria-modal="true" aria-busy="true"
+          aria-label={(kind || 'Document') + ' preview' + (pendingTitle ? ': ' + pendingTitle : '')}
+          className={styles.modal + ' ' + styles.windowed} style={{ zIndex: 101 + layer }}>
+          <div className={styles.header}>
+            <div className={styles.titleBlock}>
+              <div className={styles.kicker}>{(file && file.kicker) || kind || 'Document'}</div>
+              {pendingTitle ? <div className={styles.title} title={pendingTitle}>{pendingTitle}</div> : <Bone w={260} h={18} style={{ marginTop: 4 }} />}
+              <Bone w={200} h={11} style={{ marginTop: 6 }} />
+            </div>
+            <div className={styles.toolGroup} aria-hidden="true"><Bone w={32} h={32} /><Bone w={44} h={14} /><Bone w={32} h={32} /></div>
+            <div className={styles.toolGroup}>
+              <Bone w={128} h={34} />
+              <button type="button" className={styles.iconBtn} onClick={onClose} title="Close" aria-label="Close"><X size={16} strokeWidth={2.5} /></button>
+            </div>
+          </div>
+          <ShimmerProgressBar label={'Preparing the ' + (kind || 'document') + '…'} style={{ borderRadius: 0, height: 4 }} />
+          <div className={styles.body}>
+            <div ref={paneRef} className={styles.previewPane}>
+              <div className={styles.stage}>
+                <Loading label={'Preparing the ' + (kind || 'document') + '…'}><SheetSkeleton zoom={zoom} /></Loading>
+              </div>
+            </div>
+          </div>
+        </div>
+      </>,
+      document.body,
+    );
+  }
+
   if (!file || !active) return null;
 
   const title = file.title || (active.file_name || 'Document').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' ');
@@ -276,12 +332,16 @@ const DocumentViewerModal = ({ file, kind, onClose, layer = 0 }) => {
                 disabled={!!exporting}
                 title={'Download ' + (active.file_name || 'PDF')}
               >
-                {exporting === 'one' ? <Loader size={15} className={styles.spin} /> : <Download size={15} />}
+                {exporting === 'one'
+                  ? (progressBar ? <ShimmerProgressBar inline width={28} label="Exporting the PDF…" /> : <Loader size={15} className={styles.spin} />)
+                  : <Download size={15} />}
                 {exporting === 'one' ? 'Exporting…' : 'Download PDF'}
               </button>
               {docs.length > 1 && (
                 <button type="button" className={styles.caretBtn} onClick={() => setMenuOpen((o) => !o)} disabled={!!exporting} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="More download options">
-                  {exporting === 'all' ? <Loader size={14} className={styles.spin} /> : <ChevronDown size={14} />}
+                  {exporting === 'all'
+                    ? (progressBar ? <ShimmerProgressBar inline width={20} label="Exporting the PDFs…" /> : <Loader size={14} className={styles.spin} />)
+                    : <ChevronDown size={14} />}
                 </button>
               )}
               {menuOpen && (

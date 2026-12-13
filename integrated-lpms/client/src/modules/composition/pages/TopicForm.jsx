@@ -16,6 +16,7 @@ import { initialsOf } from "../../../shared/initials.js";
 
 import TLAForm from "./TLAForm.jsx";
 import ReferenceForm from "./ReferenceForm.jsx";
+import { WeeklyColumnSkeleton, WeeklyPlannerSkeleton } from "../components/LoadingSkeleton.jsx";
 
 const formatApproverRoleLabel = (rawRole) => {
     const map = {
@@ -204,12 +205,13 @@ const TopicSubForm = forwardRef(({
     previousWeekFrontendTopics,
     onTopicsChangeForWeek,
     onOpenAiSuggest,
-    isSingleColumn = false
+    isSingleColumn = false,
+    onLoadingChange
 }, ref) => {
     const [availableTopics, setAvailableTopics] = useState([]);
     const [selectedTopics, setSelectedTopics] = useState([]);
     const [previousWeekTopics, setPreviousWeekTopics] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(iloId));
     const [reviewComments, setReviewComments] = useState([]);
     const [whitelistVersion, setWhitelistVersion] = useState(0);
     const [savedVersion, setSavedVersion] = useState(0);
@@ -233,9 +235,14 @@ const TopicSubForm = forwardRef(({
     }, [onTopicsChangeForWeek, iloId, isOrientation]);
 
     useEffect(() => {
-        if (!iloId) return;
+        if (!iloId) {
+            setLoading(false);
+            if (onLoadingChange) onLoadingChange(false);
+            return;
+        }
         let mounted = true;
         setLoading(true);
+        if (onLoadingChange) onLoadingChange(true);
         initialTopicsStateRef.current = null;
         initialCommentsStateRef.current = null;
         initialOpenCommentIdsRef.current = new Set();
@@ -246,7 +253,7 @@ const TopicSubForm = forwardRef(({
                 const orientParam = isOrientation ? 'true' : 'false';
                 const availableUrl = `/api/topics/available?iloId=${encodeURIComponent(iloId)}&isOrientation=${orientParam}`;
                 const assignedUrl = `/api/topics/assigned/${encodeURIComponent(iloId)}?isOrientation=${orientParam}`;
-                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/topics`;
+                const commentsUrl = `/api/comments/filter/${encodeURIComponent(iloId)}/topics?isOrientation=${orientParam}`;
 
                 const pAvailable = fetchJson(availableUrl).catch(() => []);
                 const pAssigned = fetchJson(assignedUrl).catch(() => []);
@@ -307,7 +314,10 @@ const TopicSubForm = forwardRef(({
             } catch (err) {
                 console.error("Failed to load initial topics configurations:", err);
             } finally {
-                if (mounted) setLoading(false);
+                if (mounted) {
+                    setLoading(false);
+                    if (onLoadingChange) onLoadingChange(false);
+                }
             }
         }
 
@@ -722,7 +732,7 @@ const TopicSubForm = forwardRef(({
         clearSearch: () => setClearSearchSignal(s => s + 1)
     }));
 
-    if (loading) return <div style={{padding: '20px 20px 100px 20px', color: '#666'}}>Loading Core Subjects Topology...</div>;
+    if (loading) return <WeeklyColumnSkeleton kind="topics" label="Loading weekly topics..." />;
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
@@ -943,17 +953,42 @@ const TopicForm = () => {
 
         if (effectiveWeekId) {
             const wid = Number(effectiveWeekId);
+            const bucketKey = isOrientation ? 'orientation' : 'regular';
+            const otherBucketKey = isOrientation ? 'regular' : 'orientation';
             setWeekContext(prev => {
-                const existingWeekCounts = prev.commentCountsByWeek[wid] || { topics: 0, tlas: 0, references: 0, total: 0 };
-                if (existingWeekCounts[typeKey] === count) return prev;
-                const updatedWeekCounts = {
-                    ...existingWeekCounts,
+                const existingWeekCounts = prev.commentCountsByWeek[wid] || {
+                    topics: 0,
+                    tlas: 0,
+                    references: 0,
+                    total: 0,
+                    orientation: { topics: 0, tlas: 0, references: 0, total: 0 },
+                    regular: { topics: 0, tlas: 0, references: 0, total: 0 }
+                };
+                const existingBucket = existingWeekCounts[bucketKey] || { topics: 0, tlas: 0, references: 0, total: 0 };
+                if (existingBucket[typeKey] === count) return prev;
+
+                const updatedBucket = {
+                    ...existingBucket,
                     [typeKey]: count
                 };
+                updatedBucket.total =
+                    (Number(updatedBucket.topics) || 0) +
+                    (Number(updatedBucket.tlas) || 0) +
+                    (Number(updatedBucket.references) || 0);
+
+                const otherBucket = existingWeekCounts[otherBucketKey] || { topics: 0, tlas: 0, references: 0, total: 0 };
+                const updatedWeekCounts = {
+                    ...existingWeekCounts,
+                    [bucketKey]: updatedBucket,
+                    [otherBucketKey]: otherBucket,
+                    topics: (Number(updatedBucket.topics) || 0) + (Number(otherBucket.topics) || 0),
+                    tlas: (Number(updatedBucket.tlas) || 0) + (Number(otherBucket.tlas) || 0),
+                    references: (Number(updatedBucket.references) || 0) + (Number(otherBucket.references) || 0)
+                };
                 updatedWeekCounts.total =
-                    (Number(updatedWeekCounts.topics) || 0) +
-                    (Number(updatedWeekCounts.tlas) || 0) +
-                    (Number(updatedWeekCounts.references) || 0);
+                    updatedWeekCounts.topics +
+                    updatedWeekCounts.tlas +
+                    updatedWeekCounts.references;
 
                 return {
                     ...prev,
@@ -964,7 +999,7 @@ const TopicForm = () => {
                 };
             });
         }
-    }, [effectiveWeekId]);
+    }, [effectiveWeekId, isOrientation]);
 
     const handleTopicUnresolved = useCallback((c) => updateStepCount(0, 'topics', c), [updateStepCount]);
     const handleTlaUnresolved = useCallback((c) => updateStepCount(1, 'tlas', c), [updateStepCount]);
@@ -1107,22 +1142,27 @@ const TopicForm = () => {
     }, [columnValidations, columnsMissingContentChanges, hasUnsavedChanges, isSaving]);
 
     const [isInitialLoading, setIsInitialLoading] = useState(true);
-    const [isWeekSwitching, setIsWeekSwitching] = useState(false);
-    const weekSwitchTimerRef = useRef(null);
-    const isFormLoading = isInitialLoading || isWeekSwitching;
+    const [columnsLoading, setColumnsLoading] = useState({
+        topics: true,
+        tlas: true,
+        references: true
+    });
 
-    useEffect(() => {
-        return () => {
-            if (weekSwitchTimerRef.current) clearTimeout(weekSwitchTimerRef.current);
-        };
+    const handleTopicLoadingChange = useCallback((isColLoading) => {
+        setColumnsLoading(prev => (prev.topics === isColLoading ? prev : { ...prev, topics: isColLoading }));
+    }, []);
+    const handleTlaLoadingChange = useCallback((isColLoading) => {
+        setColumnsLoading(prev => (prev.tlas === isColLoading ? prev : { ...prev, tlas: isColLoading }));
+    }, []);
+    const handleRefLoadingChange = useCallback((isColLoading) => {
+        setColumnsLoading(prev => (prev.references === isColLoading ? prev : { ...prev, references: isColLoading }));
     }, []);
 
+    // Keep all 3 columns synchronized under a single skeleton until context + all 3 columns finish fetching
+    const isFormLoading = isInitialLoading || columnsLoading.topics || columnsLoading.tlas || columnsLoading.references;
+
     const triggerWeekSwitchLoading = useCallback(() => {
-        setIsWeekSwitching(true);
-        if (weekSwitchTimerRef.current) clearTimeout(weekSwitchTimerRef.current);
-        weekSwitchTimerRef.current = setTimeout(() => {
-            setIsWeekSwitching(false);
-        }, 150);
+        setColumnsLoading({ topics: true, tlas: true, references: true });
     }, []);
 
     useEffect(() => {
@@ -1132,9 +1172,11 @@ const TopicForm = () => {
     useEffect(() => {
         let mounted = true;
         setIsInitialLoading(true);
+        setColumnsLoading({ topics: true, tlas: true, references: true });
 
         if (!iloId) {
             setIsInitialLoading(false);
+            setColumnsLoading({ topics: false, tlas: false, references: false });
             return () => {
                 mounted = false;
             };
@@ -1185,7 +1227,7 @@ const TopicForm = () => {
                             ilos: orientIlos,
                             weeks: orientWeeks,
                             firstWeekId: firstWeekId,
-                            unresolvedTotal: firstWeekObj?.unresolvedComments?.total || 0
+                            unresolvedTotal: ctx.commentCountsByWeek?.[firstWeekId]?.orientation?.total || 0
                         },
                         ...resolvedCourseOutcomes
                     ];
@@ -1964,6 +2006,7 @@ const TopicForm = () => {
                         isSaveDisabled={isSaveDisabled}
                         saveDisabledReason={saveDisabledReason}
                         blockedUnpinStep={blockedUnpinStep}
+                        isContextLoading={isInitialLoading}
                     />
 
                     <div className={styles.mainCont} style={{ position: 'relative', flex: 1, minHeight: 0, height: 'auto' }}>
@@ -1974,7 +2017,10 @@ const TopicForm = () => {
                             aria-label="Loading weekly content form"
                             aria-hidden={!isFormLoading}
                         >
-                            <div className={styles.formLoadingSpinner}></div>
+                            <WeeklyPlannerSkeleton
+                                pinnedSteps={pinnedSteps}
+                                showReviewSidebar={status === 'returned' && isCommentsOpen}
+                            />
                         </div>
 
                         {/* -------------------- 3-Column Pinned Sub-Forms Wrapper -------------------- */}
@@ -2013,6 +2059,7 @@ const TopicForm = () => {
                                             onTopicsChangeForWeek={handleTopicsChangeForWeek}
                                             onOpenAiSuggest={handleOpenAiSuggest}
                                             isSingleColumn={pinnedSteps.filter(Boolean).length === 1}
+                                            onLoadingChange={handleTopicLoadingChange}
                                         />
                                     </div>
 
@@ -2038,6 +2085,7 @@ const TopicForm = () => {
                                             isSingleColumn={pinnedSteps.filter(Boolean).length === 1}
                                             courseHasLab={courseHasLab}
                                             hasLoadedCourseMeta={hasLoadedCourseMeta}
+                                            onLoadingChange={handleTlaLoadingChange}
                                         />
                                     </div>
 
@@ -2059,6 +2107,7 @@ const TopicForm = () => {
                                             pcOfferingId={weekContext.pc_offering_id}
                                             onCommentsChange={handleRefCommentsChange}
                                             onValidationStateChange={handleRefValidationChange}
+                                            onLoadingChange={handleRefLoadingChange}
                                         />
                                     </div>
                                 </div>

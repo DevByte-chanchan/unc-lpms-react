@@ -15,6 +15,7 @@ import { getSession } from '../utils/session.js'
 import { alertDialog, confirmDialog, confirmDiscard } from '../utils/appDialog.jsx'
 import { toast } from '../utils/toast.jsx'
 import { titleClass } from '../../../shared/PageTitle.jsx';
+import { Loading, TableSkeleton } from '../components/LoadingSkeleton.jsx'
 
 // User Accounts (feature/course-assignment), for the VPAA and the superuser: every account with its roles and
 // invitation, create an account, change name / email / roles, enable or disable, and send a set-password
@@ -216,7 +217,7 @@ export const UserAccountsPanel = () => {
         </div>
       </div>
 
-      {loading ? <p>Loading accounts…</p> : visible.length > 0 ? (
+      {loading ? <Loading label="Loading accounts…"><TableSkeleton rows={6} cols={['1fr', '1fr', 160, 140, 180]} /></Loading> : visible.length > 0 ? (
         <TableScrollRegion label="User accounts" minWidth={880} className={`${styles['table-container']} ${dt.card}`}>
           <table className={dt.table}>
             <thead>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { X, Check, RefreshCw, Plus, Clock, CircleCheck as CheckCircle, TriangleAlert as AlertTriangle, ArrowRight, Layers, BookOpen } from 'lucide-react';
 import styles from '../styles/AiTopicSuggestModal.module.sass';
+import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import { fetchJson, apiErrorMessage } from '../utils/api.js';
 import { alertDialog } from '../utils/appDialog.jsx';
 
@@ -905,42 +906,7 @@ const AiTopicSuggestModal = ({
                     {/* PHASE 2: Step-by-Step Action Loading Screen (No mention of specific AI brand/model) */}
                     {phase === 'loading' && (
                         <div className={styles.loadingContainer}>
-                            <div className={styles.m3LoaderWrapper}>
-                                <svg
-                                    className={styles.m3SvgLoader}
-                                    viewBox="0 0 100 100"
-                                    xmlns="http://www.w3.org/2000/svg"
-                                >
-                                    <defs>
-                                        <linearGradient id="m3CurvedGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                            <stop offset="0%" stopColor="#3B82F6" />
-                                            <stop offset="50%" stopColor="#8B5CF6" />
-                                            <stop offset="100%" stopColor="#EC4899" />
-                                        </linearGradient>
-                                    </defs>
-                                    <circle
-                                        cx="50"
-                                        cy="50"
-                                        r="38"
-                                        fill="none"
-                                        stroke="#F1F5F9"
-                                        strokeWidth="8"
-                                    />
-                                    <circle
-                                        className={styles.m3Arc1}
-                                        cx="50"
-                                        cy="50"
-                                        r="38"
-                                        fill="none"
-                                        stroke="url(#m3CurvedGradient)"
-                                        strokeWidth="8"
-                                        strokeLinecap="round"
-                                    />
-                                </svg>
-                                <div className={styles.m3CenterIcon}>
-                                    <GeminiStar size={24} />
-                                </div>
-                            </div>
+                            <ShimmerProgressBar label="Generating topic suggestions" width={240} style={{ marginBottom: 16 }} />
 
                             <div className={styles.loadingTitle}>
                                 Synthesizing Time-Feasible Subtopics &amp; Topics
@@ -1039,7 +1005,7 @@ const AiTopicSuggestModal = ({
                                     >
                                         {isLoadingMore ? (
                                             <>
-                                                <RefreshCw size={16} className={styles.loadMoreSpin} />
+                                                <ShimmerProgressBar inline label="Generating more topics" />
                                                 <span>Generating Additional Alternative Subtopics...</span>
                                             </>
                                         ) : (

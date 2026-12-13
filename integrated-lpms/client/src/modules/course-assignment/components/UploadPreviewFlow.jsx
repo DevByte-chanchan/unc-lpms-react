@@ -50,6 +50,7 @@ import {
 } from 'react-feather';
 import DialogShell from './DialogShell.jsx';
 import LeftOutCourses from './LeftOutCourses.jsx';
+import { Bone, SkeletonRows, ShimmerProgressBar } from './LoadingSkeleton.jsx';
 import { ImportsAPI } from '../services/api.js';
 import { setUndoToastVisible } from '../services/undoToast.js';
 import styles from '../styles/UploadPreviewFlow.module.sass';
@@ -140,8 +141,11 @@ const UploadPreviewFlow = ({
 }) => {
   // ---- State 1: preview ----
   const [data, setData]         = React.useState(null);
-  const [loading, setLoading]   = React.useState(false);
+  const [fetching, setLoading]  = React.useState(false);
   const [error, setError]       = React.useState(null);
+  // Reading the file: the dry run is under way, or a file has just been handed over and its dry run has not started
+  // yet (the effect below runs after the first paint, which otherwise showed "No rows found in this file").
+  const loading = fetching || (!!file && !data && !error);
   const [committing, setCommitting] = React.useState(false);
   const [onlyErrors, setOnlyErrors] = React.useState(false);
   // Cells the user corrected: { rowNum: { Column: value } } (only for editableColumns).
@@ -449,6 +453,21 @@ const UploadPreviewFlow = ({
               <span className={styles.filenameHint}>— not the right file? Use Back.</span>
             </div>
 
+            {loading && (
+              // The counts row (ready / with errors, then the filter) and the term line, where they will appear.
+              <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className={styles.summary}>
+                  {[0, 1].map((i) => (
+                    <div key={i} className={styles.card} style={{ borderColor: '#EEF0F2' }}>
+                      <Bone w={20} h={20} round /><Bone w={28} h={22} /><Bone w={130} h={13} />
+                    </div>
+                  ))}
+                  <Bone w={150} h={36} style={{ borderRadius: 8 }} />
+                </div>
+                <Bone w="58%" h={13} />
+              </div>
+            )}
+
             {!loading && !error && data && (
               <div className={styles.summary}>
                 <div className={cx(styles.card, styles.cardOk)}>
@@ -494,7 +513,43 @@ const UploadPreviewFlow = ({
           </div>
 
           <div className={styles.tableWrap}>
-            {loading && <div className={styles.empty}>Reading {shownFile ? shownFile.name : 'file'}…</div>}
+            {loading && (
+              // Reading and checking the file on the server (a PDF goes through OCR, which takes a while): a progress
+              // bar, then the table's shape with its real Row and Issue columns.
+              <div>
+                <div style={{ padding: '14px 16px 6px' }}>
+                  <ShimmerProgressBar label={'Reading ' + (shownFile ? shownFile.name : 'the file')} />
+                </div>
+                {/* A set of files (the Program of Study PDFs): the summary card the page shows above the rows
+                    (ProgramOfStudyFiles: the program and its term summary, then one line per file). */}
+                {shownFile && Array.isArray(shownFile.files) && shownFile.files.length > 0 && (
+                  <div aria-hidden="true" style={{ margin: '12px 14px', padding: '12px 14px', borderRadius: 8, border: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <Bone w={32} h={32} style={{ borderRadius: 8 }} />
+                      <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}><Bone w="40%" h={13} /><Bone w="62%" h={11} /></span>
+                    </div>
+                    <Bone w="48%" h={13} />
+                    {shownFile.files.map((_, i) => (
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <Bone w={14} h={14} /><Bone w="34%" h={12} /><Bone w={64} h={28} style={{ marginLeft: 'auto', borderRadius: 6 }} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <table className={styles.table} aria-hidden="true">
+                  <thead>
+                    <tr>
+                      <th className={styles.rowNum}>Row</th>
+                      {[0, 1, 2, 3].map((i) => <th key={i}><Bone w="55%" h={12} /></th>)}
+                      <th>Issue</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <SkeletonRows cols={['mark', 'text', 'text', 'text', 'text', 'text']} classes={[styles.rowNum]} rows={8} />
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {/* Only a failed DRY RUN means we couldn't read the file. A failed
                 COMMIT is a different animal — the file parsed fine, we showed the
@@ -635,6 +690,7 @@ const UploadPreviewFlow = ({
                   disabled={rechecking || committing}
                   title="Check the file again with your corrections before saving"
                 >
+                  {rechecking && <ShimmerProgressBar inline label="Checking the corrections" />}
                   {rechecking ? 'Checking…' : 'Re-check corrections'}
                 </button>
               )}
@@ -659,6 +715,7 @@ const UploadPreviewFlow = ({
                 disabled={!canImport}
                 title={data && validCount === 0 ? 'There are no importable rows in this file.' : undefined}
               >
+                {committing && <ShimmerProgressBar inline label="Importing the rows" />}
                 {committing ? 'Importing…' : 'Confirm & Import'}
               </button>
             </div>
