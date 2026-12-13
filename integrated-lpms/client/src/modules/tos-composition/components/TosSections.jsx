@@ -35,7 +35,7 @@ import {
     parseCommentType,
     normalizeAlignmentTag
 } from '../utils/alignmentComment.js';
-import { fetchOutcomes, fetchItems, saveOutcomes, saveItems, fetchCourse, updateCourse, updateStatus, fetchStatus, fetchComments, createComment, deleteComment, resolveComment, fetchAttachments, ACTIVE_PERIOD } from '../services/api.js';
+import { fetchOutcomes, fetchItems, saveOutcomes, saveItems, fetchCourseWithStatus, updateCourse, updateStatus, fetchStatus, fetchComments, createComment, deleteComment, resolveComment, fetchAttachments, ACTIVE_PERIOD } from '../services/api.js';
 import { useAuth } from '../../../shared/AuthContext.jsx';
 import { initialsOf } from '../../../shared/initials.js';
 import { isTosOverdue } from '../../../shared/deadlines.js';
@@ -89,10 +89,14 @@ const TosSections = ({role = 'instructor'}) => {
     const courseCode = courseCodeState || String(pcOfferingId || '');
     const [effectiveStatus, setEffectiveStatus] = useState(fromStatus);
     const [isPastTerm, setIsPastTerm] = useState(Boolean(location.state?.isPastTerm));
+    const [periodLock, setPeriodLock] = useState(null);
+    const [accessError, setAccessError] = useState(null);
+    const [courseDateAssigned, setCourseDateAssigned] = useState(null);
     const [deadline, setDeadline] = useState(null);
-    const readOnly = !isProgramHead && (isPastTerm || effectiveStatus === 'pending' || effectiveStatus === 'approved');
+    const isPeriodLocked = Boolean(!isProgramHead && periodLock?.locked);
+    const readOnly = !isProgramHead && (isPastTerm || isPeriodLocked || effectiveStatus === 'pending' || effectiveStatus === 'approved');
     const isReturnedView = isProgramHead && effectiveStatus === 'returned';
-    const isInstructorReturned = !isProgramHead && !isPastTerm && effectiveStatus === 'returned';
+    const isInstructorReturned = !isProgramHead && !isPastTerm && !isPeriodLocked && effectiveStatus === 'returned';
     const defaultSection = isProgramHead || isPastTerm || effectiveStatus === 'pending' || effectiveStatus === 'approved'
         ? 'Table of Specifications Report'
         : effectiveStatus === 'returned'
@@ -198,6 +202,9 @@ const TosSections = ({role = 'instructor'}) => {
             setOutputSpec({ title: '', instructionMode: 'text', instructions: '', instructionAttachmentId: null, scoringMethod: 'analytic', rubricAttachmentId: null, scaleLevels: 3 });
             setEffectiveStatus(fromStatus || 'draft');
             setIsPastTerm(Boolean(location.state?.isPastTerm));
+            setPeriodLock(null);
+            setAccessError(null);
+            setCourseDateAssigned(null);
             setReturnCount(0);
             setReturnDates([]);
             setStatusTimestamps({ createdAt: null, submittedAt: null, returnedAt: null, approvedAt: null });
@@ -287,12 +294,27 @@ const TosSections = ({role = 'instructor'}) => {
         const scopeKey = `${pcOfferingId}|${fromExamType}`;
         setDataLoaded(true);
 
-        const pCourse = fetchCourse(pcOfferingId).then(course => {
-            if (loadedScopeRef.current && loadedScopeRef.current !== scopeKey) return course;
+        const roleHeader = isDean ? 'Dean' : (isProgramHead ? 'Program Head' : 'Instructor');
+        const pCourse = fetchCourseWithStatus(pcOfferingId, { roleHeader }).then(res => {
+            if (loadedScopeRef.current && loadedScopeRef.current !== scopeKey) return null;
+            if (!res.ok) {
+                if (res.status === 403 || res.status === 404) {
+                    setAccessError({
+                        status: res.status,
+                        message: res.error || (res.status === 404
+                            ? 'This course offering could not be found.'
+                            : 'You do not have access to this Table of Specifications.'),
+                    });
+                }
+                return null;
+            }
+            const course = res.data;
+            setAccessError(null);
             if (course?.code) setCourseCodeState(course.code);
             if (course?.name) setCourseName(course.name);
             if (course?.assessmentName) setAssessmentName(course.assessmentName);
             if (course?.instructor) setCourseInstructor(course.instructor);
+            if (course?.dateAssigned) setCourseDateAssigned(course.dateAssigned);
             if (course?.reviewerRole) setCourseReviewerRole(course.reviewerRole);
             else if (course?.instructorIsProgramHead) setCourseReviewerRole('dean');
             if (course?.reviewerName) setCourseReviewerName(course.reviewerName);
@@ -300,6 +322,8 @@ const TosSections = ({role = 'instructor'}) => {
             if (course?.semester && !location.state?.semester) setSemesterState(course.semester);
             if (course?.schoolYear && !location.state?.schoolYear) setSchoolYearState(String(course.schoolYear));
             if (course && typeof course.isPastTerm === 'boolean') setIsPastTerm(course.isPastTerm);
+            const activeLock = fromExamType === 'Finals' ? course?.finalsLock : course?.midtermLock;
+            setPeriodLock(activeLock?.locked ? activeLock : null);
             const periodTos = fromExamType === 'Finals' ? course?.finalsTos : course?.midtermTos;
             if (periodTos?.status) setEffectiveStatus(periodTos.status);
             else if (course?.tosStatus?.status) setEffectiveStatus(course.tosStatus.status);
@@ -931,6 +955,24 @@ const TosSections = ({role = 'instructor'}) => {
 
     const toggleCommentPanel = () => {
         if (showComment) { closeCommentPanel(); return; }
+        if (!isProgramHead && selectedSection === 'Assessments' && selectedIlo) {
+            const openAll = comments.filter(c => !c.resolved);
+            if (openAll.length > 0) {
+                const outputIloKeys = new Set(outputIlosForValidation.map(i => `${i.co}|${i.id}`));
+                const currentCount = selectedIlo.isOutputPage
+                    ? openAll.filter(c => {
+                        const outSec = c.scope?.outputSection || (
+                            c.scope?.cognitiveLevel === 'Output Instructions'
+                                ? 'instructions'
+                                : (c.scope?.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+                        );
+                        if (outSec) return true;
+                        return Boolean(c.scope?.co && c.scope?.ilo && outputIloKeys.has(`${c.scope.co}|${c.scope.ilo}`));
+                    }).length
+                    : openAll.filter(c => c.scope?.co === selectedIlo.co && c.scope?.ilo === selectedIlo.ilo).length;
+                if (currentCount === 0) setCommentIloFilter('all');
+            }
+        }
         setShowComment(true);
     };
     const [comments, setComments] = useState([]);
@@ -2227,7 +2269,7 @@ const TosSections = ({role = 'instructor'}) => {
                                         <Bone inline w={180} h={14} />
                                         <Bone inline w={62} h={18} radius={9999} />
                                     </div>
-                                ) : courseCode ? (
+                                ) : !accessError && courseCode ? (
                                     <div className={nav.crumbText} title={`${courseCode}${displayCourseName ? ` — ${displayCourseName}` : ''} (${fromExamType})`}>
                                         <span className={nav.crumbCode}>{courseCode}</span>
                                         {displayCourseName && <span className={nav.crumbSep}>/</span>}
@@ -2256,7 +2298,7 @@ const TosSections = ({role = 'instructor'}) => {
                             </div>
 
                             <div className={nav.nav04Actions}>
-                        {isReturnedView ? (
+                        {accessError ? null : isReturnedView ? (
                             <>
                                 <button
                                     type="button"
@@ -2359,7 +2401,9 @@ const TosSections = ({role = 'instructor'}) => {
                                             </span>
                                         </button>
                                     )}
-                                    <span className={tosNav.navNote}>{isPastTerm ? 'Past Term · View Only' : 'View Only'}</span>
+                                    <span className={tosNav.navNote}>
+                                        {isPastTerm ? 'Past Term · View Only' : (isPeriodLocked ? 'Locked · View Only' : 'View Only')}
+                                    </span>
                                 </>
                             )
                         ) : (
@@ -2457,6 +2501,7 @@ const TosSections = ({role = 'instructor'}) => {
                         </div>
 
                         {/* Tier 2: full-label section tab rail */}
+                        {!accessError && (
                         <div className={`${nav.nav04Bottom} ${tosNav.flushX}`} role="tablist" aria-label="TOS section">
                             {sectionSteps.map((step) => {
                                 const locked = isSectionLocked(step.id);
@@ -2479,7 +2524,29 @@ const TosSections = ({role = 'instructor'}) => {
                                 );
                             })}
                         </div>
+                        )}
                     </nav>
+
+                {!accessError && isPeriodLocked && initialLoadSettled && (
+                    <div
+                        role="status"
+                        style={{
+                            margin: '8px 20px 0',
+                            padding: '10px 14px',
+                            borderRadius: 8,
+                            border: '1px solid #FDE68A',
+                            background: '#FFFBEB',
+                            color: '#92400E',
+                            fontSize: 13,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8
+                        }}
+                    >
+                        <Lock size={15} style={{ flexShrink: 0 }} />
+                        <span>{periodLock?.reason || 'This Table of Specifications is currently locked and cannot be edited yet.'}</span>
+                    </div>
+                )}
 
                 {actionError && (
                     <div
@@ -2530,6 +2597,39 @@ const TosSections = ({role = 'instructor'}) => {
                             }
                             label="Loading Table of Specifications…"
                         />
+                    ) : accessError ? (
+                        <div
+                            role="alert"
+                            style={{
+                                margin: '40px auto',
+                                maxWidth: 460,
+                                padding: '28px 24px',
+                                borderRadius: 12,
+                                border: '1px solid #E5E7EB',
+                                background: '#FFFFFF',
+                                textAlign: 'center',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                gap: 12
+                            }}
+                        >
+                            <Lock size={28} color="#B91C1C" />
+                            <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: '#111827' }}>
+                                {accessError.status === 404 ? 'Table of Specifications Not Found' : 'Access Denied'}
+                            </h3>
+                            <p style={{ margin: 0, fontSize: 13.5, color: '#4B5563', lineHeight: 1.5 }}>
+                                {accessError.message}
+                            </p>
+                            <button
+                                type="button"
+                                className={nav.btnGhost}
+                                onClick={() => navigate(isProgramHead ? reviewerBasePath : '/instructor/assigned-tos')}
+                                style={{ marginTop: 4 }}
+                            >
+                                <ChevronLeft size={14} /> Back to TOS List
+                            </button>
+                        </div>
                     ) : isProgramHead ? (
                         <div className={layout.panelLayout}>
                             <div className={layout.panelMain}>
@@ -3883,9 +3983,12 @@ const TosSections = ({role = 'instructor'}) => {
 
                 let versions = [];
                 if (rounds > 0) {
-                    const firstRet = returnDates[0] || statusTimestamps.returnedAt || '2026-10-15T00:00:00.000Z';
-                    const firstSub = addDaysIso(firstRet, -5);
-                    const assignedDt = addDaysIso(firstSub, -7);
+                    const firstRet = returnDates[0] || statusTimestamps.returnedAt || statusTimestamps.createdAt || new Date().toISOString();
+                    const assignedDt = courseDateAssigned || statusTimestamps.createdAt || addDaysIso(firstRet, -7);
+                    const rawSubCandidate = statusTimestamps.createdAt || firstRet;
+                    const firstSub = (new Date(rawSubCandidate) <= new Date(firstRet) && new Date(rawSubCandidate) >= new Date(assignedDt))
+                        ? rawSubCandidate
+                        : firstRet;
                     const round1Comments = resolvedList.filter(c => (Number(c.scope?.returnNumber) || 1) === 1);
 
                     versions.push({
@@ -3975,9 +4078,9 @@ const TosSections = ({role = 'instructor'}) => {
                         ]
                     });
                 } else {
-                    const subDt = statusTimestamps.submittedAt || '2026-10-09';
-                    const assDt = addDaysIso(subDt, -7);
-                    const appDt = statusTimestamps.approvedAt || '2026-10-16';
+                    const subDt = statusTimestamps.submittedAt || statusTimestamps.approvedAt || statusTimestamps.createdAt || new Date().toISOString();
+                    const assDt = courseDateAssigned || statusTimestamps.createdAt || addDaysIso(subDt, -7);
+                    const appDt = statusTimestamps.approvedAt || subDt;
                     versions = [
                         {
                             version: 1,

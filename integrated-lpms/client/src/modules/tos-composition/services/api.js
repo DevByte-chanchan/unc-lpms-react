@@ -59,14 +59,27 @@ export async function fetchCourses({ scope, academicPeriodId, roleHeader } = {})
   return await res.json();
 }
 
-export async function fetchCourse(pcOfferingId, { roleHeader } = {}) {
+export async function fetchCourseWithStatus(pcOfferingId, { roleHeader } = {}) {
   const headers = roleHeader ? { 'X-LPMS-Role': roleHeader } : {};
   const res = await fetch(`${BASE}/${encodeURIComponent(pcOfferingId)}`, {
     credentials: 'include',
     headers: authHeaders(headers),
   });
-  if (!res.ok) return null;
-  return await res.json();
+  if (!res.ok) {
+    let error = '';
+    try {
+      const errData = await res.json();
+      if (errData?.error) error = errData.error;
+    } catch { /* ignore */ }
+    return { ok: false, status: res.status, data: null, error };
+  }
+  const data = await res.json();
+  return { ok: true, status: res.status, data, error: '' };
+}
+
+export async function fetchCourse(pcOfferingId, { roleHeader } = {}) {
+  const result = await fetchCourseWithStatus(pcOfferingId, { roleHeader });
+  return result.ok ? result.data : null;
 }
 
 export async function updateCourse(pcOfferingId, fields) {

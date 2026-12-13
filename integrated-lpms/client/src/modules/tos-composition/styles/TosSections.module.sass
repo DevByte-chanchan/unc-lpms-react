@@ -2013,8 +2013,12 @@
 
 .hlLeftContent
   flex: 1
+  min-width: 0
+  max-width: 100%
   min-height: 0
+  overflow-x: hidden
   overflow-y: auto
+  isolation: isolate
   padding: 4px 20px 40px
 
 .hlRight
@@ -2028,6 +2032,8 @@
 .hlReport
   display: flex
   flex-direction: column
+  min-width: 0
+  max-width: 100%
 
 // Course info meta row
 .hlMeta
@@ -2066,6 +2072,8 @@
 // TOS table — square corners; only the table area scrolls horizontally when needed
 .hlTableWrap
   border-radius: 0
+  width: 100%
+  max-width: 100%
   overflow-x: auto
   background: #fff
 

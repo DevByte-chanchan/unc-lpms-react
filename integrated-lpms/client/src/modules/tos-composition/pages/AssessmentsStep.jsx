@@ -845,18 +845,27 @@ const AssessmentsStep = ({
         const att = deleteTarget;
         if (!att) return;
         setDeleteTarget(null);
+        const prevAttachments = attachments;
+        const prevQuestions = questions;
+        const prevFileAlign = fileAlignmentById;
+        const nextAttachments = prevAttachments.filter(a => a.id !== att.id);
+        // Strip deleted attachment & linked file rows synchronously BEFORE server DELETE
+        // so any pending debounced autosave never sends a stale attachmentId (400).
+        setAttachments(nextAttachments);
+        onAttachmentsChange(nextAttachments);
+        setQuestions(prev => prev.filter(q => Number(q.attachmentId) !== Number(att.id)));
+        setFileAlignmentById(prev => {
+            const copy = { ...prev };
+            delete copy[att.id];
+            return copy;
+        });
         try {
             await deleteAttachment(scopeId, examType, att.id);
-            const next = attachments.filter(a => a.id !== att.id);
-            setAttachments(next);
-            onAttachmentsChange(next);
-            setQuestions(prev => prev.filter(q => Number(q.attachmentId) !== Number(att.id)));
-            setFileAlignmentById(prev => {
-                const copy = { ...prev };
-                delete copy[att.id];
-                return copy;
-            });
         } catch {
+            setAttachments(prevAttachments);
+            onAttachmentsChange(prevAttachments);
+            setQuestions(prevQuestions);
+            setFileAlignmentById(prevFileAlign);
             setModalNotice({
                 title: "Delete Failed",
                 message: "Could not delete the attachment. Please try again."

@@ -284,7 +284,6 @@ export default function OutputAssessmentBuilder({
                 if (role === 'output_instructions') updateSpec({ instructionAttachmentId: att.id });
                 if (role === 'output_rubric') {
                     updateSpec({ rubricAttachmentId: att.id });
-                    setShowRubricFileRow(true);
                 }
             }
         } finally {

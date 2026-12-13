@@ -7,6 +7,7 @@ import tos from '../styles/TosCourseList.module.sass';
 import { ChevronRight, ChevronDown, ChevronUp, Download, Edit, Eye, AlertTriangle, HelpCircle, XCircle } from 'react-feather';
 import { fetchCourses } from '../services/api.js';
 import dt, { TwoLine, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
+import TableScrollRegion from '../../submissions/components/TableScrollRegion.jsx';
 import { usePeriod } from '../../../shared/period.jsx';
 import DocumentViewerModal from './DocumentViewerModal.jsx';
 import { TosRowBadges, LockedNote } from './TosStatusBadges.jsx';
@@ -533,7 +534,7 @@ const TOSCoursesTable = () => {
 
             <div className={styles.workspaceBody}>
             {viewMode === 'list' && (
-                <div className={`${styles['table-container']} ${dt.card}`}>
+                <TableScrollRegion label="Assigned Table of Specifications" minWidth={0} className={`${styles['table-container']} ${dt.card}`}>
                     {loading && <Loading label="Loading assigned tables of specifications…" />}
                     <table ref={fit} className={dt.table} aria-busy={loading || undefined}>
                         <thead>
@@ -585,7 +586,7 @@ const TOSCoursesTable = () => {
                         )}
                         </tbody>
                     </table>
-                </div>
+                </TableScrollRegion>
             )}
 
             {viewMode === 'cards' && (

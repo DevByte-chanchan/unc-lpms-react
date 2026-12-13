@@ -593,6 +593,9 @@ export default function AssessmentOutput({
                     <div className={layout.aoDocItemHeadLeft}>
                         <span className={layout.aoDocNum}>Item {tNum}</span>
                         {details.title && <span className={layout.aoDocTitle}>· {details.title}</span>}
+                        {isEssayItemType(row.itemType) && (
+                            <span className={layout.aoMetaPill}>Essay</span>
+                        )}
                         {methodBadgeLabel && (
                             <span className={layout.aoMetaPill}>{methodBadgeLabel}</span>
                         )}
