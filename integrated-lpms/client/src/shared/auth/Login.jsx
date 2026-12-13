@@ -323,17 +323,6 @@ const Login = () => {
     setUatCompleted(true);
   };
 
-  const handleReturnToRolePicker = () => {
-    setAutoTarget(null);
-    setTypingStage(null);
-    setRevealAnimated(false);
-    setUatCompleted(false);
-    setEmail('');
-    setPassword('');
-    setEmailError(null);
-    setError(null);
-  };
-
   if (loading || otherUser || (!demoLoaded && !linkEmail)) return <FullPageSpinner />;
 
   if (demoConfig?.resetting) {
@@ -486,11 +475,6 @@ const Login = () => {
         {!isAutoInProgress && (
           <button type="button" className={styles.linkBtn} onClick={() => navigate('/forgot-password')}>
             Forgot password?
-          </button>
-        )}
-        {!isAutoInProgress && demoConfig?.demoMode && roleOptions.length > 0 && (
-          <button type="button" className={styles.linkBtn} onClick={handleReturnToRolePicker}>
-            Back to UAT role selection
           </button>
         )}
       </div>
