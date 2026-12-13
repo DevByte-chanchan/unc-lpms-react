@@ -21,11 +21,18 @@ const DevResetShortcut = () => {
   const { logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
   const [error, setError] = useState('');
   const [serverAllowsReset, setServerAllowsReset] = useState(
     () => Boolean(getCachedDemoConfig()?.canDevReset)
   );
   const confirmBtnRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const isDev = import.meta.env.DEV;
   const isEnabled = isDev || serverAllowsReset;
@@ -92,9 +99,47 @@ const DevResetShortcut = () => {
   const handleConfirm = async () => {
     if (resetting) return;
     setError('');
+    setStatusMessage('Starting database reset…');
     setResetting(true);
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
     try {
-      await AuthAPI.devResetDatabase();
+      const startRes = await AuthAPI.devResetDatabase({ async: true });
+      if (startRes?.status?.message && mountedRef.current) {
+        setStatusMessage(startRes.status.message);
+      }
+
+      // If the server accepted an async background job (202), poll status until completion
+      // so Cloudflare / Render HTTP proxy timeouts (~100s) can never interrupt remote TiDB reseeding.
+      if (startRes?.accepted) {
+        let consecutiveErrors = 0;
+        for (;;) {
+          await sleep(2500);
+          if (!mountedRef.current) return;
+          try {
+            const st = await AuthAPI.devResetStatus();
+            consecutiveErrors = 0;
+            if (!mountedRef.current) return;
+            if (st?.message) setStatusMessage(st.message);
+            if (st?.stage === 'error') {
+              throw new Error(st.error || 'Database wipe & reseed failed on the server.');
+            }
+            if (!st?.inProgress && (st?.stage === 'done' || st?.stage === 'idle')) {
+              break;
+            }
+          } catch (pollErr) {
+            if (pollErr?.message && pollErr.message.includes('failed on the server')) {
+              throw pollErr;
+            }
+            consecutiveErrors += 1;
+            if (consecutiveErrors >= 12) {
+              throw new Error('Lost connection to the server while checking reset progress. Please refresh in a moment.');
+            }
+          }
+        }
+      }
+
       clearDemoConfigCache();
       try {
         window.localStorage.removeItem('lpms.period_id');
@@ -108,7 +153,9 @@ const DevResetShortcut = () => {
       }
       window.location.assign('/login');
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err?.message || 'Failed to wipe and reseed the database.');
+      setStatusMessage('');
       setResetting(false);
     }
   };
@@ -219,6 +266,29 @@ const DevResetShortcut = () => {
             seeders for a fresh start. Your current session will be cleared and you will be redirected
             to the login page.
           </p>
+
+          {resetting && statusMessage && (
+            <div
+              role="status"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                color: '#1E293B',
+                fontSize: 12.5,
+                lineHeight: 1.45,
+              }}
+            >
+              <strong style={{ fontWeight: 600 }}>{statusMessage}</strong>
+              <span style={{ color: '#64748B', fontSize: 12 }}>
+                On remote cloud databases this can take 2–4 minutes. Please keep this tab open until it redirects automatically.
+              </span>
+            </div>
+          )}
 
           {error && (
             <div

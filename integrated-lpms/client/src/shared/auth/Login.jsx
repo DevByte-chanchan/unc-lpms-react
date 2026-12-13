@@ -19,7 +19,7 @@ import styles from './Login.module.sass';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 
-export const FullPageSpinner = () => {
+export const FullPageSpinner = ({ statusMessage = '' }) => {
   const [slowBoot, setSlowBoot] = React.useState(false);
 
   React.useEffect(() => {
@@ -28,7 +28,7 @@ export const FullPageSpinner = () => {
   }, []);
 
   return (
-    <div className={cx('lpms-auth-scope', styles.screen)} role="status" aria-label="Loading">
+    <div className={cx('lpms-auth-scope', styles.screen)} role="status" aria-label={statusMessage || 'Loading'}>
       <div className={styles.bootCard}>
         <img className={styles.logo} src={unclogo} alt="University of Nueva Caceres logo" />
         <div className={styles.bootTitle}>University of Nueva Caceres</div>
@@ -36,11 +36,13 @@ export const FullPageSpinner = () => {
         <div className={styles.bootProgressTrack} aria-hidden="true">
           <div className={styles.bootProgressBar} />
         </div>
-        {slowBoot && (
+        {statusMessage ? (
+          <p className={styles.bootSlowHint}>{statusMessage}</p>
+        ) : slowBoot ? (
           <p className={styles.bootSlowHint}>
             Waking up the temporary testing server… This can take up to 50 seconds after periods of inactivity.
           </p>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -128,17 +130,27 @@ const Login = () => {
   const [locked, setLocked] = React.useState(true);
   const unlock = () => setLocked(false);
 
-  // Load demo/UAT flag from backend once
+  // Load demo/UAT flag from backend once; if a wipe & reseed is currently in progress,
+  // poll until the database finishes reseeding so UAT onboarding opens automatically.
   React.useEffect(() => {
     let cancelled = false;
-    fetchDemoConfig().then((cfg) => {
-      if (!cancelled) {
+    let pollTimer = null;
+
+    const load = (force = false) => {
+      fetchDemoConfig({ force }).then((cfg) => {
+        if (cancelled) return;
         setDemoConfig(cfg);
         setDemoLoaded(true);
-      }
-    });
+        if (cfg?.resetting) {
+          pollTimer = setTimeout(() => load(true), 3000);
+        }
+      });
+    };
+
+    load(false);
     return () => {
       cancelled = true;
+      if (pollTimer) clearTimeout(pollTimer);
     };
   }, []);
 
@@ -315,6 +327,15 @@ const Login = () => {
   };
 
   if (loading || otherUser || (!demoLoaded && !linkEmail)) return <FullPageSpinner />;
+
+  if (demoConfig?.resetting) {
+    const stageMsg = demoConfig.resetStatus?.message || 'Reseeding database with initial data…';
+    return (
+      <FullPageSpinner
+        statusMessage={`Database reset in progress: ${stageMsg} This page will open automatically once complete.`}
+      />
+    );
+  }
 
   if (user && !chooseFrom && !busy) {
     if (user.must_change_password) return <Navigate to="/change-password" replace />;

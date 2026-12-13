@@ -22,7 +22,8 @@ let running = false;
 
 /** Send every held email that is due. Returns how many were handled. */
 async function sendDueAccountEmails(now = new Date()) {
-  if (running) return 0;
+  const { isResetInProgress } = require('./resetDatabaseService');
+  if (running || isResetInProgress()) return 0;
   running = true;
   let handled = 0;
   try {

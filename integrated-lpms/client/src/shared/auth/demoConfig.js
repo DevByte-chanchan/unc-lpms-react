@@ -35,13 +35,19 @@ export function fetchDemoConfig({ force = false } = {}) {
       const accounts = Array.isArray(res?.accounts) ? res.accounts : [];
       const demoMode = typeof res?.demoMode === 'boolean' ? res.demoMode : accounts.length > 0;
       const canDevReset = typeof res?.canDevReset === 'boolean' ? res.canDevReset : demoMode;
-      cachedResult = { demoMode, canDevReset, accounts, error: false };
-      cachedAt = Date.now();
-      return cachedResult;
+      const resetting = Boolean(res?.resetting);
+      const resetStatus = res?.resetStatus || null;
+      const result = { demoMode, canDevReset, resetting, resetStatus, accounts, error: false };
+      // Never cache while a database reset is running or if demoMode is active with no seeded users yet
+      if (!resetting && !(demoMode && accounts.length === 0)) {
+        cachedResult = result;
+        cachedAt = Date.now();
+      }
+      return result;
     })
     .catch(() => {
-      // Do not cache transient network failures (e.g. cold-start retry)
-      return { demoMode: false, canDevReset: false, accounts: [], error: true };
+      // Do not cache transient network failures (e.g. cold-start or mid-reset retry)
+      return { demoMode: false, canDevReset: false, resetting: false, resetStatus: null, accounts: [], error: true };
     })
     .finally(() => {
       inflightPromise = null;

@@ -105,7 +105,18 @@ exports.getDemoAccounts = async (_req, res, next) => {
     // Controlled explicitly by LPMS_SHOW_DEMO_ACCOUNTS=1 so temporary UAT deployments
     // (e.g. Render + Cloudflare + TiDB) can toggle UAT demo mode and wipe/reseed on or off via env.
     if (!isDemoModeEnabled()) {
-      return res.json({ demoMode: false, canDevReset: false, accounts: [] });
+      return res.json({ demoMode: false, canDevReset: false, resetting: false, accounts: [] });
+    }
+    const { getResetStatus } = require('../../services/resetDatabaseService');
+    const resetStatus = getResetStatus();
+    if (resetStatus.inProgress) {
+      return res.json({
+        demoMode: true,
+        canDevReset: true,
+        resetting: true,
+        resetStatus,
+        accounts: [],
+      });
     }
     // Only the demo accounts: Kristine (Program Head + Instructor), Edrian (Dean +
     // Instructor), and one account for each other role. Accounts made by uploads
@@ -121,7 +132,7 @@ exports.getDemoAccounts = async (_req, res, next) => {
       roles: normalizeRoleList(u.roles || u.role),
       password: DEMO_CREDENTIAL_HINTS[u.email] || null,
     }));
-    return res.json({ demoMode: true, canDevReset: true, accounts });
+    return res.json({ demoMode: true, canDevReset: true, resetting: false, accounts });
   } catch (err) {
     return next(err);
   }
@@ -484,6 +495,17 @@ function isLocalDevRequest(req) {
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1' || ip === 'localhost';
 }
 
+exports.getResetDatabaseStatus = async (req, res) => {
+  const allowed = isDemoModeEnabled() || (process.env.NODE_ENV !== 'production' && isLocalDevRequest(req));
+  if (!allowed) {
+    return res.status(403).json({
+      error: 'Database reset status is only available when LPMS_SHOW_DEMO_ACCOUNTS=1 or on localhost development.',
+    });
+  }
+  const { getResetStatus } = require('../../services/resetDatabaseService');
+  return res.json(getResetStatus());
+};
+
 exports.devResetDatabase = async (req, res, next) => {
   try {
     const allowed = isDemoModeEnabled() || (process.env.NODE_ENV !== 'production' && isLocalDevRequest(req));
@@ -493,16 +515,19 @@ exports.devResetDatabase = async (req, res, next) => {
       });
     }
 
-    const { wipeAndReseedLiveDatabase } = require('../../services/resetDatabaseService');
+    const {
+      wipeAndReseedLiveDatabase,
+      startWipeAndReseedAsync,
+    } = require('../../services/resetDatabaseService');
     const actor = req.user ? {
       user_id: req.user.user_id,
       name: req.user.name,
       role: req.user.activeRole,
     } : null;
+    const reqIp = req.ip || null;
 
-    const result = await wipeAndReseedLiveDatabase();
-
-    if (db.AuditLog) {
+    const recordAudit = async (result) => {
+      if (!db.AuditLog) return;
       await db.AuditLog.create({
         actor_user_id: actor?.user_id || null,
         actor_name: actor?.name || 'Developer Shortcut',
@@ -512,9 +537,25 @@ exports.devResetDatabase = async (req, res, next) => {
         entity_id: result.database,
         outcome: 'success',
         details: `Developer shortcut wiped ${result.droppedCount} table(s) and reseeded initial integrated-lpms data.`,
-        ip_address: req.ip || null,
+        ip_address: reqIp,
       }).catch(() => {});
+    };
+
+    const runAsync = req.body?.async === true || String(req.query?.async || '') === '1';
+    if (runAsync) {
+      const { started, alreadyRunning, status } = startWipeAndReseedAsync({ onSuccess: recordAudit });
+      clearSessionCookie(res);
+      return res.status(202).json({
+        ok: true,
+        accepted: true,
+        started,
+        alreadyRunning,
+        status,
+      });
     }
+
+    const result = await wipeAndReseedLiveDatabase();
+    await recordAudit(result);
 
     clearSessionCookie(res);
     return res.json({

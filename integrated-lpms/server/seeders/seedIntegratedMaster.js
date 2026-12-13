@@ -944,26 +944,28 @@ async function seedIntegratedMaster() {
     // 16. Standardized OOP (BIT213L) Approved Rev 1 (SY 2025-2026) & Rev 2 (SY 2026-2027)
     // ------------------------------------------------------------------
     await seedOopRevisions(t);
-
-    // ------------------------------------------------------------------
-    // 17. Additive TOS Composition Samples (BIT205, BIT202, BIT313L, BIT213L)
-    // ------------------------------------------------------------------
-    await seedTosSamples(t);
-
-    // ------------------------------------------------------------------
-    // 18. Historical 2nd-Semester Approved Revisions (Rev 1 -> 4) for
-    //     BIT324L (Software Engineering) & BIT322L (App Dev & Emerging Tech)
-    //     so COAEP, CO-PO, ILOs, references & previous-term learning plan
-    //     content are ready immediately when 2nd Semester opens or is assigned.
-    // ------------------------------------------------------------------
-    await seedSecondSemHistory(t);
-
-    // ------------------------------------------------------------------
-    // 19. Realistic Learning Plan Reminder Notifications across ALL terms
-    //     (2 weeks ahead of classes_start + 1 week ahead if not yet submitted)
-    // ------------------------------------------------------------------
-    await seedLearningPlanReminderNotifications(t);
   });
+
+  // Commit the core foundation (users, roles, terms, depts, programs, HCI & OOP) first so
+  // remote serverless databases (e.g. TiDB) never abort a single oversized multi-minute transaction.
+  // ------------------------------------------------------------------
+  // 17. Additive TOS Composition Samples (BIT205, BIT202, BIT313L, BIT213L)
+  // ------------------------------------------------------------------
+  await seedTosSamples();
+
+  // ------------------------------------------------------------------
+  // 18. Historical 2nd-Semester Approved Revisions (Rev 1 -> 4) for
+  //     BIT324L (Software Engineering) & BIT322L (App Dev & Emerging Tech)
+  //     so COAEP, CO-PO, ILOs, references & previous-term learning plan
+  //     content are ready immediately when 2nd Semester opens or is assigned.
+  // ------------------------------------------------------------------
+  await seedSecondSemHistory();
+
+  // ------------------------------------------------------------------
+  // 19. Realistic Learning Plan Reminder Notifications across ALL terms
+  //     (2 weeks ahead of classes_start + 1 week ahead if not yet submitted)
+  // ------------------------------------------------------------------
+  await seedLearningPlanReminderNotifications();
 
   console.log('[db:seed] Successfully seeded unified UNC-LPMS database (6 roles, 6 periods, 7 depts, 6 programs, HCI BIT313L, OOP BIT213L, BIT223L, and historical Rev 1-4 for BIT324L & BIT322L).');
   return { skipped: false };
