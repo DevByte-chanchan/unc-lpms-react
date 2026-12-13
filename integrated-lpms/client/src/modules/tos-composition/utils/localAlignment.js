@@ -68,12 +68,16 @@ export function computeIloContentHash({ iloData, builderItems = [], fileRows = [
                         ra: d.rubricAttachmentId || null,
                         ref: d.rubricRef || null,
                         ag: (d.answerGuide || '').trim(),
-                        sc: Number(d.scaleCount) || 3,
+                        sc: Number(d.scaleLevels || d.scaleCount) || 3,
+                        sh: Array.isArray(d.scaleHeaderLabels) ? d.scaleHeaderLabels.map(h => String(h || '').trim()) : [],
+                        se: d.scaleEnabled !== false,
                         criteria: (d.criteria || []).map(cr => ({
                             n: (cr.name || '').trim(),
                             d: (cr.description || '').trim(),
-                            p: Number(cr.points) || 0
+                            p: Number(cr.points) || 0,
+                            lv: Array.isArray(cr.levels) ? cr.levels.map(lv => [String(lv?.label || '').trim(), String(lv?.desc || '').trim()]) : []
                         })),
+                        lv: Array.isArray(d.levels) ? d.levels.map(lv => [String(lv?.label || '').trim(), String(lv?.desc || '').trim()]) : [],
                         hl: (d.holisticLevels || []).map(lv => ({
                             l: lv.label || '',
                             p: Number(lv.points) || 0,
@@ -187,21 +191,23 @@ export function getRubricPointBandList(maxPts, scaleCount = 3) {
         ];
     }
 
-    return labels.map((_, idx) => {
-        if (idx === 0) return fmt(n);
-        if (idx === k - 1) {
-            const topLow = Math.max(0, Math.floor(n * (1 / k)));
-            return n < k ? '0 pts' : (topLow <= 1 ? '0–1 pt' : `0–${topLow} pts`);
-        }
-        const ratioHigh = (k - idx) / k;
-        const ratioLow = (k - idx - 1) / k;
-        if (n < k) {
+    if (n < k) {
+        return labels.map((_, idx) => {
+            if (idx === 0) return fmt(n);
+            if (idx === k - 1) return '0 pts';
             const val = Number((n * ((k - 1 - idx) / (k - 1))).toFixed(1));
             return `${val} ${val === 1 ? 'pt' : 'pts'}`;
-        }
-        const hi = Math.max(1, Math.min(n - 1, Math.round(n * ratioHigh)));
-        const lo = Math.max(1, Math.min(hi, Math.floor(n * ratioLow) + 1));
-        return lo === hi ? fmt(hi) : `${lo}–${hi} pts`;
+        });
+    }
+
+    return labels.map((_, idx) => {
+        if (idx === 0) return fmt(n);
+        const j = idx - 1;
+        const hi = n - 1 - Math.floor((j * n) / (k - 1));
+        const lo = j === k - 2 ? 0 : n - Math.floor(((j + 1) * n) / (k - 1));
+        if (lo === hi) return fmt(hi);
+        if (lo === 0 && hi === 1) return '0–1 pt';
+        return `${lo}–${hi} pts`;
     });
 }
 
@@ -227,7 +233,7 @@ export function getRubricPointBands(maxPts, scaleCount = 3, customLabels = null)
  */
 export function trimBlankMcChoices(item) {
     if (!item || item.source !== 'builder') return item;
-    const t = ALL_OBJECTIVE_TYPES.has(item.itemType) ? item.itemType : 'multiple_choice';
+    const t = item.itemType || 'multiple_choice';
     if (t !== 'multiple_choice') return item;
     const d = item.details || {};
     const rawChoices = Array.isArray(d.choices) ? d.choices : [];
@@ -277,10 +283,10 @@ export function validateBuilderItem(item, allIloBuilderItems = [], attachmentsBy
             const hasFile = Boolean(details.instructionAttachmentId) &&
                 (!attachmentsById || Boolean(attachmentsById[Number(details.instructionAttachmentId)]));
             if (!hasFile) {
-                problems.push('Attach a task instruction file');
+                problems.push('Attach an instructions file');
             }
         } else if (!prompt) {
-            problems.push('Add student instructions');
+            problems.push('Add instructions');
         }
 
         const refTask = details.rubricRef
@@ -412,7 +418,7 @@ export function validateBuilderItem(item, allIloBuilderItems = [], attachmentsBy
             problems.push('Keep points per pair between 1 and 5');
         }
     } else if (t === 'enumeration') {
-        if (!prompt) problems.push('Write the enumeration prompt');
+        if (!prompt) problems.push('Write the enumeration question');
         const rawAnswers = Array.isArray(details.answers) ? details.answers : [];
         const answers = rawAnswers.map(a => String(a || '').trim()).filter(Boolean);
         const blankAns = rawAnswers.length - answers.length;
@@ -627,11 +633,11 @@ export function validateOutputAssessment({
             (!attachmentsById || Boolean(attachmentsById[Number(outputSpec.instructionAttachmentId)]));
         if (!hasInstrFile) {
             guideValid = false;
-            errors.push('Attach a Student Instructions file for the Finals Output.');
+            errors.push('Attach an instructions file for the Finals Output.');
         }
     } else if (!instructions) {
         guideValid = false;
-        errors.push('Add student instructions for the Finals Performance / Output.');
+        errors.push('Add instructions for the Finals Performance / Output.');
     }
 
     const resolveIloKeyId = (ilo) => Number(ilo?.iloDbId ?? ilo?.dbIloId ?? ilo?.id);
@@ -645,6 +651,7 @@ export function validateOutputAssessment({
             target: Number(ilo.items) || 0,
             allocated: 0,
             count: 0,
+            hasCriterionIssues: false,
             ok: false
         };
     });
@@ -658,6 +665,9 @@ export function validateOutputAssessment({
     const outHeaders = anyOutMatrix
         ? resolveScaleHeaders((criteria || []).map(c => c.details || {}), outScaleCount, outputSpec?.scaleHeaderLabels)
         : null;
+    if (anyOutMatrix && Array.isArray(outHeaders) && outHeaders.some(h => !String(h || '').trim())) {
+        errors.push('Name every performance scale column header.');
+    }
 
     (criteria || []).forEach((crit, idx) => {
         const label = `Criterion ${idx + 1}`;
@@ -711,6 +721,7 @@ export function validateOutputAssessment({
         const st = iloStatusById[keyId];
         if (!st) return;
         const iloCritIssues = (criteria || []).some(c => Number(c.iloId) === keyId && (criterionIssuesById[c.id] || []).length > 0);
+        st.hasCriterionIssues = iloCritIssues;
         if (st.count === 0) {
             errors.push(`${ilo.co} ${ilo.id} needs at least 1 rubric criterion (${st.target} pts).`);
         } else if (st.allocated !== st.target) {

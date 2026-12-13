@@ -1,7 +1,10 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { X, Download, ExternalLink, FileText, Loader, AlertCircle, Image as ImageIcon, Search } from 'react-feather';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, Download, ExternalLink, FileText, Loader, AlertCircle, Image as ImageIcon } from 'react-feather';
 import { renderAsync } from 'docx-preview';
 import * as XLSX from 'xlsx';
+import DOMPurify from 'dompurify';
+import { getTosAttachmentDownloadUrl } from '../services/api.js';
+import { getStoredToken } from '../../../shared/api.js';
 import styles from '../styles/AttachmentPreviewModal.module.sass';
 
 export const getFileType = (filename = '') => {
@@ -37,8 +40,15 @@ const DocumentViewer = ({ file, mode = 'modal', onClose, allowDownload = true })
 
     const filename = file?.filename || file?.filepath || 'Document';
     const fileType = file ? getFileType(filename) : null;
-    const fileUrl = file ? (file.url || `/api/tos/attachments/download/${encodeURIComponent(file.filepath)}?inline=1`) : '';
-    const downloadUrl = file ? `/api/tos/attachments/download/${encodeURIComponent(file.filepath)}?name=${encodeURIComponent(filename)}` : '';
+    const fileUrl = file ? (file.url || getTosAttachmentDownloadUrl(file.filepath, { inline: true })) : '';
+    const downloadUrl = file ? getTosAttachmentDownloadUrl(file.filepath, { name: filename }) : '';
+    const buildFetchOpts = () => {
+        const token = getStoredToken();
+        return {
+            credentials: 'include',
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
+        };
+    };
 
     // Handle Escape key
     useEffect(() => {
@@ -68,7 +78,7 @@ const DocumentViewer = ({ file, mode = 'modal', onClose, allowDownload = true })
 
         if (fileType === 'docx') {
             setLoading(true);
-            fetch(fileUrl)
+            fetch(fileUrl, buildFetchOpts())
                 .then(res => {
                     if (!res.ok) throw new Error(`Failed to load file (${res.status})`);
                     return res.arrayBuffer();
@@ -84,7 +94,7 @@ const DocumentViewer = ({ file, mode = 'modal', onClose, allowDownload = true })
                 });
         } else if (fileType === 'excel') {
             setLoading(true);
-            fetch(fileUrl)
+            fetch(fileUrl, buildFetchOpts())
                 .then(res => {
                     if (!res.ok) throw new Error(`Failed to load file (${res.status})`);
                     return res.arrayBuffer();
@@ -96,7 +106,7 @@ const DocumentViewer = ({ file, mode = 'modal', onClose, allowDownload = true })
                     sheetNames.forEach(name => {
                         const worksheet = workbook.Sheets[name];
                         const html = XLSX.utils.sheet_to_html(worksheet, { header: '', footer: '' });
-                        sheetsMap[name] = html;
+                        sheetsMap[name] = DOMPurify.sanitize(html);
                     });
                     setSheetsData({ sheetNames, sheetsMap });
                     setActiveSheet(sheetNames[0] || '');
@@ -109,7 +119,7 @@ const DocumentViewer = ({ file, mode = 'modal', onClose, allowDownload = true })
                 });
         } else if (fileType === 'text') {
             setLoading(true);
-            fetch(fileUrl)
+            fetch(fileUrl, buildFetchOpts())
                 .then(res => {
                     if (!res.ok) throw new Error(`Failed to load file (${res.status})`);
                     return res.text();

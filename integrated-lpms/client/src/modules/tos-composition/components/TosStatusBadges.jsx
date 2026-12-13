@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Lock } from 'react-feather';
+import { AlertTriangle, CheckCircle, Lock, MessageSquare, RotateCw } from 'react-feather';
 import { shortDate } from '../../../shared/table/DataTable.jsx';
 import styles from '../styles/TosCourseList.module.sass';
 
@@ -13,8 +13,8 @@ const TONES = {
     good: styles.badgeGood,
 };
 
-export const Badge = ({ tone = 'neutral', title, children }) => (
-    <span className={`${styles.badge} ${TONES[tone] || ''}`} title={title}>{children}</span>
+export const Badge = ({ tone = 'neutral', plain = false, title, children }) => (
+    <span className={`${styles.badge} ${TONES[tone] || ''} ${plain ? styles.badgePlain : ''}`} title={title}>{children}</span>
 );
 
 export const OverdueBadge = ({ deadline }) => {
@@ -33,22 +33,23 @@ export const TosRowBadges = ({ row, selectedStatus, long = false, includeOverdue
     if (selectedStatus === 'pending' && row.returnCount >= 1) {
         items.push(
             <Badge key="resubmitted" tone="info" title={`Resubmitted after ${row.returnCount} ${row.returnCount === 1 ? 'return' : 'returns'}`}>
+                <RotateCw size={11} aria-hidden="true" />
                 Resubmitted
             </Badge>
         );
     }
     if (selectedStatus === 'returned') {
         items.push(
-            <Badge key="comments" tone={row.openComments > 0 ? 'danger' : 'good'}>
+            <Badge key="comments" tone={row.openComments > 0 ? 'danger' : 'good'} plain>
+                {row.openComments > 0
+                    ? <MessageSquare size={12} aria-hidden="true" />
+                    : <CheckCircle size={12} aria-hidden="true" />}
                 {row.openComments > 0
                     ? (long ? `${row.openComments} open ${row.openComments === 1 ? 'comment' : 'comments'}` : `${row.openComments} open`)
                     : (long ? 'All comments resolved' : 'All resolved')}
             </Badge>
         );
         if (row.returnCount >= 2) items.push(<Badge key="return" tone="neutral">Return {row.returnCount}</Badge>);
-    }
-    if (selectedStatus === 'draft' && !row.isOverdue) {
-        items.push(<Badge key="not-submitted" tone="neutral">Not Submitted</Badge>);
     }
     if (includeLate && row.isSubmittedLate) {
         items.push(

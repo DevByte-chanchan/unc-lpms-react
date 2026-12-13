@@ -142,7 +142,7 @@ async function uploadAttachment(req, res, next) {
       exam_period: period,
       ilo_id: parsedIloId,
       mode_bucket: safeModeBucket,
-      filename: decodeUploadFilename(req.file.originalname),
+      filename: decodeUploadFilename(req.file.originalname).slice(0, 255),
       filepath: req.file.filename,
       type: type === 'non-objective' ? 'non-objective' : 'objective',
       role: safeRole,
@@ -152,6 +152,12 @@ async function uploadAttachment(req, res, next) {
 
     return res.json(serializeAttachment(attachment));
   } catch (err) {
+    if (req.file?.filename) {
+      const p = path.join(TOS_UPLOAD_DIR, req.file.filename);
+      if (fs.existsSync(p)) {
+        try { fs.unlinkSync(p); } catch { /* ignore */ }
+      }
+    }
     return next(err);
   }
 }
@@ -199,7 +205,7 @@ async function replaceAttachment(req, res, next) {
     }
 
     const oldFilepath = attachment.filepath;
-    attachment.filename = decodeUploadFilename(req.file.originalname);
+    attachment.filename = decodeUploadFilename(req.file.originalname).slice(0, 255);
     attachment.filepath = req.file.filename;
     attachment.size = req.file.size;
     await attachment.save();
@@ -281,17 +287,19 @@ async function downloadAttachment(req, res, next) {
 
     let originalName = req.query.name;
     const att = await db.TosIloAttachment.findOne({ where: { filepath: safeName } });
-    if (att) {
-      const record = await loadOfferingTosRecord(att.pc_offering_id);
-      if (record && !(await canUserAccessOfferingTos(req.user, record))) {
-        return res.status(403).json({ error: 'Access denied to this attachment.' });
-      }
-      if (!originalName && att.filename) originalName = att.filename;
+    if (!att) {
+      return res.status(404).json({ error: 'Attachment record not found' });
     }
+    const record = await loadOfferingTosRecord(att.pc_offering_id);
+    if (!record || !(await canUserAccessOfferingTos(req.user, record))) {
+      return res.status(403).json({ error: 'Access denied to this attachment.' });
+    }
+    if (!originalName && att.filename) originalName = att.filename;
     if (!originalName) originalName = safeName;
 
     const ext = path.extname(safeName).toLowerCase();
-    if (req.query.inline === '1') {
+    // Never render uploaded SVGs inline (prevents stored XSS via embedded script tags)
+    if (req.query.inline === '1' && ext !== '.svg') {
       const mimeTypes = {
         '.pdf': 'application/pdf',
         '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -304,14 +312,15 @@ async function downloadAttachment(req, res, next) {
         '.jpeg': 'image/jpeg',
         '.webp': 'image/webp',
         '.gif': 'image/gif',
-        '.svg': 'image/svg+xml',
         '.txt': 'text/plain; charset=utf-8',
       };
       if (mimeTypes[ext]) res.setHeader('Content-Type', mimeTypes[ext]);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(originalName)}"`);
       return fs.createReadStream(filePath).pipe(res);
     }
 
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     return res.download(filePath, originalName);
   } catch (err) {
     return next(err);

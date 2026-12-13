@@ -238,9 +238,9 @@ async function issueNte({ periodId, pcOfferingId, item, actor, renderPdf, send, 
   await record.update({ email_status: mail.status });
   if (person.user_id) {
     const { createNotification } = require('./notifyService');
-    const instructorNteLink = item === 'midterm_tos'
+    const instructorNteLink = (item === 'tos_midterm' || item === 'midterm_tos')
       ? `/instructor/tos/${pcOfferingId}?period=Midterm`
-      : item === 'finals_tos'
+      : (item === 'tos_final' || item === 'finals_tos')
         ? `/instructor/tos/${pcOfferingId}?period=Finals`
         : '/instructor/assigned-courses';
     await createNotification({

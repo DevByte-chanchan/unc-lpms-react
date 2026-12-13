@@ -23,11 +23,13 @@ const DeanTOSCoursesTable = () => {
         setDocFile((f) => { revokeExportFiles(f); return null; });
     }, []);
 
+    const appliedNavUpdateRef = React.useRef(false);
     useEffect(() => {
         if (!currentPeriod?.id) return;
         let cancelled = false;
         setLoading(true);
-        const navUpdate = location.state?.tosStatusUpdate;
+        const navUpdate = !appliedNavUpdateRef.current ? location.state?.tosStatusUpdate : null;
+        if (navUpdate) appliedNavUpdateRef.current = true;
         fetchCourses({ scope: 'dean', academicPeriodId: currentPeriod.id, roleHeader: 'Dean' })
             .then(data => {
                 if (cancelled) return;
@@ -56,18 +58,20 @@ const DeanTOSCoursesTable = () => {
     }, [currentPeriod?.id]);
 
     const queryStatus = new URLSearchParams(location.search).get('status');
-    const [selectedStatus, setSelectedStatus] = useState(location.state?.initialStatus || queryStatus || (isCurrentTermActive ? 'pending' : 'approved'));
+    const [selectedStatus, setSelectedStatus] = useState(
+        !isCurrentTermActive ? 'approved' : (location.state?.initialStatus || queryStatus || 'pending')
+    );
 
     useEffect(() => {
-        if (!isCurrentTermActive) setSelectedStatus('approved');
-    }, [isCurrentTermActive, currentPeriod?.id]);
-
-    useEffect(() => {
+        if (!isCurrentTermActive) {
+            setSelectedStatus('approved');
+            return;
+        }
         const nextStatus = location.state?.initialStatus || new URLSearchParams(location.search).get('status');
         if (nextStatus) {
             setSelectedStatus(nextStatus);
         }
-    }, [location.state, location.search]);
+    }, [isCurrentTermActive, currentPeriod?.id, location.state, location.search]);
 
     const [examType, setExamType] = useState(location.state?.examType || 'Midterm');
     useEffect(() => {

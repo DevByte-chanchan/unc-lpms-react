@@ -528,8 +528,19 @@ async function listCoursesForUser(req) {
     openMap[k] = (openMap[k] || 0) + 1;
   }
 
-  // Filter by role scope
+  // Filter by role scope — never let a caller escalate above their actual roles
+  const userRoles = new Set([
+    ...(Array.isArray(user.roles) ? user.roles : []),
+    user.activeRole,
+  ].filter(Boolean));
   let effectiveScope = scopeParam;
+  if (effectiveScope === 'vpaa' && !userRoles.has('VPAA') && !userRoles.has('Superuser')) {
+    effectiveScope = '';
+  } else if (effectiveScope === 'dean' && !userRoles.has('Dean') && !userRoles.has('Superuser')) {
+    effectiveScope = '';
+  } else if (effectiveScope === 'program-head' && !userRoles.has('Program Head') && !userRoles.has('Superuser')) {
+    effectiveScope = '';
+  }
   if (!effectiveScope) {
     if (user.activeRole === 'VPAA') effectiveScope = 'vpaa';
     else if (user.activeRole === 'Program Head') effectiveScope = 'program-head';
@@ -550,6 +561,11 @@ async function listCoursesForUser(req) {
     const rec = await loadOfferingTosRecord(off.pc_offering_id, openMap);
     if (!rec) continue;
 
+    const isSelfTaught = Boolean(
+      (rec.instructorUserId && Number(rec.instructorUserId) === Number(user.user_id))
+      || (rec.instructorFacultyId && user.facultyId && Number(rec.instructorFacultyId) === Number(user.facultyId))
+    );
+
     if (effectiveScope === 'vpaa') {
       // VPAA Approved TOS Repository: university-wide approved TOS only (Midterm and/or Finals)
       const hasApprovedMidterm = rec.midtermTos?.status === 'approved';
@@ -557,17 +573,15 @@ async function listCoursesForUser(req) {
       if (!hasApprovedMidterm && !hasApprovedFinals) continue;
     } else if (effectiveScope === 'instructor') {
       if (rec.isUnconfirmedCarryOver) continue;
-      const matchesUser = rec.instructorUserId && Number(rec.instructorUserId) === Number(user.user_id);
-      const matchesFac = rec.instructorFacultyId && user.facultyId && Number(rec.instructorFacultyId) === Number(user.facultyId);
-      if (!matchesUser && !matchesFac) continue;
+      if (!isSelfTaught) continue;
     } else if (effectiveScope === 'program-head') {
       // Program Head ONLY reviews courses of non-PH instructors AND never their own taught courses
       if (rec.reviewerRole !== 'program-head' || rec.instructorIsProgramHead) continue;
-      if (rec.instructorUserId && Number(rec.instructorUserId) === Number(user.user_id)) continue;
+      if (isSelfTaught) continue;
     } else if (effectiveScope === 'dean') {
       // Dean ONLY reviews TOS escalated from instructors who are also Program Heads (never self-taught)
       if (rec.reviewerRole !== 'dean' || !rec.instructorIsProgramHead) continue;
-      if (rec.instructorUserId && Number(rec.instructorUserId) === Number(user.user_id)) continue;
+      if (isSelfTaught) continue;
     }
 
     const { _offering, ...publicRec } = rec;

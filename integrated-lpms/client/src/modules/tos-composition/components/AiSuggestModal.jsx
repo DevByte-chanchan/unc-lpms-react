@@ -72,7 +72,7 @@ const AiSuggestModal = ({
     targetPoints = 0,
     existingItems = []
 }) => {
-    const iloRec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '');
+    const iloRec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '', ilo);
     const allocNum = Number(allocatedPoints) || 0;
     const targetNum = Number(targetPoints) || 0;
     const remNum = Math.max(0, Number(remainingPoints) || 0);
@@ -149,7 +149,7 @@ const AiSuggestModal = ({
             return;
         }
         setFromCache(false);
-        const rec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '');
+        const rec = recommendTypesForIlo(iloDescription, bloomLevel || allowedLevels[allowedLevels.length - 1] || '', ilo);
         const initTypes = Array.isArray(rec.defaultTypes) && rec.defaultTypes.length > 0 ? rec.defaultTypes : ['multiple_choice'];
         // If rec mixed an objective + essay, start with the primary recommendation cleanly
         const cleanInitTypes = initTypes.some(t => isOpenEndedItemType(t)) ? [initTypes[0]] : initTypes;
@@ -177,6 +177,15 @@ const AiSuggestModal = ({
         setShowLevelsIdx({});
         setError('');
     }, [isOpen, cacheId]);
+
+    useEffect(() => {
+        if (!isOpen || loading) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') onClose?.();
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, loading, onClose]);
 
     if (!isOpen) return null;
 
@@ -364,9 +373,6 @@ const AiSuggestModal = ({
                         <div className={styles.configCollapsedBar}>
                             <span className={styles.configCollapsedSummary}>{configSummaryText}</span>
                             <div className={styles.configCollapsedActions}>
-                                <button type="button" className={styles.textActionBtn} onClick={toggleAll}>
-                                    {allSelected ? 'Deselect all' : 'Select all'}
-                                </button>
                                 <button type="button" className={styles.textActionBtn} onClick={() => setConfigCollapsed(false)}>
                                     <Sliders size={12} /> Edit
                                 </button>
@@ -403,7 +409,10 @@ const AiSuggestModal = ({
                                         );
                                     })}
                                 </div>
-                                {iloRec.reason && (
+                                {iloRec.reason &&
+                                    Array.isArray(iloRec.types) &&
+                                    iloRec.types.length === selectedTypes.length &&
+                                    iloRec.types.every(t => selectedTypes.includes(t)) && (
                                     <span style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{iloRec.reason}</span>
                                 )}
                                 {!isOpenEnded && selectedTypes.includes('true_false') && (
@@ -438,9 +447,12 @@ const AiSuggestModal = ({
                                         </div>
                                     </div>
 
-                                    <div className={scoringMethod === 'analytic' ? styles.configNumGrid3 : styles.configNumGrid3}>
+                                    <div
+                                        className={styles.configNumGrid3}
+                                        style={scoringMethod === 'points_guide' ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } : undefined}
+                                    >
                                         <label className={styles.stackedField}>
-                                            <span className={styles.stackedLabel}>{isEssay ? 'Essays' : 'Tasks'}</span>
+                                            <span className={styles.stackedLabel}>{isEssay ? 'Essays' : 'Items'}</span>
                                             <input
                                                 type="number"
                                                 min={1}
@@ -493,12 +505,7 @@ const AiSuggestModal = ({
                                                     ))}
                                                 </div>
                                             </div>
-                                        ) : (
-                                            <div className={styles.stackedField}>
-                                                <span className={styles.stackedLabel}>Rubric</span>
-                                                <div className={styles.totalReadout}>Not required</div>
-                                            </div>
-                                        )}
+                                        ) : null}
                                     </div>
 
                                     {scoringMethod === 'analytic' && (
@@ -561,7 +568,7 @@ const AiSuggestModal = ({
                                     <div className={styles.stackedField}>
                                         <span className={styles.stackedLabel}>Total</span>
                                         <div className={styles.totalReadout}>
-                                            {hasBlockObjType ? (remNum > 0 ? fmtPts(remNum) : 'Auto by items') : fmtPts(effectiveObjTotal)}
+                                            {hasBlockObjType ? (remNum > 0 ? fmtPts(remNum) : 'Auto') : fmtPts(effectiveObjTotal)}
                                         </div>
                                     </div>
                                 </div>
@@ -643,20 +650,18 @@ const AiSuggestModal = ({
 
                     {!loading && suggestions.length > 0 && (
                         <>
-                            {!configCollapsed && (
-                                <div className={styles.resultsToolbar}>
-                                    <span />
-                                    <button type="button" className={styles.textActionBtn} onClick={toggleAll}>
-                                        {allSelected ? 'Deselect all' : 'Select all'}
-                                    </button>
-                                </div>
-                            )}
+                            <div className={styles.resultsToolbar}>
+                                <span />
+                                <button type="button" className={styles.textActionBtn} onClick={toggleAll}>
+                                    {allSelected ? 'Deselect all' : 'Select all'}
+                                </button>
+                            </div>
 
                             {excludedRefs.length > 0 && (
                                 <div className={lpAi.honestExclusionBanner} style={{ marginBottom: 10 }}>
                                     <AlertCircle size={15} className={lpAi.honestExclusionIcon} />
                                     <div className={lpAi.honestExclusionText}>
-                                        <strong>Anti-Hallucination Notice:</strong>{' '}
+                                        <strong>Unverified Reference Notice:</strong>{' '}
                                         {unverifiedTextbooks.length > 0 && (
                                             <span>
                                                 {unverifiedTextbooks.length} Textbook{unverifiedTextbooks.length === 1 ? '' : 's'} ({unverifiedTextbooks.map(b => `"${b.title}"`).join(', ')})
@@ -721,7 +726,7 @@ const AiSuggestModal = ({
                                                             <div style={{ fontSize: 13.5, fontWeight: 600, color: '#111827' }}>{d.title}</div>
                                                         )}
                                                         <div className={styles.promptEditWrap}>
-                                                            <label className={styles.promptEditLabel}>{isEssayItemType(item.itemType) ? 'Essay prompt' : 'Student instructions'}</label>
+                                                            <label className={styles.promptEditLabel}>Instructions</label>
                                                             <AutoResizeTextarea
                                                                 rows={2}
                                                                 value={item.instruction || ''}

@@ -3,7 +3,7 @@ export const ALIGNMENT_TAG_OPTIONS = [
     { key: 'ilo', label: 'ILO', fullName: 'Intended Learning Outcome' },
     { key: 'topics', label: 'Topics', fullName: 'Syllabus Topics' },
     { key: 'bloom', label: "Bloom's", fullName: "Bloom's Level" },
-    { key: 'scoring', label: 'Scoring', fullName: 'Scoring Rigor & Points' },
+    { key: 'scoring', label: 'Scoring', fullName: 'Scoring & Points' },
 ];
 
 export const ALIGNMENT_TAG_KEYS = new Set(ALIGNMENT_TAG_OPTIONS.map(o => o.key));

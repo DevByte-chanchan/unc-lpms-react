@@ -3,6 +3,7 @@ import layout from "../styles/TosPreview.module.sass";
 import { useNavigate } from "react-router-dom";
 import { updateStatus, saveOutcomes, saveItems, updateCourse, checkTosAlignment, ACTIVE_PERIOD } from '../services/api.js';
 import AssessmentOutput from "../components/AssessmentOutput.jsx";
+import TosSuccessModal from "../components/TosSuccessModal.jsx";
 import { GeminiStar } from "../components/AiAlignmentPanel.jsx";
 import { getAllowedCognitiveLevels } from "../utils/assessmentTool.js";
 import { trimBlankMcChoices } from "../utils/localAlignment.js";
@@ -67,6 +68,7 @@ const TOSPreview = ({
     
     const [showConfirm, setShowConfirm] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submitDone, setSubmitDone] = useState(false);
     const [submitError, setSubmitError] = useState('');
     const [activeTab, setActiveTab] = useState('tosReport');
     const [preCheck, setPreCheck] = useState({ loading: false, data: null, error: '' });
@@ -124,6 +126,7 @@ const TOSPreview = ({
         const cacheKey = `${pcOfferingId || courseCode || ''}|${period}`;
         const payloadHash = hashPreviewPayload({
             assessmentFormat,
+            iloModes: iloModes || {},
             outputSpec: outputSpec || null,
             outputAttachmentIds,
             ilos: ilosPayload
@@ -148,6 +151,7 @@ const TOSPreview = ({
             courseName,
             examPeriod: period,
             assessmentFormat,
+            iloModes,
             outputSpec,
             outputAttachmentIds,
             ilos: ilosPayload
@@ -174,13 +178,35 @@ const TOSPreview = ({
             setSubmitError('');
             setShowConfirm(false);
             setIsSubmitting(false);
+            setSubmitDone(false);
             submittingRef.current = false;
             return;
         }
+        setActiveTab('tosReport');
         if (!outcomeData.length) return;
         runPreCheck({ force: false });
         return () => { preCheckRunIdRef.current += 1; };
     }, [isOpen]);
+
+    useEffect(() => {
+        if (!isOpen || submitDone) return;
+        const onKeyDown = (e) => {
+            if (e.key !== 'Escape' || isSubmitting) return;
+            if (showConfirm) setShowConfirm(false);
+            else onClose?.();
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, submitDone, showConfirm, isSubmitting, onClose]);
+
+    const scopeId = pcOfferingId || courseCode;
+    const goToTable = () => navigate("/instructor/assigned-tos", {
+        state: {
+            tosStatusUpdate: { pcOfferingId: scopeId, courseCode, courseName, examType: examType || ACTIVE_PERIOD, newStatus: 'pending' },
+            initialStatus: 'pending',
+            examType: examType || ACTIVE_PERIOD
+        }
+    });
 
     const handleSubmitApproval = () => {
         setSubmitError('');
@@ -192,8 +218,6 @@ const TOSPreview = ({
         if (submittingRef.current) return;
         submittingRef.current = true;
         setIsSubmitting(true);
-        const scopeId = pcOfferingId || courseCode;
-        const goToTable = () => navigate("/instructor/assigned-tos", { state: { tosStatusUpdate: { pcOfferingId: scopeId, courseCode, courseName, examType: examType || ACTIVE_PERIOD, newStatus: 'pending' }, initialStatus: 'pending', examType: examType || ACTIVE_PERIOD } });
         if (!scopeId) { goToTable(); return; }
         const outcomesPayload = outcomeData.map(r => ({
             id: r.dbId,
@@ -226,7 +250,9 @@ const TOSPreview = ({
                 })
             ]);
             await updateStatus(scopeId, period, 'pending');
-            goToTable();
+            setShowConfirm(false);
+            setIsSubmitting(false);
+            setSubmitDone(true);
         } catch (err) {
             console.error('Final submit failed:', err);
             submittingRef.current = false;
@@ -281,6 +307,20 @@ const TOSPreview = ({
         }, 0);
     });
 
+    if (submitDone) {
+        return (
+            <TosSuccessModal
+                open
+                title={isResubmission ? 'TOS resubmitted' : 'TOS submitted'}
+                message={isResubmission
+                    ? `Your revised TOS has been sent back for ${reviewerRoleLabel} review. You'll be notified when it is approved or returned.`
+                    : `It has been sent for ${reviewerRoleLabel} review. You'll be notified when it is approved or returned.`}
+                buttonLabel="Back to Assigned TOS"
+                onAction={goToTable}
+            />
+        );
+    }
+
     if (!isOpen) return null;
 
     return (
@@ -312,42 +352,39 @@ const TOSPreview = ({
                     </div>
                 </div>
 
-                {activeTab === 'tosReport' && (
-                <div className={layout.headerFields}>
-                    <div className={layout.topRow}>
-                        <label>Course:</label>
-                        <input
-                            type="text"
-                            disabled
-                            value={courseCode ? `${courseCode}${courseName ? ` - ${courseName}` : ''}` : courseName}
-                            className={layout.numberInput}
-                        />
-                        <label>Type:</label>
-                        <input
-                            type="text"
-                            disabled
-                            value={examType || assessmentName}
-                            className={layout.numberInput}
-                        />
+                <div
+                    style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)',
+                        gap: '8px 32px',
+                        padding: '12px 18px',
+                        marginBottom: 14,
+                        borderRadius: 8,
+                        background: '#F8FAFC',
+                        border: '1px solid #E2E8F0',
+                        fontSize: 13,
+                        color: '#334155'
+                    }}
+                >
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
+                        <strong style={{ color: '#64748B', fontWeight: 600, flexShrink: 0 }}>Course:</strong>
+                        <span style={{ color: '#0F172A', fontWeight: 600 }}>
+                            {courseCode ? `${courseCode}${courseName ? ` - ${courseName}` : ''}` : courseName}
+                        </span>
                     </div>
-                    <div className={layout.bottomRow}>
-                        <label>Semester:</label>
-                        <input
-                            type="text"
-                            disabled
-                            value={semester}
-                            className={layout.numberInput}
-                        />
-                        <label>School Year:</label>
-                        <input
-                            type="text"
-                            disabled
-                            value={schoolYear}
-                            className={layout.numberInput}
-                        />
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
+                        <strong style={{ color: '#64748B', fontWeight: 600, flexShrink: 0 }}>Type:</strong>
+                        <span style={{ color: '#0F172A', fontWeight: 500 }}>{examType || assessmentName}</span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
+                        <strong style={{ color: '#64748B', fontWeight: 600, flexShrink: 0 }}>Semester:</strong>
+                        <span style={{ color: '#0F172A', fontWeight: 500 }}>{semester || '—'}</span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
+                        <strong style={{ color: '#64748B', fontWeight: 600, flexShrink: 0 }}>School Year:</strong>
+                        <span style={{ color: '#0F172A', fontWeight: 500 }}>{schoolYear || '—'}</span>
                     </div>
                 </div>
-                )}
 
                 {activeTab === 'tosReport' ? (
                     <>
@@ -480,10 +517,10 @@ const TOSPreview = ({
                                 : 'aligned';
                     const CAT_LABELS = {
                         co: 'Course Outcome',
-                        ilo: 'ILO',
-                        topics: 'Topics',
+                        ilo: 'Intended Learning Outcome',
+                        topics: 'Syllabus Topics',
                         bloom: "Bloom's Level",
-                        scoring: 'Scoring Rigor'
+                        scoring: 'Scoring & Points'
                     };
                     return (
                     <div style={{
@@ -508,7 +545,6 @@ const TOSPreview = ({
                                 ) : (
                                     <AlertTriangle size={14} color={bannerStatus === 'mismatch' ? '#B91C1C' : '#B45309'} style={{ flexShrink: 0, marginTop: 2 }} />
                                 )}
-                                <GeminiStar size={12} style={{ color: '#4F46E5', flexShrink: 0, marginTop: 3 }} />
                                 <span>
                                     {preCheck.loading
                                         ? 'Running automatic pre-submit alignment check…'
@@ -599,38 +635,25 @@ const TOSPreview = ({
                 )}
 
                 <div className={`${layout.exportButtonContainer} ${activeTab === 'assessment' ? layout.noBorderTop : ''}`}>
-                    <button type="button" className={layout.cancelBtn} onClick={onClose}>
+                    <button type="button" className={layout.cancelBtn} disabled={isSubmitting} onClick={onClose}>
                         Cancel
                     </button>
-                    {(() => {
-                        const isChecking = preCheck.loading || (outcomeData.length > 0 && !preCheck.data && !preCheck.error);
-                        return (
-                            <button
-                                type="button"
-                                className={layout.export}
-                                disabled={isChecking}
-                                title={isChecking ? 'Please wait for the final alignment check to finish' : 'Submit TOS for approval'}
-                                onClick={handleSubmitApproval}
-                            >
-                                {isChecking ? (
-                                    <>
-                                        <Loader size={14} style={{ animation: 'spin 1s linear infinite' }} /> Checking alignment…
-                                    </>
-                                ) : (
-                                    <>
-                                        <Send size={15} /> {isResubmission ? 'Resubmit for Approval' : 'Submit for Approval'}
-                                    </>
-                                )}
-                            </button>
-                        );
-                    })()}
+                    <button
+                        type="button"
+                        className={layout.export}
+                        disabled={isSubmitting}
+                        title={isResubmission ? 'Resubmit TOS for approval' : 'Submit TOS for approval'}
+                        onClick={handleSubmitApproval}
+                    >
+                        <Send size={15} /> {isResubmission ? 'Resubmit for Approval' : 'Submit for Approval'}
+                    </button>
                 </div>
             </div>
 
             {showConfirm && (() => {
                 const flaggedCount = (preCheck.data?.results || []).filter(r => r.status !== 'aligned').length;
                 return (
-                    <div className={layout.modalOverlay} onClick={() => !isSubmitting && setShowConfirm(false)}>
+                    <div className={layout.modalOverlay} onClick={e => { e.stopPropagation(); if (!isSubmitting) setShowConfirm(false); }}>
                         <div
                             className={layout.confirmPopup}
                             role="dialog"

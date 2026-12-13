@@ -96,43 +96,173 @@ export function getItemTypeLabel(itemType) {
     return found ? found.label : 'Multiple Choice';
 }
 
+const LEAD_BOILERPLATE_RE = /^(?:(?:at the end of (?:the |this )?(?:course|module|unit|lesson|topic|semester)[,\s]+)?(?:the )?(?:students?|learners?)?\s*(?:will|shall|should|can|must)?\s*(?:be able to\s+)?)/i;
+
+const CREATE_TASK_VERBS = new Set([
+    'create', 'design', 'develop', 'build', 'construct', 'implement', 'produce',
+    'prototype', 'architect', 'engineer', 'deploy', 'configure', 'assemble',
+    'integrate', 'code', 'program', 'simulate', 'perform', 'present', 'compose',
+    'craft', 'fabricate', 'author', 'pitch', 'execute', 'demonstrate', 'wireframe',
+    'sketch', 'draft', 'model'
+]);
+
+const OBJECTIVE_VERBS = new Set([
+    'define', 'list', 'enumerate', 'identify', 'name', 'state', 'recall', 'label',
+    'match', 'recognize', 'recognise', 'distinguish', 'differentiate', 'classify',
+    'categorize', 'categorise', 'describe', 'outline', 'summarize', 'summarise',
+    'paraphrase', 'illustrate', 'locate', 'select', 'tell', 'recite', 'memorize',
+    'memorise', 'specify', 'cite', 'quote', 'pinpoint', 'trace', 'convert',
+    'translate', 'restate', 'tabulate', 'associate', 'group', 'sort', 'order',
+    'sequence', 'express', 'recognize'
+]);
+
+const STRICT_RECALL_VERBS = new Set([
+    'define', 'list', 'enumerate', 'identify', 'name', 'state', 'recall', 'label',
+    'match', 'recognize', 'recognise', 'memorize', 'memorise', 'recite', 'cite', 'quote'
+]);
+
+const ESSAY_REASONING_VERBS = new Set([
+    'explain', 'discuss', 'compare', 'contrast', 'analyze', 'analyse', 'examine',
+    'evaluate', 'justify', 'defend', 'critique', 'criticize', 'criticise', 'assess',
+    'appraise', 'judge', 'argue', 'debate', 'reflect', 'recommend', 'prioritize',
+    'prioritise', 'propose', 'diagnose', 'investigate', 'troubleshoot', 'interpret',
+    'infer', 'deduce', 'conclude', 'relate', 'verify', 'validate', 'audit', 'review',
+    'synthesize', 'synthesise', 'formulate', 'apply', 'solve', 'compute', 'calculate',
+    'derive', 'employ', 'utilize', 'utilise', 'use', 'adapt', 'modify', 'predict',
+    'estimate', 'determine', 'plan', 'distinguish', 'differentiate'
+]);
+
+const INFINITIVE_BUILD_RE = /\bto\s+(create|develop|build|construct|implement|produce|prototype|architect|deploy|configure|assemble|integrate|perform|present|simulate|wireframe)\b|\bto\s+design\s+(?:a|an|the)\b/i;
+
+function extractLeadActionVerbs(cleanDescription = '') {
+    const stripped = String(cleanDescription || '').trim().replace(LEAD_BOILERPLATE_RE, '').trim();
+    const verbs = [];
+    // Only capture contiguous opening action verbs (e.g., "Design and create...", "Design, develop, and test...")
+    // so nouns later in the sentence ("...and code quality standards", "...software design models") never false-trigger!
+    const openingChainRe = /^([a-z]+)(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|then)\s+)([a-z]+)){0,3}\b/i;
+    const chainMatch = stripped.match(openingChainRe);
+    if (chainMatch) {
+        const tokens = chainMatch[0]
+            .toLowerCase()
+            .split(/\s*,\s*|\s+/)
+            .filter(t => t && !['and', 'or', 'then'].includes(t));
+        for (const tok of tokens) {
+            if (!verbs.includes(tok)) verbs.push(tok);
+        }
+    }
+    // Also capture explicit infinitive deliverable clauses like "Apply OOP principles to build a..."
+    const infMatch = stripped.match(INFINITIVE_BUILD_RE);
+    if (infMatch) {
+        const infVerb = (infMatch[1] || 'design').toLowerCase();
+        if (!verbs.includes(infVerb)) verbs.push(infVerb);
+    }
+    return { stripped, leadVerb: verbs[0] || '', leadVerbs: verbs };
+}
+
+function isExplicitTaskLeadVerb(verb, strippedText) {
+    if (!CREATE_TASK_VERBS.has(verb)) return false;
+    // "Demonstrate understanding/knowledge/awareness..." is comprehension, not a hands-on deliverable
+    if (verb === 'demonstrate' && /\bdemonstrate\s+(?:an?\s+)?(?:understanding|knowledge|awareness|comprehension|familiarity|grasp)\b/i.test(strippedText)) {
+        return false;
+    }
+    // "Compose an essay / reflection / argument..." is an essay
+    if (verb === 'compose' && /\bcompose\s+(?:an?\s+)?(?:essay|paper|reflection|argument|critique|response|paragraph)\b/i.test(strippedText)) {
+        return false;
+    }
+    return true;
+}
+
 /**
- * Recommends default AI Suggest item type(s) grounded to what the ILO
- * statement actually asks students to do and its Bloom's level.
+ * Recommends default AI Suggest item type(s) grounded to what the ILO's
+ * opening action verb actually asks students to do, its Bloom's level, and ILO position.
  */
-export function recommendTypesForIlo(iloDescription = '', bloomLevel = '') {
-    const text = String(iloDescription || '').toLowerCase();
+export function recommendTypesForIlo(iloDescription = '', bloomLevel = '', iloLabel = '') {
+    const { cleanDescription } = extractBloomTag(iloDescription || '');
+    const { stripped, leadVerb, leadVerbs } = extractLeadActionVerbs(cleanDescription);
     const level = String(bloomLevel || '').toLowerCase();
+    const isIlo1 = /^ILO\s*1$/i.test(String(iloLabel || '').trim());
 
-    const taskOutputVerb = /\b(develop|build|create|design|construct|implement|produce|code|program|prototype|model|architect|integrate|demonstrate|present|perform|simulate|configure)\b/i.test(text);
-    const essayVerb = /\b(explain|discuss|compare|contrast|evaluate|justify|defend|critique|analyze|analyse|diagnose|interpret|argue|reflect|propose)\b/i.test(text);
-    const recallVerb = /\b(define|list|enumerate|identify|name|state|recall|label|match|recognize|distinguish|describe)\b/i.test(text);
+    const hasTaskLeadVerb = leadVerbs.some(v => isExplicitTaskLeadVerb(v, stripped));
+    const hasObjectiveLeadVerb = leadVerbs.some(v => OBJECTIVE_VERBS.has(v));
+    const hasEssayLeadVerb = leadVerbs.some(v => ESSAY_REASONING_VERBS.has(v));
+    const isEnumVerb = leadVerbs.includes('enumerate') || leadVerbs.includes('list');
+    const isMatchClassifyVerb = leadVerbs.some(v => ['match', 'classify', 'categorize', 'categorise', 'distinguish', 'differentiate'].includes(v));
 
-    if (taskOutputVerb || level === 'creating') {
+    // 1. Explicit hands-on creation / build / performance action verb always suggests Task / Output
+    if (hasTaskLeadVerb) {
         return {
             defaultTypes: ['non_objective_task'],
-            reason: 'This outcome asks students to create or apply a hands-on output — Task / Output fits well, or choose any format you prefer.'
+            reason: 'This outcome asks students to create, build, or perform a hands-on output — Task / Output fits well, or choose any format you prefer.'
         };
     }
 
-    if (essayVerb && ['analyzing', 'evaluating'].includes(level)) {
-        return {
-            defaultTypes: ['essay'],
-            reason: 'This outcome asks students to analyze or evaluate — Essay fits well, or pick any other item type.'
-        };
-    }
-
-    if (essayVerb) {
-        return {
-            defaultTypes: ['multiple_choice', 'essay'],
-            reason: 'This outcome asks students to explain or compare ideas — Multiple Choice or Essay both work well.'
-        };
-    }
-
-    if (recallVerb) {
+    // 2. Assume ILO1 is Objective by default unless it explicitly asks to design/create/build
+    if (isIlo1) {
+        if (isEnumVerb) {
+            return {
+                defaultTypes: ['multiple_choice', 'enumeration'],
+                reason: 'ILO1 focuses on foundational recall — Multiple Choice or Enumeration fit well, or choose any format you prefer.'
+            };
+        }
+        if (isMatchClassifyVerb) {
+            return {
+                defaultTypes: ['multiple_choice', 'matching'],
+                reason: 'ILO1 focuses on distinguishing or classifying concepts — Multiple Choice or Matching Type fit well, or choose any format you prefer.'
+            };
+        }
         return {
             defaultTypes: ['multiple_choice', 'identification'],
-            reason: 'This outcome focuses on identifying or describing key concepts — select any item type(s) you want.'
+            reason: 'ILO1 focuses on foundational concepts — objective item types fit well, or choose any format you prefer.'
+        };
+    }
+
+    // 3. Creating level without an explicit recall verb suggests Task / Output
+    if (level === 'creating' && !STRICT_RECALL_VERBS.has(leadVerb)) {
+        return {
+            defaultTypes: ['non_objective_task'],
+            reason: 'This outcome is at the Creating level — Task / Output fits well, or choose Essay or any other format.'
+        };
+    }
+
+    // 4. Applying / Analyzing / Evaluating: written reasoning, case application, or analysis fits Essay well
+    if (['applying', 'analyzing', 'evaluating'].includes(level)) {
+        if (STRICT_RECALL_VERBS.has(leadVerb)) {
+            return {
+                defaultTypes: isEnumVerb ? ['multiple_choice', 'enumeration'] : ['multiple_choice', 'identification'],
+                reason: 'This outcome asks students to identify or recall key concepts — objective items fit well, or choose Essay.'
+            };
+        }
+        return {
+            defaultTypes: ['essay'],
+            reason: level === 'applying'
+                ? 'This outcome focuses on applying concepts or solving scenarios — Essay fits well, or choose Objective or Task / Output.'
+                : 'This outcome focuses on analyzing or evaluating ideas — Essay fits well, or choose any other item type.'
+        };
+    }
+
+    // 5. Remembering / Understanding (non-ILO1)
+    if (isEnumVerb) {
+        return {
+            defaultTypes: ['multiple_choice', 'enumeration'],
+            reason: 'This outcome asks students to list or enumerate concepts — Multiple Choice or Enumeration fit well.'
+        };
+    }
+    if (isMatchClassifyVerb) {
+        return {
+            defaultTypes: ['multiple_choice', 'matching'],
+            reason: 'This outcome asks students to distinguish or classify concepts — Multiple Choice or Matching Type fit well.'
+        };
+    }
+    if (hasObjectiveLeadVerb) {
+        return {
+            defaultTypes: ['multiple_choice', 'identification'],
+            reason: 'This outcome focuses on identifying or describing key concepts — objective items fit well, or choose any format you prefer.'
+        };
+    }
+    if (hasEssayLeadVerb) {
+        return {
+            defaultTypes: ['multiple_choice'],
+            reason: 'This outcome asks students to explain or compare ideas — Multiple Choice or Essay both work well.'
         };
     }
 

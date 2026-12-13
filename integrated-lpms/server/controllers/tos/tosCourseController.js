@@ -58,7 +58,7 @@ async function updateCourse(req, res, next) {
         pc_offering_id: pcOfferingId,
         exam_period: period,
         status: 'draft',
-        assessment_name: typeof req.body?.assessmentName === 'string' ? req.body.assessmentName.trim() : `${period} Examination`,
+        assessment_name: typeof req.body?.assessmentName === 'string' ? req.body.assessmentName.trim().slice(0, 150) : `${period} Examination`,
         assessment_format: safeFormat,
         ilo_modes_json: req.body?.iloModes ? JSON.stringify(req.body.iloModes) : null,
         output_spec_json: req.body?.outputSpec ? JSON.stringify(req.body.outputSpec) : null,
@@ -68,7 +68,7 @@ async function updateCourse(req, res, next) {
 
     let dirty = false;
     if (typeof req.body?.assessmentName === 'string') {
-      statusRow.assessment_name = req.body.assessmentName.trim();
+      statusRow.assessment_name = req.body.assessmentName.trim().slice(0, 150);
       dirty = true;
     }
     if (requestedFormat !== undefined) {

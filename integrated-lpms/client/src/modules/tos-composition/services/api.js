@@ -230,11 +230,12 @@ export async function createComment(pcOfferingId, period, data) {
 }
 
 export async function deleteComment(pcOfferingId, period, id) {
-  await fetch(`${BASE}/${encodeURIComponent(pcOfferingId)}/${encodeURIComponent(period)}/comments/${id}`, {
+  const res = await fetch(`${BASE}/${encodeURIComponent(pcOfferingId)}/${encodeURIComponent(period)}/comments/${id}`, {
     method: 'DELETE',
     credentials: 'include',
     headers: authHeaders(),
   });
+  if (!res.ok) throw new Error(`deleteComment failed: ${res.status}`);
 }
 
 export async function resolveComment(pcOfferingId, period, id, resolved) {

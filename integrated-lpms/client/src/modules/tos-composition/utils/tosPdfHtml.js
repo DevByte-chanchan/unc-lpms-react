@@ -68,7 +68,7 @@ function detailsLines(tos) {
     </div>
     <div class="drow">
       <div class="dleft"><span class="lbl">Semester:</span>${detail(semester)}</div>
-      <div class="dright"><span class="lbl">School Year</span>${detail(schoolYear)}</div>
+      <div class="dright"><span class="lbl">School Year:</span>${detail(schoolYear)}</div>
     </div>
   </div>`;
 }
@@ -107,23 +107,35 @@ const FORM_CSS = `
 
 // ─────────────────────────────── TOS Report ───────────────────────────────
 
-// Column widths from the form's table grid (twips): 3645, 1470, 1020, 1260, 6 × 1410 (of 15855).
-const REPORT_COLS = [3645, 1470, 1020, 1260, 1410, 1410, 1410, 1410, 1410, 1410];
+// Column widths balanced so long ILO descriptions wrap cleanly in 2-3 lines while keeping every
+// cognitive level header ("Understanding") comfortably on a single line so 2-CO reports fit on 1 page.
+const REPORT_COLS = [4650, 1320, 920, 1140, 1304, 1304, 1304, 1304, 1304, 1304];
 const colgroup = (cols) => {
   const sum = cols.reduce((s, w) => s + w, 0);
   return '<colgroup>' + cols.map((w) => `<col style="width:${((w / sum) * 100).toFixed(3)}%">`).join('') + '</colgroup>';
 };
 
 const REPORT_CSS = FORM_CSS + `
-  table.tos-table { font-size: 9.5pt; }
-  table.tos-table th, table.tos-table td { padding: 0.45mm 1.1mm; line-height: 1.18; }
+  @media screen {
+    .page { padding: 26px 72px 24px 72px; }
+  }
+  @media print {
+    .page { padding: 26px 72px 24px 72px; }
+  }
+  .page > table:first-child { margin-bottom: 5px !important; }
+  .doc-footer { left: 72px !important; right: 72px !important; bottom: 18px !important; }
+  .tos-details { font-size: 9.5pt; margin: 0.5mm 0 2mm; }
+  .tos-details .drow { margin-bottom: 1mm; }
+  table.tos-table { font-size: 9pt; }
+  table.tos-table th { font-size: 9pt; padding: 0.55mm 0.4mm; line-height: 1.15; }
+  table.tos-table td { padding: 0.38mm 1mm; line-height: 1.15; }
   table.tos-table tr.co-row td { background: #DEEAF6; }
-  .sig-block { display: flex; gap: 20mm; margin-top: 2.5mm; font-size: 9.5pt; page-break-inside: avoid; break-inside: avoid; }
+  .sig-block { display: flex; gap: 20mm; margin-top: 2mm; font-size: 9pt; page-break-inside: avoid; break-inside: avoid; }
   .sig { flex: 1; }
-  .sig .name { font-weight: bold; text-transform: uppercase; margin-top: 2.5mm; min-height: 1.25em; }
+  .sig .name { font-weight: bold; text-transform: uppercase; margin-top: 2mm; min-height: 1.2em; }
   .sig .name.empty { border-bottom: 1px solid #000; width: 70mm; }
-  .sig .caption { font-size: 9pt; }
-  .sig .date { margin-top: 1.2mm; }
+  .sig .caption { font-size: 8.5pt; }
+  .sig .date { margin-top: 1mm; }
   .sig .date .dv { font-weight: bold; }
   .sig .date .dv.empty { display: inline-block; min-width: 40mm; border-bottom: 1px solid #000; height: 1.1em; vertical-align: bottom; }
 `;
@@ -392,7 +404,9 @@ export function buildAssessmentInstrumentHtml(tos) {
         const iloPts = iloItems.reduce((s, q) => s + (Number(q.points) || 0), 0);
         coBodyHtml += `<div class="ilo-heading"><span>${escapeHtml(ilo.id)}</span><span>${text(iloPts)} ${iloPts === 1 ? 'pt' : 'pts'}</span></div>`;
 
-        const taskList = iloItems.filter((q) => isOpenEndedItemType(q.itemType));
+        const iloStartNum = qCounter;
+        const itemNumById = new Map();
+        iloItems.forEach((it, idx) => { itemNumById.set(String(it.id), iloStartNum + idx + 1); });
 
         iloItems.forEach((item) => {
           qCounter += 1;
@@ -407,7 +421,7 @@ export function buildAssessmentInstrumentHtml(tos) {
             const holisticLevels = Array.isArray(d.holisticLevels) ? d.holisticLevels : [];
             const instAtt = d.instructionAttachmentId ? attById[Number(d.instructionAttachmentId)] : null;
             const rubricAtt = d.rubricAttachmentId ? attById[Number(d.rubricAttachmentId)] : null;
-            const refTaskIdx = d.rubricRef ? taskList.findIndex((t) => String(t.id) === String(d.rubricRef)) : -1;
+            const refItemNum = d.rubricRef ? (itemNumById.get(String(d.rubricRef)) || null) : null;
 
             let block = `<div class="q-block">`;
             block += `<div class="q-stem"><b>${qCounter}.</b> ${d.title ? `<b>${escapeHtml(d.title)}</b> ` : ''}${ptsTag}</div>`;
@@ -418,8 +432,8 @@ export function buildAssessmentInstrumentHtml(tos) {
               block += `<div class="q-instructions">${escapeMultiline(item.instruction)}</div>`;
             }
 
-            if (refTaskIdx >= 0) {
-              block += `<div class="q-meta"><i>Scoring Rubric: Same as Task ${refTaskIdx + 1}</i></div>`;
+            if (refItemNum) {
+              block += `<div class="q-meta"><i>Scoring Rubric: Same as Item ${refItemNum}</i></div>`;
             } else if (scoringMethod === 'analytic' && criteria.length > 0) {
               const hasDescriptors = criteria.some((c) => Array.isArray(c.levels) && c.levels.some((l) => (l?.desc || '').trim()));
               if (hasDescriptors) {
@@ -460,12 +474,24 @@ export function buildAssessmentInstrumentHtml(tos) {
           let block = `<div class="q-block">`;
 
           if (iType === 'multiple_choice') {
-            const choices = Array.isArray(d.choices) ? d.choices.filter(Boolean) : [];
+            const rawChoices = Array.isArray(d.choices) ? d.choices : [];
+            const origKey = String(d.answerKey || '').toUpperCase();
+            const origKeyIdx = INSTRUMENT_LETTERS.indexOf(origKey);
+            const choices = [];
+            let remappedKey = '';
+            rawChoices.forEach((ch, idx) => {
+              if (String(ch || '').trim()) {
+                const newIdx = choices.length;
+                choices.push(ch);
+                if (idx === origKeyIdx) remappedKey = INSTRUMENT_LETTERS[newIdx] || String(newIdx + 1);
+              }
+            });
+            const finalKey = remappedKey || (origKeyIdx === -1 ? origKey : '');
             block += `<div class="q-stem"><b>${qCounter}.</b> ${escapeMultiline(item.instruction || '')} ${ptsTag}</div>`;
             if (choices.length > 0) {
               block += `<ul class="q-choices">${choices.map((c, ci) => `<li><b>${INSTRUMENT_LETTERS[ci] || (ci + 1)}.</b> ${escapeHtml(c)}</li>`).join('')}</ul>`;
             }
-            if (d.answerKey) answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(d.answerKey)}`);
+            if (finalKey) answerKeyEntries.push(`<b>${escapeHtml(keyLabel)}:</b> ${escapeHtml(finalKey)}`);
           } else if (iType === 'true_false') {
             block += `<div class="q-stem"><b>${qCounter}.</b> ________ ${escapeMultiline(item.instruction || '')} ${ptsTag}</div>`;
             if (d.answerKey) {
@@ -548,7 +574,7 @@ export function buildAssessmentInstrumentHtml(tos) {
     const outTotal = outputCriteria.reduce((s, c) => s + (Number(c.points) || 0), 0);
     const instAtt = outputSpec.instructionAttachmentId ? attById[Number(outputSpec.instructionAttachmentId)] : null;
     const rubricAtt = outputSpec.rubricAttachmentId ? attById[Number(outputSpec.rubricAttachmentId)] : null;
-    const hasMatrix = outputCriteria.some((c) => Array.isArray(c.details?.levels) && c.details.levels.some((l) => (l?.desc || '').trim()));
+    const hasMatrix = outputSpec.scaleEnabled !== false && outputCriteria.some((c) => Array.isArray(c.details?.levels) && c.details.levels.some((l) => (l?.desc || '').trim()));
 
     outputHtml += `<div class="part-heading">${effectiveFormat === 'mixed' ? 'Part II: Performance / Output' : 'Performance / Output'} (${text(outTotal)} pts)</div>`;
     if (outputSpec.title) {

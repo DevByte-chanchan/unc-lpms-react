@@ -113,7 +113,7 @@ const iloTemplates = [
   // CO3 (Semifinal)
   {
     coIdx: 2,
-    description: 'Distinguish native, hybrid, and cross-platform mobile development approaches, the Flutter widget model, and mobile design guidelines.',
+    description: '[UNDERSTANDING] Distinguish native, hybrid, and cross-platform mobile development approaches, the Flutter widget model, and mobile design guidelines.',
     is_orientation: false,
     assessment_tool: 'Objective Type Quiz (Mobile Development)',
     prelim_weight: 0, midterm_weight: 0, semi_weight: 20, final_weight: 0,
@@ -138,7 +138,7 @@ const iloTemplates = [
   // CO4 (Final)
   {
     coIdx: 3,
-    description: 'Distinguish emerging technologies such as cloud computing, machine learning, the Internet of Things, extended reality, and blockchain, and their application domains.',
+    description: '[UNDERSTANDING] Distinguish emerging technologies such as cloud computing, machine learning, the Internet of Things, extended reality, and blockchain, and their application domains.',
     is_orientation: false,
     assessment_tool: 'Objective Type Quiz (Emerging Technologies)',
     prelim_weight: 0, midterm_weight: 0, semi_weight: 0, final_weight: 20,

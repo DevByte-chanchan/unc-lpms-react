@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CheckCircle, AlertTriangle, XCircle, RefreshCw, X, ArrowRight, Loader, Clock, MessageSquare, Check } from 'react-feather';
 import styles from '../styles/AiAssistant.module.sass';
 
@@ -6,8 +6,8 @@ const ALIGNMENT_CATEGORIES = [
     { key: 'co', label: 'CO', fullName: 'Course Outcome' },
     { key: 'ilo', label: 'ILO', fullName: 'Intended Learning Outcome' },
     { key: 'topics', label: 'Topics', fullName: 'Syllabus Topics' },
-    { key: 'bloom', label: "Bloom's", fullName: 'Cognitive Level' },
-    { key: 'scoring', label: 'Scoring', fullName: 'Scoring Rigor & Fairness' }
+    { key: 'bloom', label: "Bloom's", fullName: "Bloom's Level" },
+    { key: 'scoring', label: 'Scoring', fullName: 'Scoring & Points' }
 ];
 
 const CATEGORY_LABELS = Object.fromEntries(ALIGNMENT_CATEGORIES.map(c => [c.key, c.label]));
@@ -32,15 +32,20 @@ export const AlignmentStatusPill = ({
     onClick,
     compact = false,
     idleLabel = 'Check Alignment',
+    labelPrefix = '',
+    active = false,
     isOutdated = false,
     disabled = false,
     disabledTitle = ''
 }) => {
+    const withPrefix = (txt) => (labelPrefix ? `${labelPrefix} · ${txt}` : txt);
+    const activeStyle = active ? { boxShadow: '0 0 0 2px rgba(25, 40, 44, 0.22)' } : undefined;
+
     if (state?.loading) {
         return (
             <button type="button" className={`${styles.aiBtn} ${compact ? styles.aiBtnCompact : ''}`} disabled>
                 <Loader size={compact ? 12 : 13} className={styles.spin} />
-                <span>Checking…</span>
+                <span>{withPrefix('Checking…')}</span>
             </button>
         );
     }
@@ -50,11 +55,12 @@ export const AlignmentStatusPill = ({
             <button
                 type="button"
                 className={`${styles.statusTrigger} ${styles.statusMismatch} ${compact ? styles.statusTriggerCompact : ''}`}
+                style={activeStyle}
                 onClick={onClick}
                 title={state.error}
             >
                 <AlertTriangle size={12} />
-                <span>Couldn&apos;t check</span>
+                <span>{withPrefix("Couldn't check")}</span>
             </button>
         );
     }
@@ -65,11 +71,12 @@ export const AlignmentStatusPill = ({
                 <button
                     type="button"
                     className={`${styles.statusTrigger} ${styles.statusOutdated} ${compact ? styles.statusTriggerCompact : ''}`}
+                    style={activeStyle}
                     onClick={onClick}
                     title="Items changed since the last check — click to re-check"
                 >
                     <Clock size={12} />
-                    <span>Needs re-check</span>
+                    <span>{withPrefix('Needs re-check')}</span>
                 </button>
             );
         }
@@ -90,6 +97,8 @@ export const AlignmentStatusPill = ({
             <button
                 type="button"
                 className={`${styles.statusTrigger} ${cls} ${compact ? styles.statusTriggerCompact : ''}`}
+                style={activeStyle}
+                aria-pressed={active}
                 onClick={onClick}
                 title="Toggle 5-category alignment scorecard"
             >
@@ -98,7 +107,7 @@ export const AlignmentStatusPill = ({
                     : overall === 'mismatch'
                         ? <XCircle size={12} />
                         : <AlertTriangle size={12} />}
-                <span>{label}</span>
+                <span>{withPrefix(label)}</span>
             </button>
         );
     }
@@ -160,6 +169,9 @@ const AiAlignmentPanel = ({
     title = 'Alignment Scorecard'
 }) => {
     const [activeCat, setActiveCat] = useState(null);
+    useEffect(() => {
+        setActiveCat(null);
+    }, [result]);
 
     if (!loading && !error && !result) return null;
 
@@ -168,7 +180,7 @@ const AiAlignmentPanel = ({
             <div className={styles.aiCompactStrip} style={{ borderColor: '#E5E7EB', background: '#F9FAFB', color: '#4B5563' }}>
                 <div className={styles.aiCompactLeft}>
                     <Loader size={13} className={styles.spin} style={{ color: '#4F46E5' }} />
-                    <span>Checking alignment with outcomes, topics, Bloom&apos;s, and points…</span>
+                    <span>Checking alignment…</span>
                 </div>
             </div>
         );
@@ -262,10 +274,12 @@ const AiAlignmentPanel = ({
                     <span className={styles.geminiBadgeSm}>
                         <GeminiStar size={11} />
                     </span>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>{title}</span>
-                    {isOutdated && (
-                        <span className={`${styles.aiStatusPill} ${styles.statusOutdated}`}>
-                            <Clock size={11} /> Edited since last check
+                    <span style={{ fontSize: 13, fontWeight: 700, color: '#1E293B' }}>
+                        {embedded ? 'Alignment Scorecard' : title}
+                    </span>
+                    {isOutdated && !embedded && (
+                        <span style={{ fontSize: 11.5, fontWeight: 600, color: '#B45309' }}>
+                            · Edited since last check
                         </span>
                     )}
                 </div>
@@ -356,6 +370,11 @@ const AiAlignmentPanel = ({
                         return (
                             <div className={styles.findingsFlatList}>
                                 {visible.map(renderRow)}
+                                {findings.length > 6 && (
+                                    <div style={{ fontSize: 11.5, color: '#64748B', padding: '4px 2px 0' }}>
+                                        +{findings.length - 6} more {findings.length - 6 === 1 ? 'finding' : 'findings'}
+                                    </div>
+                                )}
                             </div>
                         );
                     }
@@ -383,6 +402,11 @@ const AiAlignmentPanel = ({
                                     </div>
                                 </div>
                             ))}
+                            {findings.length > 6 && (
+                                <div style={{ fontSize: 11.5, color: '#64748B', padding: '2px 2px 0' }}>
+                                    +{findings.length - 6} more {findings.length - 6 === 1 ? 'finding' : 'findings'}
+                                </div>
+                            )}
                         </div>
                     );
                 })()}

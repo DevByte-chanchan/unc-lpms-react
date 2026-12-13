@@ -1373,8 +1373,7 @@ body[data-focus] [data-layout-header] {
 }
 
 :where(.lpms-tos-scope) :where(button:focus-visible) {
-  outline: 2px solid #4F46E5;
-  outline-offset: 2px;
+  outline: none;
 }
 
 :where(.lpms-tos-scope) :where(a) {

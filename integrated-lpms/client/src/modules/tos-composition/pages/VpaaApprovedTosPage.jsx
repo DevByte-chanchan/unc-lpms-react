@@ -283,23 +283,25 @@ function VpaaApprovedTosRepository() {
           </div>
           <div className={subtitleClass}>
             {selectedDept
-              ? `${selectedDept.name || ''} · Showing Table of Specifications approved for ${periodLabel || 'this term'}.`
-              : 'Approved Table of Specifications submissions, organized by department. Click a card to view its files.'}
+              ? (selectedDept.name || 'Approved Table of Specifications submissions')
+              : 'Approved Table of Specifications submissions by department. Select a department to view.'}
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
-          <div style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            fontSize: 12, color: SLATE_500, fontWeight: 500,
-            background: '#FFFFFF', border: '1px solid ' + SLATE_200,
-            borderRadius: 9999, padding: '6px 12px',
-          }}>
-            <Inbox size={12} />
-            <strong style={{ color: SLATE_900 }}>{selectedDeptCount}</strong>{' '}
-            approved {selectedDeptCount === 1 ? 'file' : 'files'} this term
+        {!selectedDept && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 }}>
+            <div style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              fontSize: 12, color: SLATE_500, fontWeight: 500,
+              background: '#FFFFFF', border: '1px solid ' + SLATE_200,
+              borderRadius: 9999, padding: '6px 12px',
+            }}>
+              <Inbox size={12} />
+              <strong style={{ color: SLATE_900 }}>{selectedDeptCount}</strong>{' '}
+              approved TOS this term
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Current Term selector matching Approved Learning Plans */}
@@ -316,11 +318,6 @@ function VpaaApprovedTosRepository() {
           animation: 'ovpaaRepoFade 220ms ease',
         }}
       >
-        {!selectedDept && !tosLoading && totalApproved === 0 && departments.length > 0 && (
-          <div role="status" style={{ marginBottom: 12, padding: '10px 14px', borderRadius: 8, background: '#F8FAFC', border: '1px solid ' + SLATE_200, color: SLATE_600, fontSize: 13 }}>
-            No approved Table of Specifications yet for {periodLabel || 'this term'}.
-          </div>
-        )}
         {!selectedDept ? (
           <DepartmentRepositoryGrid
             departments={departments}
@@ -328,7 +325,7 @@ function VpaaApprovedTosRepository() {
             onOpen={goToDept}
             onInsertLogo={(d) => setLogoDept(d)}
             logoRefreshKey={logoBump}
-            unitLabel={{ singular: 'file', plural: 'files' }}
+            unitLabel={{ singular: 'TOS', plural: 'TOS' }}
             emptyMessage={
               deptsLoading
                 ? 'Loading departments…'
@@ -337,6 +334,7 @@ function VpaaApprovedTosRepository() {
           />
         ) : (
           <ApprovedFileTable
+            key={`${periodId || ''}|${selectedDept?.code || ''}`}
             rows={deptRows}
             programs={deptPrograms}
             onView={openRow}

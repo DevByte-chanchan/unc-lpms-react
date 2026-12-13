@@ -6,7 +6,7 @@ const { GoogleGenAI } = require('@google/genai');
 const db = require('../models');
 const { ALL_OBJECTIVE_TYPES, isOpenEndedItemType } = require('../utils/tos/assessmentTool');
 const { parseUploadedFile } = require('../utils/tos/fileParser');
-const { normalizeExamPeriod } = require('../services/tos/tosService');
+const { normalizeExamPeriod, loadOfferingTosRecord, canUserAccessOfferingTos } = require('../services/tos/tosService');
 const {
     loadTosReferenceContext,
     hasReferences,
@@ -101,7 +101,7 @@ function detectIncompleteInstruction(it) {
         return 'Instruction is too short or appears cut off.';
     }
 
-    if (/[,;:\-–—/(\[{]$/.test(text) || /\.{2,}$/.test(text)) {
+    if (/[,;\-–—/(\[{]$/.test(text) || /\.{2,}$/.test(text)) {
         return 'Instruction ends mid-sentence and appears cut off.';
     }
 
@@ -112,13 +112,13 @@ function detectIncompleteInstruction(it) {
         return 'Instruction has unclosed quotes or parentheses and appears cut off.';
     }
 
-    if (!/[.?!]$/.test(text)) {
+    if (!/[.?!:]$/.test(text)) {
         const lastRaw = words[words.length - 1] || '';
         const lastClean = lastRaw.toLowerCase().replace(/[^a-z]/g, '');
         if (lastClean && DANGLING_END_WORDS.has(lastClean)) {
             return `Instruction ends abruptly with "${lastRaw}" and appears cut off.`;
         }
-        if (lastRaw.length === 1 && /^[a-z]$/.test(lastRaw)) {
+        if (lastRaw.length === 1 && /^[a-z]$/.test(lastRaw) && !/^(x|y|z|n|k|i|j|m|p|q|r|t|v)$/i.test(lastRaw)) {
             return `Instruction ends abruptly with "${lastRaw}" and appears cut off.`;
         }
     }
@@ -139,12 +139,12 @@ const BLOOM_DEFINITIONS = {
 };
 
 const BLOOM_VERBS = {
-    Remembering: ['define', 'list', 'name', 'identify', 'recall', 'state', 'label', 'match', 'memorize', 'recognize', 'what is', 'who is', 'which of the following defines'],
-    Understanding: ['explain', 'describe', 'summarize', 'classify', 'paraphrase', 'discuss', 'interpret', 'illustrate', 'compare', 'contrast', 'distinguish'],
-    Applying: ['apply', 'implement', 'solve', 'demonstrate', 'calculate', 'compute', 'execute', 'use', 'construct', 'trace', 'configure', 'write a', 'build'],
-    Analyzing: ['analyze', 'analyse', 'differentiate', 'examine', 'debug', 'diagnose', 'deconstruct', 'compare and contrast', 'investigate', 'troubleshoot', 'distinguish between'],
-    Evaluating: ['evaluate', 'critique', 'justify', 'assess', 'judge', 'recommend', 'defend', 'prioritize', 'argue', 'appraise', 'validate', 'audit'],
-    Creating: ['create', 'design', 'develop', 'architect', 'formulate', 'propose', 'synthesize', 'prototype', 'compose', 'invent', 'produce']
+    Remembering: ['define', 'list', 'enumerate', 'name', 'identify', 'recall', 'state', 'label', 'match', 'memorize', 'recognize', 'recognise', 'recite', 'specify', 'cite', 'what is', 'who is', 'which of the following defines'],
+    Understanding: ['explain', 'describe', 'summarize', 'summarise', 'classify', 'categorize', 'categorise', 'paraphrase', 'discuss', 'interpret', 'illustrate', 'compare', 'contrast', 'distinguish', 'differentiate', 'outline', 'restate'],
+    Applying: ['apply', 'implement', 'solve', 'demonstrate', 'calculate', 'compute', 'execute', 'use', 'employ', 'utilize', 'construct', 'trace', 'configure', 'write a', 'build', 'adapt', 'modify', 'deploy'],
+    Analyzing: ['analyze', 'analyse', 'differentiate', 'distinguish between', 'examine', 'debug', 'diagnose', 'deconstruct', 'compare and contrast', 'investigate', 'troubleshoot', 'deduce', 'infer', 'dissect'],
+    Evaluating: ['evaluate', 'critique', 'criticize', 'justify', 'assess', 'judge', 'recommend', 'defend', 'prioritize', 'argue', 'appraise', 'validate', 'verify', 'audit', 'review'],
+    Creating: ['create', 'design', 'develop', 'architect', 'formulate', 'propose', 'synthesize', 'synthesise', 'prototype', 'compose', 'invent', 'produce', 'engineer', 'assemble', 'wireframe']
 };
 
 const PURE_OBJECTIVE_TYPES = ['multiple_choice', 'true_false', 'identification', 'matching', 'enumeration'];
@@ -298,7 +298,7 @@ async function callOpenAiCompatJson({ url, apiKey, providerLabel, models, prompt
     return null;
 }
 
-async function callGeminiJson(parts, { temperature = 0.45, timeoutMs = 45000 } = {}) {
+async function callGeminiJson(parts, { temperature = 0.45, timeoutMs = 20000 } = {}) {
     const geminiKey = getTosGeminiKey();
     const safeParts = Array.isArray(parts) ? parts : [];
     const hasBinaryPart = safeParts.some(p => p && (p.inlineData || p.inline_data || p.fileData));
@@ -1332,17 +1332,19 @@ Return strictly valid JSON:
         const aiResp = await callGeminiJson([{ text: prompt }], { temperature: 0.55 });
 
         if (aiResp.ok && aiResp.data && (safeScope === 'guide_only' || (Array.isArray(aiResp.data.criteria) && aiResp.data.criteria.length > 0))) {
+            const normOutcomeKey = (c, i) => `${cleanText(c).replace(/\s+/g, '').toUpperCase()}|${cleanText(i).replace(/\s+/g, '').toUpperCase()}`;
+            const scrubOut = (v) => (hasReferences(refCtx) ? scrubSourceMentions(v, refCtx) : v);
             const finalCriteria = [];
             if (safeScope !== 'guide_only') {
-                const grouped = new Map(safeIlos.map(e => [`${e.co}|${e.ilo}`, []]));
+                const grouped = new Map(safeIlos.map(e => [normOutcomeKey(e.co, e.ilo), []]));
 
                 for (const rawC of (aiResp.data.criteria || [])) {
-                    const k = `${cleanText(rawC.co)}|${cleanText(rawC.ilo)}`;
+                    const k = normOutcomeKey(rawC.co, rawC.ilo);
                     if (grouped.has(k)) grouped.get(k).push(rawC);
                 }
 
                 for (const entry of safeIlos) {
-                    const k = `${entry.co}|${entry.ilo}`;
+                    const k = normOutcomeKey(entry.co, entry.ilo);
                     const target = Math.max(1, Number(entry.targetPoints) || 5);
                     const allowed = Array.isArray(entry.allowedCognitiveLevels) && entry.allowedCognitiveLevels.length > 0
                         ? entry.allowedCognitiveLevels
@@ -1375,21 +1377,21 @@ Return strictly valid JSON:
                             }
                             levels = scaleLabels.map((lbl, li) => ({
                                 label: lbl,
-                                desc: rawMap.get(lbl.toLowerCase()) || stripPlaceholder(c.levels?.[li]?.desc || '') || (
+                                desc: scrubOut(rawMap.get(lbl.toLowerCase()) || stripPlaceholder(c.levels?.[li]?.desc || '') || (
                                     li === 0
                                         ? `Demonstrates thorough mastery of ${entry.ilo} with complete accuracy.`
                                         : li === scaleLabels.length - 1
                                             ? `Partially addresses ${entry.ilo}; major gaps remain.`
                                             : `Satisfies core expectations for ${entry.ilo} with minor gaps.`
-                                )
+                                ))
                             }));
                         }
                         finalCriteria.push({
                             co: entry.co,
                             ilo: entry.ilo,
                             iloId: entry.iloId || entry.iloDbId || null,
-                            name: stripPlaceholder(c.name, `${entry.co} ${entry.ilo} Criterion`),
-                            description: stripPlaceholder(c.description, cleanText(entry.iloDescription || '')),
+                            name: scrubOut(stripPlaceholder(c.name, `${entry.co} ${entry.ilo} Criterion`)),
+                            description: scrubOut(stripPlaceholder(c.description, cleanText(entry.iloDescription || ''))),
                             points: balancedPts[idx],
                             cognitiveLevel: lvl,
                             levels
@@ -1403,11 +1405,11 @@ Return strictly valid JSON:
                 model: aiResp.model,
                 generateScope: safeScope,
                 includeScale: wantScale,
-                title: stripPlaceholder(aiResp.data.title, `${courseCode} ${cleanOutputType}`),
-                instructions: stripPlaceholderMultiline(
+                title: scrubOut(stripPlaceholder(aiResp.data.title, `${courseCode} ${cleanOutputType}`)),
+                instructions: scrubOut(stripPlaceholderMultiline(
                     aiResp.data.instructions,
                     `Prepare and present your ${cleanOutputType} for ${courseCode} demonstrating all covered course outcomes.`
-                ),
+                )),
                 scaleLevels: safeScaleCount,
                 criteria: finalCriteria,
                 references: referencesInfo
@@ -1478,10 +1480,13 @@ function hashStr(str = '') {
     return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-function computeFileHash(att, { ilo, iloDescription, targetPoints }) {
+function computeFileHash(att, { co, ilo, iloDescription, targetPoints, topicLines, allowedLevels }) {
     return hashStr(JSON.stringify({
+        co: co || '',
         ilo: ilo || '',
         desc: iloDescription || '',
+        topics: Array.isArray(topicLines) ? topicLines : [],
+        allowed: Array.isArray(allowedLevels) ? allowedLevels : [],
         target: Number(targetPoints) || 0,
         attId: att.id,
         filepath: att.filepath,
@@ -1567,7 +1572,7 @@ async function evaluateSingleFileWithAi({
             model: 'file-guard',
             parsedFiles: [fileMeta],
             overallStatus: 'warning',
-            summary: `${att.filename} could not be parsed for AI inspection.`,
+            summary: `${displayFilename} could not be parsed for AI inspection.`,
             categories: { co: 'warning', ilo: 'warning', topics: 'warning', bloom: 'warning', scoring: 'warning' },
             categoryNotes: {
                 co: 'File unreadable; verify CO alignment manually.',
@@ -1578,7 +1583,7 @@ async function evaluateSingleFileWithAi({
             },
             findings: [{
                 category: 'ilo',
-                target: att.filename,
+                target: displayFilename,
                 severity: 'warning',
                 taggedBloom: null,
                 detectedBloom: null,
@@ -1605,13 +1610,13 @@ TARGET SPECIFICATION:
 ${topicLines.length ? topicLines.map((t, i) => `  ${i + 1}. ${t}`).join('\n') : '  - Not specified'}
 ${referenceBlock ? `${referenceBlock}\n` : ''}- Allowed Bloom's Levels: ${allowedLevels.join(', ')}
 
-UPLOADED FILE TO INSPECT: ${att.filename}
+UPLOADED FILE TO INSPECT: ${displayFilename}
 ${roleHint}
 ${parsed.extractedText ? `\nEXTRACTED FILE TEXT:\n${parsed.extractedText}\n` : '(Binary document/image attached inline — inspect its actual pages/contents carefully.)'}
 
 CRITICAL ANTI-RUBBER-STAMP RULES:
-- Base your judgment strictly on the ACTUAL content inside ${att.filename} — NEVER assume alignment from the filename alone.
-- If ${att.filename} is UNRELATED to ${courseCode} / ${courseName}, is NOT an assessment (e.g., engineering plan, syllabus, lecture slides, flyer, random report, wrong subject), or does not match ${co}/${ilo}, you MUST mark "co", "ilo", "topics", "bloom", and "scoring" as "mismatch"!
+- Base your judgment strictly on the ACTUAL content inside ${displayFilename} — NEVER assume alignment from the filename alone.
+- If ${displayFilename} is UNRELATED to ${courseCode} / ${courseName}, is NOT an assessment (e.g., engineering plan, syllabus, lecture slides, flyer, random report, wrong subject), or does not match ${co}/${ilo}, you MUST mark "co", "ilo", "topics", "bloom", and "scoring" as "mismatch"!
 
 EVALUATE THESE 5 CATEGORIES ("aligned", "warning", or "mismatch") and provide a 1-line rationale (<= 12 words) in "categoryNotes" for EVERY category:
 1. "co": Does the actual file content genuinely assess ${co}?
@@ -1624,7 +1629,7 @@ CONCISENESS & TONE RULES:
 - WRITE FOR TEACHERS, NOT DEVELOPERS: Use plain, natural academic language. NEVER use programming or technical jargon like "string", "strings", "JSON", "null", "array", "object", "field", or "mapping".
 - "summary": max 12 words.
 - "categoryNotes": 1 short sentence (<= 12 words) for EACH of the 5 categories.
-- "findings": ONLY include categories that are "warning" or "mismatch" (max 4 findings). Each "target" MUST be "${att.filename}".
+- "findings": ONLY include categories that are "warning" or "mismatch" (max 4 findings). Each "target" MUST be "${displayFilename}".
 
 Return strictly valid JSON:
 {
@@ -1647,7 +1652,7 @@ Return strictly valid JSON:
   "findings": [
     {
       "category": "co | ilo | topics | bloom | scoring",
-      "target": "${att.filename}",
+      "target": "${displayFilename}",
       "severity": "warning | info",
       "taggedBloom": "Applying or null",
       "detectedBloom": "Remembering or null",
@@ -1673,7 +1678,7 @@ Return strictly valid JSON:
             const detected = f.detectedBloom || f.suggestedBloom || null;
             return {
                 category: cat,
-                target: cleanText(f.target || att.filename),
+                target: cleanText(f.target || displayFilename),
                 severity: f.severity === 'info' ? 'info' : 'warning',
                 taggedBloom: tagged,
                 detectedBloom: detected && detected !== tagged ? detected : null,
@@ -1707,7 +1712,7 @@ Return strictly valid JSON:
         model: 'heuristic-fallback',
         parsedFiles: [fileMeta],
         overallStatus: 'warning',
-        summary: `AI review is temporarily unavailable for "${att.filename}". Please review the uploaded file manually.`,
+        summary: `AI review is temporarily unavailable for "${displayFilename}". Please review the uploaded file manually.`,
         categories: { co: 'warning', ilo: 'warning', topics: 'warning', bloom: 'warning', scoring: 'warning' },
         categoryNotes: {
             co: 'File could not be automatically verified — review against the Course Outcome manually.',
@@ -1718,7 +1723,7 @@ Return strictly valid JSON:
         },
         findings: [{
             category: 'ilo',
-            target: att.filename,
+            target: displayFilename,
             severity: 'warning',
             message: 'Automated file inspection was temporarily unavailable.',
             suggestion: 'Click Re-check in a moment or verify the uploaded document manually.'
@@ -1957,14 +1962,45 @@ function applyDeterministicGuards({ result, allItems, allowedLevels = [] }) {
         }
     }
 
-    const overallStatus = worstStatus(...Object.values(categories));
+    const overallStatus = worstStatus(result.overallStatus, ...Object.values(categories));
+    const upgradedToMismatch = overallStatus === 'mismatch' && result.overallStatus !== 'mismatch';
+    const nextSummary = upgradedToMismatch
+        ? (findings[0]?.message || 'Alignment issue detected — review the flagged items below.')
+        : result.summary;
     return {
         ...result,
         overallStatus,
+        summary: nextSummary,
         categories,
         categoryNotes,
         findings: findings.slice(0, 6)
     };
+}
+
+async function verifyTosAiAccess(req, pcOfferingId, examPeriod, { allowWrite = false } = {}) {
+    const id = Number(pcOfferingId);
+    if (!Number.isInteger(id) || id <= 0) {
+        return { ok: true, record: null, canPersist: false };
+    }
+    const record = await loadOfferingTosRecord(id);
+    if (!record) return { ok: false, status: 404, error: 'Course offering not found' };
+    if (!(await canUserAccessOfferingTos(req.user, record))) {
+        return { ok: false, status: 403, error: 'Access denied to this course TOS.' };
+    }
+    const period = normalizeExamPeriod(examPeriod || 'Midterm');
+    const tosRow = period === 'Finals' ? record.finalsTos : record.midtermTos;
+    const isOwner = Boolean(
+        (record.instructorUserId && Number(record.instructorUserId) === Number(req.user?.user_id)) ||
+        (record.instructorFacultyId && req.user?.facultyId && Number(record.instructorFacultyId) === Number(req.user.facultyId))
+    );
+    const canPersist = Boolean(
+        allowWrite &&
+        isOwner &&
+        !record.isPastTerm &&
+        tosRow?.status !== 'approved' &&
+        tosRow?.status !== 'pending'
+    );
+    return { ok: true, record, canPersist };
 }
 
 /**
@@ -1978,8 +2014,11 @@ router.get('/alignment-results/:pcOfferingId/:examPeriod', async (req, res) => {
         if (!Number.isInteger(pcOfferingId) || pcOfferingId <= 0) {
             return res.json({ ilo: {}, files: {} });
         }
+        const access = await verifyTosAiAccess(req, pcOfferingId, examPeriod);
+        if (!access.ok) return res.status(access.status).json({ error: access.error });
         const rows = await db.TosAlignmentResult.findAll({
-            where: { pc_offering_id: pcOfferingId, exam_period: examPeriod }
+            where: { pc_offering_id: pcOfferingId, exam_period: examPeriod },
+            order: [['updatedAt', 'ASC'], ['id', 'ASC']]
         });
         const ilo = {};
         const files = {};
@@ -2038,6 +2077,10 @@ router.post('/check-alignment', async (req, res) => {
             outputSpec = null
         } = req.body || {};
 
+        const access = await verifyTosAiAccess(req, pcOfferingId, examPeriod, { allowWrite: true });
+        if (!access.ok) return res.status(access.status).json({ error: access.error });
+        const canPersist = access.canPersist;
+
         const allowedLevels = Array.isArray(allowedCognitiveLevels) && allowedCognitiveLevels.length > 0
             ? allowedCognitiveLevels
             : ['Remembering', 'Understanding'];
@@ -2046,8 +2089,12 @@ router.post('/check-alignment', async (req, res) => {
         const numericIds = Array.isArray(attachmentIds)
             ? attachmentIds.map(Number).filter(n => Number.isInteger(n) && n > 0)
             : [];
+        const attWhere = { id: numericIds };
+        if (Number.isInteger(Number(pcOfferingId)) && Number(pcOfferingId) > 0) {
+            attWhere.pc_offering_id = Number(pcOfferingId);
+        }
         const atts = numericIds.length > 0
-            ? await db.TosIloAttachment.findAll({ where: { id: numericIds } })
+            ? await db.TosIloAttachment.findAll({ where: attWhere })
             : [];
 
         const evalCtx = {
@@ -2067,20 +2114,22 @@ router.post('/check-alignment', async (req, res) => {
         // --- SINGLE-FILE CHECK MODE ---
         if (fileOnly && atts.length > 0) {
             const att = atts[0];
-            const fHash = contentHash || computeFileHash(att, { ilo, iloDescription, targetPoints });
+            const fHash = contentHash || computeFileHash(att, { ilo, iloDescription, targetPoints, co, topicLines, allowedLevels });
             const fileResult = await evaluateSingleFileWithAi({ ...evalCtx, att });
             const checkedAt = new Date().toISOString();
             const enriched = { ...fileResult, contentHash: fHash, checkedAt };
 
-            await upsertAlignmentResult({
-                pcOfferingId,
-                examPeriod,
-                iloId: iloId || (att.ilo_id || att.iloId),
-                scope: 'file',
-                attachmentId: att.id,
-                contentHash: fHash,
-                result: enriched
-            }).catch(e => console.error('[TOS AI] save file alignment failed:', e.message));
+            if (canPersist) {
+                await upsertAlignmentResult({
+                    pcOfferingId,
+                    examPeriod,
+                    iloId: iloId || (att.ilo_id || att.iloId),
+                    scope: 'file',
+                    attachmentId: att.id,
+                    contentHash: fHash,
+                    result: enriched
+                }).catch(e => console.error('[TOS AI] save file alignment failed:', e.message));
+            }
 
             return res.json(enriched);
         }
@@ -2096,7 +2145,7 @@ router.post('/check-alignment', async (req, res) => {
         }
 
         for (const att of atts) {
-            const fHash = computeFileHash(att, { ilo, iloDescription, targetPoints });
+            const fHash = computeFileHash(att, { ilo, iloDescription, targetPoints, co, topicLines, allowedLevels });
             let fRes = null;
             if (!forceRefresh && pcOfferingId) {
                 const cached = await db.TosAlignmentResult.findOne({
@@ -2105,7 +2154,8 @@ router.post('/check-alignment', async (req, res) => {
                         exam_period: normalizeExamPeriod(examPeriod || 'Midterm'),
                         scope: 'file',
                         attachment_id: att.id
-                    }
+                    },
+                    order: [['updatedAt', 'DESC'], ['id', 'DESC']]
                 });
                 if (cached && cached.content_hash === fHash) {
                     try { fRes = JSON.parse(cached.result_json); } catch { fRes = null; }
@@ -2115,18 +2165,20 @@ router.post('/check-alignment', async (req, res) => {
                 fRes = await evaluateSingleFileWithAi({ ...evalCtx, att });
                 const enrichedFile = { ...fRes, contentHash: fHash, checkedAt: new Date().toISOString() };
                 fRes = enrichedFile;
-                await upsertAlignmentResult({
-                    pcOfferingId,
-                    examPeriod,
-                    iloId: iloId || (att.ilo_id || att.iloId),
-                    scope: 'file',
-                    attachmentId: att.id,
-                    contentHash: fHash,
-                    result: enrichedFile
-                }).catch(e => console.error('[TOS AI] save file alignment failed:', e.message));
+                if (canPersist) {
+                    await upsertAlignmentResult({
+                        pcOfferingId,
+                        examPeriod,
+                        iloId: iloId || (att.ilo_id || att.iloId),
+                        scope: 'file',
+                        attachmentId: att.id,
+                        contentHash: fHash,
+                        result: enrichedFile
+                    }).catch(e => console.error('[TOS AI] save file alignment failed:', e.message));
+                }
             }
             fileResultsById[att.id] = fRes;
-            subResults.push({ label: att.filename, result: fRes });
+            subResults.push({ label: decodeDisplayFilename(att.filename), result: fRes });
         }
 
         if (subResults.length === 0) {
@@ -2212,15 +2264,17 @@ router.post('/check-alignment', async (req, res) => {
             checkedAt: new Date().toISOString()
         };
 
-        await upsertAlignmentResult({
-            pcOfferingId,
-            examPeriod,
-            iloId: iloId || (atts[0]?.ilo_id || atts[0]?.iloId),
-            scope: 'ilo',
-            attachmentId: null,
-            contentHash,
-            result: finalResult
-        }).catch(e => console.error('[TOS AI] save ilo alignment failed:', e.message));
+        if (canPersist) {
+            await upsertAlignmentResult({
+                pcOfferingId,
+                examPeriod,
+                iloId: iloId || (atts[0]?.ilo_id || atts[0]?.iloId),
+                scope: 'ilo',
+                attachmentId: null,
+                contentHash,
+                result: finalResult
+            }).catch(e => console.error('[TOS AI] save ilo alignment failed:', e.message));
+        }
 
         return res.json(finalResult);
     } catch (err) {
@@ -2246,6 +2300,13 @@ router.post('/check-tos-alignment', async (req, res) => {
             ilos = []
         } = req.body || {};
 
+        const normalizedPeriod = normalizeExamPeriod(examPeriod || 'Midterm');
+        const access = await verifyTosAiAccess(req, pcOfferingId, normalizedPeriod, { allowWrite: true });
+        if (!access.ok) return res.status(access.status).json({ error: access.error });
+        const canPersist = access.canPersist;
+        const numericOfferingId = Number(pcOfferingId);
+        const hasOfferingScope = Number.isInteger(numericOfferingId) && numericOfferingId > 0;
+
         const safeIlos = Array.isArray(ilos) ? ilos : [];
         if (safeIlos.length === 0) {
             return res.json({ demoMode: false, overallStatus: 'aligned', summary: 'No ILOs to check.', results: [] });
@@ -2259,27 +2320,30 @@ router.post('/check-tos-alignment', async (req, res) => {
 
         // Include Finals Performance / Output guide & attached brief/rubric files if present
         let outputGuideBlock = '';
-        if (examPeriod === 'Finals' && (assessmentFormat === 'output' || assessmentFormat === 'mixed') && outputSpec && typeof outputSpec === 'object') {
+        if (normalizedPeriod === 'Finals' && (assessmentFormat === 'output' || assessmentFormat === 'mixed') && outputSpec && typeof outputSpec === 'object') {
             const specLines = [];
             if (outputSpec.title) specLines.push(`  Output Title: "${truncateWords(outputSpec.title, 80)}"`);
-            if (outputSpec.instructions) specLines.push(`  Student Instructions: "${truncateWords(outputSpec.instructions, 260)}"`);
+            if (outputSpec.instructions) specLines.push(`  Instructions: "${truncateWords(outputSpec.instructions, 260)}"`);
             const outAttIdSet = new Set([
                 ...(Array.isArray(outputAttachmentIds) ? outputAttachmentIds : []),
                 outputSpec.instructionAttachmentId,
                 outputSpec.rubricAttachmentId
             ].map(Number).filter(n => Number.isInteger(n) && n > 0));
             if (outAttIdSet.size > 0) {
-                const outAtts = await db.TosIloAttachment.findAll({ where: { id: [...outAttIdSet] } });
+                const outWhere = { id: [...outAttIdSet] };
+                if (hasOfferingScope) outWhere.pc_offering_id = numericOfferingId;
+                const outAtts = await db.TosIloAttachment.findAll({ where: outWhere });
                 for (const att of outAtts) {
                     seenAttIds.add(Number(att.id));
-                    const parsed = parseUploadedFile(path.join(uploadDir, att.filepath), att.filename);
+                    const dispName = decodeDisplayFilename(att.filename);
+                    const parsed = parseUploadedFile(path.join(uploadDir, att.filepath), dispName);
                     if (parsed.extractedText) {
-                        specLines.push(`  Attached ${att.role === 'output_rubric' ? 'Rubric' : 'Instructions'} File (${att.filename}): "${truncateWords(parsed.extractedText, 240)}"`);
-                    } else if (parsed.geminiPart && extraGeminiParts.length < 4) {
-                        extraGeminiParts.push({ text: `[Finals Output File: ${att.filename}]` }, parsed.geminiPart);
-                        specLines.push(`  Attached ${att.role === 'output_rubric' ? 'Rubric' : 'Instructions'} File: ${att.filename} (attached visually for inspection)`);
+                        specLines.push(`  Attached ${att.role === 'output_rubric' ? 'Rubric' : 'Instructions'} File (${dispName}): "${truncateWords(parsed.extractedText, 240)}"`);
+                    } else if (parsed.geminiPart && extraGeminiParts.length < 8) {
+                        extraGeminiParts.push({ text: `[Finals Output File: ${dispName}]` }, parsed.geminiPart);
+                        specLines.push(`  Attached ${att.role === 'output_rubric' ? 'Rubric' : 'Instructions'} File: ${dispName} (attached visually for inspection)`);
                     } else {
-                        specLines.push(`  Attached ${att.role === 'output_rubric' ? 'Rubric' : 'Instructions'} File: ${att.filename}`);
+                        specLines.push(`  Attached ${att.role === 'output_rubric' ? 'Rubric' : 'Instructions'} File: ${dispName}`);
                     }
                 }
             }
@@ -2333,17 +2397,20 @@ router.post('/check-tos-alignment', async (req, res) => {
             if (Array.isArray(entry.attachmentIds) && entry.attachmentIds.length > 0) {
                 const numericIds = entry.attachmentIds.map(Number).filter(n => Number.isInteger(n) && n > 0 && !seenAttIds.has(n));
                 if (numericIds.length > 0) {
-                    const atts = await db.TosIloAttachment.findAll({ where: { id: numericIds } });
+                    const attWhere = { id: numericIds };
+                    if (hasOfferingScope) attWhere.pc_offering_id = numericOfferingId;
+                    const atts = await db.TosIloAttachment.findAll({ where: attWhere });
                     for (const att of atts) {
                         seenAttIds.add(Number(att.id));
-                        const parsed = parseUploadedFile(path.join(uploadDir, att.filepath), att.filename);
+                        const dispName = decodeDisplayFilename(att.filename);
+                        const parsed = parseUploadedFile(path.join(uploadDir, att.filepath), dispName);
                         if (parsed.extractedText) {
-                            fileLines.push(`  - File (${att.role || 'assessment'}): ${att.filename} — "${truncateWords(parsed.extractedText, 220)}"`);
-                        } else if (parsed.geminiPart && extraGeminiParts.length < 4) {
-                            extraGeminiParts.push({ text: `[${entry.co} ${entry.ilo} File: ${att.filename}]` }, parsed.geminiPart);
-                            fileLines.push(`  - File (${att.role || 'assessment'}): ${att.filename} (attached visually for inspection)`);
+                            fileLines.push(`  - File (${att.role || 'assessment'}): ${dispName} — "${truncateWords(parsed.extractedText, 220)}"`);
+                        } else if (parsed.geminiPart && extraGeminiParts.length < 8) {
+                            extraGeminiParts.push({ text: `[${entry.co} ${entry.ilo} File: ${dispName}]` }, parsed.geminiPart);
+                            fileLines.push(`  - File (${att.role || 'assessment'}): ${dispName} (attached visually for inspection)`);
                         } else {
-                            fileLines.push(`  - File (${att.role || 'assessment'}): ${att.filename} (attached PDF/document)`);
+                            fileLines.push(`  - File (${att.role || 'assessment'}): ${dispName} (attached PDF/document)`);
                         }
                     }
                 }
@@ -2392,10 +2459,24 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
 
         const persistTosCheckResults = async (finalResults, modelUsed) => {
             if (!pcOfferingId || !Array.isArray(finalResults)) return;
+            if (!canPersist || !hasOfferingScope || modelUsed === 'heuristic-fallback') return;
             for (const r of finalResults) {
                 const matchedEntry = safeIlos.find(e => e.co === r.co && e.ilo === r.ilo);
                 const numericIloId = Number(matchedEntry?.iloId);
                 if (!Number.isInteger(numericIloId) || numericIloId <= 0) continue;
+                // Never overwrite a richer, detailed per-ILO alignment check with a coarse pre-submit summary
+                const existingDetailed = await db.TosAlignmentResult.findOne({
+                    where: {
+                        pc_offering_id: numericOfferingId,
+                        exam_period: normalizedPeriod,
+                        ilo_id: numericIloId,
+                        scope: 'ilo'
+                    },
+                    attributes: ['id', 'content_hash']
+                }).catch(() => null);
+                if (existingDetailed && existingDetailed.content_hash && existingDetailed.content_hash !== 'pre-submit') {
+                    continue;
+                }
                 const flaggedSet = new Set(Array.isArray(r.flaggedCategories) ? r.flaggedCategories : []);
                 const categories = {};
                 const categoryNotes = {};
@@ -2414,7 +2495,7 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
                     : [];
                 await upsertAlignmentResult({
                     pcOfferingId,
-                    examPeriod,
+                    examPeriod: normalizedPeriod,
                     iloId: numericIloId,
                     scope: 'ilo',
                     contentHash: 'pre-submit',
@@ -2450,6 +2531,7 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
 
                 const builderList = (entry.items || []).filter(i => i.source === 'builder');
                 let bIdx = 0;
+                const detNotes = [];
                 for (const b of builderList) {
                     bIdx += 1;
                     const isOutCrit = b.modeBucket === 'output' || b.itemType === 'output_criterion';
@@ -2459,16 +2541,17 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
                         if (inc) {
                             status = 'mismatch';
                             if (!flagged.includes('ilo')) flagged.push('ilo');
-                            note = `${lbl}: ${inc}`;
-                            break;
+                            detNotes.push(`${lbl}: ${inc}`);
                         }
                     }
                     if (entryAllowed.length > 0 && b.cognitiveLevel && !entryAllowed.includes(b.cognitiveLevel)) {
                         status = 'mismatch';
                         if (!flagged.includes('bloom')) flagged.push('bloom');
-                        note = `${lbl} uses ${b.cognitiveLevel}, outside allowed levels (${entryAllowed.join(', ')}).`;
-                        break;
+                        detNotes.push(`${lbl} uses ${b.cognitiveLevel}, outside allowed levels (${entryAllowed.join(', ')}).`);
                     }
+                }
+                if (detNotes.length > 0) {
+                    note = detNotes.slice(0, 2).join(' ');
                 }
                 return { co: coVal, ilo: iloVal, status, flaggedCategories: flagged, note };
             });
@@ -2504,7 +2587,6 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
                 note: r.findings[0]?.message || 'AI check unavailable — verify CO/ILO/topic alignment manually.'
             };
         });
-        await persistTosCheckResults(results, 'heuristic-fallback');
         const anyMismatch = results.some(r => r.status === 'mismatch');
         return res.json({
             demoMode: true,

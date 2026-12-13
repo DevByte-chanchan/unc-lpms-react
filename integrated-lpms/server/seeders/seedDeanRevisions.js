@@ -65,17 +65,29 @@ async function seedBsitCurriculum(term, head) {
 
 async function seedNte(term, head) {
   if (await db.NteRecord.count()) return 'kept';
-  // An assignment in the current term, preferably not the Program Head's own.
+  // An assignment in the current term whose learning plan is not yet approved, preferably not the Program Head's own.
   const assignments = await db.CourseOfferingAssignment.findAll({
     where: { academic_period_id: term.academic_period_id }, order: [['co_assign_id', 'ASC']], raw: true,
   });
-  const a = assignments.find((x) => x.faculty_id && head && Number(x.faculty_id) !== Number(head.faculty_id))
-    || assignments.find((x) => x.faculty_id) || assignments[0];
-  if (!a) return 'no assignment this term';
+  const offeringIds = [...new Set(assignments.map((x) => x.pc_offering_id).filter(Boolean))];
+  const offerings = offeringIds.length
+    ? await db.ProgramCourseOffering.findAll({ where: { pc_offering_id: offeringIds }, raw: true })
+    : [];
+  const offeringById = new Map(offerings.map((o) => [Number(o.pc_offering_id), o]));
+  const unapprovedAssignments = assignments.filter((x) => {
+    const off = offeringById.get(Number(x.pc_offering_id));
+    if (!off) return false;
+    const st = String(off.status || '').toLowerCase();
+    return !off.approved_at && st !== 'approved';
+  });
+  const a = unapprovedAssignments.find((x) => x.faculty_id && head && Number(x.faculty_id) !== Number(head.faculty_id))
+    || unapprovedAssignments.find((x) => x.faculty_id)
+    || unapprovedAssignments[0];
+  if (!a) return 'no unapproved learning plan this term';
   const faculty = a.faculty_id ? await db.Faculty.findByPk(a.faculty_id, { raw: true }) : null;
   const user = a.faculty_id ? await db.User.findOne({ where: { faculty_id: a.faculty_id }, raw: true }) : null;
   const due = await db.TermDueDate.findOne({ where: { academic_period_id: term.academic_period_id, item: 'learning_plan' }, raw: true });
-  const offering = await db.ProgramCourseOffering.findByPk(a.pc_offering_id, { raw: true });
+  const offering = offeringById.get(Number(a.pc_offering_id)) || null;
   const course = offering ? await db.Course.findByPk(offering.course_id, { raw: true }) : null;
   await db.NteRecord.create({
     academic_period_id: term.academic_period_id,

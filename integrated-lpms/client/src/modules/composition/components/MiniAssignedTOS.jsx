@@ -9,14 +9,9 @@ import { fetchCourses as fetchTosCourses } from '../../tos-composition/services/
 import DocumentViewerModal from '../../tos-composition/components/DocumentViewerModal.jsx';
 import { buildTosExportFiles, revokeExportFiles } from '../../tos-composition/utils/exportTos.js';
 import { shortDate } from '../../../shared/table/DataTable.jsx';
-import { isDeadlineOverdue, toManilaDay } from '../../../shared/deadlines.js';
+import { isTosOverdue, toManilaDay } from '../../../shared/deadlines.js';
 
-const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    const d = new Date(dateString);
-    if (isNaN(d.getTime())) return '-';
-    return d.toISOString().split('T')[0];
-};
+const formatDate = (dateString) => toManilaDay(dateString) || '-';
 
 const MiniTosCard = ({ row, onOpen, onExport, exportingId }) => {
     const [expanded, setExpanded] = useState(false);
@@ -74,7 +69,7 @@ const MiniTosCard = ({ row, onOpen, onExport, exportingId }) => {
                                 className={styles.miniActionBtn}
                                 onClick={() => onOpen(row)}
                             >
-                                Update <Edit size={13} />
+                                Revise <Edit size={13} />
                             </button>
                         ) : (
                             <button
@@ -249,7 +244,8 @@ const MiniAssignedTOS = () => {
                     : (c.dateAssigned || c.updatedAt);
         const deadline = c.midtermDeadline || tos?.deadline || null;
         const deadlineDate = toManilaDay(deadline);
-        const isOverdue = isDeadlineOverdue(deadline, status);
+        const overdueAt = c.midtermOverdueAt || tos?.overdueAt || c.midtermExamDate || tos?.examDate;
+        const isOverdue = !locked && isTosOverdue(overdueAt, status.toLowerCase());
         return {
             ...c,
             status,
@@ -293,6 +289,7 @@ const MiniAssignedTOS = () => {
                 examType: 'Midterm',
                 schoolYear: row.schoolYear,
                 semester: row.semester,
+                isPastTerm: isPastYear,
                 role: 'instructor',
             },
         });
@@ -314,7 +311,7 @@ const MiniAssignedTOS = () => {
             {/* Content Body */}
             <div className={styles.blockBody}>
                 {loading ? (
-                    <div className={styles.emptyState}>Loading assigned table of specifications...</div>
+                    <div className={styles.emptyState}>Loading assigned TOS…</div>
                 ) : filteredRows.length > 0 ? (
                     <div className={styles.miniGridContainer}>
                         {filteredRows.map((row) => (
@@ -329,7 +326,7 @@ const MiniAssignedTOS = () => {
                     </div>
                 ) : (
                     <div className={styles.emptyState}>
-                        No {currentTab?.label || selectedStatus} table of specifications found for {selectedYear} - {Number(selectedYear) + 1} ({selectedSem}).
+                        No {(currentTab?.label || selectedStatus).toLowerCase()} TOS found for {selectedYear} - {Number(selectedYear) + 1} ({selectedSem}).
                     </div>
                 )}
             </div>
