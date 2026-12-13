@@ -136,18 +136,14 @@ const UatOnboarding = ({ roleOptions, onComplete, onSkipToLogin }) => {
 
             <footer className={styles.uatFooter}>
               <div className={styles.uatFooterLeft}>
-                <div className={styles.uatSelectionHint}>
-                  {selectedOption ? (
-                    <>
-                      <span className={styles.termDot} aria-hidden="true" />
-                      <span>
-                        Selected role: <strong>{selectedOption.label}</strong>
-                      </span>
-                    </>
-                  ) : (
-                    <span>Select a role tile above to continue</span>
-                  )}
-                </div>
+                {selectedOption && (
+                  <div className={styles.uatSelectionHint}>
+                    <span className={styles.termDot} aria-hidden="true" />
+                    <span>
+                      Selected role: <strong>{selectedOption.label}</strong>
+                    </span>
+                  </div>
+                )}
 
                 {onSkipToLogin && (
                   <div className={styles.uatDirectLoginRow}>
