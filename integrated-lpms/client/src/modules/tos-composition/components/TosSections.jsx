@@ -558,37 +558,9 @@ const TosSections = ({role = 'instructor'}) => {
         });
     }, [attachments, questions]);
 
-    const autoFilterInitRef = useRef(false);
-    useEffect(() => {
-        autoFilterInitRef.current = false;
-    }, [pcOfferingId, fromExamType]);
-
     useEffect(() => {
         if (isReturnedView || isInstructorReturned) setShowComment(true);
     }, [isReturnedView, isInstructorReturned]);
-
-    useEffect(() => {
-        if (autoFilterInitRef.current) return;
-        if (!isInstructorReturned || !initialLoadSettled || !showComment || selectedSection !== 'Assessments' || !selectedIlo) return;
-        const openAll = comments.filter(c => !c.resolved);
-        if (openAll.length === 0) return;
-        autoFilterInitRef.current = true;
-        const outputIloKeys = new Set(outputIlosForValidation.map(i => `${i.co}|${i.id}`));
-        const currentCount = selectedIlo.isOutputPage
-            ? openAll.filter(c => {
-                const outSec = c.scope?.outputSection || (
-                    c.scope?.cognitiveLevel === 'Output Instructions'
-                        ? 'instructions'
-                        : (c.scope?.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
-                );
-                if (outSec) return true;
-                return Boolean(c.scope?.co && c.scope?.ilo && outputIloKeys.has(`${c.scope.co}|${c.scope.ilo}`));
-            }).length
-            : openAll.filter(c => c.scope?.co === selectedIlo.co && c.scope?.ilo === selectedIlo.ilo).length;
-        if (currentCount === 0) {
-            setCommentIloFilter('all');
-        }
-    }, [isInstructorReturned, initialLoadSettled, showComment, selectedSection, selectedIlo, comments, outputIlosForValidation]);
 
     const clearFieldError = (key) => {
         setErrorFields(prev => { const n = { ...prev }; delete n[key]; return n; });
@@ -1707,6 +1679,34 @@ const TosSections = ({role = 'instructor'}) => {
             }
         });
     });
+
+    const autoFilterInitRef = useRef(false);
+    useEffect(() => {
+        autoFilterInitRef.current = false;
+    }, [pcOfferingId, fromExamType]);
+
+    useEffect(() => {
+        if (autoFilterInitRef.current) return;
+        if (!isInstructorReturned || !initialLoadSettled || !showComment || selectedSection !== 'Assessments' || !selectedIlo) return;
+        const openAll = comments.filter(c => !c.resolved);
+        if (openAll.length === 0) return;
+        autoFilterInitRef.current = true;
+        const outputIloKeys = new Set(outputIlosForValidation.map(i => `${i.co}|${i.id}`));
+        const currentCount = selectedIlo.isOutputPage
+            ? openAll.filter(c => {
+                const outSec = c.scope?.outputSection || (
+                    c.scope?.cognitiveLevel === 'Output Instructions'
+                        ? 'instructions'
+                        : (c.scope?.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+                );
+                if (outSec) return true;
+                return Boolean(c.scope?.co && c.scope?.ilo && outputIloKeys.has(`${c.scope.co}|${c.scope.ilo}`));
+            }).length
+            : openAll.filter(c => c.scope?.co === selectedIlo.co && c.scope?.ilo === selectedIlo.ilo).length;
+        if (currentCount === 0) {
+            setCommentIloFilter('all');
+        }
+    }, [isInstructorReturned, initialLoadSettled, showComment, selectedSection, selectedIlo, comments, outputIlosForValidation]);
     const outputValidation = outputIlosForValidation.length > 0
         ? validateOutputAssessment({
             outputSpec,
