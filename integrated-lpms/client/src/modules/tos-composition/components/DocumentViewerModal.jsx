@@ -24,6 +24,11 @@
  *   loading      open at once while the document is still being made: the frame with a page-shaped
  *                skeleton (file may be null; file.title / kind are used when given). Only Close works.
  *   progressBar  the Download buttons show the shimmer progress bar while exporting, not a spinning icon.
+ *   lpToolbar    the header is the learning plan viewer's own (submissions ViewerHeader: the same zoom, page,
+ *                Print, filled Download PDF, fullscreen and close), and Download PDF / Print use the server's real
+ *                PDF: file.exportPdf(doc) → { bytes, fileName } when given (VPAA Approved TOS), else the page sent to
+ *                POST /api/export/pdf. If the server cannot make it, the same bar as the learning plan offers Try
+ *                again or the picture copy. Used by the VPAA Approved TOS page only.
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
@@ -33,8 +38,9 @@ import {
 } from 'react-feather';
 import styles from '../styles/DocumentViewerModal.module.sass';
 import useDialogFocus from '../utils/useDialogFocus.js';
-import { PAGE_W, downloadDocumentPdf } from '../utils/pdfExport.js';
+import { PAGE_W, downloadDocumentPdf, renderDocumentToPdf, appendPdfs, saveBytes } from '../utils/pdfExport.js';
 import { Bone, Loading, ShimmerProgressBar } from '../../submissions/components/LoadingSkeleton.jsx';
+import ViewerHeader, { PdfFailedBar } from '../../submissions/components/ViewerHeader.jsx';
 
 const PAGE_H = 816; // 216 mm at 96 dpi
 
@@ -65,7 +71,7 @@ const SheetSkeleton = ({ zoom }) => (
   </div>
 );
 
-const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, progressBar = true }) => {
+const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, progressBar = true, lpToolbar = false }) => {
   const docs = React.useMemo(() => docsOf(file), [file]);
   const [tab, setTab] = React.useState(0);
   const [zoom, setZoom] = React.useState(0.65);
@@ -77,6 +83,9 @@ const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, 
   const [exporting, setExporting] = React.useState(null); // null | 'one' | 'all'
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [error, setError] = React.useState('');
+  // lpToolbar: the server PDF failed for 'print' or 'download' (the learning plan's Try again / picture copy bar).
+  const [pdfFailed, setPdfFailed] = React.useState(null);
+  const [pdfFailCode, setPdfFailCode] = React.useState('');
   const paneRef = React.useRef(null);
   const iframeRef = React.useRef(null);
   const dialogRef = React.useRef(null);
@@ -215,6 +224,67 @@ const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, 
     }
   };
 
+  // ── lpToolbar: the server's real PDF, as in the learning plan viewer ──
+  const serverPdf = async () => {
+    const d = active;
+    if (typeof file.exportPdf === 'function') {
+      const made = await file.exportPdf(d);
+      return { bytes: await appendPdfs(made.bytes, d.appendix_pdfs), fileName: made.fileName || d.file_name || 'document.pdf' };
+    }
+    const html = d.html || await (await fetch(d.file_url)).text();
+    const { renderPdfOnServer } = await import('../../submissions/utils/serverPdf.js');
+    return { bytes: await appendPdfs(await renderPdfOnServer(html), d.appendix_pdfs), fileName: d.file_name || 'document.pdf' };
+  };
+  const serverDownload = async () => {
+    if (exporting) return;
+    setPdfFailed(null);
+    setExporting('one');
+    try {
+      const { bytes, fileName } = await serverPdf();
+      saveBytes(bytes, fileName);
+    } catch (err) {
+      console.warn('Server PDF failed:', (err && err.message) || err);
+      setPdfFailCode((err && err.code) || '');
+      setPdfFailed('download');
+    } finally {
+      setExporting(null);
+    }
+  };
+  const serverPrint = async () => {
+    if (exporting) return;
+    setPdfFailed(null);
+    setExporting('print');
+    try {
+      const { bytes } = await serverPdf();
+      const { printPdf } = await import('../../submissions/utils/printPdf.js');
+      await printPdf(bytes);
+    } catch (err) {
+      console.warn('Server PDF failed:', (err && err.message) || err);
+      setPdfFailCode((err && err.code) || '');
+      setPdfFailed('print');
+    } finally {
+      setExporting(null);
+    }
+  };
+  // The picture copy (page pictures made in the browser): only when the user picks it after the server failed.
+  const pictureCopy = async () => {
+    if (exporting) return;
+    setPdfFailed(null);
+    setExporting('one');
+    try {
+      if (active.file_url) {
+        const { bytes } = await renderDocumentToPdf(active.file_url);
+        saveBytes(await appendPdfs(bytes, active.appendix_pdfs), active.file_name || 'document.pdf');
+      } else {
+        await downloadDocumentPdf(active);
+      }
+    } catch (err) {
+      setError('The picture copy could not be made: ' + ((err && err.message) || 'unknown error') + ' You can still print the document.');
+    } finally {
+      setExporting(null);
+    }
+  };
+
   if (loading) {
     const pendingTitle = (file && file.title) || '';
     return createPortal(
@@ -274,6 +344,47 @@ const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, 
         className={styles.modal + ' ' + (isFullscreen ? styles.fullscreen : styles.windowed)}
         style={{ zIndex: 101 + layer }}
       >
+        {lpToolbar ? (
+          <>
+            <ViewerHeader
+              kind={file.kicker || kind}
+              title={title}
+              details={[detailLine, dateLine]}
+              zoom={zoom} onZoomIn={zoomIn} onZoomOut={zoomOut}
+              fitMode={fitMode} onToggleFit={() => setFitMode((f) => (f === 'width' ? 'page' : 'width'))}
+              pageCount={pageCount} currentPage={currentPage}
+              onPrevPage={() => goToPage(currentPage - 1)} onNextPage={() => goToPage(currentPage + 1)}
+              onPrint={serverPrint} onDownload={serverDownload} exporting={!!exporting}
+              isFullscreen={isFullscreen} onToggleFullscreen={() => setIsFullscreen((f) => !f)} onClose={onClose}
+            >
+              {docs.length > 1 && (
+                <div className={styles.pillToggle} role="tablist" aria-label="Documents">
+                  {docs.map((d, i) => (
+                    <button
+                      key={d.label + i}
+                      type="button"
+                      role="tab"
+                      aria-selected={i === tab}
+                      className={styles.pillOption + (i === tab ? ' ' + styles.pillActive : '')}
+                      onClick={() => setTab(i)}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </ViewerHeader>
+            {pdfFailed && (
+              <PdfFailedBar
+                mode={pdfFailed}
+                code={pdfFailCode}
+                exporting={!!exporting}
+                onRetry={pdfFailed === 'print' ? serverPrint : serverDownload}
+                onFallback={pdfFailed === 'print' ? () => { setPdfFailed(null); handlePrint(); } : pictureCopy}
+              />
+            )}
+          </>
+        ) : (
         <div className={styles.header}>
           <div className={styles.titleBlock}>
             <div className={styles.kicker}>{file.kicker || kind || 'Document'}</div>
@@ -358,6 +469,7 @@ const DocumentViewerModal = ({ file, kind, onClose, layer = 0, loading = false, 
             <button type="button" className={styles.iconBtn} onClick={onClose} title="Close" aria-label="Close"><X size={16} strokeWidth={2.5} /></button>
           </div>
         </div>
+        )}
 
         {appendixCount > 0 && (
           <div className={styles.note} role="note">

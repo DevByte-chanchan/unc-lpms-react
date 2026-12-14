@@ -3,6 +3,7 @@ import PeriodSelector from '../../../shared/PeriodSelector.jsx';
 import { useTermFilter } from '../../../shared/period.jsx';
 import { offeringPath } from '../utils/offeringKey.js'
 import { Loading, CardGridSkeleton, SkeletonRows, ShimmerProgressBar } from './LoadingSkeleton.jsx';
+import useBusyIds from '../../../shared/useBusyIds.js';
 import Select from './Select.jsx';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import styles from '../styles/CoursesTable.module.sass';
@@ -136,7 +137,8 @@ const CoursesTable = () => {
 
     // ── Row Export (same output as the Export inside the Learning Plan page) ──
     const [exportFile, setExportFile] = useState(null);
-    const [exporting, setExporting] = useState(false);
+    // Per row: only the plan whose Export was pressed shows its progress.
+    const exports = useBusyIds();
     const closeExportModal = () => {
         if (exportFile) URL.revokeObjectURL(exportFile.file_url);
         setExportFile(null);
@@ -158,9 +160,8 @@ const CoursesTable = () => {
         }
     };
 
-    const handleExport = async (row) => {
+    const handleExport = (row) => exports.run(getOfferingID(row), async () => {
         try {
-            setExporting(true);
             const logoUrl = new URL(unclogo, window.location.origin).href;
             const file = await buildSyllabusExportFile({
                 pcId: getOfferingID(row),
@@ -169,18 +170,17 @@ const CoursesTable = () => {
                 workflow: null,
                 logoUrl,
             });
-            setExportFile({
+            if (!exports.alive()) { URL.revokeObjectURL(file.file_url); return; }
+            setExportFile(prev => { if (prev) URL.revokeObjectURL(prev.file_url); return {
                 ...file,
                 course_name: file.course_name || getName(row),
                 submission_date: file.submission_date || row.date_submitted || null,
-            });
+            }; });
         } catch (err) {
             console.warn('Export failed:', err);
-            alertDialog(`The learning plan could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' });
-        } finally {
-            setExporting(false);
+            if (exports.alive()) alertDialog(`The learning plan ${getCode(row)} could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' });
         }
-    };
+    });
 
     const openPopup = (row) => {
         const submittedAt = latestSubmissionAt(row);
@@ -283,11 +283,12 @@ const CoursesTable = () => {
                                     type="button"
                                     className={styles.gridExportBtn}
                                     title="Export Learning Plan"
-                                    disabled={exporting}
-                                    onClick={() => !exporting && handleExport(row)}
+                                    disabled={exports.isBusy(getOfferingID(row))}
+                                    aria-busy={exports.isBusy(getOfferingID(row)) || undefined}
+                                    onClick={() => handleExport(row)}
                                 >
-                                    Export
-                                    {exporting ? <ShimmerProgressBar inline width={24} label="Exporting the learning plan" /> : <Download size={14} />}
+                                    {exports.isBusy(getOfferingID(row)) ? 'Exporting…' : 'Export'}
+                                    {exports.isBusy(getOfferingID(row)) ? <ShimmerProgressBar inline width={24} label={`Exporting ${getCode(row)}`} /> : <Download size={14} />}
                                 </button>
                             )}
                             {isApproved && (
@@ -470,10 +471,11 @@ const CoursesTable = () => {
                                         </Link>
 
                                         {(selectedStatus === 'APPROVED' || canExportRow(row)) &&
-                                            <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={exporting}
-                                                onClick={() => !exporting && handleExport(row)}
+                                            <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={exports.isBusy(getOfferingID(row))}
+                                                aria-busy={exports.isBusy(getOfferingID(row)) || undefined}
+                                                onClick={() => handleExport(row)}
                                             >
-                                                {exporting ? <ShimmerProgressBar inline width={28} label="Exporting the learning plan" /> : <Download size={14} aria-hidden="true" />} {exporting ? 'Exporting…' : 'Export'}
+                                                {exports.isBusy(getOfferingID(row)) ? <ShimmerProgressBar inline width={28} label={`Exporting ${getCode(row)}`} /> : <Download size={14} aria-hidden="true" />} {exports.isBusy(getOfferingID(row)) ? 'Exporting…' : 'Export'}
                                             </button>
                                         }
 

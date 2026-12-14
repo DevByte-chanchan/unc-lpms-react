@@ -1405,7 +1405,7 @@ const AcademicTerms = () => {
                           <div>{checks.map((l) => <div key={l}>{l}</div>)}</div>
                         </div>
                       )}
-                      <SchoolCalendarLink schoolYear={currentTerm.school_year} />
+                      <SchoolCalendarLink schoolYear={currentTerm.school_year} onEdit={termDatesPending(currentTerm) ? undefined : startEdit} />
                     </div>
 
                     <div className={tc.backBottom} style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '10px 20px 14px' }}>

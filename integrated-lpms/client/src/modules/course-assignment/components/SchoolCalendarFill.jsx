@@ -73,6 +73,92 @@ function fileProblem(file) {
 
 const isPdf = (cal, file) => (file ? /\.pdf$/i.test(file.name) || file.type === 'application/pdf' : cal && cal.mime === 'application/pdf');
 
+export const MISSING_FILE_MESSAGE = 'The calendar file is missing. Please upload it again.';
+
+/**
+ * A kept calendar's file as a blob: URL, fetched with the sign-in token (an <img>
+ * pointed at the API can't send it). → { status: 'loading' | 'ready' | 'missing' | 'error', url, error }.
+ * `reloadKey` fetches again (after a new upload).
+ */
+function useCalendarFile(cal, reloadKey = 0) {
+  const id = cal ? cal.id ?? cal.school_calendar_id : null;
+  const [state, setState] = React.useState({ status: 'loading', url: null, error: null });
+  React.useEffect(() => {
+    if (id == null) { setState({ status: 'missing', url: null, error: null }); return undefined; }
+    const ctl = new AbortController();
+    let url = null;
+    setState({ status: 'loading', url: null, error: null });
+    SchoolCalendarsAPI.fetchFile(cal, { signal: ctl.signal })
+      .then((blob) => {
+        if (ctl.signal.aborted) return;
+        url = URL.createObjectURL(blob);
+        setState({ status: 'ready', url, error: null });
+      })
+      .catch((err) => {
+        if (ctl.signal.aborted) return;
+        setState(err && err.status === 404
+          ? { status: 'missing', url: null, error: null }
+          : { status: 'error', url: null, error: (err && err.message) || "Couldn't load the calendar." });
+      });
+    return () => { ctl.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [id, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  return state;
+}
+
+/** A skeleton the size of a calendar page, while its file loads. */
+const CalendarSkeleton = () => (
+  <Loading label="Loading the school calendar"><Bone h={420} style={{ borderRadius: 10 }} /></Loading>
+);
+
+/** The file is gone (or couldn't load): say so, with a way to upload it again. */
+function CalendarUnavailable({ message, schoolYear, onUploaded, onEdit }) {
+  const inputRef = React.useRef(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState(null);
+  const onFile = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const problem = fileProblem(file);
+    if (problem) { setError(problem); return; }
+    setError(null);
+    setBusy(true);
+    try {
+      const data = await SchoolCalendarsAPI.upload(file, { school_year: schoolYear });
+      if (onUploaded) onUploaded(data);
+    } catch (err) {
+      setError(err.message || "Couldn't upload the calendar.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const btn = {
+    height: 34, padding: '0 14px', borderRadius: 10, font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+    display: 'inline-flex', alignItems: 'center', gap: 6,
+  };
+  return (
+    <div role="alert" style={{ margin: 'auto', maxWidth: 440, textAlign: 'center', padding: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+      <AlertTriangle size={26} color={AMBER_TEXT} aria-hidden="true" />
+      <div style={{ fontSize: 14.5, fontWeight: 600, color: SLATE_900 }}>{message}</div>
+      <input ref={inputRef} type="file" accept={ACCEPT} onChange={onFile} style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+        <button type="button" disabled={busy} onClick={() => { setError(null); if (inputRef.current) inputRef.current.click(); }}
+          aria-busy={busy} style={{ ...btn, border: 'none', background: ACCENT, color: '#FFFFFF', opacity: busy ? 0.7 : 1 }}>
+          {busy ? <ShimmerProgressBar inline width={28} label="Uploading the school calendar" /> : <Upload size={14} aria-hidden="true" />}
+          {busy ? 'Uploading…' : 'Upload it again'}
+        </button>
+        {onEdit && (
+          <button type="button" onClick={onEdit} disabled={busy}
+            style={{ ...btn, border: '1px solid ' + SLATE_200, background: '#FFFFFF', color: SLATE_900 }}>
+            Edit term
+          </button>
+        )}
+      </div>
+      {error && <div style={{ fontSize: 12.5, color: '#B91C1C' }}>{error}</div>}
+    </div>
+  );
+}
+
 // ───────────────────────────── the button ─────────────────────────────
 
 export default function SchoolCalendarFill({ schoolYear, semester, purpose = 'create', disabled, onApply, autoScanKey = null }) {
@@ -119,7 +205,7 @@ export default function SchoolCalendarFill({ schoolYear, semester, purpose = 'cr
     if (data.message) { setError(data.message); return; }
     const preview = file
       ? { kind: isPdf(null, file) ? 'pdf' : 'image', url: URL.createObjectURL(file), local: true }
-      : { kind: isPdf(data) ? 'pdf' : 'image', url: SchoolCalendarsAPI.fileUrl(data), local: false };
+      : { kind: isPdf(data) ? 'pdf' : 'image', cal: data, local: false };
     setReview({ data, preview });
   };
 
@@ -262,7 +348,28 @@ function PdfPage({ url, onReady }) {
  * semester's block.
  */
 function CalendarPreview({ preview, bbox, label }) {
+  if (preview.url) return <CalendarPane preview={preview} bbox={bbox} label={label} />;
+  return <KeptCalendarPreview preview={preview} bbox={bbox} label={label} />;
+}
+
+/** A kept calendar (not the file just picked): fetched with the token first. */
+function KeptCalendarPreview({ preview, bbox, label }) {
+  const file = useCalendarFile(preview.cal);
+  if (file.status === 'loading') return <CalendarSkeleton />;
+  if (file.status !== 'ready') {
+    return (
+      <div role="alert" style={{ padding: 24, fontSize: 13, color: AMBER_TEXT, background: AMBER_BG, border: '1px solid ' + AMBER_BORDER, borderRadius: 10 }}>
+        {file.status === 'missing' ? MISSING_FILE_MESSAGE : file.error}
+      </div>
+    );
+  }
+  return <CalendarPane preview={{ ...preview, url: file.url }} bbox={bbox} label={label} />;
+}
+
+function CalendarPane({ preview, bbox, label }) {
   const paneRef = React.useRef(null);
+  const [imgState, setImgState] = React.useState('loading'); // loading | ready | failed
+  React.useEffect(() => { setImgState('loading'); }, [preview.url]);
   const [zoom, setZoom] = React.useState(1);
   // The pane keeps its fitted height while zoomed, so zooming in scrolls inside the
   // pane instead of making the picture (and the whole dialog) twice as tall.
@@ -350,7 +457,15 @@ function CalendarPreview({ preview, bbox, label }) {
         <div style={{ position: 'relative', width: zoom * 100 + '%', margin: zoom === 1 ? '0 auto' : 0, userSelect: 'none' }}>
           {preview.kind === 'pdf'
             ? <PdfPage url={preview.url} />
-            : <img src={preview.url} alt={label} draggable={false} style={{ display: 'block', width: '100%', height: 'auto' }} />}
+            : (
+              <>
+                {imgState === 'loading' && <CalendarSkeleton />}
+                {imgState === 'failed' && <div style={{ padding: 24, fontSize: 13, color: SLATE_500 }}>The picture can&apos;t be shown here.</div>}
+                <img src={preview.url} alt={label} draggable={false}
+                  onLoad={() => setImgState('ready')} onError={() => setImgState('failed')}
+                  style={{ display: imgState === 'ready' ? 'block' : 'none', width: '100%', height: 'auto' }} />
+              </>
+            )}
           {bbox && (
             <div aria-hidden="true" style={{
               position: 'absolute', left: bbox.x * 100 + '%', top: bbox.y * 100 + '%', width: bbox.w * 100 + '%', height: bbox.h * 100 + '%',
@@ -547,15 +662,39 @@ export function SchoolCalendarReview({ open, data, preview, onCancel, onUse }) {
 
 // ───────────────────────────── term card link ─────────────────────────────
 
-/** A picture calendar in a dialog: fitted, click to zoom. */
-function ImageViewer({ cal, onClose }) {
+/**
+ * The kept calendar in a dialog. The file is fetched with the sign-in token first
+ * (skeleton meanwhile); a picture is shown fitted (click to zoom), a PDF in the PDF
+ * viewer. A lost file says so, with "Upload it again" (and "Edit term" if given).
+ */
+function CalendarViewer({ cal, onClose, onEdit, onReplaced }) {
   const boxRef = React.useRef(null);
-  useDialogFocus(boxRef, true);
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const file = useCalendarFile(cal, reloadKey);
+  const pdf = cal.mime === 'application/pdf';
+  const showDialog = !(pdf && file.status === 'ready');
+  useDialogFocus(boxRef, showDialog);
   React.useEffect(() => {
+    if (!showDialog) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, showDialog]);
+  const uploaded = (data) => {
+    if (onReplaced) onReplaced(data);
+    setReloadKey((k) => k + 1);
+  };
+
+  if (!showDialog) {
+    return (
+      <PDFViewerModal
+        file={{ file_name: cal.original_name, file_url: file.url }}
+        eyebrow={'School calendar · ' + (cal.school_year || '')}
+        onClose={onClose}
+      />
+    );
+  }
+  const label = 'school calendar ' + (cal.school_year || '');
   return (
     <DialogShell open onBackdropClick={onClose} ariaLabel={'School calendar ' + (cal.school_year || '')}
       panelStyle={{ width: 1100, maxWidth: '96vw', height: '86vh', background: '#FFFFFF', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,0.15)' }}>
@@ -570,16 +709,30 @@ function ImageViewer({ cal, onClose }) {
             <X size={18} />
           </button>
         </div>
-        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 14 }}>
-          <CalendarPreview preview={{ kind: 'image', url: SchoolCalendarsAPI.fileUrl(cal) }} bbox={null} label={'school calendar ' + (cal.school_year || '')} />
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 14, overflow: 'auto' }}>
+          {file.status === 'loading' && <CalendarSkeleton />}
+          {(file.status === 'missing' || file.status === 'error') && (
+            <CalendarUnavailable
+              message={file.status === 'missing' ? MISSING_FILE_MESSAGE : file.error}
+              schoolYear={cal.school_year}
+              onUploaded={uploaded}
+              onEdit={onEdit ? () => { onClose(); onEdit(); } : null}
+            />
+          )}
+          {file.status === 'ready' && (
+            <CalendarPane preview={{ kind: 'image', url: file.url }} bbox={null} label={label} />
+          )}
         </div>
       </div>
     </DialogShell>
   );
 }
 
-/** "View school calendar" — shown only when a calendar is kept for the school year. */
-export function SchoolCalendarLink({ schoolYear }) {
+/**
+ * "View school calendar" — shown only when a calendar is kept for the school year.
+ * `onEdit` (optional) opens the term's edit form, offered when the file is missing.
+ */
+export function SchoolCalendarLink({ schoolYear, onEdit }) {
   const [cal, setCal] = React.useState(null);
   const [open, setOpen] = React.useState(false);
   React.useEffect(() => {
@@ -592,21 +745,21 @@ export function SchoolCalendarLink({ schoolYear }) {
     return () => { off = true; };
   }, [schoolYear]);
   if (!cal) return null;
-  const pdf = cal.mime === 'application/pdf';
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}
         style={{ marginTop: 6, padding: 0, border: 'none', background: 'transparent', font: 'inherit', fontSize: 13, fontWeight: 600, color: SLATE_900, textDecoration: 'underline', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
         <FileText size={13} aria-hidden="true" /> View school calendar
       </button>
-      {open && pdf && (
-        <PDFViewerModal
-          file={{ file_name: cal.original_name, file_url: SchoolCalendarsAPI.fileUrl(cal) }}
-          eyebrow={'School calendar · ' + (cal.school_year || '')}
+      {open && (
+        <CalendarViewer
+          key={cal.id ?? cal.school_calendar_id}
+          cal={cal}
           onClose={() => setOpen(false)}
+          onEdit={onEdit}
+          onReplaced={(data) => { if (data && (data.id ?? data.school_calendar_id)) setCal(data); }}
         />
       )}
-      {open && !pdf && <ImageViewer cal={cal} onClose={() => setOpen(false)} />}
     </>
   );
 }

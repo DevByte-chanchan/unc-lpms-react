@@ -7,6 +7,7 @@ import { fetchJson, apiErrorMessage } from '../utils/api.js'
 import { alertDialog } from '../utils/appDialog.jsx'
 import { toast } from '../utils/toast.jsx'
 import { sortMissing } from '../utils/missingSubmissions.js'
+import useBusyIds from '../../../shared/useBusyIds.js'
 
 // The learning plans that are still waiting on their instructor, as the "Not submitted" tab of the Learning Plan
 // Approval page: who, since when, against the system-computed term due date (1 week before start of classes), and
@@ -16,7 +17,8 @@ const NotSubmittedPanel = ({ active, schoolYear, semester, query = '', onCount, 
   const [data, setData] = React.useState(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
-  const [busyId, setBusyId] = React.useState(null)
+  // Per row: pausing or reminding one plan does not lock the others.
+  const rowBusy = useBusyIds()
 
   const load = React.useCallback(async () => {
     setError('')
@@ -39,8 +41,8 @@ const NotSubmittedPanel = ({ active, schoolYear, semester, query = '', onCount, 
 
   React.useEffect(() => { if (!loading && !error) onCount?.(visible.length) }, [loading, error, visible.length, onCount])
 
-  const pause = async (row) => {
-    setBusyId(row.offeringId); setError('')
+  const pause = (row) => rowBusy.run(row.offeringId, async () => {
+    setError('')
     try {
       await fetchJson(`/api/missing-submissions/${row.offeringId}/pause`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paused: !row.remindersPaused })
@@ -49,14 +51,11 @@ const NotSubmittedPanel = ({ active, schoolYear, semester, query = '', onCount, 
       toast(row.remindersPaused ? `Reminders resumed for ${row.courseCode || 'the course'}.` : `Reminders paused for ${row.courseCode || 'the course'}.`)
     } catch (err) {
       alertDialog(apiErrorMessage(err, 'The reminders could not be changed.'), { title: 'Not changed' })
-    } finally {
-      setBusyId(null)
     }
-  }
+  })
 
   // The Program Head reminds one instructor now (once a day per plan; the server refuses a second one).
-  const remindNow = async (row) => {
-    setBusyId(row.offeringId)
+  const remindNow = (row) => rowBusy.run(row.offeringId, async () => {
     try {
       await fetchJson(`/api/missing-submissions/${row.offeringId}/remind`, { method: 'POST' })
       await load()
@@ -65,10 +64,8 @@ const NotSubmittedPanel = ({ active, schoolYear, semester, query = '', onCount, 
       // 409: someone (or the system) reminded this plan today already; reload so the row shows "Reminded".
       if (err?.status === 409) load()
       alertDialog(apiErrorMessage(err, 'The reminder was not sent.'), { title: 'Not sent' })
-    } finally {
-      setBusyId(null)
     }
-  }
+  })
 
   const empty = !loading && !error && visible.length === 0
 
@@ -85,7 +82,7 @@ const NotSubmittedPanel = ({ active, schoolYear, semester, query = '', onCount, 
           hint={rows.length === 0 ? 'Plans that are not submitted, or were returned and not resubmitted, appear here until the instructor submits them.' : 'Change the school year, the semester or the search.'}
         />
       ) : !error && (
-        <MissingSubmissionsTable rows={visible} onPause={readOnly ? null : pause} onRemind={readOnly ? null : remindNow} busyId={busyId} today={data?.today} />
+        <MissingSubmissionsTable rows={visible} onPause={readOnly ? null : pause} onRemind={readOnly ? null : remindNow} isBusy={rowBusy.isBusy} today={data?.today} />
       )}
     </div>
   )

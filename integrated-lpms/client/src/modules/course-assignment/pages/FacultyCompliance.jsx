@@ -17,6 +17,7 @@ import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import dt, { shortDate, TwoLine, RowButton, TableToolbar, SearchBox, EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 import tableStyles from '../styles/CoursesTable.module.sass';
 import { Bone, SkeletonRows, ShimmerProgressBar } from '../components/LoadingSkeleton.jsx';
+import useBusyIds from '../../../shared/useBusyIds.js';
 
 const SLATE900 = '#0F172A';
 const SLATE700 = '#334155';
@@ -66,7 +67,8 @@ const ItemCell = ({ cell, itemKey, canIssue, onIssue, busy }) => {
           <Check size={13} aria-hidden="true" color="#047857" /> NTE issued {fmt(cell.nte.issued_at)}
         </span>
       ) : (cell.overdue && canIssue && (
-        <RowButton icon={<Send size={14} aria-hidden="true" />} onClick={onIssue} disabled={busy}>Issue NTE</RowButton>
+        <RowButton icon={busy ? <ShimmerProgressBar inline width={20} label="Issuing the Notice to Explain and emailing it" /> : <Send size={14} aria-hidden="true" />}
+          onClick={onIssue} disabled={busy} aria-busy={busy || undefined}>{busy ? 'Issuing…' : 'Issue NTE'}</RowButton>
       ))}
     </div>
   );
@@ -82,7 +84,9 @@ const FacultyCompliance = () => {
   const [filter, setFilter] = React.useState('all');
   const [query, setQuery] = React.useState('');
   const [ask, setAsk] = React.useState(null);      // { faculty, course, item }
-  const [busy, setBusy] = React.useState(false);
+  // Per item (course + item): only the NTE being issued shows its progress; the others can be issued meanwhile.
+  const issuing = useBusyIds();
+  const nteKey = (course, item) => course.pc_offering_id + '|' + item.key;
   const [notice, setNotice] = React.useState(null);
   const fit = useTableFit();
   // Which (term, program, department) the table shows. Only for the skeleton: a new term or filter shows skeleton
@@ -125,19 +129,22 @@ const FacultyCompliance = () => {
     const a = ask;
     setAsk(null);
     if (!a) return;
-    setBusy(true); setNotice(null);
+    await issuing.run(nteKey(a.course, a.item), () => issueOne(a));
+  };
+  const issueOne = async (a) => {
+    setNotice(null);
     try {
       const r = await ComplianceAPI.issueNte({ period_id: periodId, pc_offering_id: a.course.pc_offering_id, item: a.item.key });
+      if (!issuing.alive()) return;
       const mailed = r.mail && ['sent', 'captured'].includes(r.mail.status);
       setNotice({ tone: mailed ? 'ok' : 'warn', text: mailed
         ? `Notice to Explain sent to ${a.faculty.name} for ${a.course.course_no}.`
         : `Notice to Explain recorded for ${a.faculty.name}; the email was not sent (${(r.mail && (r.mail.reason || r.mail.status)) || 'no email address'}).` });
       load();
     } catch (err) {
+      if (!issuing.alive()) return;
       setNotice({ tone: 'error', text: err.message || 'The NTE was not issued.' });
       load();
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -185,12 +192,6 @@ const FacultyCompliance = () => {
           {notice.text}
         </div>
       )}
-      {busy && (
-        <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: SLATE700 }}>
-          Issuing the Notice to Explain
-          <ShimmerProgressBar width={160} label="Issuing the Notice to Explain and emailing it" />
-        </div>
-      )}
       {error && <div role="alert" style={{ color: RED, fontSize: 14 }}>{error}</div>}
       {!tableLoading && data && !data.tos_readable && (
         <div role="note" style={{ fontSize: 13, color: '#92400E', marginBottom: 8 }}>The TOS data could not be read, so the TOS columns show —.</div>
@@ -224,8 +225,8 @@ const FacultyCompliance = () => {
                   <td className={dt.cMain} style={{ paddingLeft: 16 }}><TwoLine primary={c.course_no} secondary={c.course_title} /></td>
                   {ITEMS.map((i) => (
                     <td key={i.key} style={{ verticalAlign: 'top' }}>
-                      <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte} busy={busy}
-                        onIssue={() => setAsk({ faculty: f, course: c, item: i })} />
+                      <ItemCell cell={c.items[i.key]} itemKey={i.key} canIssue={data.can_issue_nte} busy={issuing.isBusy(nteKey(c, i))}
+                        onIssue={() => { if (!issuing.isBusy(nteKey(c, i))) setAsk({ faculty: f, course: c, item: i }); }} />
                     </td>
                   ))}
                 </tr>

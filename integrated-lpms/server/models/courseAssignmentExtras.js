@@ -25,6 +25,8 @@ module.exports = (sequelize, DataTypes) => {
     target_type: { type: DataTypes.STRING(24), allowNull: true },
     target_id: { type: DataTypes.STRING(64), allowNull: true },
     target_program_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+    // The department it is about (migration 031); NULL = none ("Other").
+    dept_id: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     is_read: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     read_at: { type: DataTypes.DATE, allowNull: true },
     emailed_at: { type: DataTypes.DATE, allowNull: true },
@@ -311,6 +313,18 @@ module.exports = (sequelize, DataTypes) => {
     },
   });
 
+  // 36b. school_calendar_chunks — the calendar file's bytes, kept in the database (the
+  // host's disk is wiped on every redeploy). Split into small parts so each row stays
+  // well under TiDB's entry-size limit.
+  const SchoolCalendarChunk = sequelize.define('SchoolCalendarChunk', {
+    school_calendar_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true },
+    chunk_index: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true },
+    data: { type: DataTypes.BLOB('medium'), allowNull: false },
+  }, {
+    tableName: 'school_calendar_chunks',
+    timestamps: false,
+  });
+
   // 37. term_carryovers — the carry-over ran once for (term, program) (defense revision, part 7)
   const TermCarryover = sequelize.define('TermCarryover', {
     term_carryover_id: { type: DataTypes.INTEGER.UNSIGNED, primaryKey: true, autoIncrement: true },
@@ -482,5 +496,6 @@ module.exports = (sequelize, DataTypes) => {
     CurriculumDocument,
     DeadlineReminder,
     SchoolCalendar,
+    SchoolCalendarChunk,
   };
 };

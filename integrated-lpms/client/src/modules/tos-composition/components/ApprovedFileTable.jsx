@@ -10,12 +10,14 @@
  *
  *   rows     the department's approved TOS (one per course and exam period)
  *   programs the department's program codes, for the Program filter
- *   onView   open a row in the in-app viewer (the OVPAA has no TOS export)
- *   busyId   the row whose document is being prepared: its View button says "Opening…" with a progress bar
+ *   onExport export a row's approved TOS: the viewer opens with Download PDF (as Export on Approved Learning Plans)
+ *   isBusy   (id) → true while that row's TOS is being prepared: only its Export says "Exporting…" with the
+ *            progress bar; the other rows stay as they are
  *   loading  the rows are still loading: card or row skeletons in the real grid / under the real header
  */
 import React from 'react';
-import { Eye, FileText, Layers, List, LayoutGrid as Grid, ChevronRight, ChevronDown } from 'lucide-react';
+import { FileText, Layers, List, LayoutGrid as Grid, ChevronDown } from 'lucide-react';
+import { Download } from 'react-feather';
 import dt, { TwoLine, SearchBox, PillFilter, shortDate, useTableFit } from '../../../shared/table/DataTable.jsx';
 import styles from '../../submissions/styles/CoursesTable.module.sass';
 import SortableTh from '../../submissions/components/SortableTh.jsx';
@@ -26,7 +28,7 @@ import Reveal from '../../submissions/components/Reveal.jsx';
 import { Loading, CardGridSkeleton, SkeletonRows, ShimmerProgressBar } from '../../submissions/components/LoadingSkeleton.jsx';
 
 // The card of the grid view: the same card as an approved learning plan (submissions ApprovalCard).
-const TosCard = ({ row, onView, busy }) => {
+const TosCard = ({ row, onExport, busy }) => {
   const [expanded, setExpanded] = React.useState(false);
   return (
     <div className={styles.gridCard}>
@@ -41,8 +43,9 @@ const TosCard = ({ row, onView, busy }) => {
         <div className={styles.cardTitle} title={row.course_name}>{row.course_name}</div>
         <div className={styles.cardFooter}>
           <div className={styles.cardActionsGroup}>
-            <button type="button" className={styles.gridActionBtn} disabled={busy} onClick={() => onView(row)}>
-              {busy ? 'Opening…' : 'View'} {busy ? <ShimmerProgressBar inline width={24} label="Opening the Table of Specifications" /> : <ChevronRight size={16} />}
+            <button type="button" className={styles.gridExportBtn} disabled={busy} aria-busy={busy || undefined} onClick={() => onExport(row)}
+              title={`Export the approved TOS of ${row.raw_course_code} (${row.examPeriod})`}>
+              {busy ? 'Exporting…' : 'Export'} {busy ? <ShimmerProgressBar inline width={24} label={`Exporting ${row.raw_course_code} ${row.examPeriod}`} /> : <Download size={16} aria-hidden="true" />}
             </button>
           </div>
           <button type="button" className={styles.toggleDetailsBtn} onClick={() => setExpanded(!expanded)}
@@ -82,7 +85,7 @@ const matches = (query, row) => {
     .some((v) => String(v).toLowerCase().includes(q));
 };
 
-const ApprovedFileTable = ({ rows, programs, onView, busyId = null, loading = false }) => {
+const ApprovedFileTable = ({ rows, programs, onExport, isBusy = () => false, loading = false }) => {
   const [query, setQuery] = React.useState('');
   const [program, setProgram] = React.useState('');
   const [sort, setSort] = React.useState({ sortKey: 'approved_date', sortDir: 'desc' });
@@ -155,7 +158,7 @@ const ApprovedFileTable = ({ rows, programs, onView, busyId = null, loading = fa
         ? <table><tbody>{empty}</tbody></table>
         : (
           <div className={styles.gridContainer}>
-            {sorted.map((r) => <TosCard key={r.id} row={r} onView={onView} busy={busyId === r.id} />)}
+            {sorted.map((r) => <TosCard key={r.id} row={r} onExport={onExport} busy={isBusy(r.id)} />)}
           </div>
         ))}
 
@@ -186,11 +189,12 @@ const ApprovedFileTable = ({ rows, programs, onView, busyId = null, loading = fa
                 <td className={dt.cDate}>{shortDate(r.approved_date)}</td>
                 <td className={dt.cActions}>
                   <div className={dt.rowActions}>
-                    <button type="button" className={`${dt.btn} ${dt.btnOutline}`} style={{ borderRadius: 20 }}
-                      disabled={busyId === r.id} onClick={() => onView(r)}>
-                      {busyId === r.id
-                        ? <ShimmerProgressBar inline width={24} label="Opening the Table of Specifications" />
-                        : <Eye size={14} aria-hidden="true" />} {busyId === r.id ? 'Opening…' : 'View'}
+                    <button type="button" className={`${dt.btn} ${dt.btnSolid}`}
+                      disabled={isBusy(r.id)} aria-busy={isBusy(r.id) || undefined} onClick={() => onExport(r)}
+                      title={`Export the approved TOS of ${r.raw_course_code} (${r.examPeriod})`}>
+                      {isBusy(r.id)
+                        ? <ShimmerProgressBar inline width={24} label={`Exporting ${r.raw_course_code} ${r.examPeriod}`} />
+                        : <Download size={14} aria-hidden="true" />} {isBusy(r.id) ? 'Exporting…' : 'Export'}
                     </button>
                   </div>
                 </td>

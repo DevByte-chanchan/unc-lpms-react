@@ -29,6 +29,7 @@ import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 import { emailFromName } from '../../../shared/emailFromName.js';
 import TermOpenNote from '../components/TermOpenNote.jsx';
+import useBusyIds from '../../../shared/useBusyIds.js';
 
 
 // A consultant's assigned course codes: prefer the many-to-many join
@@ -326,7 +327,8 @@ const ProgramHeadIndustryConsultant = () => {
   // What the last manual add did about access ("Invitation…", "… was given the role"),
   // and what Send new temporary password answered.
   const [accessNotice, setAccessNotice] = React.useState(null);
-  const [invitingId, setInvitingId] = React.useState(null);
+  // Per row: only the account being created / emailed shows "Sending…"; the other rows stay usable.
+  const invites = useBusyIds();
   // ALLOW_EXTERNAL_CONSULTANT_EMAILS on the server: consultants may then use a
   // non-UNC address (read once from /health; off until it answers).
   const [externalEmails, setExternalEmails] = React.useState(false);
@@ -498,19 +500,15 @@ const ProgramHeadIndustryConsultant = () => {
   };
 
   // Send new temporary password for one row (until they sign in). 409 = already signed in; 429 = 5 per hour.
-  const onInvite = async (row) => {
-    if (invitingId) return;
-    setInvitingId(row.id);
+  const onInvite = (row) => invites.run(row.id, async () => {
     try {
       const r = await ConsultantsAPI.sendTempPassword(row.id);
       setAccessNotice(r.message);
       await refresh();
     } catch (err) {
       setAccessNotice(err.message || 'Could not send the email.');
-    } finally {
-      setInvitingId(null);
     }
-  };
+  });
 
   const onSaveEdit = async (patch) => {
     try {
@@ -724,7 +722,7 @@ const ProgramHeadIndustryConsultant = () => {
           onAssign={(row) => { const full = visibleConsultants.find((c) => c.id === row.id); if (full) { setEditFromView(false); setEditingConsultant(full); } }}
           onArchive={isCurrentTermActive ? onArchiveRow : undefined}
           onInvite={isCurrentTermActive ? onInvite : undefined}
-          invitingId={invitingId}
+          isInviting={invites.isBusy}
           showAccess
           readOnly={!isCurrentTermActive}
         />

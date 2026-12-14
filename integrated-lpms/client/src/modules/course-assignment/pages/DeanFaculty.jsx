@@ -20,6 +20,7 @@ import { STATUS_OPTIONS, partitionByArchive } from '../services/statusPolicy.js'
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 import { emailFromName } from '../../../shared/emailFromName.js';
+import useBusyIds from '../../../shared/useBusyIds.js';
 
 
 // The upload's own line under the success toast: how many accounts are
@@ -60,7 +61,8 @@ const DeanFaculty = () => {
   const [uploadCount, setUploadCount]         = React.useState(0);
   // Create account / Send new temporary password: the row being sent, the confirm for "Create accounts for all", and
   // the result line ("Account created. Temporary password emailed to …" / "The email was not sent: …").
-  const [invitingId, setInvitingId]           = React.useState(null);
+  // Per row: only the account being created / emailed shows "Sending…"; the other rows stay usable.
+  const invites = useBusyIds();
   const [confirmInviteAll, setConfirmInviteAll] = React.useState(false);
   const [notice, setNotice]                   = React.useState(null);   // { text, tone: 'ok' | 'warn' | 'error' }
   const fileInputRef = React.useRef(null);
@@ -157,9 +159,7 @@ const DeanFaculty = () => {
   };
 
   // Create account (kind 'create') or Send new temporary password (kind 'resend') for one row.
-  const onInvite = async (row, kind) => {
-    if (invitingId) return;
-    setInvitingId(row.id);
+  const onInvite = (row, kind) => invites.run(row.id, async () => {
     try {
       const r = kind === 'resend' ? await FacultyAPI.sendTempPassword(row.id) : await FacultyAPI.invite(row.id);
       const sent = r.mail ? ['sent', 'captured'].includes(r.mail.status) : !(r.access && r.access.status === 'failed');
@@ -167,10 +167,8 @@ const DeanFaculty = () => {
       await refresh();
     } catch (err) {
       setNotice({ text: err.message || 'Could not send the email.', tone: [409, 429].includes(err.status) ? 'warn' : 'error' });
-    } finally {
-      setInvitingId(null);
     }
-  };
+  });
 
   const notInvited = React.useMemo(() => faculty.filter((f) => f.email && f.access && f.access.status === 'none'), [faculty]);
 
@@ -317,7 +315,7 @@ const DeanFaculty = () => {
           onEdit={isCurrentTermActive ? (f) => { setEditFromView(false); setEditingFaculty(f); } : undefined}
           onArchive={isCurrentTermActive ? onArchiveRow : undefined}
           onInvite={isCurrentTermActive ? onInvite : undefined}
-          invitingId={invitingId}
+          isInviting={invites.isBusy}
           showAccess
           hideDepartment={true}
         />

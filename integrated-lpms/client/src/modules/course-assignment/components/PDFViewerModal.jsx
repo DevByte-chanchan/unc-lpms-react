@@ -36,12 +36,14 @@ import styles from '../styles/PDFViewerModal.module.sass';
 import useDialogFocus from '../utils/useDialogFocus.js';
 import { Bone, Loading, BlockSkeleton } from './LoadingSkeleton.jsx';
 import { loadPdfjs, CSS_UNITS } from '../utils/pdfjs.js';
+import { API_BASE as SHARED_API_BASE, getStoredToken } from '../../../shared/api.js';
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.5;
 const STEP = 1.2;
 const MAX_CANVAS_PIXELS = 16777216; // keep a canvas within what browsers will allocate
-const API_BASE = (import.meta.env && import.meta.env.VITE_API_URL) || 'http://localhost:4000/api';
+// The API's origin: the same base as every other request (VITE_API_BASE), else this site.
+const API_BASE = SHARED_API_BASE || '/';
 
 const clampZoom = (z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, +z.toFixed(2)));
 
@@ -62,6 +64,19 @@ const credentialsFor = (url) => {
     return target === window.location.origin || target === api || url.startsWith('blob:') ? 'include' : 'omit';
   } catch {
     return 'omit';
+  }
+};
+
+// The sign-in token, for the API only: on a deployed site the API is on another
+// site, so the session cookie isn't sent and the token is what signs the request.
+const authHeadersFor = (url) => {
+  try {
+    const target = new URL(url, window.location.href).origin;
+    const api = new URL(API_BASE, window.location.href).origin;
+    const token = getStoredToken();
+    return token && target === api && !url.startsWith('blob:') ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
   }
 };
 
@@ -185,7 +200,7 @@ const PDFViewerModal = ({ file, kind, onClose, eyebrow, details, actions, initia
     let loaded = null;
     setStatus('loading');
     (async () => {
-      const res = await fetch(src, { credentials: credentialsFor(src) });
+      const res = await fetch(src, { credentials: credentialsFor(src), headers: authHeadersFor(src) });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const buf = await res.arrayBuffer();
       if (cancelled) return;

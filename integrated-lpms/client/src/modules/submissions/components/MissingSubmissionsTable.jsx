@@ -48,7 +48,7 @@ const columnsFor = (showProgram) => [
 ]
 
 // `loading`: the real header with placeholder rows.
-const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, busyId = null, today = '', loading = false }) => {
+const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, isBusy = () => false, today = '', loading = false }) => {
   const showProgram = new Set(given.map(row => row.programId)).size > 1
   const columns = columnsFor(showProgram)
   const [sort, setSort] = React.useState({ sortKey: null, sortDir: 'asc' })
@@ -93,7 +93,7 @@ const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, b
                 <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14, verticalAlign: 'middle' }}>
                   {onRemind && (
                     <button type="button" className={`${dt.btn} ${dt.btnOutline}`}
-                      disabled={busyId === row.offeringId || !row.instructorActive || remindedToday(row, today)}
+                      disabled={isBusy(row.offeringId) || !row.instructorActive || remindedToday(row, today)}
                       title={!row.instructorActive ? 'No active instructor to remind' : remindedToday(row, today) ? 'Already reminded today' : `Remind the instructor of ${row.courseCode} now`}
                       onClick={() => onRemind(row)}>
                       <BellRing size={14} aria-hidden="true" /> {remindedToday(row, today) ? 'Reminded' : 'Remind now'}
@@ -101,7 +101,7 @@ const MissingSubmissionsTable = ({ rows: given = [], onPause, onRemind = null, b
                   )}
                   {row.status === 'no-deadline'
                     ? <span style={{ color: 'var(--ink-muted)', fontSize: 'var(--fs-xs)' }}>No due date</span>
-                    : <Switch on={!row.remindersPaused} disabled={!onPause || busyId === row.offeringId} label={`Automatic reminders for ${row.courseCode}`} onClick={() => onPause(row)} />}
+                    : <Switch on={!row.remindersPaused} disabled={!onPause || isBusy(row.offeringId)} label={`Automatic reminders for ${row.courseCode}`} onClick={() => onPause(row)} />}
                 </div>
               </td>
             </tr>

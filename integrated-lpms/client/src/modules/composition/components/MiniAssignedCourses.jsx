@@ -13,6 +13,8 @@ import unclogo from '../../submissions/assets/unclogo.png';
 import { alertDialog } from '../../../shared/shell/AppDialog.jsx';
 import DashPanelHeader from './DashPanelHeader.jsx';
 import { MiniCardGridSkeleton } from './LoadingSkeleton.jsx';
+import { ShimmerProgressBar } from '../../submissions/components/LoadingSkeleton.jsx';
+import useBusyIds from '../../../shared/useBusyIds.js';
 import styles from '../styles/Dashboard.module.sass';
 
 const formatDate = (dateString) => {
@@ -89,7 +91,7 @@ const buildApproverStatus = (row, isApproved) => {
     return result;
 };
 
-const MiniCourseCard = ({ row, selectedStatus, fallbackTerm, onExport, exportingId }) => {
+const MiniCourseCard = ({ row, selectedStatus, fallbackTerm, onExport, exporting = false }) => {
     const [expanded, setExpanded] = useState(false);
 
     const getCode = (row) => {
@@ -192,14 +194,15 @@ const MiniCourseCard = ({ row, selectedStatus, fallbackTerm, onExport, exporting
                                 type="button"
                                 className={styles.miniActionBtn}
                                 title="Export Learning Plan"
-                                disabled={exportingId !== null}
+                                disabled={exporting}
+                                aria-busy={exporting || undefined}
                                 onClick={(e) => {
                                     e.preventDefault();
                                     onExport(row);
                                 }}
                             >
-                                {exportingId === offeringId ? 'Exporting…' : 'Export'}
-                                <Download size={12} />
+                                {exporting ? 'Exporting…' : 'Export'}
+                                {exporting ? <ShimmerProgressBar inline width={20} label="Exporting the learning plan" /> : <Download size={12} />}
                             </button>
                         )}
                     </div>
@@ -351,7 +354,8 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
     const [fetchedAssignments, setFetchedAssignments] = useState(null);
     const [fetching, setFetching] = useState(false);
     const [exportFile, setExportFile] = useState(null);
-    const [exportingId, setExportingId] = useState(null);
+    // Per card: only the plan whose Export was pressed shows its progress.
+    const exports = useBusyIds();
     const exportFileRef = useRef(null);
     exportFileRef.current = exportFile;
 
@@ -366,31 +370,28 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
         setExportFile(null);
     };
 
-    const handleExport = async (row) => {
-        if (exportingId !== null) return;
+    const handleExport = (row) => exports.run((row.ProgramCourseOffering || {}).pc_offering_id || row.pc_offering_id, async () => {
         const pco = row.ProgramCourseOffering || {};
         const course = pco.Course || {};
         const pcId = pco.pc_offering_id || row.pc_offering_id;
         const revNum = pco.revision_number ?? 1;
         const code = course.course_no || course.code || course.course_id || pco.course_id || row.pc_offering_id || '-';
         const name = course.course_title || course.title || course.name || pco.course_description || '-';
-        setExportingId(pcId);
         try {
             const logoUrl = new URL(unclogo, window.location.origin).href;
             const file = await buildSyllabusExportFile({ pcId, revNum, code, workflow: null, logoUrl });
-            setExportFile({
+            if (!exports.alive()) { URL.revokeObjectURL(file.file_url); return; }
+            setExportFile(prev => { if (prev) URL.revokeObjectURL(prev.file_url); return {
                 ...file,
                 instructor_name: file.instructor_name !== '—' ? file.instructor_name : (row.instructor_name || user?.name || '—'),
                 course_name: file.course_name || name,
                 submission_date: file.submission_date || row.date_submitted || null,
-            });
+            }; });
         } catch (err) {
             console.warn('Export failed:', err);
-            alertDialog(`The learning plan could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' });
-        } finally {
-            setExportingId(null);
+            if (exports.alive()) alertDialog(`The learning plan ${code} could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' });
         }
-    };
+    });
 
     const isDefaultCurrentTerm = !termFilter.isPastTerm;
     const isPastYear = termFilter.isPastTerm;
@@ -503,7 +504,7 @@ const MiniAssignedCourses = ({ assignments = [], counts = {}, loading = false })
                                 selectedStatus={effectiveStatus}
                                 fallbackTerm={termFilter.period}
                                 onExport={handleExport}
-                                exportingId={exportingId}
+                                exporting={exports.isBusy((row.ProgramCourseOffering || {}).pc_offering_id || row.pc_offering_id)}
                             />
                         ))}
                     </div>

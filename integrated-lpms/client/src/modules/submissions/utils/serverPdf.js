@@ -35,6 +35,17 @@ export const renderPdfOnServer = async (html) => {
     headers: { 'Content-Type': 'text/html', ...(role ? { 'X-LPMS-Role': role } : {}), ...(getStoredToken() ? { Authorization: `Bearer ${getStoredToken()}` } : {}) },
     body: await embedImages(html),
   })
-  if (!res.ok) throw new Error(`PDF export failed (HTTP ${res.status})`)
+  if (!res.ok) throw await pdfError(res)
   return await res.arrayBuffer()
+}
+
+// The server's answer as an Error with .status and .code (PDF_BROWSER_MISSING, PDF_TIMEOUT, PDF_OUT_OF_MEMORY,
+// PDF_RENDER_ERROR, or the route's own code), so the viewer can say why.
+export const pdfError = async (res) => {
+  let body = null
+  try { body = await res.json() } catch { /* not JSON */ }
+  const err = new Error((body && body.error) || `PDF export failed (HTTP ${res.status})`)
+  err.status = res.status
+  err.code = (body && body.code) || ''
+  return err
 }

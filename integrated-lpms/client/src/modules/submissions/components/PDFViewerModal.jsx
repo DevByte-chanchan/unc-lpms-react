@@ -1,15 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Download, FileText, File, Columns2 as Columns, ZoomIn, ZoomOut, Maximize, Minimize2, Printer, ChevronLeft, ChevronRight } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import styles from '../styles/PDFViewerModal.module.sass';
 import useDialogFocus from '../utils/useDialogFocus.js';
-import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
+import ViewerHeader, { PdfFailedBar } from './ViewerHeader.jsx';
 
 const ACCENT     = '#19282C';
 const SLATE_900  = '#0F172A';
 const SLATE_700  = '#334155';
 const SLATE_500  = '#64748B';
-const SLATE_400  = '#94A3B8';
-const SLATE_300  = '#CBD5E1';
 const SLATE_200  = '#E2E8F0';
 const SLATE_100  = '#F1F5F9';
 const SLATE_50   = '#F8FAFC';
@@ -29,6 +27,7 @@ const PDFViewerModal = ({ file, kind, onClose, children, layer = 0 }) => {
   const [exporting, setExporting] = useState(false);
   // Set when the server could not make the PDF: which button was pressed ('print' or 'download'), for Try again.
   const [pdfFailed, setPdfFailed] = useState(null);
+  const [pdfFailCode, setPdfFailCode] = useState('');
   const paneRef = useRef(null);
   const dialogRef = useRef(null);
   useDialogFocus(dialogRef, true);
@@ -168,6 +167,7 @@ const PDFViewerModal = ({ file, kind, onClose, children, layer = 0 }) => {
       await printPdf(bytes);
     } catch (err) {
       console.warn('Server PDF failed:', err?.message || err);
+      setPdfFailCode(err?.code || '');
       setPdfFailed('print');
     } finally {
       setExporting(false);
@@ -192,6 +192,7 @@ const PDFViewerModal = ({ file, kind, onClose, children, layer = 0 }) => {
       if (bytes) { save(bytes); setExporting(false); return; }
     } catch (err) {
       console.warn('Server PDF failed:', err?.message || err);
+      setPdfFailCode(err?.code || '');
       setPdfFailed('download');
       setExporting(false);
       return;
@@ -274,75 +275,26 @@ const PDFViewerModal = ({ file, kind, onClose, children, layer = 0 }) => {
         <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--backdrop)', zIndex: 100 + layer }} />
       )}
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={`${kind || 'Document'} preview: ${title}`} className={styles.modal} style={modalStyle}>
-        {/* Header */}
-        <div className={styles.header} style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '16px 24px', borderBottom: '1px solid var(--line)', gap: 12, flexShrink: 0,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 10, fontWeight: 600, color: SLATE_500, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                {kind || 'Document'}
-              </div>
-              <div style={{ fontSize: 16, fontWeight: 600, color: '#111827', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={title}>
-                {title}
-              </div>
-              {detailLine && (
-                <div style={{ fontSize: 12, color: SLATE_500, marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={detailLine}>
-                  {detailLine}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Zoom controls */}
-          <div className={styles.toolGroup} style={{ flexShrink: 0 }}>
-            <button type="button" className="app-icon-btn" onClick={zoomOut} title="Zoom out"><ZoomOut size={16} /></button>
-            <span style={{ fontSize: 12, fontWeight: 600, color: SLATE_700, minWidth: 44, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
-              {Math.round(zoom * 100)}%
-            </span>
-            <button type="button" className="app-icon-btn" onClick={zoomIn} title="Zoom in"><ZoomIn size={16} /></button>
-            <button type="button" className={`app-icon-btn ${fitMode === 'page' ? 'is-on' : ''}`} onClick={toggleFitMode} title={fitMode === 'width' ? 'Fit to page' : 'Fit to width'}>
-              {fitMode === 'width' ? <Columns size={16} /> : <File size={16} />}
-            </button>
-          </div>
-
-          {/* Page navigation */}
-          {pageCount > 0 && (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
-              <button type="button" className="app-icon-btn" onClick={() => goToPage(currentPage - 1)} disabled={currentPage <= 1} title="Previous page" aria-label="Previous page"><ChevronLeft size={16} /></button>
-              <span style={{ fontSize: 12, fontWeight: 600, color: SLATE_700, whiteSpace: 'nowrap', minWidth: 60, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
-                {currentPage} / {pageCount}
-              </span>
-              <button type="button" className="app-icon-btn" onClick={() => goToPage(currentPage + 1)} disabled={currentPage >= pageCount} title="Next page" aria-label="Next page"><ChevronRight size={16} /></button>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
-            <button type="button" className="app-icon-btn" onClick={handlePrint} disabled={exporting} title="Print"><Printer size={16} /></button>
-            <button type="button" className="btn btn-primary" onClick={handleExportPDF} disabled={exporting}
-              style={{ padding: '0 14px', fontSize: 13 }}>
-              {exporting ? <ShimmerProgressBar inline width={28} label="Exporting the PDF…" /> : <Download size={16} />} {exporting ? 'Exporting…' : 'Download PDF'}
-            </button>
-            <button type="button" className="app-icon-btn" onClick={toggleFullscreen} title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
-              {isFullscreen ? <Minimize2 size={16} /> : <Maximize size={16} />}
-            </button>
-            <button type="button" className="app-icon-close" onClick={onClose} aria-label="Close">
-              <X size={16} strokeWidth={2} color="currentColor" />
-            </button>
-          </div>
-        </div>
+        <ViewerHeader
+          kind={kind}
+          title={title}
+          details={[detailLine]}
+          zoom={zoom} onZoomIn={zoomIn} onZoomOut={zoomOut}
+          fitMode={fitMode} onToggleFit={toggleFitMode}
+          pageCount={pageCount} currentPage={currentPage}
+          onPrevPage={() => goToPage(currentPage - 1)} onNextPage={() => goToPage(currentPage + 1)}
+          onPrint={handlePrint} onDownload={handleExportPDF} exporting={exporting}
+          isFullscreen={isFullscreen} onToggleFullscreen={toggleFullscreen} onClose={onClose}
+        />
 
         {pdfFailed && (
-          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px', fontSize: 13, background: '#fef2f2', color: '#991b1b', borderBottom: '1px solid #fecaca' }}>
-            <span style={{ flex: 1, minWidth: 200 }}>The server could not make the PDF. Try again, or use the picture copy (lines lighter, text not selectable).</span>
-            <button type="button" className="btn btn-primary" style={{ padding: '0 12px', fontSize: 13 }} disabled={exporting}
-              onClick={pdfFailed === 'print' ? handlePrint : handleExportPDF}>Try again</button>
-            <button type="button" className="btn btn-secondary" style={{ padding: '0 12px', fontSize: 13 }} disabled={exporting}
-              onClick={pdfFailed === 'print' ? () => { setPdfFailed(null); printPage(); } : () => picturePdf()}>
-              {pdfFailed === 'print' ? 'Print from the browser' : 'Download picture copy'}
-            </button>
-          </div>
+          <PdfFailedBar
+            mode={pdfFailed}
+            code={pdfFailCode}
+            exporting={exporting}
+            onRetry={pdfFailed === 'print' ? handlePrint : handleExportPDF}
+            onFallback={pdfFailed === 'print' ? () => { setPdfFailed(null); printPage(); } : () => picturePdf()}
+          />
         )}
 
         {file.front_pages > 0 && (

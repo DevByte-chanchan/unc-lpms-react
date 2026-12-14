@@ -30,7 +30,7 @@ const COLUMNS = [
 ];
 const ACCESS_COLUMN = { key: 'access', label: 'ACCESS', className: dt.cAccess, type: 'text', sortable: false, extra: <AccessLegend /> };
 
-const ProgramsTable = ({ programs = [], onView, onEdit, onArchive, onViewProgramOfStudy, hasProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, invitingId = null, loading = false }) => {
+const ProgramsTable = ({ programs = [], onView, onEdit, onArchive, onViewProgramOfStudy, hasProgramOfStudy, facultyNameSet, normalizeFacultyName, showAccess = false, onInvite, isInviting = () => false, loading = false }) => {
   const columns = showAccess ? [...COLUMNS, ACCESS_COLUMN] : COLUMNS;
   const isUnmatched = (head) => {
     if (!facultyNameSet || !normalizeFacultyName) return false;
@@ -91,7 +91,7 @@ const ProgramsTable = ({ programs = [], onView, onEdit, onArchive, onViewProgram
                     onView && { key: 'view', label: 'View', icon: <Eye size={16} />, onClick: onView },
                     onEdit && { key: 'edit', label: 'Edit', icon: <Edit3 size={14} />, onClick: onEdit, primary: true },
                     // The Program Head's account is made when they're set, so only a new temporary password is offered here.
-                    showAccess && head && inviteRowAction(p.access, onInvite, invitingId === p.id, { canCreate: false }),
+                    showAccess && head && inviteRowAction(p.access, onInvite, isInviting(p.id), { canCreate: false }),
                   ].filter(Boolean)}
                   actions={[
                     // Only when this program has an uploaded Program of Study; otherwise the item isn't shown.

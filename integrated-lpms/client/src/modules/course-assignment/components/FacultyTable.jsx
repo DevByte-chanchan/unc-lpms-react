@@ -10,7 +10,7 @@ import AccessChip, { AccessLegend, ACCESS_RANK, inviteRowAction } from './Access
 import { Loading, SkeletonRows } from './LoadingSkeleton.jsx';
 import dt, { EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
-const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, invitingId = null, hideDepartment = false, showAccess = false, loading = false }) => {
+const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, isInviting = () => false, hideDepartment = false, showAccess = false, loading = false }) => {
   const columns = React.useMemo(() => [
     { key: 'name', label: 'NAME', className: dt.cMain, type: 'text' },
     { key: 'faculty_no', label: 'FACULTY ID', className: dt.cId, type: 'text' },
@@ -61,7 +61,7 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, invit
                     inline={[
                       onView && { key: 'view', label: 'View', icon: <Eye size={16} />, onClick: onView },
                       onEdit && { key: 'edit', label: 'Edit', icon: <Edit3 size={14} />, onClick: onEdit, primary: true },
-                      showAccess && inviteRowAction(f.access, onInvite, invitingId === f.id),
+                      showAccess && inviteRowAction(f.access, onInvite, isInviting(f.id)),
                     ].filter(Boolean)}
                     actions={[
                       onArchive && { key: 'archive', label: 'Set Inactive (archive)', icon: <Archive size={16} />, onClick: (r) => onArchive(r, defaultArchiveStatus('faculty')), danger: true },
