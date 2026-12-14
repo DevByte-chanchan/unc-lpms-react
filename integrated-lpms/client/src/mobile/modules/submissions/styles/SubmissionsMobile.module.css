@@ -1,0 +1,1587 @@
+/* Phase 6: Dedicated Mobile & Tablet Submissions, Review Studio & Program Documents Styles
+ * Strictly scoped via CSS Modules. Zero desktop CSS leakage.
+ * Defensively sets height: auto; overflow: visible; on section elements to stay immune
+ * to desktop SyllabusSections.module.sass global section rules.
+ */
+
+/* ── Shared Page Primitives ─────────────────────────────────────────────── */
+
+.pageStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sectionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: auto;
+  overflow: visible;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.toolbarStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.toolbarRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pageTitleRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pageHeading {
+  margin: 0;
+  font-family: var(--m-font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--m-ink);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.pageSubtitle {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--m-ink-muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* ── Search Box ─────────────────────────────────────────────────────────── */
+
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 14px;
+  color: var(--m-ink-faint);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.searchInput {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 44px 10px 42px;
+  border: 1px solid var(--m-border-strong);
+  border-radius: var(--m-radius-md);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-family: var(--m-font-ui);
+  font-size: 16px;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.searchInput::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.searchInput:focus {
+  border-color: var(--m-ink);
+  box-shadow: 0 0 0 3px rgba(20, 23, 31, 0.08);
+}
+
+.searchClearBtn {
+  position: absolute;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--m-ink-muted);
+  border-radius: var(--m-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.searchClearBtn:active {
+  background: var(--m-sunken);
+}
+
+/* ── Segmented Tabs & Filter Pills ──────────────────────────────────────── */
+
+.segmentedBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  background: var(--m-sunken);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.segmentedBar::-webkit-scrollbar {
+  display: none;
+}
+
+.segTab {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--m-ink-muted);
+  font-family: var(--m-font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.segTabActive {
+  background: var(--m-surface);
+  color: var(--m-ink);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.segBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--m-radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--m-ink-soft);
+}
+
+.segTabActive .segBadge {
+  background: var(--m-crimson-soft);
+  color: var(--m-crimson);
+}
+
+.chipRail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.chipRail::-webkit-scrollbar {
+  display: none;
+}
+
+.filterChip {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: var(--m-radius-pill);
+  border: 1px solid var(--m-border-strong);
+  background: var(--m-surface);
+  color: var(--m-ink-soft);
+  font-family: var(--m-font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.filterChipActive {
+  background: var(--m-tab-active-bg);
+  border-color: var(--m-tab-active-line);
+  color: var(--m-tab-active-ink);
+}
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+
+.btn {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: var(--m-radius-md);
+  border: 1px solid transparent;
+  font-family: var(--m-font-ui);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  max-width: 100%;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btnPrimary {
+  background: var(--m-primary);
+  color: #ffffff;
+}
+
+.btnPrimary:active:not(:disabled) {
+  background: var(--m-primary-hover);
+}
+
+.btnCrimson {
+  background: var(--m-crimson);
+  color: #ffffff;
+}
+
+.btnCrimson:active:not(:disabled) {
+  background: var(--m-crimson-dark);
+}
+
+.btnSuccess {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.btnSuccess:active:not(:disabled) {
+  background: #166534;
+}
+
+.btnSecondary {
+  background: var(--m-surface);
+  color: var(--m-ink);
+  border-color: var(--m-border-strong);
+}
+
+.btnCardAction {
+  background: var(--m-card-btn-bg);
+  color: var(--m-card-btn-ink);
+  border-color: var(--m-card-btn-line);
+}
+
+.btnCardAction:active:not(:disabled) {
+  background: var(--m-card-btn-hover);
+}
+
+.btnSecondary:active:not(:disabled) {
+  background: var(--m-sunken);
+}
+
+.btnDangerOutline {
+  background: var(--m-surface);
+  color: var(--m-crimson);
+  border-color: var(--m-crimson-line);
+}
+
+.btnDangerOutline:active:not(:disabled) {
+  background: var(--m-crimson-soft);
+}
+
+.btnGhost {
+  background: transparent;
+  color: var(--m-ink-soft);
+}
+
+.btnGhost:active:not(:disabled) {
+  background: var(--m-sunken);
+}
+
+.btnSm {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  border-radius: var(--m-radius-sm);
+}
+
+.btnBlock {
+  width: 100%;
+}
+
+.iconBtn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  color: var(--m-ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.iconBtn:active:not(:disabled) {
+  background: var(--m-sunken);
+}
+
+.iconBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── Card Grids & Cards ─────────────────────────────────────────────────── */
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .cardGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+.card {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  padding: 16px;
+  box-shadow: var(--m-shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.cardInteractive {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.cardInteractive:active {
+  transform: scale(0.99);
+  border-color: var(--m-border-strong);
+}
+
+.cardTopRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.courseCode {
+  font-family: var(--m-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--m-ink);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.courseTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--m-ink-soft);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--m-ink-muted);
+  line-height: 1.4;
+  min-width: 0;
+}
+
+.metaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--m-border);
+  flex-wrap: wrap;
+}
+
+.cardActionsSplit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--m-border);
+}
+
+/* ── Status & Role Pills ────────────────────────────────────────────────── */
+
+.pillRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--m-radius-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid transparent;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pillNeutral {
+  background: var(--m-sunken);
+  color: var(--m-ink-soft);
+  border-color: var(--m-border);
+}
+
+.pillPending {
+  background: var(--m-accent-soft);
+  color: var(--m-accent);
+  border-color: var(--m-accent-line);
+}
+
+.pillReturned {
+  background: var(--m-warn-soft);
+  color: var(--m-warn);
+  border-color: var(--m-warn-line);
+}
+
+.pillApproved {
+  background: var(--m-good-soft);
+  color: var(--m-good);
+  border-color: var(--m-good-line);
+}
+
+.pillDanger {
+  background: var(--m-crimson-soft);
+  color: var(--m-crimson);
+  border-color: var(--m-crimson-line);
+}
+
+.pillNoWrap {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ── VPAA Department Cards ──────────────────────────────────────────────── */
+
+.deptCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  padding: 16px;
+  box-shadow: var(--m-shadow-xs);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  position: relative;
+}
+
+.deptLogoWrap {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--m-radius-md);
+  background: var(--m-canvas);
+  border: 1px solid var(--m-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 6px;
+}
+
+.deptLogoImg {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.deptCodeBadge {
+  font-family: var(--m-font-display);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--m-crimson);
+  letter-spacing: 0.02em;
+}
+
+.deptBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.deptCodeText {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--m-crimson);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.deptName {
+  font-family: var(--m-font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--m-ink);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.deptCount {
+  font-size: 13px;
+  color: var(--m-ink-muted);
+  font-weight: 500;
+}
+
+/* ── Logo Library Grid ──────────────────────────────────────────────────── */
+
+.logoDropzone {
+  border: 2px dashed var(--m-border-strong);
+  border-radius: var(--m-radius-md);
+  background: var(--m-canvas);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  min-height: 76px;
+  width: 100%;
+  text-align: left;
+}
+
+.logoDropIcon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--m-radius-md);
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  color: var(--m-crimson);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.logoGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 768px) {
+  .logoGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+.logoTileWrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.logoTileBtn {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+}
+
+.logoTileNone {
+  border: 2px dashed var(--m-border-strong);
+  background: var(--m-canvas);
+}
+
+.logoTileSelected {
+  border: 2px solid var(--m-crimson);
+  box-shadow: 0 0 0 3px rgba(200, 30, 30, 0.14);
+}
+
+.logoTileLocked {
+  background: var(--m-sunken);
+  cursor: not-allowed;
+}
+
+.logoTileImg {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.logoTileImgLocked {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.logoBadgeLeft {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: var(--m-crimson);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logoBadgeRight {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: var(--m-sunken);
+  border: 1px solid var(--m-border);
+  color: var(--m-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logoBadgeLocked {
+  background: #334155;
+  border-color: #334155;
+  color: #ffffff;
+}
+
+.logoDeleteBtn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: 1px solid var(--m-crimson-line);
+  background: var(--m-surface);
+  color: var(--m-crimson);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.logoTileLabel {
+  margin-top: 6px;
+  width: 100%;
+  font-size: 12px;
+  color: var(--m-ink-muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logoOwnerTag {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--m-crimson);
+  background: var(--m-crimson-soft);
+  border: 1px solid var(--m-crimson-line);
+  border-radius: 9999px;
+  padding: 1px 7px;
+}
+
+/* ── Bulk Export Progress Banner ────────────────────────────────────────── */
+
+.zipBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--m-radius-md);
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+}
+
+.zipBarTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.zipProgressTrack {
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--m-sunken);
+  overflow: hidden;
+}
+
+.zipProgressFill {
+  height: 100%;
+  background: var(--m-crimson);
+  border-radius: 9999px;
+  transition: width 0.2s ease;
+}
+
+/* ── Empty State ────────────────────────────────────────────────────────── */
+
+.emptyBox {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.emptyIcon {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  background: var(--m-sunken);
+  color: var(--m-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-family: var(--m-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--m-ink);
+}
+
+.emptyHint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--m-ink-muted);
+  line-height: 1.5;
+  max-width: 400px;
+}
+
+/* ── Review Studio Layout ───────────────────────────────────────────────── */
+
+.reviewHeaderCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chainCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  overflow: hidden;
+}
+
+.chainSummaryBtn {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chainSummaryLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.chainSummaryTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--m-ink);
+  overflow-wrap: anywhere;
+}
+
+.chainSummarySub {
+  font-size: 13px;
+  color: var(--m-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.chainBody {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--m-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.chainStepRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border);
+  background: var(--m-canvas);
+}
+
+.chainStepActionable {
+  background: var(--m-good-soft);
+  border-color: var(--m-good-line);
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+
+.chainStepLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.chainDot {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.chainDotApproved {
+  background: var(--m-good-soft);
+  color: var(--m-good);
+}
+
+.chainDotReturned {
+  background: var(--m-warn-soft);
+  color: var(--m-warn);
+}
+
+.chainDotPending {
+  background: var(--m-sunken);
+  color: var(--m-ink-muted);
+}
+
+.sectionRailSticky {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: var(--m-canvas);
+  margin: 0 -16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--m-border);
+}
+
+@media (min-width: 768px) {
+  .sectionRailSticky {
+    margin: 0 -24px;
+    padding: 8px 24px;
+  }
+}
+
+.sectionTabBtn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: var(--m-radius-pill);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  color: var(--m-ink-soft);
+  font-family: var(--m-font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sectionTabActive {
+  background: var(--m-tab-active-bg);
+  border-color: var(--m-tab-active-line);
+  color: var(--m-tab-active-ink);
+}
+
+.sectionNavFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+/* Sticky Review Bottom Action Dock (replaces bottom nav on review pages) */
+.reviewActionDock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--m-border);
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+  padding: 10px 14px calc(10px + var(--m-safe-bottom));
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .reviewActionDock {
+    padding: 12px 24px calc(12px + var(--m-safe-bottom));
+    gap: 10px;
+  }
+}
+
+.reviewDockSpacer {
+  height: 82px;
+  flex-shrink: 0;
+}
+
+.dockActionFlex {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── Accordion / Details Cards (Version History, Consultant Notes, etc.) ── */
+
+.accordionCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  overflow: hidden;
+}
+
+.accordionTrigger {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--m-ink);
+  font-family: var(--m-font-ui);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.accordionTriggerLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.accordionBody {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--m-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ── Forms & Inputs inside Sheets ───────────────────────────────────────── */
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--m-ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fieldHint {
+  font-size: 12.5px;
+  color: var(--m-ink-muted);
+  line-height: 1.4;
+}
+
+.selectInput,
+.textInput,
+.textArea {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--m-font-ui);
+  font-size: 16px;
+  color: var(--m-ink);
+  background: var(--m-surface);
+  border: 1px solid var(--m-border-strong);
+  border-radius: var(--m-radius-md);
+  padding: 11px 13px;
+  line-height: 1.45;
+  outline: none;
+}
+
+.selectInput {
+  min-height: 46px;
+}
+
+.textArea {
+  resize: vertical;
+  min-height: 104px;
+}
+
+.selectInput:focus,
+.textInput:focus,
+.textArea:focus {
+  border-color: var(--m-ink);
+  box-shadow: 0 0 0 3px rgba(20, 23, 31, 0.08);
+}
+
+.selectInput:disabled,
+.textInput:disabled,
+.textArea:disabled {
+  background: var(--m-sunken);
+  color: var(--m-ink-muted);
+}
+
+/* ── Comments & Review Cards ────────────────────────────────────────────── */
+
+.commentCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.commentCardResolved {
+  background: var(--m-canvas);
+  opacity: 0.88;
+}
+
+.commentHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.commentAvatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: var(--m-sunken);
+  border: 1px solid var(--m-border);
+  color: var(--m-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.commentAuthor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.commentAuthorName {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--m-ink);
+  overflow-wrap: anywhere;
+}
+
+.commentAuthorMeta {
+  font-size: 12.5px;
+  color: var(--m-ink-muted);
+}
+
+.commentBodyText {
+  font-size: 15px;
+  color: var(--m-ink);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.commentQuoteBox {
+  font-size: 14.5px;
+  color: var(--m-ink);
+  border-left: 3px solid #f59e0b;
+  padding: 4px 0 4px 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.commentTargetList {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  color: var(--m-ink-soft);
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.commentFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--m-border);
+}
+
+.roundDivider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--m-ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 4px 2px;
+}
+
+/* Multi-select checkboxes list for mobile comment targets */
+.checkList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.checkOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.checkOptionSelected {
+  border-color: var(--m-primary);
+  background: var(--m-canvas);
+}
+
+.checkInput {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  accent-color: var(--m-primary);
+  flex-shrink: 0;
+}
+
+/* ── Flash Target Highlight (Show in Plan) ──────────────────────────────── */
+
+.flashCard {
+  outline: 2px solid var(--m-crimson);
+  box-shadow: 0 0 0 4px rgba(200, 30, 30, 0.16);
+  transition: box-shadow 0.3s ease;
+}
+
+/* ── Program Documents Specific ─────────────────────────────────────────── */
+
+.docBarCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.docBarTop {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.docBarIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--m-radius-sm);
+  background: var(--m-sunken);
+  color: var(--m-ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.docBarActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toggleChipGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toggleMarkBtn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--m-radius-sm);
+  border: 1px solid var(--m-border-strong);
+  background: var(--m-surface);
+  color: var(--m-ink-soft);
+  font-family: var(--m-font-ui);
+  font-size: 13.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.toggleMarkOn {
+  background: var(--m-primary);
+  border-color: var(--m-primary);
+  color: #ffffff;
+}
+
+.markGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .markGrid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.markCellCard {
+  padding: 8px 10px;
+  border-radius: var(--m-radius-sm);
+  border: 1px solid var(--m-border);
+  background: var(--m-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.markCellActive {
+  background: var(--m-surface);
+  border-color: var(--m-primary);
+}
+
+.markCode {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--m-ink-muted);
+}
+
+.markValue {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--m-ink);
+}
+
+.pickerTrigger {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border-strong);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-family: var(--m-font-ui);
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickerTriggerText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pickerPrefix {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--m-ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pickerValue {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--m-ink);
+  overflow-wrap: anywhere;
+}
+
+/* ── Plan Changes Diff ──────────────────────────────────────────────────── */
+
+.diffBefore {
+  font-size: 13.5px;
+  padding: 8px 10px;
+  border-radius: var(--m-radius-sm);
+  background: #fef2f2;
+  border-left: 3px solid #dc2626;
+  color: #7f1d1d;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diffAfter {
+  font-size: 13.5px;
+  padding: 8px 10px;
+  border-radius: var(--m-radius-sm);
+  background: #f0fdf4;
+  border-left: 3px solid #16a34a;
+  color: #14532d;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── Timeline (Version History) ─────────────────────────────────────────── */
+
+.timelineList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timelineItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.timelineDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--m-ink-faint);
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.timelineDotGood {
+  background: var(--m-good);
+}
+
+.timelineDotWarn {
+  background: var(--m-warn);
+}
+
+.timelineDotSubmit {
+  background: var(--m-accent);
+}
+
+/* ── Action Sheet List Items ────────────────────────────────────────────── */
+
+.sheetActionList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheetActionItem {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-family: var(--m-font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheetActionItem:active {
+  background: var(--m-sunken);
+}
+
+.sheetActionDesc {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--m-ink-muted);
+  display: block;
+}
+
+/* ── Reference Review Cards (Director of Libraries & Plan Sections) ─────── */
+
+.refCategoryHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 2px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--m-ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.iloNestedCard {
+  background: var(--m-canvas);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scanPreviewPane {
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  background: var(--m-canvas);
+  overflow: hidden;
+  min-height: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scanPreviewImg {
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  object-fit: contain;
+  display: block;
+}

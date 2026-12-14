@@ -1,0 +1,262 @@
+/* =============================================================================
+   UNC-LPMS Mobile & Tablet — VMGO Document & Review Styles
+   Reusable across University VMGO (Phase 3) and Department Vision & Mission (Phase 4).
+   ========================================================================== */
+
+.docCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  box-shadow: var(--m-shadow-xs);
+  overflow: hidden;
+}
+
+.docBanner {
+  background: var(--m-primary);
+  color: #FFFFFF;
+  padding: 13px 16px;
+  font-family: var(--m-font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.docSection {
+  padding: 16px;
+  border-bottom: 1px solid var(--m-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.docSection:last-child {
+  border-bottom: none;
+}
+
+.docSectionLabel {
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--m-crimson);
+}
+
+.docBodyText {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--m-ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.docMuted {
+  font-size: 14.5px;
+  font-style: italic;
+  color: var(--m-ink-faint);
+}
+
+.docOrderedList,
+.docBulletList {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--m-ink);
+}
+
+.docBulletList {
+  list-style-type: disc;
+}
+
+.docListTitle {
+  font-weight: 600;
+  color: var(--m-ink);
+}
+
+.metaBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+}
+
+.metaBannerTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.metaBannerText {
+  font-size: 13.5px;
+  color: var(--m-ink-muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.changedTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #FEF3C7;
+  color: #92400E;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Editable VMGO list item card */
+.editItemCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editItemChanged {
+  border-color: #F59E0B;
+  background: #FFFDF7;
+}
+
+.editItemTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.editItemIndex {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--m-ink-muted);
+}
+
+.editItemBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.miniIconBtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  color: var(--m-ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.miniIconBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.miniIconBtnDanger {
+  color: var(--m-crimson-danger);
+  border-color: var(--m-crimson-line);
+  background: var(--m-crimson-soft);
+}
+
+/* Version history card */
+.versionCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.versionTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.versionDate {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--m-ink);
+}
+
+.versionMeta {
+  font-size: 13.5px;
+  color: var(--m-ink-muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.versionActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Tablet two-column layout for main VMGO + History sidebar */
+.tabletSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 900px) {
+  .tabletSplit {
+    grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr);
+    align-items: start;
+  }
+}
+
+.tabletHistoryPanel {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .tabletHistoryPanel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+
+.doneBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 36px 16px;
+}
+
+.doneCircle {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  color: #047857;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

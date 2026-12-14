@@ -1,0 +1,180 @@
+.bone {
+  display: block;
+  flex-shrink: 0;
+  background: linear-gradient(
+    90deg,
+    #edf0f3 25%,
+    #eff2f5 28.75%,
+    #f1f4f6 32.5%,
+    #f4f6f8 36.25%,
+    #f6f8fa 40%,
+    #f4f6f8 45%,
+    #f1f4f6 50%,
+    #eff2f5 55%,
+    #edf0f3 60%
+  );
+  background-size: 400% 100%;
+  animation: mLpmsShimmer 1.4s ease-in-out infinite;
+}
+
+.boneInline {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.statusWrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Indeterminate shimmer progress bar (replaces circular spinners) */
+.progressInline {
+  position: relative;
+  display: inline-block;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.progressInlineFill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42%;
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.45) 0%, #ffffff 50%, rgba(255, 255, 255, 0.45) 100%);
+  animation: mLpmsProgressSlide 1.3s ease-in-out infinite;
+}
+
+.progressInlineDark {
+  background: #e2e8f0;
+}
+
+.progressInlineDark .progressInlineFill {
+  background: linear-gradient(90deg, #94a3b8 0%, #14171f 50%, #94a3b8 100%);
+}
+
+.progressBlock {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.progressTrack {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  background: #edf0f3;
+  overflow: hidden;
+}
+
+.progressTrackFill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #fca5a5 0%, #c81e1e 50%, #fca5a5 100%);
+  animation: mLpmsProgressSlide 1.3s ease-in-out infinite;
+}
+
+.progressLabel {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--m-ink-muted, #5b6678);
+  text-align: center;
+}
+
+/* Route-level Suspense fallback skeleton */
+.routeShell {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--m-canvas, #f8fafc);
+}
+
+.routeTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(12px + var(--m-safe-top, 0px)) var(--m-pad-x, 16px) 12px;
+  background: var(--m-surface, #ffffff);
+  border-bottom: 1px solid var(--m-border, #e5e7eb);
+  gap: 12px;
+}
+
+.routeBody {
+  flex: 1;
+  padding: 18px var(--m-pad-x, 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cardSkeleton {
+  background: var(--m-surface, #ffffff);
+  border: 1px solid var(--m-border, #e5e7eb);
+  border-radius: var(--m-radius-md, 14px);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rowBetween {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Auth route Suspense fallback skeleton */
+.authScreen {
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px var(--m-pad-x, 16px);
+  box-sizing: border-box;
+  background-color: #ffffff;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.35) 1.2px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+
+.authCard {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 20px;
+  padding: 28px 22px;
+  box-shadow: 0 14px 36px rgba(17, 24, 39, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
