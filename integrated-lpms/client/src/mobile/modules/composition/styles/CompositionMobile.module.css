@@ -548,7 +548,7 @@
 }
 
 .btnFlex {
-  flex: 1 1 120px;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -907,9 +907,21 @@
   padding: 10px 16px calc(10px + var(--m-safe-bottom));
   box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   gap: 10px;
+}
+
+.stickyBottomBar .btn {
+  min-height: 48px;
+  padding: 10px 8px;
+  gap: 5px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.stickyBottomBar .btn svg {
+  flex-shrink: 0;
 }
 
 @media (min-width: 768px) {
@@ -1082,7 +1094,7 @@
 /* Sheet Footer Row */
 .sheetFooterRow {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 10px;
   width: 100%;
 }

@@ -49,6 +49,7 @@ export function MobileShell({
   });
 
   const resolvedTopTitle = resolvePageTitle(activeRole, location.pathname, topBarTitle || title);
+  const hasPageHeading = !bleed && Boolean(title);
   const { showBottomNav } = getBottomNavConfig(activeRole);
   const hasBottomBar = !hideBottomNav && showBottomNav;
   const initials = initialsOf(user?.name);
@@ -84,8 +85,24 @@ export function MobileShell({
           )}
 
           <div className={styles.topTitleWrap}>
-            <span className={styles.topTitle}>{resolvedTopTitle}</span>
-            {activeRole && <span className={styles.topRoleSub}>{activeRole}</span>}
+            {hasPageHeading ? (
+              onBack ? (
+                <>
+                  <span className={styles.topTitle}>{backLabel || 'Back'}</span>
+                  {activeRole && <span className={styles.topRoleSub}>{activeRole}</span>}
+                </>
+              ) : (
+                <>
+                  <span className={styles.topTitle}>UNC-LPMS</span>
+                  {activeRole && <span className={styles.topRoleSub}>{activeRole}</span>}
+                </>
+              )
+            ) : (
+              <>
+                <span className={styles.topTitle}>{resolvedTopTitle}</span>
+                {activeRole && <span className={styles.topRoleSub}>{activeRole}</span>}
+              </>
+            )}
           </div>
         </div>
 

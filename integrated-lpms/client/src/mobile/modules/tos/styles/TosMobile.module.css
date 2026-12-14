@@ -968,7 +968,7 @@
   border-top: 1px solid var(--m-border);
   padding: 10px var(--m-pad-x) calc(10px + var(--m-safe-bottom));
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
   box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
 }
@@ -977,7 +977,7 @@
 .sheetFooterRow {
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 10px;
 }
 
