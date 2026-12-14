@@ -235,6 +235,7 @@ const AssessmentsStep = ({
     onConfirmFinalsFormat = null,
     onBackToOverview = null,
     onChangeAssessmentFormat = null,
+    formatModalTrigger = 0,
     iloModes = {},
     onApplyMixedPreset = null,
     onToggleIloMode = null,
@@ -258,6 +259,7 @@ const AssessmentsStep = ({
     const setSelectedIlo = onSelectIlo || setInternalSelectedIlo;
     const [activeStepId, setActiveStepId] = useState(null);
     const [activeOutputJumpId, setActiveOutputJumpId] = useState('output_guide');
+    const [activeOutputCompactCo, setActiveOutputCompactCo] = useState(null);
     const [highlightedOutputId, setHighlightedOutputId] = useState(null);
     const [showFormatModal, setShowFormatModal] = useState(false);
     const [draftFormat, setDraftFormat] = useState('written');
@@ -291,6 +293,21 @@ const AssessmentsStep = ({
         setDraftIloModes(ensureValidMixedModes(iloModes));
         setShowFormatModal(true);
     }, [readOnly, examType, effectiveFormat, iloModes, ensureValidMixedModes]);
+
+    const prevFormatTriggerRef = useRef(formatModalTrigger);
+    useEffect(() => {
+        if (formatModalTrigger > 0 && formatModalTrigger !== prevFormatTriggerRef.current) {
+            prevFormatTriggerRef.current = formatModalTrigger;
+            openFormatModal();
+        }
+    }, [formatModalTrigger, openFormatModal]);
+
+    useEffect(() => {
+        if (typeof activeOutputJumpId === 'string' && activeOutputJumpId.startsWith('o|')) {
+            const [, co] = activeOutputJumpId.split('|');
+            if (co) setActiveOutputCompactCo(co);
+        }
+    }, [activeOutputJumpId]);
 
     // First-time opening Finals Assessments: automatically prompt instructor to pick format (+ Mixed split)
     const isFirstTimeFinalsSetup = examType === 'Finals' && !readOnly && initialLoadSettled && !finalsFormatConfirmed;
@@ -1607,7 +1624,6 @@ const AssessmentsStep = ({
 
     return (
         <div className={layout.assessmentsShell}>
-            {renderFinalsTopBar()}
             <div className={layout.mobileSelectWrap}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', marginBottom: 6 }}>
                     Select Outcome
@@ -1666,55 +1682,150 @@ const AssessmentsStep = ({
                 {commentsOpen ? (() => {
                     const isOutputActive = activeStep?.kind === 'output_page';
                     const activeCoObj = activeCoData || writtenOutcomeData?.[0];
+                    const isFullOutputMode = effectiveFormat === 'output' && (outputOutcomeData || []).length > 0;
+                    const resolvedOutCo = (outputOutcomeData || []).find(c => c.co === activeOutputCompactCo)
+                        || (outputOutcomeData || [])[0]
+                        || null;
+                    const guideCommentCount = (openCommentsByIlo.__output_instructions || 0) + (openCommentsByIlo.__output_rubric || 0);
                     return (
                     <div className={layout.compactIloBar} aria-label="ILO Point Tracker">
                         <div className={layout.compactCoSwitcher} role="tablist" aria-label="Course outcomes">
-                            {(writtenOutcomeData || []).map(co => {
-                                const isCoActive = !isOutputActive && activeCoObj?.co === co.co;
-                                const coUsed = (co.ilos || []).reduce((s, ilo) => s + (localChecksByIloKey[`${co.co}|${ilo.id}`]?.allocated || 0), 0);
-                                const coTarget = (co.ilos || []).reduce((s, ilo) => s + (Number(ilo.items) || 0), 0);
-                                const coOver = coUsed > coTarget;
-                                return (
+                            {isFullOutputMode ? (
+                                <>
                                     <button
-                                        key={`w-${co.co}`}
                                         type="button"
                                         role="tab"
-                                        aria-selected={isCoActive}
-                                        title={`${co.co} (${coUsed}/${coTarget} pts) · ${co.description}`}
-                                        onClick={() => {
-                                            if (co.ilos?.length) {
-                                                selectStep({ id: `w|${co.co}|${co.ilos[0].id}`, kind: 'written', co: co.co, ilo: co.ilos[0].id, iloDbId: co.ilos[0].iloDbId });
-                                            }
-                                        }}
-                                        className={`${layout.compactCoTab} ${isCoActive ? layout.compactCoTabActive : ''}`}
+                                        aria-selected={activeOutputJumpId === 'output_guide'}
+                                        onClick={() => jumpToOutputSection('output_guide')}
+                                        className={`${layout.compactCoTab} ${activeOutputJumpId === 'output_guide' ? layout.compactCoTabActive : ''}`}
+                                        title="Performance / Output Guide"
                                     >
-                                        <span>{effectiveFormat === 'mixed' ? `Written · ${co.co}` : co.co}</span>
-                                        <span className={`${layout.compactCoPts} ${coOver ? layout.railCountOver : ''}`}>{coUsed}/{coTarget}</span>
+                                        {outputValidation?.guideValid ? (
+                                            <CheckCircle size={13} strokeWidth={2.25} className={layout.trackerCheckIcon} aria-hidden="true" />
+                                        ) : (
+                                            <span className={`${layout.trackerStatusDot} ${layout.statusDotAmber}`} aria-hidden="true" />
+                                        )}
+                                        <span>Guide</span>
+                                        {guideCommentCount > 0 && (
+                                            <span className={layout.trackerCommentBadge}>
+                                                <MessageCircle size={12} strokeWidth={2.1} aria-hidden="true" />
+                                                <span>{guideCommentCount}</span>
+                                            </span>
+                                        )}
                                     </button>
-                                );
-                            })}
-                            {effectiveFormat !== 'written' && outputIlos.length > 0 && (
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={isOutputActive}
-                                    onClick={() => {
-                                        if (!isOutputActive) {
-                                            jumpToOutputSection('output_guide');
-                                        }
-                                    }}
-                                    className={`${layout.compactCoTab} ${isOutputActive ? layout.compactCoTabActive : ''}`}
-                                >
-                                    <span>Output</span>
-                                    <span className={`${layout.compactCoPts} ${outputCurrent > outputRequired ? layout.railCountOver : ''}`}>
-                                        {outputCurrent}/{outputRequired}
-                                    </span>
-                                </button>
+                                    {(outputOutcomeData || []).map(co => {
+                                        const isOutCoActive = activeOutputJumpId !== 'output_guide' && resolvedOutCo?.co === co.co;
+                                        const coUsed = (co.ilos || []).reduce((s, ilo) => s + (outputValidation?.iloStatusById?.[Number(ilo.iloDbId)]?.allocated || 0), 0);
+                                        const coTarget = (co.ilos || []).reduce((s, ilo) => s + (Number(ilo.items) || 0), 0);
+                                        const coOver = coUsed > coTarget;
+                                        return (
+                                            <button
+                                                key={`o-${co.co}`}
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={isOutCoActive}
+                                                title={`${co.co} (${coUsed}/${coTarget} pts) · ${co.description}`}
+                                                onClick={() => {
+                                                    setActiveOutputCompactCo(co.co);
+                                                    if (co.ilos?.length) {
+                                                        jumpToOutputSection(co.ilos[0]);
+                                                    }
+                                                }}
+                                                className={`${layout.compactCoTab} ${isOutCoActive ? layout.compactCoTabActive : ''}`}
+                                            >
+                                                <span>{co.co}</span>
+                                                <span className={`${layout.compactCoPts} ${coOver ? layout.railCountOver : ''}`}>{coUsed}/{coTarget}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </>
+                            ) : (
+                                <>
+                                    {(writtenOutcomeData || []).map(co => {
+                                        const isCoActive = !isOutputActive && activeCoObj?.co === co.co;
+                                        const coUsed = (co.ilos || []).reduce((s, ilo) => s + (localChecksByIloKey[`${co.co}|${ilo.id}`]?.allocated || 0), 0);
+                                        const coTarget = (co.ilos || []).reduce((s, ilo) => s + (Number(ilo.items) || 0), 0);
+                                        const coOver = coUsed > coTarget;
+                                        return (
+                                            <button
+                                                key={`w-${co.co}`}
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={isCoActive}
+                                                title={`${co.co} (${coUsed}/${coTarget} pts) · ${co.description}`}
+                                                onClick={() => {
+                                                    if (co.ilos?.length) {
+                                                        selectStep({ id: `w|${co.co}|${co.ilos[0].id}`, kind: 'written', co: co.co, ilo: co.ilos[0].id, iloDbId: co.ilos[0].iloDbId });
+                                                    }
+                                                }}
+                                                className={`${layout.compactCoTab} ${isCoActive ? layout.compactCoTabActive : ''}`}
+                                            >
+                                                <span>{effectiveFormat === 'mixed' ? `Written · ${co.co}` : co.co}</span>
+                                                <span className={`${layout.compactCoPts} ${coOver ? layout.railCountOver : ''}`}>{coUsed}/{coTarget}</span>
+                                            </button>
+                                        );
+                                    })}
+                                    {effectiveFormat !== 'written' && outputIlos.length > 0 && (
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isOutputActive}
+                                            onClick={() => {
+                                                if (!isOutputActive) {
+                                                    jumpToOutputSection('output_guide');
+                                                }
+                                            }}
+                                            className={`${layout.compactCoTab} ${isOutputActive ? layout.compactCoTabActive : ''}`}
+                                        >
+                                            <span>Output</span>
+                                            <span className={`${layout.compactCoPts} ${outputCurrent > outputRequired ? layout.railCountOver : ''}`}>
+                                                {outputCurrent}/{outputRequired}
+                                            </span>
+                                        </button>
+                                    )}
+                                </>
                             )}
                         </div>
 
                         <div className={layout.compactIloTabs} role="tablist" aria-label="Intended learning outcomes">
-                            {isOutputActive ? (
+                            {isFullOutputMode ? (
+                                (resolvedOutCo?.ilos || []).map(ilo => {
+                                    const jumpId = `o|${ilo.co}|${ilo.id}`;
+                                    const isSelected = activeOutputJumpId === jumpId;
+                                    const iloKey = `${ilo.co}|${ilo.id}`;
+                                    const st = outputValidation?.iloStatusById?.[Number(ilo.iloDbId)];
+                                    const used = st?.allocated || 0;
+                                    const target = Number(ilo.items) || 0;
+                                    const overBy = Math.max(0, used - target);
+                                    const openCommentCount = openCommentsByIlo[iloKey] || 0;
+                                    const pointStatus = overBy > 0 ? 'over' : st?.ok ? 'ok' : 'under';
+                                    return (
+                                        <button
+                                            key={jumpId}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isSelected}
+                                            onClick={() => jumpToOutputSection(ilo)}
+                                            title={`${ilo.co} · ${ilo.id} (${used}/${target} pts)`}
+                                            className={`${layout.compactIloTab} ${isSelected ? layout.compactIloTabActive : ''}`}
+                                        >
+                                            {pointStatus === 'ok' ? (
+                                                <CheckCircle size={14} strokeWidth={2.25} className={layout.trackerCheckIcon} aria-hidden="true" />
+                                            ) : (
+                                                <span className={`${layout.trackerStatusDot} ${pointStatus === 'over' ? layout.statusDotOver : layout.statusDotAmber}`} aria-hidden="true" />
+                                            )}
+                                            <span className={layout.compactIloLabel}>{ilo.id}</span>
+                                            <span className={`${layout.compactIloPts} ${used > target ? layout.railCountOver : ''}`}>{used}/{target}</span>
+                                            {openCommentCount > 0 && (
+                                                <span className={layout.trackerCommentBadge}>
+                                                    <MessageCircle size={13} strokeWidth={2.1} aria-hidden="true" />
+                                                    <span>{openCommentCount}</span>
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })
+                            ) : isOutputActive ? (
                                 <>
                                     <button
                                         type="button"
@@ -1728,11 +1839,11 @@ const AssessmentsStep = ({
                                         ) : (
                                             <span className={`${layout.trackerStatusDot} ${layout.statusDotAmber}`} aria-hidden="true" />
                                         )}
-                                        <span className={layout.compactIloLabel}>Output Guide</span>
-                                        {((openCommentsByIlo.__output_instructions || 0) + (openCommentsByIlo.__output_rubric || 0)) > 0 && (
+                                        <span className={layout.compactIloLabel}>Guide</span>
+                                        {guideCommentCount > 0 && (
                                             <span className={layout.trackerCommentBadge}>
                                                 <MessageCircle size={13} strokeWidth={2.1} aria-hidden="true" />
-                                                <span>{(openCommentsByIlo.__output_instructions || 0) + (openCommentsByIlo.__output_rubric || 0)}</span>
+                                                <span>{guideCommentCount}</span>
                                             </span>
                                         )}
                                     </button>
@@ -1746,6 +1857,7 @@ const AssessmentsStep = ({
                                         const overBy = Math.max(0, used - target);
                                         const openCommentCount = openCommentsByIlo[iloKey] || 0;
                                         const pointStatus = overBy > 0 ? 'over' : st?.ok ? 'ok' : 'under';
+                                        const singleOutputCo = (outputOutcomeData || []).length === 1;
                                         return (
                                             <button
                                                 key={jumpId}
@@ -1753,6 +1865,7 @@ const AssessmentsStep = ({
                                                 role="tab"
                                                 aria-selected={isSelected}
                                                 onClick={() => jumpToOutputSection(ilo)}
+                                                title={`${ilo.co} · ${ilo.id} (${used}/${target} pts)`}
                                                 className={`${layout.compactIloTab} ${isSelected ? layout.compactIloTabActive : ''}`}
                                             >
                                                 {pointStatus === 'ok' ? (
@@ -1760,7 +1873,7 @@ const AssessmentsStep = ({
                                                 ) : (
                                                     <span className={`${layout.trackerStatusDot} ${pointStatus === 'over' ? layout.statusDotOver : layout.statusDotAmber}`} aria-hidden="true" />
                                                 )}
-                                                <span className={layout.compactIloLabel}>{ilo.co} · {ilo.id}</span>
+                                                <span className={layout.compactIloLabel}>{singleOutputCo ? ilo.id : `${ilo.co} · ${ilo.id}`}</span>
                                                 <span className={`${layout.compactIloPts} ${used > target ? layout.railCountOver : ''}`}>{used}/{target}</span>
                                                 {openCommentCount > 0 && (
                                                     <span className={layout.trackerCommentBadge}>

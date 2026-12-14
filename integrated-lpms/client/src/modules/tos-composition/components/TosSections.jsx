@@ -1,5 +1,5 @@
 import styles from '../styles/SyllabusSections.module.sass'
-import {ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Trash2, CheckCircle, RotateCcw, Download, Clock, AlertTriangle, Send, MessageSquare, Plus, Eye, X, Check, Lock} from 'react-feather';
+import {ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Trash2, CheckCircle, RotateCcw, Download, Clock, AlertTriangle, Send, MessageSquare, Plus, Eye, X, Check, Lock, Sliders} from 'react-feather';
 import { Bone, ShimmerProgressBar, TosWorkspaceSkeleton } from './LoadingSkeleton.jsx';
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import {useNavigate, useSearchParams, useLocation, useParams} from "react-router-dom";
@@ -143,6 +143,7 @@ const TosSections = ({role = 'instructor'}) => {
     assessmentNameRef.current = assessmentName;
     const [assessmentFormat, setAssessmentFormat] = useState('written');
     const [iloModes, setIloModes] = useState({});
+    const [formatModalTrigger, setFormatModalTrigger] = useState(0);
     const [outputSpec, setOutputSpec] = useState({});
     const assessmentFormatRef = useRef(assessmentFormat);
     assessmentFormatRef.current = assessmentFormat;
@@ -1016,8 +1017,41 @@ const TosSections = ({role = 'instructor'}) => {
     const hasCurrentRoundComments = comments.some(c => !c.resolved && (c.scope?.returnNumber || c.returnNumber) === returnCount + 1);
     const defaultResolvedReturn = resolvedReturnNumbers.length > 0 ? String(Math.max(...resolvedReturnNumbers)) : 'all';
     const resolvedCurrentReturn = comments.filter(c => c.resolved && c.scope.returnNumber === returnCount);
+    const getParkedCommentOrigin = (s) => {
+        if (!s || fromExamType !== 'Finals') return null;
+        const outputSection = s.outputSection || (
+            s.cognitiveLevel === 'Output Instructions'
+                ? 'instructions'
+                : (s.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
+        );
+        if (outputSection === 'instructions' || outputSection === 'rubric') {
+            return effectiveFormat === 'written' ? 'Performance / Output' : null;
+        }
+        const rowId = s.assessmentItemId || s.rowId;
+        if (rowId) {
+            const matchedQ = questions.find(q => String(q.id) === String(rowId));
+            const isActive = activeQuestions.some(q => String(q.id) === String(rowId));
+            if (matchedQ && !isActive) {
+                const isOutItem = matchedQ.modeBucket === 'output' || matchedQ.itemType === 'output_criterion';
+                return isOutItem ? 'Performance / Output' : 'Written Exam';
+            }
+        }
+        if (s.fileId) {
+            const att = attachments.find(a => Number(a.id) === Number(s.fileId));
+            if (att && (!att.role || att.role === 'assessment') && (att.modeBucket || 'written') !== 'output') {
+                const matchedIlo = (rows || []).flatMap(co => co.ilos || []).find(i => Number(i.iloDbId) === Number(att.iloId));
+                if (matchedIlo && getIloEffectiveMode(effectiveFormat, iloModes, matchedIlo) === 'output') {
+                    return 'Written Exam';
+                }
+            }
+        }
+        return null;
+    };
+
+    const isCommentTargetParked = (s) => Boolean(getParkedCommentOrigin(s));
+
     const openCommentsByIlo = comments.reduce((acc, c) => {
-        if (!c.resolved) {
+        if (!c.resolved && !isCommentTargetParked(c.scope)) {
             const outSec = c.scope?.outputSection || (
                 c.scope?.cognitiveLevel === 'Output Instructions'
                     ? 'instructions'
@@ -1246,37 +1280,9 @@ const TosSections = ({role = 'instructor'}) => {
         );
     };
 
-    const isCommentTargetParked = (s) => {
-        if (!s || fromExamType !== 'Finals') return false;
-        const outputSection = s.outputSection || (
-            s.cognitiveLevel === 'Output Instructions'
-                ? 'instructions'
-                : (s.cognitiveLevel === 'Scoring Rubric' ? 'rubric' : '')
-        );
-        if (outputSection === 'instructions' || outputSection === 'rubric') {
-            return effectiveFormat === 'written';
-        }
-        const rowId = s.assessmentItemId || s.rowId;
-        if (rowId) {
-            const exists = questions.some(q => String(q.id) === String(rowId));
-            const isActive = activeQuestions.some(q => String(q.id) === String(rowId));
-            return exists && !isActive;
-        }
-        if (s.fileId) {
-            const att = attachments.find(a => Number(a.id) === Number(s.fileId));
-            if (att && (!att.role || att.role === 'assessment') && (att.modeBucket || 'written') !== 'output') {
-                const matchedIlo = (rows || []).flatMap(co => co.ilos || []).find(i => Number(i.iloDbId) === Number(att.iloId));
-                if (matchedIlo && getIloEffectiveMode(effectiveFormat, iloModes, matchedIlo) === 'output') {
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-
     const renderCommentHeader = (s) => {
         const { location, target, level } = parseCommentScope(s);
-        const parked = isCommentTargetParked(s);
+        const parkedOrigin = getParkedCommentOrigin(s);
         const alignTag = normalizeAlignmentTag(s?.alignmentTag);
         const alignLabel = alignTag ? ALIGNMENT_TAG_LABELS[alignTag] : '';
         return (
@@ -1298,25 +1304,18 @@ const TosSections = ({role = 'instructor'}) => {
                     )}
                 </div>
                 {target && <div className={layout.commentTargetLine}>{target}</div>}
-                {parked && (
+                {parkedOrigin && (
                     <div
-                        title="This comment refers to an item from your previous Finals format. Switch back to view the item, or mark the comment resolved once addressed."
                         style={{
-                            fontSize: 11,
-                            fontWeight: 600,
-                            color: '#B45309',
-                            background: '#FFFBEB',
-                            border: '1px solid #FDE68A',
-                            borderRadius: 5,
-                            padding: '2px 7px',
+                            fontSize: 11.5,
+                            lineHeight: 1.4,
+                            color: '#64748B',
                             marginTop: 4,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4
+                            paddingLeft: 8,
+                            borderLeft: '2px solid #CBD5E1'
                         }}
                     >
-                        <AlertTriangle size={11} style={{ flexShrink: 0 }} />
-                        <span>In another Finals format</span>
+                        From {parkedOrigin} format · Switch format to view, or resolve if replaced.
                     </div>
                 )}
             </>
@@ -1694,6 +1693,7 @@ const TosSections = ({role = 'instructor'}) => {
         const outputIloKeys = new Set(outputIlosForValidation.map(i => `${i.co}|${i.id}`));
         const currentCount = selectedIlo.isOutputPage
             ? openAll.filter(c => {
+                if (isCommentTargetParked(c.scope)) return false;
                 const outSec = c.scope?.outputSection || (
                     c.scope?.cognitiveLevel === 'Output Instructions'
                         ? 'instructions'
@@ -1702,7 +1702,7 @@ const TosSections = ({role = 'instructor'}) => {
                 if (outSec) return true;
                 return Boolean(c.scope?.co && c.scope?.ilo && outputIloKeys.has(`${c.scope.co}|${c.scope.ilo}`));
             }).length
-            : openAll.filter(c => c.scope?.co === selectedIlo.co && c.scope?.ilo === selectedIlo.ilo).length;
+            : openAll.filter(c => !isCommentTargetParked(c.scope) && c.scope?.co === selectedIlo.co && c.scope?.ilo === selectedIlo.ilo).length;
         if (currentCount === 0) {
             setCommentIloFilter('all');
         }
@@ -2155,6 +2155,9 @@ const TosSections = ({role = 'instructor'}) => {
 
     const handleCommentNavigation = (c) => {
         setActiveCommentId(c.id);
+        if (isCommentTargetParked(c.scope)) {
+            return;
+        }
         const outputSection = c.scope.outputSection || (
             c.scope.cognitiveLevel === 'Output Instructions'
                 ? 'instructions'
@@ -2536,27 +2539,74 @@ const TosSections = ({role = 'instructor'}) => {
 
                         {/* Tier 2: full-label section tab rail */}
                         {!accessError && (
-                        <div className={`${nav.nav04Bottom} ${tosNav.flushX}`} role="tablist" aria-label="TOS section">
-                            {sectionSteps.map((step) => {
-                                const locked = isSectionLocked(step.id);
+                        <div className={`${nav.nav04Bottom} ${tosNav.flushX} ${tosNav.railWithRight}`} role="tablist" aria-label="TOS section">
+                            <div className={tosNav.railTabsGroup}>
+                                {sectionSteps.map((step) => {
+                                    const locked = isSectionLocked(step.id);
+                                    return (
+                                        <button
+                                            key={step.id}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={selectedSection === step.id}
+                                            aria-disabled={locked}
+                                            disabled={locked}
+                                            title={locked ? 'Enter a valid TOS Total Points in Outcome Overview first' : undefined}
+                                            className={`${nav.railTab} ${selectedSection === step.id ? nav.railTabActive : ''}`}
+                                            style={locked ? { opacity: 0.48, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 } : undefined}
+                                            onClick={() => handleSectionChange(step.id)}
+                                        >
+                                            {locked && <Lock size={12} aria-hidden="true" />}
+                                            <span>{step.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {fromExamType === 'Finals' && (() => {
+                                const fmtLabel = effectiveFormat === 'output'
+                                    ? 'Performance / Output'
+                                    : effectiveFormat === 'mixed'
+                                        ? 'Mixed'
+                                        : 'Written Exam';
+                                const canEditFormat = !readOnly && !isProgramHead && !isSectionLocked('Assessments');
+                                const needsSplitFix = effectiveFormat === 'mixed' && !mixedSplitValid;
                                 return (
-                                    <button
-                                        key={step.id}
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={selectedSection === step.id}
-                                        aria-disabled={locked}
-                                        disabled={locked}
-                                        title={locked ? 'Enter a valid TOS Total Points in Outcome Overview first' : undefined}
-                                        className={`${nav.railTab} ${selectedSection === step.id ? nav.railTabActive : ''}`}
-                                        style={locked ? { opacity: 0.48, cursor: 'not-allowed', display: 'inline-flex', alignItems: 'center', gap: 5 } : undefined}
-                                        onClick={() => handleSectionChange(step.id)}
-                                    >
-                                        {locked && <Lock size={12} aria-hidden="true" />}
-                                        <span>{step.label}</span>
-                                    </button>
+                                    <div className={tosNav.railRight}>
+                                        {canEditFormat ? (
+                                            <button
+                                                type="button"
+                                                className={`${tosNav.finalsFormatBtn}${needsSplitFix ? ` ${tosNav.finalsFormatBtnWarn}` : ''}`}
+                                                onClick={() => {
+                                                    if (selectedSection !== 'Assessments') {
+                                                        handleSectionChange('Assessments');
+                                                    }
+                                                    setFormatModalTrigger(t => t + 1);
+                                                }}
+                                                title={needsSplitFix
+                                                    ? 'Mixed Finals requires at least 1 Written and 1 Output outcome'
+                                                    : 'Change Finals assessment format (Written, Output, or Mixed)'}
+                                            >
+                                                <Sliders size={12} aria-hidden="true" />
+                                                <span className={tosNav.finalsFormatLabel}>Format:</span>
+                                                <span className={effectiveFormat === 'written' ? tosNav.finalsFormatValue : tosNav.finalsFormatValueOutput}>
+                                                    {fmtLabel}
+                                                </span>
+                                                <span className={tosNav.finalsFormatSep} aria-hidden="true">·</span>
+                                                <span className={needsSplitFix ? tosNav.finalsFormatActionWarn : tosNav.finalsFormatAction}>
+                                                    {needsSplitFix ? 'Fix split' : (effectiveFormat === 'mixed' ? 'Edit' : 'Change')}
+                                                </span>
+                                            </button>
+                                        ) : (
+                                            <span className={tosNav.finalsFormatBadge} title="Finals assessment format">
+                                                <span className={tosNav.finalsFormatLabel}>Format:</span>
+                                                <span className={effectiveFormat === 'written' ? tosNav.finalsFormatValue : tosNav.finalsFormatValueOutput}>
+                                                    {fmtLabel}
+                                                </span>
+                                            </span>
+                                        )}
+                                    </div>
                                 );
-                            })}
+                            })()}
                         </div>
                         )}
                     </nav>
@@ -2962,7 +3012,7 @@ const TosSections = ({role = 'instructor'}) => {
                                                 const filtered = comments.filter(c => c.scope.returnNumber > 0 && c.scope.returnNumber <= pastReturnMax && (returnFilter === 'all' || c.scope.returnNumber === Number(returnFilter)));
                                                 if (filtered.length === 0) return <div className={layout.commentEmptyState}>No comments from past returns</div>;
                                                 if (returnFilter !== 'all') return filtered.map(c => (
-                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: isCommentTargetParked(c.scope) ? 'default' : 'pointer' }}>
                                                         {renderCommentWho(c)}
                                                         {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
@@ -2978,7 +3028,7 @@ const TosSections = ({role = 'instructor'}) => {
                                                             Return {r}{returnDates[r - 1] ? ` · ${new Date(returnDates[r - 1]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
                                                         </div>
                                                         {groups[r].map(c => (
-                                                            <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                            <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: isCommentTargetParked(c.scope) ? 'default' : 'pointer' }}>
                                                                 {renderCommentWho(c)}
                                                                 {renderCommentHeader(c.scope)}
                                                                 {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
@@ -3003,7 +3053,7 @@ const TosSections = ({role = 'instructor'}) => {
                                         </div>
                                     )}
                                     {comments.filter(c => !c.resolved).map(c => (
-                                        <div key={c.id} className={`${layout.commentCard}${addingComment ? ` ${layout.commentCardDimmed}` : ''}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                        <div key={c.id} className={`${layout.commentCard}${addingComment ? ` ${layout.commentCardDimmed}` : ''}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: isCommentTargetParked(c.scope) ? 'default' : 'pointer' }}>
                                             {renderCommentWho(c)}
                                             {renderCommentHeader(c.scope)}
                                             {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
@@ -3027,7 +3077,7 @@ const TosSections = ({role = 'instructor'}) => {
                                             </div>
                                             <div className={`${layout.resolvedCards}${showResolved ? ` ${layout.resolvedCardsOpen}` : ''}`}>
                                                 {resolvedCurrentReturn.map(c => (
-                                                    <div key={c.id} className={`${layout.commentCard} ${layout.commentCardResolved}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                    <div key={c.id} className={`${layout.commentCard} ${layout.commentCardResolved}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: isCommentTargetParked(c.scope) ? 'default' : 'pointer' }}>
                                                         {renderCommentWho(c, { showStatus: false })}
                                                         {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
@@ -3133,6 +3183,7 @@ const TosSections = ({role = 'instructor'}) => {
                                             onConfirmFinalsFormat={handleConfirmFinalsFormat}
                                             onBackToOverview={() => handleSectionChange('Outcome Overview')}
                                             onChangeAssessmentFormat={handleFinalsFormatChange}
+                                            formatModalTrigger={formatModalTrigger}
                                             iloModes={iloModes}
                                             onApplyMixedPreset={handleApplyMixedPreset}
                                             onToggleIloMode={handleToggleIloMode}
@@ -3239,6 +3290,7 @@ const TosSections = ({role = 'instructor'}) => {
                                             const totalOpen = comments.filter(c => !c.resolved).length;
                                             const outputIloKeys = new Set(outputIlosForValidation.map(i => `${i.co}|${i.id}`));
                                             const isOutputComment = (c) => {
+                                                if (isCommentTargetParked(c.scope)) return false;
                                                 const outSec = c.scope?.outputSection || (
                                                     c.scope?.cognitiveLevel === 'Output Instructions'
                                                         ? 'instructions'
@@ -3298,7 +3350,7 @@ const TosSections = ({role = 'instructor'}) => {
                                                 const filtered = comments.filter(c => c.scope.returnNumber > 0 && c.scope.returnNumber <= pastReturnMax && (returnFilter === 'all' || c.scope.returnNumber === Number(returnFilter)));
                                                 if (filtered.length === 0) return <div className={layout.commentEmptyState}>No comments from past returns</div>;
                                                 if (returnFilter !== 'all') return filtered.map(c => (
-                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: isCommentTargetParked(c.scope) ? 'default' : 'pointer' }}>
                                                         {renderCommentWho(c)}
                                                         {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
@@ -3314,7 +3366,7 @@ const TosSections = ({role = 'instructor'}) => {
                                                             Return {r}{returnDates[r - 1] ? ` · ${new Date(returnDates[r - 1]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
                                                         </div>
                                                         {groups[r].map(c => (
-                                                            <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                            <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: isCommentTargetParked(c.scope) ? 'default' : 'pointer' }}>
                                                                 {renderCommentWho(c)}
                                                                 {renderCommentHeader(c.scope)}
                                                                 {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
@@ -3335,6 +3387,7 @@ const TosSections = ({role = 'instructor'}) => {
                                         const unresolved = isFilteredToCurrent
                                             ? (selectedIlo.isOutputPage
                                                 ? allUnresolved.filter(c => {
+                                                    if (isCommentTargetParked(c.scope)) return false;
                                                     const outSec = c.scope?.outputSection || (
                                                         c.scope?.cognitiveLevel === 'Output Instructions'
                                                             ? 'instructions'
@@ -3343,7 +3396,7 @@ const TosSections = ({role = 'instructor'}) => {
                                                     if (outSec) return true;
                                                     return Boolean(c.scope?.co && c.scope?.ilo && outputIloKeys.has(`${c.scope.co}|${c.scope.ilo}`));
                                                 })
-                                                : allUnresolved.filter(c => c.scope?.co === selectedIlo.co && c.scope?.ilo === selectedIlo.ilo))
+                                                : allUnresolved.filter(c => !isCommentTargetParked(c.scope) && c.scope?.co === selectedIlo.co && c.scope?.ilo === selectedIlo.ilo))
                                             : allUnresolved;
                                         return (
                                             <>
@@ -3367,7 +3420,7 @@ const TosSections = ({role = 'instructor'}) => {
                                                     </div>
                                                 )}
                                                 {unresolved.map(c => (
-                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: isCommentTargetParked(c.scope) ? 'default' : 'pointer' }}>
                                                         {renderCommentWho(c, { showStatus: false })}
                                                         {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
@@ -3392,7 +3445,7 @@ const TosSections = ({role = 'instructor'}) => {
                                             </div>
                                             <div className={`${layout.resolvedCards}${showResolved ? ` ${layout.resolvedCardsOpen}` : ''}`}>
                                                 {resolvedCurrentReturn.map(c => (
-                                                    <div key={c.id} className={`${layout.commentCard} ${layout.commentCardResolved}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                    <div key={c.id} className={`${layout.commentCard} ${layout.commentCardResolved}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: isCommentTargetParked(c.scope) ? 'default' : 'pointer' }}>
                                                         {renderCommentWho(c)}
                                                         {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
@@ -3625,7 +3678,7 @@ const TosSections = ({role = 'instructor'}) => {
                                                     Return {r}{returnDates[r - 1] ? ` · ${new Date(returnDates[r - 1]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
                                                 </div>
                                                 {groups[r].map(c => (
-                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: 'pointer' }}>
+                                                    <div key={c.id} className={`${layout.commentCard}${activeCommentId === c.id ? ` ${layout.commentCardActive}` : ''}`} onClick={() => handleCommentNavigation(c)} style={{ cursor: isCommentTargetParked(c.scope) ? 'default' : 'pointer' }}>
                                                         {renderCommentWho(c)}
                                                         {renderCommentHeader(c.scope)}
                                                         {c.scope.itemNumber && c.type && <div className={layout.commentCardType}>{c.type}</div>}
@@ -3727,6 +3780,7 @@ const TosSections = ({role = 'instructor'}) => {
                                         onConfirmFinalsFormat={handleConfirmFinalsFormat}
                                         onBackToOverview={() => handleSectionChange('Outcome Overview')}
                                         onChangeAssessmentFormat={handleFinalsFormatChange}
+                                        formatModalTrigger={formatModalTrigger}
                                         iloModes={iloModes}
                                         onApplyMixedPreset={handleApplyMixedPreset}
                                         onToggleIloMode={handleToggleIloMode}
