@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
   Award,
   BookOpen,
   Bookmark,
@@ -10,6 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   Crosshair,
+  ExternalLink,
   RefreshCw,
   RotateCcw,
   Shield,
@@ -352,6 +354,22 @@ export function MobileImportPreviousSheet({
 /* =============================================================================
    2. MOBILE AI TOPIC SUGGEST SHEET (4-Phase Textbook-Grounded Wizard)
    ========================================================================== */
+function getShortSupportingTypeLabel(type) {
+  const lower = String(type || '').toLowerCase();
+  if (lower.includes('open educational') || lower.includes('oer')) return 'OER';
+  if (lower.includes('online')) return 'Online Resource';
+  return type || 'Supporting Ref';
+}
+
+function formatSourceHost(url) {
+  if (!url) return '';
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '');
+  } catch {
+    return '';
+  }
+}
+
 export function MobileAiTopicSuggestSheet({
   open,
   onClose,
@@ -384,7 +402,9 @@ export function MobileAiTopicSuggestSheet({
     textbooks: [],
     supportingReferences: [],
   });
+  const [recheckingRefIds, setRecheckingRefIds] = useState(() => new Set());
   const [expandedTocIds, setExpandedTocIds] = useState(() => new Set());
+  const [showAllSupporting, setShowAllSupporting] = useState(false);
 
   const effectiveHours = Number(weeklyHours) > 0 ? Number(weeklyHours) : isOrientation ? 1 : 3;
   const weeklyBudgetMins = Math.round(effectiveHours * 60);
@@ -426,9 +446,18 @@ export function MobileAiTopicSuggestSheet({
   );
 
   const loadTocs = useCallback(
-    async (forceRefresh = false) => {
+    async ({ forceRefresh = false, referenceIds = null } = {}) => {
       if (!iloId && !pcOfferingId && !courseCode) return;
-      setTocState((p) => ({ ...p, loading: true, error: '' }));
+      const isTargeted = Array.isArray(referenceIds) && referenceIds.length > 0;
+      if (isTargeted) {
+        setRecheckingRefIds((prev) => {
+          const next = new Set(prev);
+          referenceIds.forEach((id) => next.add(Number(id)));
+          return next;
+        });
+      } else {
+        setTocState((p) => ({ ...p, loading: true, error: '' }));
+      }
       try {
         const data = await fetchJson('/api/references/resolve-tocs', {
           method: 'POST',
@@ -437,6 +466,7 @@ export function MobileAiTopicSuggestSheet({
             weekId: iloId || null,
             pcOfferingId: pcOfferingId || null,
             courseNo: courseCode || null,
+            ...(isTargeted ? { referenceIds } : {}),
             forceRefresh: Boolean(forceRefresh),
           }),
         });
@@ -449,11 +479,21 @@ export function MobileAiTopicSuggestSheet({
             : [],
         });
       } catch (err) {
-        setTocState((p) => ({
-          ...p,
-          loading: false,
-          error: err?.message || 'Unable to verify course reference Tables of Contents.',
-        }));
+        if (!isTargeted) {
+          setTocState((p) => ({
+            ...p,
+            loading: false,
+            error: err?.message || 'Unable to verify course reference Tables of Contents.',
+          }));
+        }
+      } finally {
+        if (isTargeted) {
+          setRecheckingRefIds((prev) => {
+            const next = new Set(prev);
+            referenceIds.forEach((id) => next.delete(Number(id)));
+            return next;
+          });
+        }
       }
     },
     [iloId, pcOfferingId, courseCode]
@@ -461,10 +501,11 @@ export function MobileAiTopicSuggestSheet({
 
   useEffect(() => {
     if (!open) return;
-    loadTocs(false);
+    loadTocs({ forceRefresh: false });
     const allIds = (ilos || []).map((ilo, idx) => ilo.ilo_id ?? `ilo-${idx}`);
     setGenerationError('');
     setAttachCitedRefs(true);
+    setShowAllSupporting(false);
     const cacheFresh =
       weekAiCache &&
       Array.isArray(weekAiCache.topics) &&
@@ -487,13 +528,174 @@ export function MobileAiTopicSuggestSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, iloId, weekNumber, isOrientation]);
 
-  const verifiedTextbooks = tocState.textbooks.filter((r) => Boolean(r.is_verified));
+  const verifiedTextbooks = useMemo(
+    () => tocState.textbooks.filter((r) => Boolean(r.is_verified)),
+    [tocState.textbooks]
+  );
+  const unverifiedTextbooks = useMemo(
+    () => tocState.textbooks.filter((r) => !r.is_verified),
+    [tocState.textbooks]
+  );
+  const verifiedSupporting = useMemo(
+    () => tocState.supportingReferences.filter((r) => Boolean(r.is_verified)),
+    [tocState.supportingReferences]
+  );
+  const unverifiedSupporting = useMemo(
+    () => tocState.supportingReferences.filter((r) => !r.is_verified),
+    [tocState.supportingReferences]
+  );
+  const hasVerifiedTextbook = verifiedTextbooks.length > 0;
+  const visibleSupportingRefs = showAllSupporting
+    ? tocState.supportingReferences
+    : tocState.supportingReferences.slice(0, 4);
+
   const isGenerateBlocked =
     tocState.loading ||
-    verifiedTextbooks.length === 0 ||
+    !hasVerifiedTextbook ||
     isOverBudget ||
     isBudgetFull ||
     (ilos.length > 0 && selectedIloIds.length === 0);
+
+  const togglePreviewToc = (refId) => {
+    const idNum = Number(refId);
+    setExpandedTocIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(idNum)) next.delete(idNum);
+      else next.add(idNum);
+      return next;
+    });
+  };
+
+  const renderReferenceRow = (refItem, isTextbookGroup) => {
+    const refId = Number(refItem.reference_id);
+    const isVerified = Boolean(refItem.is_verified);
+    const isRechecking = recheckingRefIds.has(refId);
+    const isExpanded = expandedTocIds.has(refId);
+    const entries = Array.isArray(refItem.toc_entries) ? refItem.toc_entries : [];
+    const unitLabel = isTextbookGroup
+      ? entries.length === 1
+        ? 'chapter'
+        : 'chapters'
+      : entries.length === 1
+        ? 'section'
+        : 'sections';
+
+    return (
+      <div
+        key={refId}
+        className={`${styles.aiRefRow} ${
+          isVerified ? styles.aiRefRowVerified : styles.aiRefRowUnverified
+        }`}
+      >
+        <div className={styles.aiRefRowTop}>
+          <div className={styles.aiRefRowTitleLine}>
+            <span className={styles.aiRefRowTitle}>{refItem.title}</span>
+            {!isTextbookGroup && (
+              <span className={styles.aiRefTypeTag}>
+                {getShortSupportingTypeLabel(refItem.type)}
+              </span>
+            )}
+          </div>
+          {(refItem.author || refItem.publication_year || refItem.isbn) && (
+            <div className={styles.aiRefSubmeta}>
+              {refItem.author && <span>{refItem.author}</span>}
+              {refItem.publication_year && <span>• {refItem.publication_year}</span>}
+              {refItem.isbn && <span>• ISBN {refItem.isbn}</span>}
+            </div>
+          )}
+        </div>
+
+        <div className={styles.aiRefRowActions}>
+          {isVerified ? (
+            <span className={`${styles.aiRefStatusPill} ${styles.aiRefStatusVerified}`}>
+              <CheckCircle2 size={13} aria-hidden="true" />
+              <span>
+                TOC Verified ({entries.length} {unitLabel})
+              </span>
+            </span>
+          ) : (
+            <span className={`${styles.aiRefStatusPill} ${styles.aiRefStatusExcluded}`}>
+              <AlertTriangle size={13} aria-hidden="true" />
+              <span>TOC Not Found — Excluded</span>
+            </span>
+          )}
+
+          <div className={styles.aiRefActionGroup}>
+            {isVerified && entries.length > 0 && (
+              <button
+                type="button"
+                className={styles.aiRefMiniBtn}
+                onClick={() => togglePreviewToc(refId)}
+                aria-expanded={isExpanded}
+              >
+                <span>{isExpanded ? 'Hide TOC' : 'Preview TOC'}</span>
+                {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+            )}
+            <button
+              type="button"
+              className={styles.aiRefIconBtn}
+              disabled={isRechecking || tocState.loading}
+              onClick={() => loadTocs({ referenceIds: [refId], forceRefresh: true })}
+              aria-label={`Re-check TOC for ${refItem.title}`}
+              title="Re-check Table of Contents online"
+            >
+              <RefreshCw
+                size={14}
+                className={isRechecking ? styles.aiSpin : undefined}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        </div>
+
+        {isVerified && isExpanded && entries.length > 0 && (
+          <div className={styles.aiRefTocDrawer}>
+            <div className={styles.aiRefTocHeader}>
+              <span>
+                Verified Published Outline ({entries.length} {unitLabel})
+              </span>
+              {refItem.source_url && (
+                <a
+                  href={refItem.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.aiRefSourceLink}
+                >
+                  <span>Source: {formatSourceHost(refItem.source_url) || 'Verified URL'}</span>
+                  <ExternalLink size={11} aria-hidden="true" />
+                </a>
+              )}
+            </div>
+            <ol className={styles.aiRefTocList}>
+              {entries.map((entry, idx) => (
+                <li key={idx} className={styles.aiRefTocItem}>
+                  <div>
+                    {typeof entry !== 'string' && entry?.chapter && (
+                      <span className={styles.aiRefChapterTag}>{entry.chapter}</span>
+                    )}
+                    <span>
+                      {typeof entry === 'string' ? entry : entry?.title || entry?.label}
+                    </span>
+                  </div>
+                  {typeof entry !== 'string' &&
+                    Array.isArray(entry?.sections) &&
+                    entry.sections.length > 0 && (
+                      <div className={styles.aiRefSectionsLine}>
+                        {entry.sections.slice(0, 6).join(' • ')}
+                        {entry.sections.length > 6
+                          ? ` (+${entry.sections.length - 6} more)`
+                          : ''}
+                      </div>
+                    )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const runGeneration = async (isLoadMore = false) => {
     if (!isLoadMore && isGenerateBlocked) return;
@@ -558,7 +760,9 @@ export function MobileAiTopicSuggestSheet({
       const alt = (Array.isArray(res?.alternativeTopics) ? res.alternativeTopics : []).map((t, i) =>
         mapItem(t, i, true)
       );
-      const nextAll = isLoadMore ? [...topics, ...rec.map((t) => ({ ...t, isAlternative: true, checked: false })), ...alt] : [...rec, ...alt];
+      const nextAll = isLoadMore
+        ? [...topics, ...rec.map((t) => ({ ...t, isAlternative: true, checked: false })), ...alt]
+        : [...rec, ...alt];
       setTopics(nextAll);
       onUpdateWeekAiCache?.({
         topics: nextAll,
@@ -593,6 +797,19 @@ export function MobileAiTopicSuggestSheet({
     return [...set].filter((id) => Number.isInteger(id) && id > 0);
   }, [selectedTopicsList]);
 
+  const handleResetToRecommended = () => {
+    setTopics((prev) =>
+      prev.map((t) => {
+        const shouldCheck = !t.isAlternative;
+        return {
+          ...t,
+          checked: shouldCheck,
+          subtopics: t.subtopics.map((s) => ({ ...s, checked: shouldCheck })),
+        };
+      })
+    );
+  };
+
   const handleApply = () => {
     if (selectedTopicsList.length === 0) return;
     const now = Date.now();
@@ -602,6 +819,8 @@ export function MobileAiTopicSuggestSheet({
       title: t.title,
       isContinuation: false,
       isAiSuggested: true,
+      primary_textbook: t.primary_textbook || null,
+      supporting_references: Array.isArray(t.supporting_references) ? t.supporting_references : [],
       subtopics: t.subtopics
         .filter((s) => s.checked)
         .map((s, si) => ({
@@ -735,97 +954,155 @@ export function MobileAiTopicSuggestSheet({
               )}
             </div>
 
-            {/* Verified Course Textbooks */}
+            {/* Course References Grounding (Primary Textbooks + Supporting References) */}
             <div className={styles.card}>
-              <div className={styles.panelHeader}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Shield size={16} color="#047857" aria-hidden="true" />
-                  <strong style={{ fontSize: 14.5 }}>Textbook Grounding</strong>
+              <div className={styles.aiRefHeaderRow}>
+                <div className={styles.aiRefTitleGroup}>
+                  <Shield size={17} color="#047857" style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                  <div style={{ minWidth: 0 }}>
+                    <h4 className={styles.aiRefTitle}>Course References Grounding</h4>
+                    <p className={styles.aiRefSubtitle}>
+                      Topics are grounded in verified published Textbook chapters. OER &amp; Online
+                      Resources serve as optional supporting citations.
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
                   className={`${styles.btn} ${styles.btnSecondary}`}
-                  style={{ minHeight: 36, padding: '4px 10px', fontSize: 13 }}
+                  style={{ minHeight: 38, padding: '4px 10px', fontSize: 12.5, flexShrink: 0 }}
                   disabled={tocState.loading}
-                  onClick={() => loadTocs(true)}
+                  onClick={() => loadTocs({ forceRefresh: true })}
                 >
-                  <RefreshCw size={13} aria-hidden="true" />
-                  <span>Recheck</span>
+                  <RefreshCw
+                    size={13}
+                    className={tocState.loading ? styles.aiSpin : undefined}
+                    aria-hidden="true"
+                  />
+                  <span>{tocState.loading ? 'Verifying…' : 'Re-check All'}</span>
                 </button>
               </div>
 
               {tocState.loading ? (
-                <MShimmerBar label="Verifying course textbook TOCs…" />
+                <div className={styles.pageStack}>
+                  <MShimmerBar label="Verifying course references & TOCs…" />
+                  <MCardSkeleton count={2} />
+                </div>
               ) : tocState.error ? (
                 <MobileAlert tone="error">{tocState.error}</MobileAlert>
-              ) : tocState.textbooks.length === 0 ? (
-                <MobileAlert tone="warning">
-                  No course textbooks found. Add a textbook in References first.
-                </MobileAlert>
               ) : (
-                <div className={styles.pageStack}>
-                  {tocState.textbooks.map((tb) => {
-                    const expanded = expandedTocIds.has(Number(tb.reference_id));
-                    return (
-                      <div
-                        key={tb.reference_id}
-                        style={{
-                          padding: 10,
-                          borderRadius: 10,
-                          background: '#F8FAFC',
-                          border: `1px solid ${tb.is_verified ? '#BBF7D0' : '#FECACA'}`,
-                        }}
-                      >
-                        <div className={styles.panelHeader}>
-                          <strong style={{ fontSize: 14, color: '#0F172A', flex: 1 }}>
-                            {tb.title}
-                          </strong>
-                          <span
-                            className={`${styles.pill} ${
-                              tb.is_verified ? styles.pillApproved : styles.pillOverdue
-                            }`}
-                          >
-                            {tb.is_verified ? 'Verified' : 'Unverified'}
-                          </span>
-                        </div>
-                        {Array.isArray(tb.toc_entries) && tb.toc_entries.length > 0 && (
-                          <button
-                            type="button"
-                            className={styles.linkBtn}
-                            style={{ paddingLeft: 0, minHeight: 34 }}
-                            onClick={() =>
-                              setExpandedTocIds((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(Number(tb.reference_id))) next.delete(Number(tb.reference_id));
-                                else next.add(Number(tb.reference_id));
-                                return next;
-                              })
-                            }
-                          >
-                            <span>
-                              {expanded ? 'Hide' : 'Preview'} {tb.toc_entries.length} chapters
-                            </span>
-                            {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                          </button>
+                <>
+                  {!hasVerifiedTextbook && (
+                    <MobileAlert
+                      tone="error"
+                      title="Cannot Generate Yet — No Verified Textbook TOC Found"
+                    >
+                      {tocState.textbooks.length === 0
+                        ? 'This course has no Textbooks registered in the References repository yet. Add a course Textbook with a valid ISBN first.'
+                        : "None of this course's Textbooks currently have a verified Table of Contents online. Tap Re-check on a Textbook or verify its ISBN in References Management (OER and Online Resources are supporting references only)."}
+                    </MobileAlert>
+                  )}
+
+                  {(unverifiedTextbooks.length > 0 || unverifiedSupporting.length > 0) &&
+                    hasVerifiedTextbook && (
+                      <MobileAlert tone="warning" title="Anti-Hallucination Notice">
+                        {unverifiedTextbooks.length > 0 && (
+                          <>
+                            {unverifiedTextbooks.length} Textbook
+                            {unverifiedTextbooks.length === 1 ? '' : 's'} (
+                            {unverifiedTextbooks.map((b) => `"${b.title}"`).join(', ')})
+                          </>
                         )}
-                        {expanded && (
-                          <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 13, color: '#475569' }}>
-                            {tb.toc_entries.slice(0, 12).map((ch, ci) => (
-                              <li key={ci}>{typeof ch === 'string' ? ch : ch.title || ch.label}</li>
-                            ))}
-                          </ul>
-                        )}
+                        {unverifiedTextbooks.length > 0 && unverifiedSupporting.length > 0 && ' and '}
+                        {unverifiedSupporting.length > 0 && (
+                          <>
+                            {unverifiedSupporting.length} supporting resource
+                            {unverifiedSupporting.length === 1 ? '' : 's'}
+                          </>
+                        )}{' '}
+                        could not be verified online and{' '}
+                        {unverifiedTextbooks.length + unverifiedSupporting.length === 1
+                          ? 'is'
+                          : 'are'}{' '}
+                        excluded from AI generation so chapters are never fabricated.
+                      </MobileAlert>
+                    )}
+
+                  {/* Group 1: Primary Textbooks (Required Basis) */}
+                  <div className={styles.aiRefGroup}>
+                    <div className={styles.aiRefGroupHeader}>
+                      <span className={styles.aiRefGroupLabel}>
+                        <span>Primary Textbooks</span>
+                        <span className={styles.aiRefRequiredTag}>Required Basis</span>
+                      </span>
+                      <span className={styles.aiRefGroupCount}>
+                        {verifiedTextbooks.length} / {tocState.textbooks.length} Verified
+                      </span>
+                    </div>
+                    {tocState.textbooks.length > 0 ? (
+                      <div className={styles.pageStack}>
+                        {tocState.textbooks.map((tb) => renderReferenceRow(tb, true))}
                       </div>
-                    );
-                  })}
-                </div>
+                    ) : (
+                      <div style={{ fontSize: 13.5, color: '#64748B' }}>
+                        No Textbooks found for this course in the References repository.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Group 2: Supporting References (OER / Online Resources — Optional) */}
+                  {tocState.supportingReferences.length > 0 && (
+                    <div className={styles.aiRefGroup}>
+                      <div className={styles.aiRefGroupHeader}>
+                        <span className={styles.aiRefGroupLabel}>
+                          <span>Supporting References</span>
+                          <span className={styles.aiRefOptionalTag}>OER / Online — Optional</span>
+                        </span>
+                        <span className={styles.aiRefGroupCount}>
+                          {verifiedSupporting.length} / {tocState.supportingReferences.length} Verified
+                        </span>
+                      </div>
+                      <div className={styles.pageStack}>
+                        {visibleSupportingRefs.map((sr) => renderReferenceRow(sr, false))}
+                      </div>
+                      {tocState.supportingReferences.length > 4 && (
+                        <button
+                          type="button"
+                          className={styles.aiRefShowMoreBtn}
+                          onClick={() => setShowAllSupporting((prev) => !prev)}
+                        >
+                          {showAllSupporting
+                            ? 'Show fewer supporting references'
+                            : `Show all ${tocState.supportingReferences.length} supporting references (${tocState.supportingReferences.length - 4} more)`}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
             {/* Target ILOs Selection */}
             {ilos.length > 0 && (
               <div className={styles.card}>
-                <strong style={{ fontSize: 14.5 }}>Target ILOs ({selectedIloIds.length}/{ilos.length})</strong>
+                <div className={styles.panelHeader}>
+                  <strong style={{ fontSize: 14.5 }}>
+                    Target ILOs ({selectedIloIds.length}/{ilos.length})
+                  </strong>
+                  {ilos.length > 1 && (
+                    <button
+                      type="button"
+                      className={styles.linkBtn}
+                      style={{ minHeight: 36, padding: '0 6px' }}
+                      onClick={() => {
+                        const allIds = ilos.map((ilo, idx) => ilo.ilo_id ?? `ilo-${idx}`);
+                        setSelectedIloIds(selectedIloIds.length === allIds.length ? [] : allIds);
+                      }}
+                    >
+                      {selectedIloIds.length === ilos.length ? 'Deselect All' : 'Select All'}
+                    </button>
+                  )}
+                </div>
                 {ilos.map((ilo, idx) => {
                   const id = ilo.ilo_id ?? `ilo-${idx}`;
                   const checked = selectedIloIds.includes(id);
@@ -838,8 +1115,8 @@ export function MobileAiTopicSuggestSheet({
                         gap: 10,
                         padding: 10,
                         borderRadius: 10,
-                        background: checked ? '#F8FAFC' : '#FFFFFF',
-                        border: `1px solid ${checked ? '#14171F' : '#E5E7EB'}`,
+                        background: checked ? '#FEF2F2' : '#FFFFFF',
+                        border: `1px solid ${checked ? '#FECACA' : '#E5E7EB'}`,
                         cursor: 'pointer',
                       }}
                     >
@@ -851,7 +1128,7 @@ export function MobileAiTopicSuggestSheet({
                             prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
                           )
                         }
-                        style={{ width: 20, height: 20, marginTop: 2 }}
+                        style={{ width: 20, height: 20, marginTop: 2, accentColor: '#B91C1C' }}
                       />
                       <span style={{ fontSize: 14, lineHeight: 1.45, color: '#1E293B' }}>
                         <strong>ILO {idx + 1}:</strong> {stripOutcomeBrackets(ilo.description)}
@@ -870,13 +1147,24 @@ export function MobileAiTopicSuggestSheet({
             <div className={`${styles.card} ${styles.cardCompact}`}>
               <div className={styles.panelHeader}>
                 <strong style={{ fontSize: 14 }}>Projected Week Total</strong>
-                <span
-                  className={`${styles.pill} ${
-                    newTotalMins === weeklyBudgetMins ? styles.pillApproved : styles.pillReturned
-                  }`}
-                >
-                  {formatMinutesToDuration(newTotalMins)} / {formatMinutesToDuration(weeklyBudgetMins)}
-                </span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <span
+                    className={`${styles.pill} ${
+                      newTotalMins === weeklyBudgetMins ? styles.pillApproved : styles.pillReturned
+                    }`}
+                  >
+                    {formatMinutesToDuration(newTotalMins)} / {formatMinutesToDuration(weeklyBudgetMins)}
+                  </span>
+                  {newTotalMins !== weeklyBudgetMins && (
+                    <button
+                      type="button"
+                      className={styles.aiRefMiniBtn}
+                      onClick={handleResetToRecommended}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
               </div>
               {citedRefIds.length > 0 && (
                 <label
@@ -893,93 +1181,119 @@ export function MobileAiTopicSuggestSheet({
                     type="checkbox"
                     checked={attachCitedRefs}
                     onChange={(e) => setAttachCitedRefs(e.target.checked)}
-                    style={{ width: 18, height: 18 }}
+                    style={{ width: 18, height: 18, accentColor: '#B91C1C' }}
                   />
                   <span>Auto-attach {citedRefIds.length} cited course reference(s)</span>
                 </label>
               )}
             </div>
 
-            {topics.map((topic) => (
-              <div
-                key={topic.id}
-                className={styles.card}
-                style={{ borderColor: topic.checked ? '#14171F' : undefined }}
-              >
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(topic.checked)}
-                    onChange={() =>
-                      setTopics((prev) =>
-                        prev.map((t) =>
-                          t.id !== topic.id
-                            ? t
-                            : {
-                                ...t,
-                                checked: !t.checked,
-                                subtopics: t.subtopics.map((s) => ({ ...s, checked: !t.checked })),
-                              }
-                        )
-                      )
-                    }
-                    style={{ width: 20, height: 20, marginTop: 2 }}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className={styles.chipRow}>
-                      <strong style={{ fontSize: 15, color: '#0F172A' }}>{topic.title}</strong>
-                      <span
-                        className={`${styles.pill} ${
-                          topic.isAlternative ? styles.pillDue : styles.pillApproved
-                        }`}
-                      >
-                        {topic.isAlternative ? 'Alternative' : 'Recommended'}
-                      </span>
-                    </div>
-                    {topic.primary_textbook?.title && (
-                      <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 4 }}>
-                        Source: {topic.primary_textbook.title}
-                        {topic.primary_textbook.chapter ? ` · ${topic.primary_textbook.chapter}` : ''}
-                      </div>
-                    )}
-                  </div>
-                </label>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 28 }}>
-                  {topic.subtopics.map((sub) => (
-                    <label
-                      key={sub.id}
-                      style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 14, cursor: 'pointer' }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={Boolean(sub.checked)}
-                        onChange={() =>
-                          setTopics((prev) =>
-                            prev.map((t) => {
-                              if (t.id !== topic.id) return t;
-                              const nextSubs = t.subtopics.map((s) =>
-                                s.id === sub.id ? { ...s, checked: !s.checked } : s
-                              );
-                              return {
-                                ...t,
-                                checked: nextSubs.some((s) => s.checked),
-                                subtopics: nextSubs,
-                              };
-                            })
+            {topics.map((topic) => {
+              const primaryChapter =
+                topic.primary_textbook?.chapter_or_section || topic.primary_textbook?.chapter;
+              const supportingCitations = Array.isArray(topic.supporting_references)
+                ? topic.supporting_references
+                : [];
+              return (
+                <div
+                  key={topic.id}
+                  className={styles.card}
+                  style={{ borderColor: topic.checked ? '#FECACA' : undefined }}
+                >
+                  <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(topic.checked)}
+                      onChange={() =>
+                        setTopics((prev) =>
+                          prev.map((t) =>
+                            t.id !== topic.id
+                              ? t
+                              : {
+                                  ...t,
+                                  checked: !t.checked,
+                                  subtopics: t.subtopics.map((s) => ({ ...s, checked: !t.checked })),
+                                }
                           )
-                        }
-                        style={{ width: 18, height: 18, marginTop: 2 }}
-                      />
-                      <span style={{ flex: 1, color: '#334155' }}>
-                        {sub.title}{' '}
-                        <strong style={{ color: '#64748B' }}>({sub.duration_mins}m)</strong>
-                      </span>
-                    </label>
-                  ))}
+                        )
+                      }
+                      style={{ width: 20, height: 20, marginTop: 2, accentColor: '#B91C1C' }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className={styles.chipRow}>
+                        <strong style={{ fontSize: 15, color: '#0F172A' }}>{topic.title}</strong>
+                        <span
+                          className={`${styles.pill} ${
+                            topic.isAlternative ? styles.pillDue : styles.pillApproved
+                          }`}
+                        >
+                          {topic.isAlternative ? 'Alternative' : 'Recommended'}
+                        </span>
+                      </div>
+                      {(topic.primary_textbook?.title || supportingCitations.length > 0) && (
+                        <div className={styles.aiCitationsStrip}>
+                          {topic.primary_textbook?.title && (
+                            <div className={styles.aiCitationPrimary}>
+                              <BookOpen size={13} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                              <span>
+                                <strong>Textbook:</strong> {topic.primary_textbook.title}
+                                {primaryChapter ? ` — ${primaryChapter}` : ''}
+                              </span>
+                            </div>
+                          )}
+                          {supportingCitations.map((sr, srIdx) => (
+                            <div
+                              key={sr.reference_id || srIdx}
+                              className={styles.aiCitationSupporting}
+                            >
+                              <Bookmark size={13} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                              <span>
+                                <strong>{getShortSupportingTypeLabel(sr.type)}:</strong> {sr.title}
+                                {sr.section ? ` — ${sr.section}` : ''}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </label>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 28 }}>
+                    {topic.subtopics.map((sub) => (
+                      <label
+                        key={sub.id}
+                        style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 14, cursor: 'pointer' }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(sub.checked)}
+                          onChange={() =>
+                            setTopics((prev) =>
+                              prev.map((t) => {
+                                if (t.id !== topic.id) return t;
+                                const nextSubs = t.subtopics.map((s) =>
+                                  s.id === sub.id ? { ...s, checked: !s.checked } : s
+                                );
+                                return {
+                                  ...t,
+                                  checked: nextSubs.some((s) => s.checked),
+                                  subtopics: nextSubs,
+                                };
+                              })
+                            )
+                          }
+                          style={{ width: 18, height: 18, marginTop: 2, accentColor: '#B91C1C' }}
+                        />
+                        <span style={{ flex: 1, color: '#334155' }}>
+                          {sub.title}{' '}
+                          <strong style={{ color: '#64748B' }}>({sub.duration_mins}m)</strong>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             <button
               type="button"
