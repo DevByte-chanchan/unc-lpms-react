@@ -21,6 +21,7 @@ import { usePeriod } from '../services/period.jsx';
 import { STATUS_OPTIONS, partitionByArchive } from '../services/statusPolicy.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
+import useBusyIds from '../../../shared/useBusyIds.js';
 
 // Strips honorifics so "Dr. Maria Santos" matches "Maria Santos".
 // Must mirror normalizeFacultyName in server/controllers/programController.js.
@@ -204,7 +205,8 @@ const DeanPrograms = () => {
 
   // Result line for account actions: { text, tone }.
   const [notice, setNotice] = React.useState(null);
-  const [invitingId, setInvitingId] = React.useState(null);
+  // Per row: only the account being created / emailed shows "Sending…"; the other rows stay usable.
+  const invites = useBusyIds();
   React.useEffect(() => {
     if (!notice) return undefined;
     const id = setTimeout(() => setNotice(null), 10000);
@@ -212,19 +214,16 @@ const DeanPrograms = () => {
   }, [notice]);
 
   // Send new temporary password to the row's Program Head (Dean only, until they sign in).
-  const onInvite = async (row) => {
-    if (invitingId) return;
-    setInvitingId(row.id);
+  const onInvite = (row) => invites.run(row.id, async () => {
     try {
       const r = await ProgramsAPI.sendTempPassword(row.id);
       setNotice({ text: r.message, tone: r.mail && ['sent', 'captured'].includes(r.mail.status) ? 'ok' : 'warn' });
     } catch (err) {
       setNotice({ text: err.message || 'Could not send the email.', tone: [409, 429].includes(err.status) ? 'warn' : 'error' });
     } finally {
-      setInvitingId(null);
       refresh();
     }
-  };
+  });
 
   const onAddProgram = async (record) => {
     const created = await ProgramsAPI.create({
@@ -354,7 +353,7 @@ const DeanPrograms = () => {
           normalizeFacultyName={normalizeFacultyName}
           showAccess
           onInvite={isCurrentTermActive ? onInvite : undefined}
-          invitingId={invitingId}
+          isInviting={invites.isBusy}
         />
       )}
 

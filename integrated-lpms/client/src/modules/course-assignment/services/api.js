@@ -271,6 +271,62 @@ export const DepartmentsAPI = {
   // Creates the Dean's account (temporary password emailed) or adds the Dean role to an existing one.
   inviteDean: (id) => request(`/departments/${id}/invite-dean`, { method: 'POST' }),
   sendTempPassword: (id) => request(`/departments/${id}/send-temp-password`, { method: 'POST' }),
+  /**
+   * Create all accounts: the same work as each row's Create account, for `ids`, one department at a time
+   * (POST /departments/invite-deans). `onResult(r)` is called as each one finishes:
+   * r = { dept_id, code, name, email, status: 'created' | 'skipped' | 'failed', reason, access }.
+   * `retry`: departments whose email failed get a new temporary password. → { results, summary }.
+   */
+  inviteAllDeans: async (ids, { retry = false, onResult } = {}) => {
+    const token = getStoredToken();
+    const res = await fetch(new URL(BASE_URL + '/departments/invite-deans?stream=1', window.location.origin).toString(), {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ ids, retry }),
+    });
+    if (!res.ok) {
+      let body = null;
+      try { body = await res.json(); } catch { /* not JSON */ }
+      const error = new Error((body && (body.error || body.message)) || `Request failed (${res.status})`);
+      error.status = res.status;
+      throw error;
+    }
+    const results = [];
+    let summary = null;
+    const take = (line) => {
+      if (!line.trim()) return;
+      const msg = JSON.parse(line);
+      if (msg.type === 'result') {
+        const { type, ...r } = msg;
+        results.push(r);
+        if (onResult) onResult(r);
+      } else if (msg.type === 'done') summary = msg.summary;
+    };
+    // One line per department as it finishes; a proxy that buffers just delivers them together.
+    if (res.body && res.body.getReader) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buffer.indexOf('\n')) >= 0) { take(buffer.slice(0, nl)); buffer = buffer.slice(nl + 1); }
+      }
+      take(buffer);
+    } else {
+      (await res.text()).split('\n').forEach(take);
+    }
+    if (!summary) {
+      // The connection ended early: report what finished; the rest were not tried.
+      const error = new Error('The connection to the server ended before every account was done. Check the list, then retry.');
+      error.partial = results;
+      throw error;
+    }
+    return { results, summary };
+  },
   upload: (file, periodId) => uploadFile('/departments/upload', file, periodId),
   uploadPreview: (file, periodId) => uploadPreview('/departments/upload', file, periodId),
 };
@@ -407,6 +463,31 @@ export const SchoolCalendarsAPI = {
   latest: (schoolYear, opts = {}) => request('/school-calendars', { query: { semester: opts.semester, purpose: opts.purpose, school_year: schoolYear } }),
   fileUrl: (cal) =>
     cal ? new URL(`${BASE_URL}/school-calendars/${cal.id ?? cal.school_calendar_id}/file`, window.location.origin).toString() : '',
+  // → the kept file as a Blob, fetched with the sign-in token. An <img src> to the API
+  //   can't send it (the API is on another site, so the session cookie isn't sent):
+  //   show the Blob through URL.createObjectURL. A lost file → error.status 404.
+  fetchFile: async (cal, { signal } = {}) => {
+    const token = getStoredToken();
+    const res = await fetch(SchoolCalendarsAPI.fileUrl(cal), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+      signal,
+    });
+    if (!res.ok) {
+      let payload = null;
+      try { payload = await res.json(); } catch { payload = null; }
+      if (res.status === 401 && !expiredAnnounced) {
+        expiredAnnounced = true;
+        window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+      }
+      const error = new Error((payload && payload.error) || `Request failed (${res.status})`);
+      error.status = res.status;
+      error.code = payload && payload.code;
+      throw error;
+    }
+    const blob = await res.blob();
+    return blob.type ? blob : new Blob([blob], { type: cal.mime || 'application/octet-stream' });
+  },
 };
 
 export const ProgramsAPI = {

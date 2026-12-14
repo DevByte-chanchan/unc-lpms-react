@@ -8,7 +8,7 @@ import AccessChip, { AccessLegend, inviteRowAction } from './AccessChip.jsx';
 import { Loading, SkeletonRows } from './LoadingSkeleton.jsx';
 import dt, { TwoLine, EmptyTable, useTableFit } from '../../../shared/table/DataTable.jsx';
 
-const DepartmentsTable = ({ departments = [], onEdit, onArchive, onInvite, invitingId = null, loading = false }) => {
+const DepartmentsTable = ({ departments = [], onEdit, onArchive, onInvite, isInviting = () => false, loading = false }) => {
   const fit = useTableFit();
   return (
     <div className={`${styles['table-container']} ${dt.card}`}>
@@ -28,7 +28,7 @@ const DepartmentsTable = ({ departments = [], onEdit, onArchive, onInvite, invit
           {loading && <SkeletonRows rows={6} cols={['two', 'text', 'two', 'mark', 'mark', 'actions']} classes={[dt.cMain, dt.cCode, dt.cHead, dt.cStatus, dt.cAccess, dt.cActions]} />}
           {!loading && departments.map((d) => {
             const status = d.status || 'Active';
-            const busy = invitingId === d.id;
+            const busy = isInviting(d.id);
             // A Dean with an email but no account yet can be given one; a Dean who hasn't signed in can get a new temporary password.
             const accountAction = d.dean && d.dean_email ? inviteRowAction(d.access, onInvite, busy) : null;
             return (

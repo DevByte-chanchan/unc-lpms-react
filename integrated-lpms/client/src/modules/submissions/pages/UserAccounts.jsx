@@ -16,6 +16,7 @@ import { alertDialog, confirmDialog, confirmDiscard } from '../utils/appDialog.j
 import { toast } from '../utils/toast.jsx'
 import { titleClass } from '../../../shared/PageTitle.jsx';
 import { Loading, TableSkeleton } from '../components/LoadingSkeleton.jsx'
+import useBusyIds from '../../../shared/useBusyIds.js'
 
 // User Accounts (feature/course-assignment), for the VPAA and the superuser: every account with its roles and
 // invitation, create an account, change name / email / roles, enable or disable, and send a set-password
@@ -72,7 +73,8 @@ export const UserAccountsPanel = () => {
   const search = usePageSearch('Search name or email')
   const [roleFilter, setRoleFilter] = React.useState('')
   const [form, setForm] = React.useState(null)
-  const [busyId, setBusyId] = React.useState(null)
+  // Per account: a change to one row does not lock the others.
+  const rowBusy = useBusyIds()
   const [saving, setSaving] = React.useState(false)
 
   const roleLabel = React.useCallback((key) => roles.find(r => r.key === key)?.label || key, [roles])
@@ -107,17 +109,14 @@ export const UserAccountsPanel = () => {
     }
   }
 
-  const act = async (account, run) => {
-    setBusyId(account.id)
+  const act = (account, run) => rowBusy.run(account.id, async () => {
     try {
       await run()
       await load()
     } catch (err) {
       alertDialog(apiErrorMessage(err, 'The change was not saved.'), { title: 'Not saved' })
-    } finally {
-      setBusyId(null)
     }
-  }
+  })
 
   const sendLink = async (account, kind) => {
     const invite = kind === 'invitation'
@@ -230,7 +229,7 @@ export const UserAccountsPanel = () => {
             <tbody>
               {rows.map(account => {
                 const isMe = String(account.id) === String(me?.id)
-                const busy = busyId === account.id
+                const busy = rowBusy.isBusy(account.id)
                 const active = account.status === 'Active'
                 // Someone who has set their own password gets a reset link, not an invitation.
                 const invitable = account.mustChangePassword || !account.lastLoginAt

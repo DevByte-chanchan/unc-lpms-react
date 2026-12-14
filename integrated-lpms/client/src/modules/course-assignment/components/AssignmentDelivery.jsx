@@ -10,6 +10,7 @@
 import React from 'react';
 import { Check, CheckCircle, Clock, Bell, AlertCircle, MinusCircle, Send } from 'react-feather';
 import { ShimmerProgressBar } from './LoadingSkeleton.jsx';
+import useBusyIds from '../../../shared/useBusyIds.js';
 
 const LOOK = {
   sent:       { Icon: CheckCircle, color: '#15803D' },
@@ -56,7 +57,8 @@ export const DeliveryLine = ({ status }) => {
 
 /** Everyone on the course, with what they were told and a Send again button. */
 export const DeliveryPanel = ({ row, onResend, readOnly }) => {
-  const [busy, setBusy] = React.useState(null);
+  // Per person: only the one being sent to shows "Sending…"; the others can be sent meanwhile.
+  const sending = useBusyIds();
   const [msg, setMsg] = React.useState(null);
   const d = row.delivery || { lead: null, contributors: {} };
   const people = [
@@ -66,12 +68,11 @@ export const DeliveryPanel = ({ row, onResend, readOnly }) => {
       status: d.contributors ? d.contributors[c.faculty_id || c.faculty_name] : null,
     })),
   ];
-  const resend = async (p) => {
-    setBusy(p.key); setMsg(null);
-    try { const r = await onResend(p.faculty_id); setMsg({ ok: true, text: (r && r.message) || 'Sent.' }); }
-    catch (err) { setMsg({ ok: false, text: err.message || 'Could not send.' }); }
-    finally { setBusy(null); }
-  };
+  const resend = (p) => sending.run(p.key, async () => {
+    setMsg(null);
+    try { const r = await onResend(p.faculty_id); if (sending.alive()) setMsg({ ok: true, text: (r && r.message) || 'Sent.' }); }
+    catch (err) { if (sending.alive()) setMsg({ ok: false, text: err.message || 'Could not send.' }); }
+  });
   if (!people.length) return <div style={{ color: '#6B7280', fontSize: 13 }}>No faculty matched to this course yet, so nobody has been notified.</div>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -94,9 +95,9 @@ export const DeliveryPanel = ({ row, onResend, readOnly }) => {
               {s && s.detail && <div style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>{s.detail}</div>}
             </div>
             {!readOnly && s && s.canResend && p.faculty_id && (
-              <button type="button" onClick={() => resend(p)} disabled={!!busy}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 10px', borderRadius: 6, border: '1px solid #D1D5DB', background: '#FFFFFF', color: '#374151', fontFamily: 'inherit', fontSize: 12.5, cursor: busy ? 'wait' : 'pointer', whiteSpace: 'nowrap' }}>
-                {busy === p.key ? <ShimmerProgressBar inline width={24} label={'Sending to ' + p.name} /> : <Send size={13} />} {busy === p.key ? 'Sending…' : (s.state === 'queued' ? 'Send' : 'Send again')}
+              <button type="button" onClick={() => resend(p)} disabled={sending.isBusy(p.key)} aria-busy={sending.isBusy(p.key) || undefined}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 10px', borderRadius: 6, border: '1px solid #D1D5DB', background: '#FFFFFF', color: '#374151', fontFamily: 'inherit', fontSize: 12.5, cursor: sending.isBusy(p.key) ? 'wait' : 'pointer', whiteSpace: 'nowrap' }}>
+                {sending.isBusy(p.key) ? <ShimmerProgressBar inline width={24} label={'Sending to ' + p.name} /> : <Send size={13} />} {sending.isBusy(p.key) ? 'Sending…' : (s.state === 'queued' ? 'Send' : 'Send again')}
               </button>
             )}
           </div>

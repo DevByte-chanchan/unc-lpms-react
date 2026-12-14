@@ -985,6 +985,7 @@ exports.performWorkflowAction = async (req, res, next) => {
         message: `${courseLabel} has been approved by Dean ${req.user.name} and is ready for institutional archive.`,
         link: `/submissions/review/${offering.pc_offering_id}`,
         offeringId: offering.pc_offering_id,
+        deptId: offering.dept_id || undefined,
         actorRole: 'DEAN',
         sentByAccountId: req.user.user_id,
       });

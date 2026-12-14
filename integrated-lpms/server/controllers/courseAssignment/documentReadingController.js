@@ -27,9 +27,9 @@ const { generateJsonWithFallback, getProviderCapabilities } = require('../../ser
 const {
   parseUniversityStatementsPdf, parseDepartmentStatementsPdf, readPdfItems, ExtractionError,
 } = require('../../utils/m1/universityStatementParser');
-const { storeCalendar, latestForYear, ensureBoxes, presentCalendar, storedPath, UploadError, CalendarReadError } = require('../../services/schoolCalendars');
+const { storeCalendar, latestForYear, ensureBoxes, presentCalendar, loadFileBytes, UploadError, CalendarReadError } = require('../../services/schoolCalendars');
 
-const MISSING = 'This calendar file is no longer on the server.';
+const MISSING = 'The calendar file is missing. Please upload it again.';
 const purposeOf = (v) => (String(v || '').toLowerCase() === 'edit' ? 'edit' : 'create');
 const headerName = (name) => String(name || 'school-calendar').replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
 
@@ -75,22 +75,18 @@ exports.calendarFile = async (req, res, next) => {
     const id = Number(req.params.id);
     const row = Number.isInteger(id) && id > 0 ? await db.SchoolCalendar.findByPk(id) : null;
     if (!row) return res.status(404).json({ error: MISSING });
-    const file = storedPath(row.sha256, row.mime);
-    let stat = null;
-    try { stat = file ? await fs.promises.stat(file) : null; } catch { stat = null; }
-    if (!stat) return res.status(404).json({ error: MISSING });
+    const bytes = await loadFileBytes(row);
+    if (!bytes) return res.status(404).json({ error: MISSING, code: 'CALENDAR_FILE_MISSING' });
     const name = headerName(row.original_name);
     res.set({
       'Content-Type': row.mime,
-      'Content-Length': String(stat.size),
+      'Content-Length': String(bytes.length),
       'Content-Disposition': `inline; filename="${name}"; filename*=UTF-8''${encodeURIComponent(row.original_name || name)}`,
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, max-age=300',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     });
-    const stream = fs.createReadStream(file);
-    stream.on('error', (err) => next(err));
-    return stream.pipe(res);
+    return res.end(bytes);
   } catch (err) {
     return next(err);
   }

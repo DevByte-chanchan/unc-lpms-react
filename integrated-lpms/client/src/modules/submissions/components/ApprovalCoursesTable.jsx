@@ -27,6 +27,7 @@ import { Loading, CardGridSkeleton, SkeletonRows, Bone, ShimmerProgressBar } fro
 import { buildApproverStatus, canExportRow, computeOverallStatus, latestSubmissionAt } from '../utils/assignmentStatus.js';
 import { filterAssignmentsByCourse, readAssignedCourseFilters } from '../utils/referenceCourseNavigation.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
+import useBusyIds from '../../../shared/useBusyIds.js';
 
 // Roles that read the whole plan. The Director of Libraries sees References only, so a syllabus export would
 // come out empty apart from them (the plan page hides its Export button the same way).
@@ -201,7 +202,9 @@ const ApprovalCoursesTable = ({
         return { sortKey: key, sortDir: sameAsNow ? 'desc' : 'asc' };
     });
     const [exportFile, setExportFile] = useState(null);
-    const [exporting, setExporting] = useState(false);
+    // Per row: only the plan whose Export was pressed shows "Exporting…" (one shared flag made every card say it).
+    const exports = useBusyIds();
+    const exportKey = (row) => `${getOfferingID(row)}-${(row.ProgramCourseOffering || {}).revision_number || 0}`;
     // The ? of a row opens its approval details (components/ApprovalDetailsPopup.jsx), as in the instructor's list.
     const [details, setDetails] = useState(null);
     // Cards or rows, as on the instructor's Assigned Course Offerings.
@@ -212,9 +215,8 @@ const ApprovalCoursesTable = ({
       setExportFile(null)
     }
 
-    const handleExport = async (row) => {
+    const handleExport = (row) => exports.run(exportKey(row), async () => {
       try {
-        setExporting(true)
         // Same logic as the Export button inside the Learning Plan page:
         // fetch the complete syllabus from the server by offering + revision.
         const pcId = getOfferingID(row)
@@ -222,19 +224,19 @@ const ApprovalCoursesTable = ({
         const code = getCode(row)
         const logoUrl = new URL(unclogo, window.location.origin).href
         const file = await buildSyllabusExportFile({ pcId, revNum, code, workflow: null, logoUrl })
-        setExportFile({
+        if (!exports.alive()) { URL.revokeObjectURL(file.file_url); return }
+        // Two exports at once: the one that finishes last is shown; the other's page is freed.
+        setExportFile(prev => { if (prev) URL.revokeObjectURL(prev.file_url); return {
           ...file,
           instructor_name: file.instructor_name !== '—' ? file.instructor_name : (row.instructor || '—'),
           course_name: file.course_name || getName(row),
           submission_date: file.submission_date || row.date_submitted || null,
-        })
+        } })
       } catch (err) {
         console.warn('Export failed:', err)
-        alertDialog(`The learning plan could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' })
-      } finally {
-        setExporting(false)
+        if (exports.alive()) alertDialog(`The learning plan ${getCode(row)} could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' })
       }
-    }
+    })
 
     // Every approved plan of the term in view as one ZIP: one PDF per plan (its program's front pages first), named
     // by course code. A plan that cannot be made is skipped and named at the end.
@@ -400,9 +402,9 @@ const ApprovalCoursesTable = ({
             </Link>
 
             {(selectedStatus === 'APPROVED' || canExportRow(row)) && EXPORT_ROLES.includes(role) &&
-                <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={exporting}
-                      onClick={() => !exporting && handleExport(row)}>
-                    {exporting ? <ShimmerProgressBar inline width={28} label="Exporting the learning plan" /> : <Download size={14} aria-hidden="true" />} {exporting ? 'Exporting…' : 'Export'}
+                <button type="button" className={`${dt.btn} ${dt.btnSolid}`} disabled={exports.isBusy(exportKey(row))} aria-busy={exports.isBusy(exportKey(row)) || undefined}
+                      onClick={() => handleExport(row)}>
+                    {exports.isBusy(exportKey(row)) ? <ShimmerProgressBar inline width={28} label={`Exporting ${getCode(row)}`} /> : <Download size={14} aria-hidden="true" />} {exports.isBusy(exportKey(row)) ? 'Exporting…' : 'Export'}
                 </button>
             }
 
@@ -593,9 +595,9 @@ const ApprovalCoursesTable = ({
                                             title={getName(row)}
                                             link={{ to: getCourseLink(row), submittedAt: latestSubmissionAt(row), steps: buildApproverStatus(row) }}
                                             exportButton={(selectedStatus === 'APPROVED' || canExportRow(row)) && EXPORT_ROLES.includes(role) && (
-                                                <button type="button" className={styles.gridExportBtn} disabled={exporting}
-                                                    onClick={() => !exporting && handleExport(row)}>
-                                                    {exporting ? 'Exporting…' : 'Export'} {exporting ? <ShimmerProgressBar inline width={28} label="Exporting the learning plan" /> : <Download size={16} />}
+                                                <button type="button" className={styles.gridExportBtn} disabled={exports.isBusy(exportKey(row))} aria-busy={exports.isBusy(exportKey(row)) || undefined}
+                                                    onClick={() => handleExport(row)}>
+                                                    {exports.isBusy(exportKey(row)) ? 'Exporting…' : 'Export'} {exports.isBusy(exportKey(row)) ? <ShimmerProgressBar inline width={28} label={`Exporting ${getCode(row)}`} /> : <Download size={16} />}
                                                 </button>
                                             )}
                                         />

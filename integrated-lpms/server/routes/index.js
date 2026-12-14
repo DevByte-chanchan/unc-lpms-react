@@ -122,6 +122,7 @@ router.get('/audit-logs', requireAuth, requireRole('Superuser', 'Dean'), userAcc
 // Notifications (Unified M1/M2/M3)
 router.get('/notifications', requireAuth, notificationCtrl.listNotifications);
 router.get('/notifications/unread-count', requireAuth, notificationCtrl.getUnreadCount);
+router.get('/notifications/departments', requireAuth, notificationCtrl.departmentCounts);
 router.patch('/notifications/read-all', requireAuth, notificationCtrl.markAllRead);
 router.post('/notifications/read-all', requireAuth, notificationCtrl.markAllRead);
 router.patch('/notifications/view-all', requireAuth, notificationCtrl.markAllRead);
@@ -155,6 +156,8 @@ router.post('/departments', requireAuth, requireRole('VPAA'), departmentCtrl.cre
 router.post('/departments/upload', requireAuth, requireRole('VPAA'), uploadSheet, departmentUpload.uploadDepartments);
 router.put('/departments/:id', requireAuth, requireRole('VPAA'), departmentCtrl.updateDepartment);
 router.post('/departments/:id/unlist', requireAuth, requireRole('VPAA'), departmentCtrl.unlistDepartment);
+// Create all accounts: every eligible department's Dean, one at a time (departmentController.inviteAllDeans).
+router.post('/departments/invite-deans', requireAuth, requireRole('VPAA'), departmentCtrl.inviteAllDeans);
 router.post('/departments/:id/invite-dean', requireAuth, requireRole('VPAA'), departmentCtrl.inviteDean);
 router.post('/departments/:id/send-temp-password', requireAuth, requireRole('VPAA'), departmentCtrl.sendDeanTempPassword);
 router.delete('/departments/:id', requireAuth, requireRole('VPAA'), departmentCtrl.deleteDepartment);
@@ -320,18 +323,8 @@ router.get('/assignments/:pcId/checks', requireAuth, requireOfferingAccess, work
 router.get('/assignments/:pcId/submit-check', requireAuth, requireOfferingAccess, workflowCtrl.getSubmitCheck);
 router.get('/plan-changes/:pcId', requireAuth, requireOfferingAccess, workflowCtrl.getPlanChanges);
 // POST /api/export/pdf — the signed-in user's export page (HTML) as a PDF, by headless Chrome (utils/pdfRenderer.js)
-router.post('/export/pdf', requireAuth, express.text({ type: () => true, limit: '15mb' }), async (req, res) => {
-  const html = typeof req.body === 'string' ? req.body : '';
-  if (!/^\s*<!doctype html|^\s*<html/i.test(html)) return res.status(400).json({ error: 'Send the export page as HTML.' });
-  try {
-    const pdf = await require('../utils/pdfRenderer').htmlToPdf(html);
-    res.set('Content-Type', 'application/pdf');
-    return res.send(Buffer.from(pdf));
-  } catch (err) {
-    console.error('PDF export failed:', err && err.message);
-    return res.status(503).json({ error: 'The PDF could not be made on the server.' });
-  }
-});
+// A failure → 503 { error, code: PDF_BROWSER_MISSING | PDF_TIMEOUT | PDF_OUT_OF_MEMORY | PDF_RENDER_ERROR }.
+router.post('/export/pdf', requireAuth, express.text({ type: () => true, limit: '15mb' }), require('../utils/pdfRenderer').exportPdfHandler());
 router.get('/assignments/:pcId/review-record', requireAuth, requireOfferingAccess, workflowCtrl.getReviewRecord);
 router.get('/assignments/:pcId/signatures', requireAuth, requireOfferingAccess, workflowCtrl.getOfferingSignatures);
 router.post('/assignments/:pcId/start-revision', requireAuth, requireRole('Program Head', 'Dean', 'VPAA', 'Instructor'), deadlineConsultCtrl.startRevision);
@@ -479,6 +472,11 @@ router.get('/tos/attachments/download/:filename', requireAuth, tosAttachmentsCtr
 router.get('/tos/courses/:pcOfferingId/:period/status', requireAuth, tosWorkflowCtrl.getStatus);
 router.put('/tos/courses/:pcOfferingId/:period/status', requireAuth, tosLockGuard, tosWorkflowCtrl.updateStatus);
 router.post('/tos/courses/:pcOfferingId/:period/issue-nte', requireAuth, tosWorkflowCtrl.issueNte);
+// VPAA Approved TOS → Export: the APPROVED TOS as a PDF (403 not VPAA, 404 not approved). tosExportController.js
+router.post('/tos/courses/:pcOfferingId/:period/export-pdf', requireAuth, requireRole('VPAA'),
+  require('../controllers/tos/tosExportController').requireApprovedTos,
+  express.text({ type: () => true, limit: '15mb' }),
+  require('../controllers/tos/tosExportController').exportApprovedTosPdf);
 
 router.get('/tos/courses/:pcOfferingId/:period/comments', requireAuth, tosWorkflowCtrl.listComments);
 router.post('/tos/courses/:pcOfferingId/:period/comments', requireAuth, tosLockGuard, tosWorkflowCtrl.createComment);

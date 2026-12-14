@@ -220,6 +220,34 @@ export async function downloadHtmlPdf(html, fileName = 'document.pdf', appendixP
   saveBytes(joined, fileName);
 }
 
+/**
+ * VPAA Approved TOS: the approved TOS page → a real PDF made by the server (POST
+ * /api/tos/courses/:pcOfferingId/:period/export-pdf: VPAA only, approved only). → { bytes, fileName }.
+ * Throws an Error with .status and .code when the server cannot make it (403/404, or a PDF_* code); the caller
+ * shows Try again / picture copy then. Never falls back silently.
+ */
+export async function exportApprovedTosPdf({ pcOfferingId, period, html, fileName }) {
+  const [{ embedImages, pdfError }, { actingRole }] = await Promise.all([
+    import('../../submissions/utils/serverPdf.js'),
+    import('../../submissions/utils/session.js'),
+  ]);
+  const token = getStoredToken();
+  const role = actingRole();
+  const res = await fetch(`${API_BASE}/api/tos/courses/${encodeURIComponent(pcOfferingId)}/${encodeURIComponent(period)}/export-pdf`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'text/html',
+      ...(role ? { 'X-LPMS-Role': role } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: await embedImages(html),
+  });
+  if (!res.ok) throw await pdfError(res);
+  const named = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '');
+  return { bytes: await res.arrayBuffer(), fileName: (named && named[1]) || fileName || 'TOS.pdf' };
+}
+
 /** One document of the viewer → a downloaded PDF named by its file_name. */
 export async function downloadDocumentPdf(docEntry) {
   if (docEntry?.html) {

@@ -4,7 +4,9 @@
  * The official school calendar the VPAA uploads to fill the term form (ported
  * from the stand-alone module, services/schoolCalendars.js).
  *
- * The file is kept once by its SHA-256 under storage/calendars. It is read
+ * The file is kept once by its SHA-256, in the database (school_calendar_chunks):
+ * the host's disk is wiped on every redeploy. Older calendars kept only under
+ * storage/calendars are copied into the database the first time they are read. It is read
  * (services/schoolCalendarReader.js: a PDF's text layer; a picture with the AI
  * reader when a key is set up, otherwise offline OCR), and the transcript is
  * kept with it, so the dates for any semester can be offered again later.
@@ -50,12 +52,61 @@ function cleanSchoolYear(v) {
   return m && Number(m[2]) === Number(m[1]) + 1 ? m[0] : null;
 }
 
-async function copyIn(srcPath, dest) {
-  await fs.promises.mkdir(path.dirname(dest), { recursive: true });
-  if (fs.existsSync(dest)) return;
-  const tmp = `${dest}.${process.pid}.tmp`;
-  await fs.promises.copyFile(srcPath, tmp);
-  await fs.promises.rename(tmp, dest);
+// ─── the file's bytes, in the database ─────────────────────────────────────────
+
+/** Each part stays far below TiDB's entry-size limit (6 MB by default) and max_allowed_packet. */
+const CHUNK_BYTES = 512 * 1024;
+
+// The table comes with migration 030; create it here too (IF NOT EXISTS, never altered)
+// so a host that hasn't run the migration yet still keeps the file.
+let tableReady = null;
+function ensureChunkTable() {
+  if (!tableReady) tableReady = db.SchoolCalendarChunk.sync().catch((err) => { tableReady = null; throw err; });
+  return tableReady;
+}
+
+/** Keep `buf` as the file of calendar `id` (replacing any parts kept before). */
+async function saveFileBytes(id, buf, { transaction } = {}) {
+  await ensureChunkTable();
+  const write = async (t) => {
+    await db.SchoolCalendarChunk.destroy({ where: { school_calendar_id: id }, transaction: t });
+    for (let i = 0, off = 0; off < buf.length; i += 1, off += CHUNK_BYTES) {
+      // One row per insert keeps every statement small.
+      await db.SchoolCalendarChunk.create({ school_calendar_id: id, chunk_index: i, data: buf.subarray(off, off + CHUNK_BYTES) }, { transaction: t });
+    }
+  };
+  if (transaction) return write(transaction);
+  return db.sequelize.transaction((t) => write(t));
+}
+
+const shaOf = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+
+/** The parts kept in the database, joined, or null when none are kept (or they don't match the row). */
+async function dbBytes(row) {
+  await ensureChunkTable();
+  const parts = await db.SchoolCalendarChunk.findAll({
+    where: { school_calendar_id: row.school_calendar_id },
+    order: [['chunk_index', 'ASC']],
+  });
+  if (!parts.length) return null;
+  const buf = Buffer.concat(parts.map((p) => Buffer.from(p.data)));
+  return shaOf(buf) === row.sha256 ? buf : null;
+}
+
+/**
+ * The calendar's file, or null when it is gone. From the database; else from this
+ * server's disk (an older upload), which is then copied into the database.
+ */
+async function loadFileBytes(row) {
+  if (!row) return null;
+  const kept = await dbBytes(row);
+  if (kept) return kept;
+  const file = storedPath(row.sha256, row.mime);
+  let buf = null;
+  try { buf = file ? await fs.promises.readFile(file) : null; } catch { buf = null; }
+  if (!buf || shaOf(buf) !== row.sha256) return null;
+  try { await saveFileBytes(row.school_calendar_id, buf); } catch (_) { /* still serve it */ }
+  return buf;
 }
 
 /** Read and keep an uploaded calendar (or reuse the same file uploaded before). `ai` lets tests inject a reader. */
@@ -63,33 +114,39 @@ async function storeCalendar({ file, schoolYear, actorId, ai }) {
   const buf = await fs.promises.readFile(file.path);
   const kind = sniffKind(buf);
   if (!kind) throw new UploadError('Upload a PNG, JPG or WEBP picture, or a PDF, of the school calendar.');
-  const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+  const sha256 = shaOf(buf);
   const existing = await db.SchoolCalendar.findOne({ where: { sha256 } });
   if (existing) {
-    const dest = storedPath(existing.sha256, existing.mime);
-    if (dest && !fs.existsSync(dest)) await copyIn(file.path, dest);
+    // The same file again: put its bytes back if they were lost (e.g. kept only on a wiped disk).
+    if (!(await dbBytes(existing))) await saveFileBytes(existing.school_calendar_id, buf);
     return { row: existing, reused: true };
   }
   const read = await readCalendar(buf, kind, { ai });
   const parsed = parseTranscript(read.transcript, { lenient: read.source === 'ocr' });
   if (!parsed.blocks.length) throw new CalendarReadError(UNREADABLE);
-  const dest = storedPath(sha256, MIME_OF[kind]);
-  await copyIn(file.path, dest);
+  await ensureChunkTable();
   try {
-    const row = await db.SchoolCalendar.create({
-      school_year: cleanSchoolYear(parsed.schoolYear) || cleanSchoolYear(schoolYear),
-      sha256,
-      original_name: sanitizeName(file.originalname),
-      mime: MIME_OF[kind],
-      size_bytes: buf.length,
-      extracted: { transcript: read.transcript, source: read.source, confidence: read.confidence, warnings: read.warnings },
-      uploaded_by_account_id: actorId || null,
+    const row = await db.sequelize.transaction(async (transaction) => {
+      const created = await db.SchoolCalendar.create({
+        school_year: cleanSchoolYear(parsed.schoolYear) || cleanSchoolYear(schoolYear),
+        sha256,
+        original_name: sanitizeName(file.originalname),
+        mime: MIME_OF[kind],
+        size_bytes: buf.length,
+        extracted: { transcript: read.transcript, source: read.source, confidence: read.confidence, warnings: read.warnings },
+        uploaded_by_account_id: actorId || null,
+      }, { transaction });
+      await saveFileBytes(created.school_calendar_id, buf, { transaction });
+      return created;
     });
     return { row, reused: false };
   } catch (err) {
     if (err && err.name === 'SequelizeUniqueConstraintError') {
       const row = await db.SchoolCalendar.findOne({ where: { sha256 } });
-      if (row) return { row, reused: true };
+      if (row) {
+        if (!(await dbBytes(row))) await saveFileBytes(row.school_calendar_id, buf);
+        return { row, reused: true };
+      }
     }
     throw err;
   }
@@ -109,9 +166,9 @@ async function ensureBoxes(row, { ai } = {}) {
     if (!String(row.mime || '').startsWith('image/')) return row;
     const reader = ai === undefined ? configuredAiReader() : ai;
     if (!reader) return row;
-    const dest = storedPath(row.sha256, row.mime);
-    if (!dest || !fs.existsSync(dest)) return row;
-    const read = await readCalendar(await fs.promises.readFile(dest), sniffKind(await fs.promises.readFile(dest)), { ai: reader });
+    const bytes = await loadFileBytes(row);
+    if (!bytes) return row;
+    const read = await readCalendar(bytes, sniffKind(bytes), { ai: reader });
     if (read.source !== 'ai' || !read.transcript.blocks.some((b) => b.bbox)) return row;
     row.extracted = { ...ex, transcript: read.transcript, warnings: read.warnings };
     if (typeof row.save === 'function') await row.save();
@@ -177,4 +234,4 @@ function presentCalendar(row, { semester, schoolYear, purpose } = {}) {
   return out;
 }
 
-module.exports = { UploadError, storedPath, storeCalendar, latestForYear, ensureBoxes, presentCalendar, aiStatus, cleanSchoolYear, CalendarReadError };
+module.exports = { UploadError, storedPath, loadFileBytes, saveFileBytes, CHUNK_BYTES, storeCalendar, latestForYear, ensureBoxes, presentCalendar, aiStatus, cleanSchoolYear, CalendarReadError };

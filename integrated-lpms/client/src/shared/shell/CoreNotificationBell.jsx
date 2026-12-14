@@ -20,10 +20,50 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../AuthContext.jsx';
 import { fetchJson } from '../api.js';
+import { deptColor, tint } from '../deptColors.js';
+import { resolveDeptLogo } from '../../modules/course-assignment/services/deptLogos.js';
+import { Bone, Loading } from '../../modules/course-assignment/components/LoadingSkeleton.jsx';
 import headerStyles from './CoreHeader.module.sass';
 import styles from './NotificationPanel.module.sass';
 
 const POLL_MS = 45000;
+// The department filter's value for notices with no department.
+const OTHER = 'other';
+
+/** The department chip under a VPAA notification's title: logo (or initials) + code, full name on hover. */
+const DeptChip = ({ department }) => {
+  const code = String(department.code || '').toUpperCase();
+  const logo = resolveDeptLogo(code);
+  const color = deptColor(code);
+  return (
+    <span className={styles.deptChip} title={department.name || code}>
+      {logo ? (
+        <img className={styles.deptLogo} src={logo} alt="" aria-hidden="true" />
+      ) : (
+        <span className={styles.deptLogo} aria-hidden="true" style={{ background: tint(color, 0.8), color }}>
+          {code.slice(0, 1)}
+        </span>
+      )}
+      {code}
+    </span>
+  );
+};
+
+/** Rows in the size of notifications, while the list loads (VPAA). */
+const ListSkeleton = () => (
+  <Loading label="Loading notifications">
+    {[0, 1, 2].map((i) => (
+      <div key={i} className={styles.skeletonItem} aria-hidden="true">
+        <Bone w={32} h={32} style={{ borderRadius: 8 }} />
+        <span className={styles.body}>
+          <Bone w="70%" h={13} />
+          <Bone w={56} h={12} />
+          <Bone w="90%" h={11} />
+        </span>
+      </div>
+    ))}
+  </Loading>
+);
 
 const KIND = {
   course_assigned: { tag: 'Assigned', tone: 'blue', title: 'New Assignment', Icon: UserPlus },
@@ -91,12 +131,16 @@ const isTosNotification = (item) =>
   /\bTOS\b|\bTable of Specifications\b/i.test(`${item?.title || ''} ${item?.message || ''}`);
 
 const targetForNotification = (role, item) => {
+  // VPAA, an older "Approved TOS" link without its department: open that department's view.
+  if (role === 'VPAA' && item.department?.code && /^\/vpaa\/approved-tos\/?$/i.test(String(item.link_url || ''))) {
+    return `/vpaa/approved-tos?dept=${encodeURIComponent(item.department.code)}`;
+  }
   if (item.link_url && String(item.link_url).startsWith('/')) return item.link_url;
   const pcId = item.pc_offering_id || item.entity_id;
   if (isTosNotification(item)) {
     const periodMatch = /\b(Finals?|Midterm)\b/i.exec(`${item.title || ''} ${item.message || ''}`);
     const period = periodMatch && /final/i.test(periodMatch[1]) ? 'Finals' : 'Midterm';
-    if (role === 'VPAA') return '/vpaa/approved-tos';
+    if (role === 'VPAA') return item.department?.code ? `/vpaa/approved-tos?dept=${encodeURIComponent(item.department.code)}` : '/vpaa/approved-tos';
     if (pcId) {
       if (role === 'Instructor') return `/instructor/tos/${pcId}?period=${period}`;
       if (role === 'Program Head') return `/program-head/tos/${pcId}?period=${period}`;
@@ -145,6 +189,12 @@ const CoreNotificationBell = () => {
   const [pos, setPos] = useState({ top: 0, right: 0 });
   const trigger = useRef(null);
   const panel = useRef(null);
+  // VPAA only: notices come from every department, so they are labelled and can be filtered.
+  const isVpaa = activeRole === 'VPAA';
+  const [dept, setDept] = useState(''); // '' = all departments; a code; or OTHER
+  const [deptCounts, setDeptCounts] = useState(null); // { departments, other } once loaded
+  const [listLoading, setListLoading] = useState(false);
+  const listSeq = useRef(0);
 
   const refreshCount = useCallback(async () => {
     try {
@@ -156,9 +206,25 @@ const CoreNotificationBell = () => {
     }
   }, []);
 
-  const refreshList = useCallback(async () => {
+  const refreshCounts = useCallback(async () => {
+    if (!isVpaa) return;
     try {
-      const res = await fetchJson('/api/notifications');
+      const res = await fetchJson('/api/notifications/departments');
+      setDeptCounts({
+        departments: Array.isArray(res?.departments) ? res.departments : [],
+        other: res?.other || null,
+      });
+    } catch {
+      setDeptCounts((c) => c || { departments: [], other: null });
+    }
+  }, [isVpaa]);
+
+  // `deptCode` (VPAA): only that department's notices, from the server.
+  const refreshList = useCallback(async (deptCode = '') => {
+    const seq = ++listSeq.current;
+    try {
+      const res = await fetchJson(deptCode ? `/api/notifications?dept=${encodeURIComponent(deptCode)}` : '/api/notifications');
+      if (seq !== listSeq.current) return; // a newer filter's list is on its way
       const rows = (Array.isArray(res?.notifications) ? res.notifications : []).map((n) => ({
         id: n.id,
         type: String(n.type || 'update').toLowerCase(),
@@ -169,13 +235,17 @@ const CoreNotificationBell = () => {
         entity_id: n.entity_id || null,
         isRead: Boolean(n.is_read ?? n.isRead),
         createdAt: n.created_at || n.createdAt || new Date().toISOString(),
+        department: n.department && n.department.code ? n.department : null,
       }));
       setItems(rows);
-      // Count what this list shows (it doesn't list workflow logs).
-      setCount(rows.filter((r) => !r.isRead).length);
+      // Count what this list shows (it doesn't list workflow logs). A department's
+      // list is only part of it: the badge keeps counting every unread notice.
+      if (!deptCode) setCount(rows.filter((r) => !r.isRead).length);
       setFailed(false);
     } catch {
-      setFailed(true);
+      if (seq === listSeq.current) setFailed(true);
+    } finally {
+      if (seq === listSeq.current) setListLoading(false);
     }
   }, []);
 
@@ -183,11 +253,14 @@ const CoreNotificationBell = () => {
     refreshCount();
     const timer = setInterval(() => {
       if (document.visibilityState === 'hidden') return;
-      if (open) refreshList();
-      else refreshCount();
+      if (open) {
+        refreshList(dept);
+        if (dept) refreshCount();
+        refreshCounts();
+      } else refreshCount();
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [open, refreshCount, refreshList]);
+  }, [open, dept, refreshCount, refreshList, refreshCounts]);
 
   const close = useCallback((refocus = true) => {
     setOpen(false);
@@ -225,15 +298,35 @@ const CoreNotificationBell = () => {
   const toggle = () => {
     if (!open) {
       setFilter('all');
+      if (isVpaa) {
+        setDept('');
+        setListLoading(true);
+        refreshCounts();
+      }
       refreshList();
     }
     setOpen(!open);
   };
 
+  // VPAA: show one department's notices (or all).
+  const chooseDept = (code) => {
+    setDept(code);
+    setListLoading(true);
+    refreshList(code);
+  };
+
+  // One fewer unread notice in `code`'s count (the dropdown's numbers).
+  const dropUnread = (code, by = 1) => setDeptCounts((c) => {
+    if (!c) return c;
+    if (!code) return c.other ? { ...c, other: { ...c.other, unread: Math.max(0, c.other.unread - by) } } : c;
+    return { ...c, departments: c.departments.map((d) => (d.code === code ? { ...d, unread: Math.max(0, d.unread - by) } : d)) };
+  });
+
   const openItem = (item) => {
     if (!item.isRead) {
       setItems((list) => list.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)));
       setCount((c) => Math.max(0, c - 1));
+      if (isVpaa) dropUnread(item.department?.code || '');
       fetchJson(`/api/notifications/${item.id}/read`, { method: 'PATCH' }).catch(refreshCount);
     }
     const target = targetForNotification(activeRole, item);
@@ -243,9 +336,32 @@ const CoreNotificationBell = () => {
     }
   };
 
+  // A department chosen (VPAA): its unread notices only; the badge drops by that many.
+  const deptEntry = isVpaa && dept && dept !== OTHER ? deptCounts?.departments.find((d) => d.code === dept) : null;
+  const deptUnread = !isVpaa || !dept
+    ? count
+    : dept === OTHER
+      ? Number(deptCounts?.other?.unread || 0)
+      : Number(deptEntry?.unread || 0);
+
   const readAll = async () => {
+    if (isVpaa && dept) {
+      const code = dept;
+      const by = deptUnread;
+      setItems((list) => list.map((n) => ({ ...n, isRead: true })));
+      setCount((c) => Math.max(0, c - by));
+      dropUnread(code === OTHER ? '' : code, by);
+      try {
+        await fetchJson(`/api/notifications/read-all?dept=${encodeURIComponent(code)}`, { method: 'PATCH' });
+      } catch {
+        refreshList(code);
+      }
+      refreshCount();
+      return;
+    }
     setItems((list) => list.map((n) => ({ ...n, isRead: true })));
     setCount(0);
+    if (isVpaa) setDeptCounts((c) => c && { departments: c.departments.map((d) => ({ ...d, unread: 0 })), other: c.other && { ...c.other, unread: 0 } });
     try {
       await fetchJson('/api/notifications/read-all', { method: 'PATCH' });
     } catch {
@@ -255,6 +371,9 @@ const CoreNotificationBell = () => {
 
   const label = count > 0 ? `Notifications, ${count} unread` : 'Notifications';
   const shown = filter === 'unread' ? items.filter((item) => !item.isRead) : items;
+  const deptName = dept === OTHER ? 'Other' : dept;
+  const markLabel = isVpaa && dept ? `Mark ${deptName} as read` : 'Mark all as read';
+  const loadingView = isVpaa && listLoading && !failed;
 
   return (
     <div>
@@ -292,9 +411,9 @@ const CoreNotificationBell = () => {
                 type="button"
                 className={styles.markAll}
                 onClick={readAll}
-                disabled={count === 0}
+                disabled={deptUnread === 0 || loadingView}
               >
-                Mark all as read
+                {markLabel}
               </button>
             </div>
 
@@ -306,7 +425,7 @@ const CoreNotificationBell = () => {
                 className={`${styles.tab} ${filter === 'all' ? styles.tabOn : ''}`}
                 onClick={() => setFilter('all')}
               >
-                All ({items.length})
+                All ({loadingView ? '…' : items.length})
               </button>
               <button
                 type="button"
@@ -315,26 +434,63 @@ const CoreNotificationBell = () => {
                 className={`${styles.tab} ${filter === 'unread' ? styles.tabOn : ''}`}
                 onClick={() => setFilter('unread')}
               >
-                Unread ({count})
+                Unread ({deptUnread})
               </button>
             </div>
 
-            <div className={styles.list}>
-              {failed && (
+            {isVpaa && (
+              <div className={styles.deptBar}>
+                <label htmlFor="notif-dept" className={styles.deptLabel}>Department:</label>
+                {deptCounts ? (
+                  <>
+                    <select
+                      id="notif-dept"
+                      className={styles.deptSelect}
+                      value={dept}
+                      onChange={(e) => chooseDept(e.target.value)}
+                    >
+                      <option value="">All</option>
+                      {deptCounts.departments.map((d) => (
+                        <option key={d.code} value={d.code}>
+                          {d.code} · {d.unread}
+                        </option>
+                      ))}
+                      {deptCounts.other && <option value={OTHER}>Other · {deptCounts.other.unread}</option>}
+                    </select>
+                    {/* The unread counts at a glance (the dropdown's options say the same to screen readers). */}
+                    <span className={styles.deptSummary} aria-hidden="true">
+                      {deptCounts.departments.filter((d) => d.unread > 0).map((d) => `${d.code} ${d.unread}`).join(' · ')}
+                    </span>
+                  </>
+                ) : (
+                  <Loading label="Loading departments">
+                    <Bone w={120} h={26} style={{ borderRadius: 8 }} />
+                  </Loading>
+                )}
+              </div>
+            )}
+
+            <div className={styles.list} aria-busy={loadingView || undefined}>
+              {loadingView && <ListSkeleton />}
+              {!loadingView && failed && (
                 <div role="alert" className={styles.note}>
                   Notifications could not be loaded.{' '}
-                  <button type="button" className={styles.markAll} onClick={refreshList}>
+                  <button type="button" className={styles.markAll} onClick={() => refreshList(dept)}>
                     Try again
                   </button>
                 </div>
               )}
-              {!failed && shown.length === 0 && (
+              {!loadingView && !failed && shown.length === 0 && (
                 <div className={styles.empty}>
                   <Bell size={22} strokeWidth={1.6} aria-hidden="true" />
-                  <strong>{filter === 'unread' ? 'Nothing unread' : 'No notifications yet'}</strong>
+                  <strong>
+                    {filter === 'unread'
+                      ? (isVpaa && dept ? `Nothing unread from ${deptName}` : 'Nothing unread')
+                      : (isVpaa && dept ? `No notifications from ${deptName}` : 'No notifications yet')}
+                  </strong>
                 </div>
               )}
-              {shown.map((item) => {
+              {!loadingView && shown.map((item) => {
                 const info = describe(item);
                 const target = targetForNotification(activeRole, item);
                 return (
@@ -343,7 +499,7 @@ const CoreNotificationBell = () => {
                     type="button"
                     className={`${styles.item} ${item.isRead ? '' : styles.unread}`}
                     onClick={() => openItem(item)}
-                    aria-label={`${item.isRead ? '' : 'Unread. '}${info.tag}: ${info.heading}`}
+                    aria-label={`${item.isRead ? '' : 'Unread. '}${info.tag}: ${info.heading}${isVpaa && item.department ? `. ${item.department.name || item.department.code}` : ''}`}
                   >
                     <span className={`${styles.icon} ${styles[info.tone]}`} aria-hidden="true">
                       <info.Icon size={16} />
@@ -360,7 +516,8 @@ const CoreNotificationBell = () => {
                         </time>
                         {!item.isRead && <span className={styles.dot} aria-hidden="true" />}
                       </span>
-                      {info.sentence && <span className={styles.sentence}>{info.sentence}</span>}
+                      {isVpaa && item.department && <DeptChip department={item.department} />}
+                      {info.sentence &&<span className={styles.sentence}>{info.sentence}</span>}
                       {target && (
                         <span className={styles.link}>
                           {linkLabel(target)} <ChevronRight size={14} aria-hidden="true" />

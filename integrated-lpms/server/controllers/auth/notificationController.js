@@ -41,16 +41,43 @@ const mine = (req, extra = {}) => ({
 // Workflow logs are about courses the person teaches: Instructor only.
 const asInstructor = (req) => req.user.activeRole === 'Instructor';
 
+/* ─── departments (Notifications.dept_id, migration 031) ─────────────────────
+ * Departments are kept per term (one row per code per period), so the filter and
+ * the counts go by the department's CODE. "other" = notices with no department. */
+
+const OTHER = 'other';
+const deptCodeOf = (req) => String((req.query && req.query.dept) || (req.body && req.body.dept) || '').trim().slice(0, 20);
+
+/** The where-clause for ?dept=<code> (or ?dept=other), or {} when there is no filter. */
+async function deptWhere(req) {
+  const code = deptCodeOf(req);
+  if (!code) return {};
+  if (code.toLowerCase() === OTHER) return { dept_id: null };
+  const rows = await db.Department.findAll({ where: { code }, attributes: ['dept_id'], raw: true });
+  return { dept_id: { [Op.in]: rows.length ? rows.map((r) => Number(r.dept_id)) : [0] } };
+}
+
+/** dept_id → { id, code, name, logoUrl } for the given ids. */
+async function departmentsById(ids) {
+  const want = [...new Set(ids.map(Number).filter((n) => Number.isFinite(n) && n > 0))];
+  if (!want.length) return new Map();
+  const rows = await db.Department.findAll({ where: { dept_id: { [Op.in]: want } }, attributes: ['dept_id', 'code', 'name'], raw: true });
+  // logoUrl: the department logos are the client's (bundled by code, or picked by the OVPAA);
+  // the server has none to give, so the client resolves it from `code`.
+  return new Map(rows.map((d) => [Number(d.dept_id), { id: Number(d.dept_id), code: d.code, name: d.name, logoUrl: null }]));
+}
+
 exports.listNotifications = async (req, res, next) => {
   try {
     const userId = req.user.user_id;
 
-    // 1. Unified Notification rows (M1 + M3 + cross-module alerts)
+    // 1. Unified Notification rows (M1 + M3 + cross-module alerts); ?dept=<code> narrows them.
     const notifRows = await db.Notification.findAll({
-      where: mine(req),
+      where: mine(req, await deptWhere(req)),
       order: [['created_at', 'DESC'], ['id', 'DESC']],
       limit: 60,
     });
+    const deptMap = await departmentsById(notifRows.map((n) => n.dept_id));
 
     // 2. Composition workflow log notifications (for Instructor's assigned courses)
     const myAssignments = !asInstructor(req) ? [] : await db.CourseOfferingAssignment.findAll({
@@ -100,6 +127,7 @@ exports.listNotifications = async (req, res, next) => {
 
     const enrichedNotifications = notifRows.map((n) => {
       const json = n.toJSON ? n.toJSON() : { ...n };
+      json.department = deptMap.get(Number(json.dept_id)) || null;
       const rawLink = String(json.link || json.target_url || '');
       const rawTitle = String(json.title || '');
       const isTosNotification =
@@ -143,7 +171,8 @@ exports.listNotifications = async (req, res, next) => {
     });
 
     let workflowNotifications = [];
-    if (assignIds.length > 0) {
+    // Workflow logs have no department: a department filter leaves them out.
+    if (assignIds.length > 0 && !deptCodeOf(req)) {
       const logs = await db.AssignmentWorkflowLog.findAll({
         where: {
           co_assign_id: { [Op.in]: assignIds },
@@ -249,14 +278,61 @@ exports.markOneRead = async (req, res, next) => {
   }
 };
 
+/**
+ * GET /api/notifications/departments — the current user's notifications per department
+ * (by code), for the bell's department filter: only departments that have any.
+ * → { departments: [{ code, name, id, logoUrl, total, unread }], other: { total, unread } | null, unreadCount }
+ */
+exports.departmentCounts = async (req, res, next) => {
+  try {
+    const rows = await db.Notification.findAll({
+      where: mine(req),
+      attributes: [
+        'dept_id',
+        [db.sequelize.fn('COUNT', db.sequelize.col('id')), 'total'],
+        [db.sequelize.fn('SUM', db.sequelize.literal('CASE WHEN is_read = 0 THEN 1 ELSE 0 END')), 'unread'],
+      ],
+      group: ['dept_id'],
+      raw: true,
+    });
+    const deptMap = await departmentsById(rows.map((r) => r.dept_id));
+    const byCode = new Map();
+    let other = null;
+    let unreadCount = 0;
+    for (const r of rows) {
+      const total = Number(r.total || 0);
+      const unread = Number(r.unread || 0);
+      unreadCount += unread;
+      const d = deptMap.get(Number(r.dept_id));
+      if (!d) {
+        other = { total: (other ? other.total : 0) + total, unread: (other ? other.unread : 0) + unread };
+        continue;
+      }
+      const key = String(d.code || '').toUpperCase();
+      const cur = byCode.get(key);
+      // The same code in several terms: one entry, named after the newest row.
+      if (!cur) byCode.set(key, { ...d, total, unread });
+      else byCode.set(key, { ...(d.id > cur.id ? d : cur), total: cur.total + total, unread: cur.unread + unread });
+    }
+    const departments = [...byCode.values()]
+      .filter((d) => d.total > 0)
+      .sort((a, b) => String(a.code).localeCompare(String(b.code)));
+    return res.json({ departments, other: other && other.total > 0 ? other : null, unreadCount });
+  } catch (err) {
+    return next(err);
+  }
+};
+
 exports.markAllRead = async (req, res, next) => {
   try {
     const userId = req.user.user_id;
+    // ?dept=<code> (or body.dept): only that department's notices.
+    const byDept = await deptWhere(req);
     await db.Notification.update(
       { is_read: true, read_at: new Date() },
-      { where: mine(req, { is_read: false }) }
+      { where: mine(req, { is_read: false, ...byDept }) }
     );
-    const myAssigns = !asInstructor(req) ? [] : await db.CourseOfferingAssignment.findAll({
+    const myAssigns = !asInstructor(req) || deptCodeOf(req) ? [] : await db.CourseOfferingAssignment.findAll({
       where: { stakeholder_id: userId },
       attributes: ['co_assign_id'],
     });

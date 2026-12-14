@@ -14,7 +14,9 @@ import ApprovedFileTable from '../components/ApprovedFileTable.jsx';
 import DocumentViewerModal from '../components/DocumentViewerModal.jsx';
 import { fetchCourses as fetchTosCourses } from '../services/api.js';
 import { buildTosExportFiles, revokeExportFiles } from '../utils/exportTos.js';
+import { exportApprovedTosPdf } from '../utils/pdfExport.js';
 import { Bone } from '../../submissions/components/LoadingSkeleton.jsx';
+import useBusyIds from '../../../shared/useBusyIds.js';
 
 const ACCENT = '#B91C1C';
 const SLATE_900 = '#0F172A';
@@ -64,6 +66,17 @@ const flattenApprovedTosRows = (courses) => {
   return out;
 };
 
+// TOS_<CourseCode>_<Period>_<Term>.pdf, e.g. TOS_BIT322L_Finals_2nd-Sem-2026-2027.pdf (the server names the
+// download the same way; this is used if its header is not readable).
+const tosPdfName = (row) => {
+  const code = String(row.raw_course_code || '').replace(/[^A-Za-z0-9-]+/g, '') || 'Course';
+  const sem = String(row.semester || '').trim();
+  const ord = (sem.match(/^(\d+(?:st|nd|rd|th))/i) || [])[1];
+  const semPart = ord ? `${ord}-Sem` : /summer/i.test(sem) ? 'Summer' : sem.replace(/\s+/g, '-');
+  const sy = (String(row.schoolYear || '').match(/\d{4}\s*-\s*\d{4}/) || [''])[0].replace(/\s+/g, '');
+  return ['TOS', code, row.examPeriod, [semPart, sy].filter(Boolean).join('-')].filter(Boolean).join('_') + '.pdf';
+};
+
 const rowMatchesDept = (row, dept) => {
   if (!dept) return false;
   const targetId = dept.id ?? dept.dept_id ?? null;
@@ -93,11 +106,9 @@ function VpaaApprovedTosRepository() {
   const [tosError, setTosError] = useState('');
 
   const [docFile, setDocFile] = useState(null);
-  const [buildingId, setBuildingId] = useState(null);
-  // The viewer opens on the click, with a page skeleton, while the TOS document is built (buildingId set).
-  // Closing it during the build drops that build's result instead of popping the viewer back open.
-  const [pendingDoc, setPendingDoc] = useState(null);
-  const buildRef = useRef(0);
+  // Export, per card: only the TOS whose Export was pressed shows "Exporting…" while its document is built; then
+  // the viewer opens with Download PDF (as Export on Approved Learning Plans).
+  const exports = useBusyIds();
   const [toast, setToast] = useState('');
   const docFileRef = useRef(null);
   docFileRef.current = docFile;
@@ -230,11 +241,7 @@ function VpaaApprovedTosRepository() {
   const selectedDeptCount = selectedDept ? (counts[selectedDept.code] || 0) : totalApproved;
   const repoLoading = deptsLoading || tosLoading;
 
-  const openRow = async (row) => {
-    if (buildingId) return;
-    const build = ++buildRef.current;
-    setBuildingId(row.id);
-    setPendingDoc({ title: [row.raw_course_code, row.course_name].filter(Boolean).join(' — ') });
+  const exportRow = (row) => exports.run(row.id, async () => {
     setToast('');
     try {
       const file = await buildTosExportFiles({
@@ -251,17 +258,22 @@ function VpaaApprovedTosRepository() {
         submittedAt: row.submission_date,
         approvedAt: row.approved_date,
       });
-      if (build === buildRef.current) setDocFile(file);
-      else revokeExportFiles(file);
+      if (!exports.alive()) { revokeExportFiles(file); return; }
+      const fileName = tosPdfName(row);
+      // Download PDF / Print in the viewer: the server's real PDF of this APPROVED TOS (VPAA only).
+      const exportPdf = async (doc) => exportApprovedTosPdf({
+        pcOfferingId: row.pcOfferingId,
+        period: row.examPeriod,
+        html: await (await fetch(doc.file_url)).text(),
+        fileName,
+      });
+      // Two exports at once: the one that finishes last is shown; the other's page is freed.
+      setDocFile((prev) => { revokeExportFiles(prev); return { ...file, file_name: fileName, exportPdf }; });
     } catch (err) {
-      console.error('Failed to open approved TOS:', err);
-      if (build === buildRef.current) setToast('Could not build the Table of Specifications preview. Please try again.');
-    } finally {
-      setBuildingId(null);
-      setPendingDoc(null);
+      console.error('Failed to export approved TOS:', err);
+      if (exports.alive()) setToast(`The TOS of ${row.raw_course_code} (${row.examPeriod}) could not be exported. Please try again.`);
     }
-  };
-  const cancelPending = () => { buildRef.current += 1; setPendingDoc(null); };
+  });
 
   return (
     <div style={{
@@ -380,8 +392,8 @@ function VpaaApprovedTosRepository() {
             rows={deptRows}
             programs={deptPrograms}
             loading={repoLoading}
-            onView={openRow}
-            busyId={buildingId}
+            onExport={exportRow}
+            isBusy={exports.isBusy}
           />
         )}
       </div>
@@ -395,20 +407,12 @@ function VpaaApprovedTosRepository() {
         />
       )}
 
-      {pendingDoc && !docFile && (
-        <DocumentViewerModal
-          loading
-          file={pendingDoc}
-          kind="Table of Specifications"
-          onClose={cancelPending}
-        />
-      )}
       {docFile && (
         <DocumentViewerModal
           file={docFile}
           kind="Table of Specifications"
           onClose={closeDoc}
-          progressBar
+          lpToolbar
         />
       )}
 

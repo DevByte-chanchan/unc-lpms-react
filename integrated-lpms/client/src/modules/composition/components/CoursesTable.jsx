@@ -14,6 +14,8 @@ import PDFViewerModal from '../../submissions/components/PDFViewerModal.jsx';
 import unclogo from '../../submissions/assets/unclogo.png';
 import { alertDialog } from '../../../shared/shell/AppDialog.jsx';
 import { CourseGridSkeleton, SkeletonRows } from './LoadingSkeleton.jsx';
+import { ShimmerProgressBar } from '../../submissions/components/LoadingSkeleton.jsx';
+import useBusyIds from '../../../shared/useBusyIds.js';
 
 // --- Custom Date Formatters to Ensure Global Consistency ---
 // Short dates, e.g. "Jun 17, 2026" (shared table design).
@@ -69,7 +71,8 @@ const CoursesTable = () => {
     const [loading, setLoading] = useState(true);
     const [popup, setPopup] = useState({ open: false, data: null });
     const [exportFile, setExportFile] = useState(null);
-    const [exportingId, setExportingId] = useState(null);
+    // Per row: only the plan whose Export was pressed shows its progress; the others stay usable.
+    const exports = useBusyIds();
     const exportFileRef = useRef(null);
     exportFileRef.current = exportFile;
 
@@ -84,28 +87,25 @@ const CoursesTable = () => {
         setExportFile(null);
     };
 
-    const handleExport = async (row) => {
-        if (exportingId !== null) return;
+    const handleExport = (row) => exports.run(getOfferingID(row), async () => {
         const pcId = getOfferingID(row);
         const revNum = getRevNum(row) || 1;
         const code = getCode(row);
-        setExportingId(pcId);
         try {
             const logoUrl = new URL(unclogo, window.location.origin).href;
             const file = await buildSyllabusExportFile({ pcId, revNum, code, workflow: null, logoUrl });
-            setExportFile({
+            if (!exports.alive()) { URL.revokeObjectURL(file.file_url); return; }
+            setExportFile(prev => { if (prev) URL.revokeObjectURL(prev.file_url); return {
                 ...file,
                 instructor_name: file.instructor_name !== '—' ? file.instructor_name : (row.instructor_name || user?.name || '—'),
                 course_name: file.course_name || getName(row),
                 submission_date: file.submission_date || row.date_submitted || null,
-            });
+            }; });
         } catch (err) {
             console.warn('Export failed:', err);
-            alertDialog(`The learning plan could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' });
-        } finally {
-            setExportingId(null);
+            if (exports.alive()) alertDialog(`The learning plan ${code} could not be exported. ${apiErrorMessage(err, 'Try again.')}`, { title: 'Export failed' });
         }
-    };
+    });
 
     // Handle Status Constraints based on Term Selection
     useEffect(() => {
@@ -483,14 +483,15 @@ const CoursesTable = () => {
                                     type="button"
                                     className={styles.gridExportBtn}
                                     title="Export Learning Plan"
-                                    disabled={exportingId !== null}
+                                    disabled={exports.isBusy(getOfferingID(row))}
+                                    aria-busy={exports.isBusy(getOfferingID(row)) || undefined}
                                     onClick={(e) => {
                                         e.preventDefault();
                                         handleExport(row);
                                     }}
                                 >
-                                    {exportingId === getOfferingID(row) ? 'Exporting…' : 'Export'}
-                                    <Download size={14} />
+                                    {exports.isBusy(getOfferingID(row)) ? 'Exporting…' : 'Export'}
+                                    {exports.isBusy(getOfferingID(row)) ? <ShimmerProgressBar inline width={24} label={`Exporting ${getCode(row)}`} /> : <Download size={14} />}
                                 </button>
                             )}
                         </div>
@@ -657,13 +658,14 @@ const CoursesTable = () => {
                                                     type="button"
                                                     className={`${dt.btn} ${dt.btnSolid}`}
                                                     title="Export Learning Plan"
-                                                    disabled={exportingId !== null}
+                                                    disabled={exports.isBusy(getOfferingID(row))}
+                                                    aria-busy={exports.isBusy(getOfferingID(row)) || undefined}
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         handleExport(row);
                                                     }}
                                                 >
-                                                    <Download size={14} aria-hidden="true" /> {exportingId === getOfferingID(row) ? 'Exporting…' : 'Export'}
+                                                    {exports.isBusy(getOfferingID(row)) ? <ShimmerProgressBar inline width={24} label={`Exporting ${getCode(row)}`} /> : <Download size={14} aria-hidden="true" />} {exports.isBusy(getOfferingID(row)) ? 'Exporting…' : 'Export'}
                                                 </button>
                                                 <button onClick={() => openPopup(row)} className={styles.info} title="View workflow status">
                                                     <HelpCircle size={18} />

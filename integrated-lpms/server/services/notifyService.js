@@ -1,6 +1,7 @@
 'use strict';
 
 const db = require('../models');
+const { deptIdFor } = require('../utils/notificationDepartment');
 
 // Notices about a person's own course go to them as Instructor, so someone who
 // is also a Program Head or Dean doesn't see them in those roles.
@@ -21,8 +22,15 @@ async function createNotification({
   targetType = null,
   targetId = null,
   targetProgramId = null,
+  // The department it is about. Left out: found from the offering, else the program.
+  deptId,
 }, transaction = null) {
   if (!recipientUserId || !message) return null;
+  let dept = deptId;
+  if (dept === undefined) {
+    // A failed lookup only leaves the department blank; the notice is still sent.
+    try { dept = await deptIdFor(db, { offeringId, targetProgramId }, transaction); } catch (_) { dept = null; }
+  }
   try {
     return await db.Notification.create({
       recipient_user_id: Number(recipientUserId),
@@ -39,6 +47,7 @@ async function createNotification({
       target_type: targetType,
       target_id: targetId != null ? String(targetId) : null,
       target_program_id: targetProgramId ? Number(targetProgramId) : null,
+      dept_id: dept ? Number(dept) : null,
       is_read: false,
       created_at: new Date(),
     }, transaction ? { transaction } : {});
@@ -48,7 +57,18 @@ async function createNotification({
   }
 }
 
-async function notifyUsersByRole(canonicalRole, payload, transaction = null) {
+/** The payload with its department found once (not once per recipient). */
+async function withDept(payload, transaction) {
+  if (payload.deptId !== undefined) return payload;
+  try {
+    return { ...payload, deptId: await deptIdFor(db, { offeringId: payload.offeringId, targetProgramId: payload.targetProgramId }, transaction) };
+  } catch (_) {
+    return payload;
+  }
+}
+
+async function notifyUsersByRole(canonicalRole, rawPayload, transaction = null) {
+  const payload = await withDept(rawPayload, transaction);
   const users = await db.User.findAll({
     where: { is_active: true },
     ...(transaction ? { transaction } : {}),
@@ -68,7 +88,11 @@ async function notifyUsersByRole(canonicalRole, payload, transaction = null) {
 // A plan's own approvers: its program's Program Head or its department's Dean (utils/reviewScope.js), with that role.
 // When the program has no head (or the department no Dean) on record, everyone with the role is told instead, so the
 // notice is not lost.
-async function notifyResponsible(canonicalRole, offering, payload, transaction = null) {
+async function notifyResponsible(canonicalRole, offering, rawPayload, transaction = null) {
+  const payload = await withDept(
+    rawPayload.deptId === undefined && offering && offering.dept_id ? { ...rawPayload, deptId: Number(offering.dept_id) } : rawPayload,
+    transaction,
+  );
   const { headsOfProgram, deanOfDepartment } = require('../utils/reviewScope');
   const ids = canonicalRole === 'Program Head' ? await headsOfProgram(offering?.program_id)
     : canonicalRole === 'Dean' ? await deanOfDepartment(offering?.dept_id) : [];

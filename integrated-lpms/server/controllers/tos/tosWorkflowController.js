@@ -674,6 +674,7 @@ async function updateStatus(req, res, next) {
           message: `${req.user.name} approved the ${period} Table of Specifications for ${record.code} — ${record.name} (${record.departmentCode || 'Department'}).`,
           link: `/vpaa/approved-tos${record.departmentCode ? `?dept=${encodeURIComponent(record.departmentCode)}` : ''}`,
           offeringId: pcOfferingId,
+          deptId: record.departmentId || undefined,
           actorRole: req.user.workflowRole,
           sentByAccountId: req.user.user_id,
           academicPeriodId: record.academicPeriodId,

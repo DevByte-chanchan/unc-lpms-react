@@ -26,6 +26,8 @@ app.use(
       return cb(null, true); // Local dev friendliness while preserving credentials
     },
     credentials: true,
+    // The client (another origin when deployed) reads the PDF's file name from the download's header.
+    exposedHeaders: ['Content-Disposition'],
   })
 );
 
@@ -63,6 +65,8 @@ app.get('/api/health', async (_req, res) => {
       database: db.sequelize.config.database,
       dialect: db.sequelize.getDialect(),
       counts: { users, offerings, references: refs },
+      // Can PDFs be made here: { ready, browser: 'env' | 'system' | 'bundled' | 'missing' } (no paths, no launch).
+      pdf: require('./utils/pdfRenderer').pdfStatus(),
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
@@ -84,6 +88,12 @@ app.use(errorHandler);
 if (require.main === module) {
   db.sequelize
     .authenticate()
+    // Notifications.dept_id (migration 031): added here too when missing, so a server
+    // deployed before the migration is run doesn't fail every notification query.
+    // Idempotent; a failure is logged and the server still starts.
+    .then(() => require('./utils/notificationDepartment').ensureNotificationDeptColumn(db.sequelize)
+      .then((r) => { if (r.added || r.indexed) console.log('[notifications] department column ready', r); })
+      .catch((err) => console.error('[notifications] could not add the department column:', err.message)))
     .then(() => {
       // Held upload emails go out once their 30-second undo window is over.
       require('./services/accountEmailWorker').startAccountEmailWorker();
