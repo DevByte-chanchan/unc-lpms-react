@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--m-canvas, #f8fafc);
+  background: var(--m-surface, #ffffff);
 }
 
 /* Sticky Top App Bar */
@@ -30,7 +30,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex: 1;
+  flex: 0 1 auto;
 }
 
 .iconBtn {
@@ -101,8 +101,75 @@
 .topRight {
   display: flex;
   align-items: center;
-  gap: 2px;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.userPillBtn {
+  min-height: 44px;
+  max-width: 240px;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid var(--m-border, #e5e7eb);
+  border-radius: 9999px;
+  background: var(--m-surface, #ffffff);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.userPillBtn:hover,
+.userPillBtn:active {
+  background: var(--m-sunken, #f3f4f6);
+  border-color: var(--m-border-strong, #d1d5db);
+}
+
+.userPillCompact {
+  max-width: 185px;
+}
+
+.userPillText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  text-align: left;
+  line-height: 1.2;
+}
+
+.userPillName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--m-ink, #111827);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.userPillRole {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--m-ink-muted, #5b6678);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.userPillChevron {
   flex-shrink: 0;
+  color: var(--m-ink-faint, #6b7280);
+}
+
+@media (min-width: 768px) {
+  .userPillBtn {
+    max-width: 320px;
+  }
 }
 
 .bellBadge {
@@ -149,6 +216,7 @@
 .avatarCircle {
   width: 34px;
   height: 34px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: #1f2937;
   color: #ffffff;
@@ -169,6 +237,7 @@
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   box-sizing: border-box;
+  background: var(--m-surface, #ffffff);
   padding: 16px var(--m-pad-x, 16px) calc(24px + var(--m-safe-bottom, 0px));
 }
 
