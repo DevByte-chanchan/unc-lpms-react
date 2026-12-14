@@ -1,0 +1,192 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profileHeader {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--m-canvas, #f8fafc);
+  border: 1px solid var(--m-border, #e5e7eb);
+}
+
+.avatarLg {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #1f2937;
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.profileMeta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--m-ink, #111827);
+  word-break: break-word;
+}
+
+.email {
+  font-size: 13px;
+  color: var(--m-ink-muted, #5b6678);
+  word-break: break-all;
+}
+
+.roleChip {
+  margin-top: 6px;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 1px solid var(--m-border-strong, #d1d5db);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--m-ink-soft, #374151);
+}
+
+.sectionTitle {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--m-ink-muted, #5b6678);
+}
+
+.roleList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.roleCard {
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--m-border, #e5e7eb);
+  background: var(--m-surface, #ffffff);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.roleCard:active:not(:disabled) {
+  background: var(--m-canvas, #f8fafc);
+}
+
+.roleCard:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.roleCardActive {
+  border-color: var(--m-crimson, #c81e1e);
+  background: var(--m-crimson-soft, #fef2f2);
+}
+
+.roleCardText {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.roleCardName {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--m-ink, #111827);
+}
+
+.roleCardDesc {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--m-ink-muted, #5b6678);
+}
+
+.checkBadge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--m-crimson, #c81e1e);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.actionsList {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--m-border, #e5e7eb);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--m-surface, #ffffff);
+}
+
+.actionRow {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 14px;
+  border: none;
+  border-bottom: 1px solid var(--m-hairline, #eef0f3);
+  background: transparent;
+  color: var(--m-ink, #111827);
+  font-family: var(--m-font-ui, 'Poppins', sans-serif);
+  font-size: 15px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.actionRow:last-child {
+  border-bottom: none;
+}
+
+.actionRow:active {
+  background: var(--m-sunken, #f3f4f6);
+}
+
+.actionLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.actionDanger {
+  color: var(--m-crimson-danger, #b91c1c);
+  font-weight: 600;
+}
+
+.actionDanger:active {
+  background: var(--m-crimson-soft, #fef2f2);
+}
