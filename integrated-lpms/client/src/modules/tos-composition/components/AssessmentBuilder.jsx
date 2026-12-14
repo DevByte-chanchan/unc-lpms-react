@@ -258,6 +258,8 @@ const AssessmentBuilder = ({
     itemIssuesById = {},
     attachmentsById = {},
     compactEmpty = false,
+    pcOfferingId = null,
+    examType = 'Midterm',
     courseCode,
     courseName,
     readOnly = false,
@@ -1693,7 +1695,7 @@ const AssessmentBuilder = ({
 
                                 <div className={styles.taskSubBlock}>
                                     <div className={styles.subBlockHeader}>
-                                        <span className={styles.subBlockLabel}>Instructions</span>
+                                        <span className={styles.subBlockLabel}>{isEssayCard ? 'Essay Question' : 'Instructions'}</span>
                                         {!readOnly && !isEssayCard && (
                                             <div className={styles.miniSeg} role="group" aria-label="Instruction input mode">
                                                 <button
@@ -2314,6 +2316,8 @@ const AssessmentBuilder = ({
                 isOpen={showSuggestModal}
                 onClose={() => setShowSuggestModal(false)}
                 onImport={handleImportFromAi}
+                pcOfferingId={pcOfferingId}
+                examType={examType}
                 courseCode={courseCode}
                 courseName={courseName}
                 co={coData?.co}

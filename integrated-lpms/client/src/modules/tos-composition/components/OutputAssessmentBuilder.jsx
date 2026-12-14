@@ -47,6 +47,13 @@ const outputAiCache = {
             localStorage.setItem(OUTPUT_AI_STORAGE_KEY, JSON.stringify(store));
         } catch { /* ignore */ }
     },
+    remove(cacheId) {
+        try {
+            const store = readOutputAiStore();
+            delete store[`${outputAiAccountId()}|${cacheId}`];
+            localStorage.setItem(OUTPUT_AI_STORAGE_KEY, JSON.stringify(store));
+        } catch { /* ignore */ }
+    },
 };
 
 function formatFileSize(bytes) {
@@ -551,6 +558,11 @@ export default function OutputAssessmentBuilder({
                 else if (onReplaceCriteria) onReplaceCriteria([...criteriaItems, ...built]);
             }
         }
+        const cacheId = `${pcOfferingId || courseCode || ''}|${examType || 'Finals'}`;
+        outputAiCache.remove(cacheId);
+        setAiResult(null);
+        setAiSelectedCritIdx(new Set());
+        setAiConfigCollapsed(false);
         setShowAiModal(false);
     };
 
@@ -1189,7 +1201,7 @@ export default function OutputAssessmentBuilder({
                                                                         {scaleHeaders.map((h, hi) => (
                                                                             <div
                                                                                 key={hi}
-                                                                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, color: '#374151', minWidth: 0 }}
+                                                                                className={styles.rubricMatrixHeadCell}
                                                                             >
                                                                                 <span style={{ fontWeight: 600, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                                                     {h || defaultHeaders[hi] || `Level ${hi + 1}`}

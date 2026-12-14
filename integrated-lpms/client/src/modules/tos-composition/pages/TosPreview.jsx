@@ -6,7 +6,7 @@ import AssessmentOutput from "../components/AssessmentOutput.jsx";
 import TosSuccessModal from "../components/TosSuccessModal.jsx";
 import { GeminiStar } from "../components/AiAlignmentPanel.jsx";
 import { getAllowedCognitiveLevels } from "../utils/assessmentTool.js";
-import { trimBlankMcChoices } from "../utils/localAlignment.js";
+import { trimBlankMcChoices, computeIloContentHash } from "../utils/localAlignment.js";
 import { Send, X, CheckCircle, AlertTriangle, ChevronDown, ChevronUp, RefreshCw } from 'react-feather';
 import { ShimmerProgressBar } from '../components/LoadingSkeleton.jsx';
 
@@ -96,6 +96,14 @@ const TOSPreview = ({
                 Number(a.iloId) === Number(ilo.iloDbId) &&
                 (!a.role || a.role === 'assessment' || refTaskAttIds.has(Number(a.id)))
             );
+            const builderItemsForHash = iloItems.filter(q => q.source === 'builder');
+            const fileRowsForHash = iloItems.filter(q => q.source !== 'builder');
+            const iloContentHash = computeIloContentHash({
+                iloData: ilo,
+                builderItems: builderItemsForHash,
+                fileRows: fileRowsForHash,
+                attachments: iloAtts
+            });
             return {
                 co: co.co,
                 coDescription: co.description || '',
@@ -105,6 +113,7 @@ const TOSPreview = ({
                 iloDescription: ilo.description || '',
                 allowedCognitiveLevels: getAllowedCognitiveLevels(ilo),
                 targetPoints: Number(ilo.items) || 0,
+                contentHash: iloContentHash,
                 items: iloItems.map(q => ({
                     source: q.source || 'file',
                     modeBucket: q.modeBucket || 'written',

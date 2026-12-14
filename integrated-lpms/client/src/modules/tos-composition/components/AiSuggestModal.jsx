@@ -52,6 +52,13 @@ const lastSuggestions = {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
         } catch { /* ignore */ }
     },
+    remove(cacheId) {
+        try {
+            const store = readStore();
+            delete store[`${accountId()}|${cacheId}`];
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+        } catch { /* ignore */ }
+    },
 };
 
 const selectFittingIndices = (items, budgetPts) => {
@@ -77,6 +84,8 @@ const AiSuggestModal = ({
     isOpen,
     onClose,
     onImport,
+    pcOfferingId = null,
+    examType = 'Midterm',
     courseCode,
     courseName,
     co,
@@ -129,15 +138,24 @@ const AiSuggestModal = ({
     const [showLevelsIdx, setShowLevelsIdx] = useState({});
     const [fromCache, setFromCache] = useState(false);
 
-    const cacheId = `${courseCode || ''}|${iloId || ilo}|${co}`;
+    const cacheId = `${pcOfferingId || courseCode || ''}|${examType || 'Midterm'}|${iloId || ilo}|${co}`;
     const existingTextsBase = existingItems.map(q => q.instruction || q.question || '').filter(Boolean);
+    const existingNormSet = new Set(existingTextsBase.map(t => String(t).replace(/\s+/g, ' ').trim().toLowerCase()));
     const contextKey = keyOf({
-        courseCode, co, coDescription, ilo, iloId, iloDescription, topics,
+        pcOfferingId, examType, courseCode, co, coDescription, ilo, iloId, iloDescription, topics,
         bloomLevel, allowedLevels, remNum, targetNum, existing: existingTextsBase,
     });
 
     const restoreCached = (cached) => {
         const s = cached.settings || {};
+        const freshItems = (cached.items || []).filter(it => {
+            const norm = String(it?.instruction || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            return !norm || !existingNormSet.has(norm);
+        });
+        if (freshItems.length === 0) {
+            lastSuggestions.remove(cacheId);
+            return false;
+        }
         setSelectedTypes(s.selectedTypes || ['multiple_choice']);
         if (s.objCount !== undefined) setObjCount(s.objCount);
         if (s.ptsPerItem !== undefined) setPtsPerItem(s.ptsPerItem);
@@ -150,22 +168,22 @@ const AiSuggestModal = ({
         if (s.scaleLevels !== undefined) setScaleLevels(s.scaleLevels);
         if (s.bloomFocus) setBloomFocus(s.bloomFocus);
         setFocusNote(s.focusNote || '');
-        setSuggestions(cached.items);
+        setSuggestions(freshItems);
         setDemoMode(Boolean(cached.demoMode));
         setReferencesInfo(cached.references || null);
-        setSelectedIdx(selectFittingIndices(cached.items, remNum));
+        setSelectedIdx(selectFittingIndices(freshItems, remNum));
         setShowLevelsIdx({});
-        setConfigCollapsed(cached.items.length > 0);
+        setConfigCollapsed(freshItems.length > 0);
         setError('');
         setFromCache(true);
+        return true;
     };
 
     useEffect(() => {
         if (!isOpen) return;
-        // Keep last generated suggestions across modal close, tab close, and page refresh until Regenerate is clicked
+        // Keep unimported suggestions across modal close/refresh until imported or Regenerate is clicked
         const cached = lastSuggestions.get(cacheId);
-        if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
-            restoreCached(cached);
+        if (cached && Array.isArray(cached.items) && cached.items.length > 0 && restoreCached(cached)) {
             return;
         }
         setFromCache(false);
@@ -185,7 +203,7 @@ const AiSuggestModal = ({
         setTaskCount(1);
         setTaskTotalPts(Math.max(1, Math.min(100, budget)));
         setScoringMethod(cleanInitTypes[0] === 'essay' ? 'points_guide' : 'analytic');
-        setCriteriaPerTask(budget >= 10 ? 4 : budget >= 4 ? 3 : 2);
+        setCriteriaPerTask(budget >= 15 ? 3 : 2);
         setIncludeScale(false);
         setScaleLevels(3);
         setBloomFocus('balanced');
@@ -217,6 +235,7 @@ const AiSuggestModal = ({
             setScoringMethod(val === 'essay' ? 'points_guide' : 'analytic');
             const budget = remNum > 0 ? remNum : Math.max(1, targetNum || 5);
             setTaskTotalPts(Math.max(1, Math.min(100, budget)));
+            setCriteriaPerTask(budget >= 15 ? 3 : 2);
             return;
         }
         // Clicked an objective type
@@ -241,8 +260,7 @@ const AiSuggestModal = ({
         };
         const requestKey = keyOf({ contextKey, settings });
         const cached = lastSuggestions.get(cacheId);
-        if (!force && cached && cached.requestKey === requestKey) {
-            restoreCached(cached);
+        if (!force && cached && cached.requestKey === requestKey && restoreCached(cached)) {
             return;
         }
 
@@ -255,6 +273,8 @@ const AiSuggestModal = ({
             ].filter(Boolean);
 
             const data = await suggestAssessmentItems({
+                pcOfferingId,
+                examPeriod: examType,
                 courseCode,
                 courseName,
                 co,
@@ -341,6 +361,18 @@ const AiSuggestModal = ({
     const handleImport = () => {
         if (selectedItems.length === 0) return;
         onImport(selectedItems);
+        const remainingItems = suggestions.filter((_, i) => !selectedIdx.has(i));
+        if (remainingItems.length === 0) {
+            lastSuggestions.remove(cacheId);
+            setSuggestions([]);
+            setSelectedIdx(new Set());
+            setConfigCollapsed(false);
+        } else {
+            const cached = lastSuggestions.get(cacheId);
+            if (cached) lastSuggestions.set(cacheId, { ...cached, items: remainingItems });
+            setSuggestions(remainingItems);
+            setSelectedIdx(new Set());
+        }
         onClose();
     };
 
@@ -741,7 +773,7 @@ const AiSuggestModal = ({
                                                             <div style={{ fontSize: 13.5, fontWeight: 600, color: '#111827' }}>{d.title}</div>
                                                         )}
                                                         <div className={styles.promptEditWrap}>
-                                                            <label className={styles.promptEditLabel}>Instructions</label>
+                                                            <label className={styles.promptEditLabel}>{isEssayItemType(item.itemType) ? 'Essay Question' : 'Instructions'}</label>
                                                             <AutoResizeTextarea
                                                                 rows={2}
                                                                 value={item.instruction || ''}

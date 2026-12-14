@@ -149,6 +149,232 @@ const BLOOM_VERBS = {
 
 const PURE_OBJECTIVE_TYPES = ['multiple_choice', 'true_false', 'identification', 'matching', 'enumeration'];
 
+const BLOOM_AUTHORING_RULES = {
+    Remembering: 'Test direct recall of terms, definitions, syntax, or core facts.',
+    Understanding: 'Test conceptual comprehension (explain why/how, classify an example, interpret meaning, or distinguish concepts) — avoid verbatim textbook definition recall.',
+    Applying: 'MUST include a concrete mini-scenario, sample input/data, or short 2–5 line code/config snippet where the student applies a procedure/rule to determine an output or solution. NEVER write pure recall stems ("What is...", "Which defines...", "Which term refers to...").',
+    Analyzing: 'MUST present a concrete diagnostic scenario, buggy/failing snippet, error behavior, or contrasting design pair and ask the student to diagnose the root cause, spot a flaw/bottleneck, trace why it fails, or differentiate trade-offs. STRICTLY FORBID recall/definition stems ("What is...", "Which of the following defines/describes/refers to...", "Define...", "List...", "What does X stand for?").',
+    Evaluating: 'MUST present a concrete technical decision, option set, or criteria-based case and ask the student to judge which choice is best justified, identify the strongest critique, or audit compliance against constraints. STRICTLY FORBID recall/definition stems.',
+    Creating: 'MUST ask the student to propose, synthesize, compose, or choose the best original design/formulation for a stated set of constraints. STRICTLY FORBID recall/definition stems.'
+};
+
+function buildBloomAuthoringBlock(targetLevels, { isRubric = false, isEssay = false } = {}) {
+    const lvls = Array.isArray(targetLevels) && targetLevels.length > 0 ? targetLevels : ['Understanding'];
+    const lines = lvls.map(l => `  - ${l}: ${BLOOM_AUTHORING_RULES[l] || BLOOM_DEFINITIONS[l] || ''}`);
+    const hasHigherOrder = lvls.some(l => BLOOM_ORDER.indexOf(l) >= 2);
+    const higherNote = hasHigherOrder
+        ? (isRubric
+            ? (isEssay
+                ? '\n  - HIGHER-ORDER ESSAY CHECK: Frame each prompt around reasoning/diagnosis/trade-offs/justification for the target Bloom level — NEVER simple "Define X" recall prompts, and NEVER coding/diagramming tasks.'
+                : '\n  - HIGHER-ORDER TASK CHECK: Require the exact cognitive verb of the target Bloom level inside a compact exam-sized scenario — NEVER simple recall prompts.')
+            : '\n  - HIGHER-ORDER OBJECTIVE CHECK (CRITICAL): Every Applying/Analyzing/Evaluating/Creating objective question MUST embed a brief concrete scenario, short snippet/case, or trade-off comparison so the student cannot answer by mere memorization. NEVER output "What is X?" or "Which of the following defines X?" and tag it Analyzing/Evaluating!')
+        : '';
+    return `${lines.join('\n')}${higherNote}`;
+}
+
+const RECALL_STEM_RE = /^(?:what\s+(?:is|are|does|do)\s+(?:a|an|the)\b|what\s+does\s+[a-z0-9_-]{2,}\s+stand\s+for|which\s+of\s+the\s+following\s+(?:best\s+)?(?:defines?|is\s+(?:a|the)\s+definition|refers?\s+to|stands?\s+for|is\s+known\s+as|is\s+used\s+to\s+define)|define\b|list\s+(?:the\s+)?\d*\s*(?:types?|kinds?|examples?|steps?|characteristics?)|name\s+(?:the|a|an)\b|state\s+the\s+definition|identify\s+the\s+term\b|who\s+(?:created|invented|developed)\b)/i;
+
+const HIGHER_ORDER_SIGNAL_RE = /(?:\n|\b(?:scenario|given|suppose|assume|consider|imagine|debug|diagnos\w*|root\s+cause|flaw|bug|error|fail(?:s|ed|ing)?|bottleneck|trade-?off|compared?\s+(?:to|with)|contrast|instead\s+of|why\s+(?:does|did|would|is|are)|most\s+likely\s+cause|best\s+justif\w*|critique|evaluat\w*|audit|violat\w*|refactor|output\s+of|trace|when\s+(?:a|an|the|your|you)|if\s+(?:a|an|the|your|you)|snippet|following\s+(?:code|query|api|log|design|architecture|case|excerpt)|which\s+(?:change|fix|modification|approach|design|strategy)\s+(?:best|would|should))\b)/i;
+
+const ESSAY_TASK_DRIFT_RE = /\b(?:write\s+(?:a|an|the)?\s*(?:code|function|method|script|program|class|component|sql|query|endpoint|route|pseudocode|html|css|jsx|react|flutter)|implement\s+(?:a|an|the)?\s*(?:function|method|component|endpoint|api|class|feature|module|widget)|draw\s+(?:a|an|the)?\s*(?:diagram|erd|flowchart|wireframe|schema|uml|architecture)|sketch\s+(?:a|an|the)?\s*(?:diagram|erd|flowchart|wireframe|schema|ui|layout)|create\s+(?:a|an|the)?\s*(?:wireframe|erd|flowchart|sql\s+table|database\s+schema|code\s+snippet)|debug\s+and\s+rewrite\s+the\s+code)\b/i;
+
+function detectSuggestedItemIssues(item, { targetLevels = [], isRubric = false, isEssay = false, rawLevel = '', tfModified = false } = {}) {
+    const issues = [];
+    const inst = cleanMultiline(item?.instruction || '');
+    const flatInst = cleanText(inst);
+
+    const incompleteMsg = detectIncompleteInstruction({ ...item, source: 'builder' });
+    if (incompleteMsg) issues.push(incompleteMsg);
+
+    const cleanRawLvl = cleanText(rawLevel || '');
+    if (cleanRawLvl && targetLevels.length > 0 && !targetLevels.includes(cleanRawLvl)) {
+        issues.push(`Original model tagged this as "${cleanRawLvl}" instead of [${targetLevels.join(', ')}]; rewrite the stem so it genuinely requires ${item.cognitiveLevel}.`);
+    }
+
+    const lvlIdx = BLOOM_ORDER.indexOf(item?.cognitiveLevel || '');
+    if (lvlIdx >= 2 && flatInst) {
+        if (RECALL_STEM_RE.test(flatInst)) {
+            issues.push(`Uses a Remembering-level recall stem despite being tagged ${item.cognitiveLevel}; rewrite with a concrete scenario/case/snippet that genuinely tests ${item.cognitiveLevel}.`);
+        } else if (!isRubric && lvlIdx >= 3 && item?.itemType !== 'matching' && !HIGHER_ORDER_SIGNAL_RE.test(inst) && flatInst.length < 130) {
+            issues.push(`Reads like a short recall/comprehension item instead of ${item.cognitiveLevel}; embed a brief concrete diagnostic scenario, error/code case, or trade-off comparison so the student genuinely performs ${item.cognitiveLevel}.`);
+        }
+    }
+
+    if (isEssay && ESSAY_TASK_DRIFT_RE.test(flatInst)) {
+        issues.push('This is an Essay question, not a coding/diagramming task; rewrite as a pure written-prose essay prompt (no coding, pseudocode, SQL, or drawing diagrams).');
+    }
+
+    if (
+        item?.itemType === 'true_false' &&
+        (item?.details?.tfModified || tfModified) &&
+        String(item?.details?.answerKey || '').toLowerCase() === 'false' &&
+        !cleanText(item?.details?.correction || '')
+    ) {
+        issues.push('Modified True/False item has answerKey "False" but is missing a concise "correction" stating the word/phrase that makes the statement true.');
+    }
+
+    return issues;
+}
+
+async function repairDriftedSuggestedItems({
+    normalized,
+    rawItems,
+    targetLevels,
+    isRubric,
+    isEssay,
+    safeScoringMethod,
+    wantScale,
+    scaleLabels,
+    courseCode,
+    courseName,
+    co,
+    ilo,
+    iloDescription,
+    topicLines,
+    refBlock,
+    tfModified,
+    safePtsPerItem,
+    perItemPts
+}) {
+    const flagged = [];
+    normalized.forEach((item, idx) => {
+        const rawLevel = rawItems?.[idx]?.cognitiveLevel || '';
+        const issues = detectSuggestedItemIssues(item, { targetLevels, isRubric, isEssay, rawLevel, tfModified });
+        if (issues.length > 0) {
+            flagged.push({ index: idx, item, issues });
+        }
+    });
+
+    if (flagged.length === 0) return normalized;
+
+    const repairSpecLines = flagged.map(({ index, item, issues }) => {
+        const summary = {
+            index,
+            itemType: item.itemType,
+            targetCognitiveLevel: item.cognitiveLevel,
+            points: item.points,
+            currentInstruction: item.instruction,
+            ...(item.details?.choices ? { currentChoices: item.details.choices, currentAnswerKey: item.details.answerKey } : {}),
+            ...(item.details?.answerGuide ? { currentAnswerGuide: item.details.answerGuide } : {}),
+            ...(item.details?.criteria ? { currentCriteriaCount: item.details.criteria.length } : {})
+        };
+        return `Item #${index}:\n  Current: ${JSON.stringify(summary)}\n  Problems to fix: ${issues.join(' | ')}`;
+    }).join('\n\n');
+
+    const formatRule = isEssay
+        ? `ESSAY FORMAT (STRICT): Rewrite into pure written-prose essay question(s) answerable in ${perItemPts <= 5 ? '1 short paragraph (3–5 sentences)' : perItemPts <= 10 ? '1–2 concise paragraphs' : '2–3 structured paragraphs'}. NO coding, NO pseudocode, NO diagrams/ERDs/wireframes.`
+        : isRubric
+            ? `WRITTEN EXAM TASK FORMAT (STRICT): Keep proportional to ${perItemPts} pts (${perItemPts <= 10 ? '7–10 min max, 1 focused deliverable or at most 2 short steps' : '10–20 min, max 2 concise parts'}). Test ONE focused slice of the ILO.`
+            : `OBJECTIVE ITEM FORMAT (STRICT): Keep each item's exact "itemType" and "points". For Applying/Analyzing/Evaluating/Creating, include a brief, self-contained 1–3 sentence concrete scenario, buggy snippet, or comparison case so the student genuinely applies/analyzes/evaluates — NEVER a "What is..." or "Which defines..." recall question! For multiple_choice, include 4 plausible choices and accurate "answerKey" (A/B/C/D).`;
+
+    const repairPrompt = `You are a strict university assessment QA editor repairing specific TOS items so they pass an academic Bloom's alignment audit on the first try.
+
+COURSE & ILO CONTEXT:
+- Course: ${courseCode} - ${courseName || 'University Course'}
+- ${co} / ${ilo}: "${iloDescription || 'Learning outcome'}"
+- Relevant Topics: ${topicLines.slice(0, 5).join('; ') || 'Core course topics'}
+${refBlock ? `\n${refBlock}\n` : ''}
+BLOOM'S AUTHORING RULES:
+${buildBloomAuthoringBlock(targetLevels, { isRubric, isEssay })}
+
+${formatRule}
+
+ITEMS TO REWRITE (keep each item's exact "index", "itemType", "points", and "cognitiveLevel"):
+${repairSpecLines}
+
+Return strictly valid JSON with ONLY the repaired items:
+{
+  "repairs": [
+    {
+      "index": ${flagged[0].index},
+      "itemType": "${flagged[0].item.itemType}",
+      "cognitiveLevel": "${flagged[0].item.cognitiveLevel}",
+      "instruction": "Rewritten complete, self-contained item text",
+      "details": {}
+    }
+  ]
+}`;
+
+    const repairResp = await callGeminiJson([{ text: repairPrompt }], { temperature: 0.3 });
+    if (!repairResp.ok || !Array.isArray(repairResp.data?.repairs) || repairResp.data.repairs.length === 0) {
+        return normalized;
+    }
+
+    const updated = [...normalized];
+    for (const rep of repairResp.data.repairs) {
+        const idx = Number(rep?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= updated.length) continue;
+        const orig = updated[idx];
+        const nextInst = stripPlaceholderMultiline(rep.instruction || '');
+        if (!nextInst || detectIncompleteInstruction({ ...orig, instruction: nextInst, source: 'builder' })) continue;
+
+        const nextDetails = { ...(orig.details || {}) };
+        if (orig.itemType === 'multiple_choice' && Array.isArray(rep.details?.choices) && rep.details.choices.length >= 2) {
+            const choices = rep.details.choices.map(c => stripPlaceholder(c).replace(/^[A-F][.)]\s*/i, '')).filter(Boolean).slice(0, 6);
+            if (choices.length >= 2) {
+                nextDetails.choices = choices;
+                nextDetails.answerKey = resolveMcAnswerKey(rep, choices);
+            }
+        } else if (orig.itemType === 'true_false' && rep.details?.answerKey) {
+            const isFalse = /^false$/i.test(cleanText(rep.details.answerKey));
+            nextDetails.choices = ['True', 'False'];
+            nextDetails.answerKey = isFalse ? 'False' : 'True';
+            if (tfModified || nextDetails.tfModified) {
+                nextDetails.tfModified = true;
+                nextDetails.correction = isFalse ? stripPlaceholder(rep.details?.correction || nextDetails.correction || '') : '';
+            }
+        } else if (orig.itemType === 'identification' && (rep.details?.answerKey || Array.isArray(rep.details?.acceptedAnswers))) {
+            const primary = stripPlaceholder(rep.details?.answerKey || (Array.isArray(rep.details?.acceptedAnswers) ? rep.details.acceptedAnswers[0] : ''));
+            if (primary) {
+                const accepted = Array.isArray(rep.details?.acceptedAnswers)
+                    ? rep.details.acceptedAnswers.map(a => stripPlaceholder(a)).filter(Boolean)
+                    : [primary];
+                if (!accepted.some(a => a.toLowerCase() === primary.toLowerCase())) accepted.unshift(primary);
+                nextDetails.answerKey = primary;
+                nextDetails.acceptedAnswers = accepted;
+            }
+        } else if (orig.itemType === 'enumeration' && Array.isArray(rep.details?.answers) && rep.details.answers.length >= 2) {
+            const answers = rep.details.answers.map(x => stripPlaceholder(x)).filter(Boolean);
+            if (answers.length >= 2) {
+                nextDetails.answers = answers;
+                const ppa = Math.max(1, Math.min(5, Number(nextDetails.pointsPerAnswer) || safePtsPerItem || 1));
+                nextDetails.pointsPerAnswer = ppa;
+            }
+        } else if (isRubric) {
+            if (isEssay) nextDetails.title = '';
+            else if (rep.details?.title) nextDetails.title = stripPlaceholder(rep.details.title, nextDetails.title || '');
+            if (safeScoringMethod === 'points_guide' && rep.details?.answerGuide) {
+                nextDetails.answerGuide = stripPlaceholderMultiline(rep.details.answerGuide, nextDetails.answerGuide || '');
+            } else if (safeScoringMethod === 'analytic' && Array.isArray(rep.details?.criteria) && rep.details.criteria.length > 0) {
+                const rawCrit = rep.details.criteria;
+                const cSum = rawCrit.reduce((s, c) => s + (Number(c.points) || 0), 0);
+                const cPts = (cSum === orig.points && rawCrit.every(c => Number(c.points) > 0))
+                    ? rawCrit.map(c => Number(c.points))
+                    : distributePoints(rawCrit.length, orig.points, 2);
+                nextDetails.criteria = rawCrit.map((c, ci) => ({
+                    name: stripPlaceholder(c.name, `Criterion ${ci + 1}`),
+                    description: stripPlaceholder(c.description || ''),
+                    points: cPts[ci],
+                    levels: wantScale
+                        ? scaleLabels.map((lbl, li) => ({
+                            label: lbl,
+                            desc: stripPlaceholder(c.levels?.[li]?.desc || '')
+                        }))
+                        : []
+                }));
+            }
+        }
+
+        updated[idx] = {
+            ...orig,
+            instruction: nextInst,
+            details: nextDetails
+        };
+    }
+
+    return updated;
+}
+
 function cleanText(str = '') {
     return String(str || '').replace(/\s+/g, ' ').trim();
 }
@@ -842,8 +1068,12 @@ router.post('/suggest-items', async (req, res) => {
             focusNote = '',
             existingItems = [],
             iloId = null,
-            pcOfferingId = null
+            pcOfferingId = null,
+            examPeriod = 'Midterm'
         } = req.body || {};
+
+        const access = await verifyTosAiAccess(req, pcOfferingId, examPeriod, { allowWrite: false });
+        if (!access.ok) return res.status(access.status).json({ error: access.error });
 
         const refCtx = await loadTosReferenceContext({ iloId, pcOfferingId });
         const refBlock = buildSuggestReferenceBlock(refCtx);
@@ -883,6 +1113,12 @@ router.post('/suggest-items', async (req, res) => {
             : (Number(targetPoints) > 0
                 ? Number(targetPoints)
                 : (Number(remainingPoints) > 0 ? Number(remainingPoints) : (isRubric ? 10 : count)));
+
+        const perBlockUnit = Math.max(1, safePtsPerItem || 1);
+        const maxBlockEntries = effectiveTargetPts > 0
+            ? Math.max(2, Math.min(5, Math.floor(effectiveTargetPts / perBlockUnit)))
+            : 5;
+        const minBlockEntries = Math.min(3, maxBlockEntries);
 
         const safeObjTypes = (Array.isArray(allowedTypes) && allowedTypes.length > 0 ? allowedTypes : ['multiple_choice'])
             .filter(t => PURE_OBJECTIVE_TYPES.includes(t));
@@ -964,19 +1200,33 @@ Return strictly valid JSON:
 }`;
 
         const perItemPts = Math.max(1, Math.round(effectiveTargetPts / count));
-        const timedExamRule = `TIMED WRITTEN EXAM REALISM (CRITICAL): This is a classroom/written exam item worth ONLY ${perItemPts} point(s) — NOT a multi-day capstone project. NEVER ask students to build/deploy a full software application, set up databases/servers, conduct live interviews, run group projects, or deliver an oral presentation/demo. Even if the ILO verb says "develop", "create", "build", or "present", translate it into a realistic exam-sitting task proportional to ${perItemPts} points (e.g., write a focused function/pseudocode snippet, sketch a compact schema/diagram, draft a concise design justification, or trace/fix a given snippet).`;
-        const effortScopeGuidance = perItemPts <= 3
-            ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): VERY brief and direct (2–4 minutes of exam time; ~2–4 sentences or a 3–6 line snippet/trace). Ask ONE tight question — NEVER multi-part requirements or heavy deliverables.`
-            : perItemPts <= 6
-                ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Compact exam item (5–8 minutes of exam time). Ask for ONE concise response (1 short paragraph, 1 brief code/pseudocode snippet, 1 small table/diagram, or at most 2 short sub-questions). NEVER ask for 3+ requirements or multi-section reports for ${perItemPts} points.`
-                : perItemPts <= 12
-                    ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Focused timed-exam applied problem or short structured response (10–15 minutes of exam time; at most 2–3 tightly scoped, concise parts doable on paper/in-exam such as writing a single focused method/query, sketching a small ERD/flowchart, or analyzing a short case). NEVER ask for a full application build, end-to-end system, or live presentation for ${perItemPts} points.`
-                    : perItemPts <= 20
-                        ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Structured multi-part written problem, analytical essay, or focused design blueprint (15–25 minutes of exam time) that is still 100% completable in a single sitting without live presentations or full software deployment.`
-                        : `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per item): Extended written exam synthesis problem or structured design/case analysis (25–35 minutes of exam time), still self-contained and completable within the exam sitting without live presentations or multi-day builds.`;
+        const isEssay = isRubric && resolvedOpenEndedType === 'essay';
+        const bloomAuthoringBlock = buildBloomAuthoringBlock(targetLevels, { isRubric, isEssay });
+
+        const timedExamRule = isEssay
+            ? `ESSAY FORMAT RULE (CRITICAL — NEVER VIOLATE): You are writing a PURE WRITTEN-PROSE ESSAY QUESTION worth ${perItemPts} point(s) — NOT a coding/programming task, NOT a diagramming task, and NOT a lab/build deliverable. The student's answer MUST be written prose paragraphs (explaining, comparing, analyzing, evaluating, justifying, or defending a position). STRICTLY FORBID asking students to write code, pseudocode, SQL queries, HTML/JSX, draw ERDs/wireframes/flowcharts/diagrams, build schemas/tables, or submit files/demos. Even if the ILO verb says "develop", "create", "build", or "propose", frame it as a written analytical/evaluative/justification essay (e.g., justifying an architectural choice, evaluating trade-offs, or explaining how to address a concrete problem).`
+            : `TIMED WRITTEN EXAM REALISM (CRITICAL): This is a classroom/written exam task worth ONLY ${perItemPts} point(s) — NOT a lab project or multi-day capstone. NEVER ask students to build/deploy a full software application, set up databases/servers, build multi-screen prototypes, conduct live interviews, run group projects, or deliver an oral presentation/demo. Test ONE focused, realistic slice of the ILO proportional to ${perItemPts} points — do NOT cram every clause of a broad ILO into one low-point task!`;
+
+        const effortScopeGuidance = isEssay
+            ? (perItemPts <= 5
+                ? `STRICT ESSAY LENGTH-TO-POINTS SCOPE (${perItemPts} pts per essay): Very brief short-answer essay (3–5 minutes; 3–5 sentences / 1 short paragraph). Ask ONE single direct essay question — ZERO sub-parts.`
+                : perItemPts <= 10
+                    ? `STRICT ESSAY LENGTH-TO-POINTS SCOPE (${perItemPts} pts per essay): Concise short essay (7–10 minutes; 1–2 short paragraphs). Ask ONE focused essay question (or at most 2 closely linked short guiding points on a single narrow slice of the ILO). NEVER ask for a multi-section report or 3+ sub-questions for ${perItemPts} points.`
+                    : perItemPts <= 15
+                        ? `STRICT ESSAY LENGTH-TO-POINTS SCOPE (${perItemPts} pts per essay): Focused structured essay (10–15 minutes; 2 concise paragraphs). Ask at most 2 clear analytical/evaluative points.`
+                        : `STRICT ESSAY LENGTH-TO-POINTS SCOPE (${perItemPts} pts per essay): Structured analytical essay (15–22 minutes; 2–3 concise paragraphs). Ask at most 2–3 focused points, comfortably finishable in a timed written exam.`)
+            : (perItemPts <= 5
+                ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per task): VERY brief, single-step exam task (3–5 minutes; e.g., fix 1–2 buggy lines, write a 3–5 line snippet/rule, or complete a tiny 2–3 item table). Ask for ONE single bite-sized deliverable — ZERO multi-part steps.`
+                : perItemPts <= 10
+                    ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per task): Compact, bite-sized exam task (7–10 minutes max). Ask for ONE focused deliverable (e.g., write ONE short 5–10 line function/query/component snippet, OR sketch ONE small 3–4 node diagram/schema, OR trace/fix ONE short buggy snippet). Strict max: 1 main deliverable (or at most 2 very brief steps). NEVER combine design + coding + essay or ask for 3+ requirements for ${perItemPts} points.`
+                    : perItemPts <= 15
+                        ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per task): Focused applied written exam problem (10–15 minutes; strict max 2 concise parts doable on paper/in-exam, such as a small schema/snippet plus a brief 2-sentence justification).`
+                        : perItemPts <= 25
+                            ? `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per task): Structured written exam problem (15–22 minutes; strict max 2–3 concise parts) that is 100% completable on paper in one sitting without multi-module builds or live presentations.`
+                            : `STRICT POINT-TO-EFFORT SCOPE (${perItemPts} pts per task): Extended written exam synthesis problem (22–30 minutes; strict max 3 focused parts), self-contained and completable within a single exam sitting.`);
 
         const prompt = isRubric
-            ? `You are a university assessment architect creating cohesive, realistic, ready-to-administer ${resolvedOpenEndedType === 'essay' ? 'Essay' : 'Written Exam Task'} assessment items for a Table of Specifications (TOS).
+            ? `You are a university assessment architect creating cohesive, realistic, ready-to-administer ${isEssay ? 'Written Essay Questions' : 'Written Exam Task'} assessment items for a Table of Specifications (TOS).
 
 CONSTRUCTIVE ALIGNMENT CONTEXT (CO, ILO, TOPICS, BLOOM'S, SCORING):
 1. Course: ${courseCode} - ${courseName || 'University Course'}
@@ -984,28 +1234,28 @@ CONSTRUCTIVE ALIGNMENT CONTEXT (CO, ILO, TOPICS, BLOOM'S, SCORING):
 3. ILO (${ilo}): "${iloDescription || 'Learning outcome'}"
 4. CO Syllabus Topics (select ONLY the 1–3 topics below that most directly match ${ilo}'s statement — ignore topics meant for other ILOs):
 ${topicLines.length ? topicLines.map((t, i) => `   ${i + 1}. ${t}`).join('\n') : '   - Core course topics'}
-5. Target Bloom's Level(s):
-${bloomGuide}
+5. Target Bloom's Level(s) & Authoring Rules:
+${bloomAuthoringBlock}
    ${bloomBalanceNote}
 ${cleanFocus ? `6. Instructor Focus: "${cleanFocus}"` : ''}
 ${existingList.length ? `\nDO NOT REPEAT OR RECYCLE THESE EXISTING ITEMS:\n${existingList.map(x => `- ${x}`).join('\n')}\n` : ''}
 ${refBlock ? `\n${refBlock}\n` : ''}
 
 CRITICAL QUALITY, ILO-FIDELITY & POINT-PROPORTIONALITY RULES (NEVER VIOLATE):
-- HONOR WHAT THE ILO ACTUALLY SAYS: Read "${iloDescription || 'the learning outcome'}" word-for-word. If it asks students to EXPLAIN a concept, ask them to explain it clearly in their own words or through a concrete case; if it asks them to DESCRIBE an execution flow, have them trace/describe it; if it asks them to ANALYZE or DEVELOP, give a concrete, exam-sized scenario/problem that genuinely requires that exact cognitive action.
+- ALIGN TO THE ILO WITHOUT OVER-SCOPING: Ground the prompt directly in "${iloDescription || 'the learning outcome'}" and its matching syllabus topics, testing a focused slice proportional to ${perItemPts} point(s) rather than cramming every clause into one oversized item.
 - ${timedExamRule}
 - ${effortScopeGuidance}
-- 100% SELF-CONTAINED & DOABLE: A student must be able to complete the task immediately using ONLY the text inside "instruction".
-- NO PHANTOM ARTIFACTS: NEVER refer to an unprovided transcript, interview notes, case study, dataset, diagram, code snippet, wireframe, or attached file. If the task needs a scenario, sample inputs, or code to be doable, WRITE a concise, concrete scenario/snippet directly inside "instruction"!
+- 100% SELF-CONTAINED & DOABLE: A student must be able to answer immediately using ONLY the text inside "instruction".
+- NO PHANTOM ARTIFACTS: NEVER refer to an unprovided transcript, interview notes, case study, dataset, diagram, code snippet, wireframe, or attached file. If context is needed, write a brief, concrete 2–4 sentence scenario directly inside "instruction".
 - NO TRUNCATION OR ELLIPSES: EVERY sentence, prompt, criterion, descriptor, and answer guide MUST be 100% complete and grammatical. NEVER truncate text or end any field with "..." or "…".
 - NO "N/A" OR PLACEHOLDER TEXT: NEVER write "N/A", "Not applicable", "None", "TBD", or generic filler in ANY field.
 - READABLE FORMATTING (MANDATORY): Format "instruction"${safeScoringMethod === 'points_guide' ? ' and "answerGuide"' : ''} cleanly using actual line breaks (\\n) — NEVER cram a scenario and numbered steps into a single run-on paragraph!
-  * Put any scenario/context on its own paragraph, followed by a blank line (\\n\\n), then the directions.
-  * Only use numbered steps when the point value justifies multiple parts, and put each numbered step on its OWN new line (\\n).
+  * Put any scenario/context on its own paragraph, followed by a blank line (\\n\\n), then the ${isEssay ? 'essay question' : 'directions'}.
+  * ${isEssay ? 'Keep essay prompts crisp and prose-focused (avoid long numbered checklists).' : 'Only use numbered steps when the point value justifies 2+ parts, and put each numbered step on its OWN new line (\\n).'}
   * Write clear, natural academic English (never shorthand like "ff.").${safeScoringMethod === 'points_guide' ? '\n  * In "answerGuide", list each expected answer point or grading check on its own numbered line (1. ..., 2. ...).' : ''}
 
 ${rubricScoringPromptBlock}`
-            : `You are a university exam author writing original, ready-to-administer Written Exam Questions for a Table of Specifications (TOS).
+            : `You are a university exam author writing original, ready-to-administer Written Exam Questions for a Table of Specifications (TOS) that must pass a strict Bloom's Taxonomy alignment audit on the first try.
 
 CONSTRUCTIVE ALIGNMENT CONTEXT (CO, ILO, TOPICS, BLOOM'S, SCORING):
 1. Course: ${courseCode} - ${courseName || 'University Course'}
@@ -1013,8 +1263,8 @@ CONSTRUCTIVE ALIGNMENT CONTEXT (CO, ILO, TOPICS, BLOOM'S, SCORING):
 3. ILO (${ilo}): "${iloDescription || 'Learning outcome'}"
 4. CO Syllabus Topics (select ONLY the 1–3 topics below that most directly match ${ilo}'s statement — ignore topics meant for other ILOs):
 ${topicLines.length ? topicLines.map((t, i) => `   ${i + 1}. ${t}`).join('\n') : '   - Core course topics'}
-5. Target Bloom's Level(s):
-${bloomGuide}
+5. Target Bloom's Level(s) & Strict Authoring Rules:
+${bloomAuthoringBlock}
    ${bloomBalanceNote}
 6. Allowed Question Types (USE ONLY THESE): ${finalObjTypes.join(', ')}
 7. Target Count & Points: EXACTLY ${count} question block(s)${safePtsPerItem > 0 ? ` (${safePtsPerItem} pt(s) per item/pair)` : ''}, aiming for ${effectiveTargetPts} points total.
@@ -1022,20 +1272,23 @@ ${cleanFocus ? `8. Instructor Focus: "${cleanFocus}"` : ''}
 ${existingList.length ? `\nDO NOT REPEAT OR RECYCLE THESE EXISTING QUESTIONS:\n${existingList.map(x => `- ${x}`).join('\n')}\n` : ''}
 ${refBlock ? `\n${refBlock}\n` : ''}
 
-STRICT QUALITY, ILO-FIDELITY & COMPLETENESS RULES (NEVER VIOLATE):
-- HONOR WHAT THE ILO ACTUALLY SAYS: Read "${iloDescription || 'the learning outcome'}" word-for-word. If the ILO says "Explain..." or "Distinguish..." or "Describe execution flow...", write conceptual/reasoning questions (why/how/which best explains/what happens when) that genuinely measure THAT skill — not trivial memorization! If it says "Apply..." or "Analyze...", include a brief concrete scenario, problem, or code snippet inside "instruction" so the student actually applies/analyzes.
+STRICT QUALITY, ILO-FIDELITY & BLOOM'S ALIGNMENT RULES (NEVER VIOLATE):
+- GENUINE BLOOM'S COGNITIVE LEVEL (NON-NEGOTIABLE): Do NOT just copy a Bloom's label into "cognitiveLevel" — the question stem ITSELF must genuinely require that cognitive action!
+  * If target is Applying, Analyzing, Evaluating, or Creating: EVERY item MUST include a brief, concrete 1–3 sentence scenario, short code/config/error snippet, or trade-off comparison so the student genuinely applies, diagnoses, analyzes, or evaluates. NEVER write recall stems like "What is X?", "Which of the following defines X?", or "Which term refers to X?" for higher-order levels!
+  * If target is Understanding: ask conceptual why/how/distinction/classification questions, not raw verbatim definitions.
+- HONOR WHAT THE ILO ACTUALLY SAYS: Read "${iloDescription || 'the learning outcome'}" word-for-word and ground every item in the 1–3 matching syllabus topics.
 - 100% SELF-CONTAINED & SOLVABLE: Every question must be completely answerable using ONLY the text in "instruction" (and choices/pairs). NEVER reference an unprovided diagram, figure, table, transcript, passage, or code block.
 - NO TRUNCATION OR ELLIPSES: EVERY question, choice, pair, and answer MUST be 100% complete. NEVER truncate text or end any field with "..." or "…".
 - NO "N/A" OR PLACEHOLDER TEXT: NEVER output "N/A", "Not applicable", "TBD", or "Option 1". Every choice, prompt, pair, and answer must be substantive, accurate, and grounded in ${courseCode} / ${co} / ${ilo} and the relevant syllabus topics.
-- BALANCED RIGOR FOR POINTS: Match question length, time required, and difficulty strictly to ${safePtsPerItem || Math.max(1, Math.round(effectiveTargetPts / count))} pt(s) per item and the target Bloom's level — keep 1–2 pt objective questions crisp and quick to read, and reserve brief multi-line code traces/scenarios for 2–5 pt items.
+- BALANCED RIGOR FOR POINTS: Keep scenarios tight (1–3 sentences or 2–5 short lines of code/data) so 1–2 pt objective questions stay quick to read while STILL genuinely hitting the target Bloom's level!
 - READABLE FORMATTING: Separate any scenario/code snippet from the question with a blank line (\\n\\n), and put numbered lines on separate lines (\\n). Write clean academic English.
 - Use ONLY itemType values in [${finalObjTypes.join(', ')}].
 - Every question's "cognitiveLevel" MUST be from [${targetLevels.join(', ')}] and genuinely test that cognitive level.
 - For "multiple_choice": 4 plausible choices (no A./B. prefixes), vary "answerKey" across A/B/C/D.
 - For "true_false": choices MUST be ["True", "False"], "answerKey" MUST be "True" or "False".${tfModified ? ' USE MODIFIED TRUE/FALSE: set "tfModified": true; for every False item, include a concise "correction" string stating the word/phrase that makes the statement true.' : ''}
 - For "identification": choices MUST be [], "answerKey" MUST be a single concise term/value, and "acceptedAnswers" MUST list the primary answer plus 0–2 acceptable synonyms/abbreviations.
-- For "matching": provide "pairs" (3–5 objects with { "prompt": "Column A term", "answer": "Column B match" }), optional "distractors" (1–2 extra Column B strings), and "pointsPerPair": ${safePtsPerItem || 1}. Set "points" = pairs.length * pointsPerPair.
-- For "enumeration": provide "answers" (3–5 concise strings), "anyOrder": true, and "pointsPerAnswer": ${safePtsPerItem || 1}. Set "points" = answers.length * pointsPerAnswer.
+- For "matching": provide "pairs" (${minBlockEntries}–${maxBlockEntries} objects with { "prompt": "Column A term", "answer": "Column B match" }), optional "distractors" (1–2 extra Column B strings), and "pointsPerPair": ${safePtsPerItem || 1}. Set "points" = pairs.length * pointsPerPair.
+- For "enumeration": provide "answers" (${minBlockEntries}–${maxBlockEntries} concise strings), "anyOrder": true, and "pointsPerAnswer": ${safePtsPerItem || 1}. Set "points" = answers.length * pointsPerAnswer.
 
 Return strictly valid JSON:
 {
@@ -1053,7 +1306,7 @@ Return strictly valid JSON:
   ]
 }`;
 
-        const aiResp = await callGeminiJson([{ text: prompt }], { temperature: 0.7 });
+        const aiResp = await callGeminiJson([{ text: prompt }], { temperature: 0.45 });
 
         if (aiResp.ok && Array.isArray(aiResp.data?.items) && aiResp.data.items.length > 0) {
             const rawItems = aiResp.data.items.slice(0, count);
@@ -1159,7 +1412,28 @@ Return strictly valid JSON:
                     };
                 });
 
-                return res.json({ demoMode: false, model: aiResp.model, mode: 'rubric', items: applyReferenceGrounding(normalized, rawItems, refCtx), references: referencesInfo });
+                const repaired = await repairDriftedSuggestedItems({
+                    normalized,
+                    rawItems,
+                    targetLevels,
+                    isRubric: true,
+                    isEssay,
+                    safeScoringMethod,
+                    wantScale,
+                    scaleLabels,
+                    courseCode,
+                    courseName,
+                    co,
+                    ilo,
+                    iloDescription,
+                    topicLines,
+                    refBlock,
+                    tfModified,
+                    safePtsPerItem,
+                    perItemPts
+                });
+
+                return res.json({ demoMode: false, model: aiResp.model, mode: 'rubric', items: applyReferenceGrounding(repaired, rawItems, refCtx), references: referencesInfo });
             }
 
             const hasBlockTypes = finalObjTypes.includes('matching') || finalObjTypes.includes('enumeration');
@@ -1199,20 +1473,28 @@ Return strictly valid JSON:
                     details = { choices: [], answerKey: primary || accepted[0] || '', acceptedAnswers: accepted };
                 } else if (itemType === 'matching') {
                     const rawPairs = Array.isArray(it.details?.pairs) ? it.details.pairs : [];
-                    const pairs = rawPairs
+                    const parsedPairs = rawPairs
                         .map(p => ({ prompt: stripPlaceholder(p?.prompt || ''), answer: stripPlaceholder(p?.answer || '') }))
                         .filter(p => p.prompt && p.answer);
+                    const pointsPerPair = Math.max(1, Math.min(5, Number(it.details?.pointsPerPair) || safePtsPerItem || 1));
+                    const capPairs = count === 1 && effectiveTargetPts >= 2
+                        ? Math.max(2, Math.min(5, Math.floor(effectiveTargetPts / pointsPerPair)))
+                        : 5;
+                    const pairs = parsedPairs.slice(0, capPairs);
                     const distractors = Array.isArray(it.details?.distractors)
                         ? it.details.distractors.map(x => stripPlaceholder(x)).filter(Boolean)
                         : [];
-                    const pointsPerPair = Math.max(1, Math.min(5, Number(it.details?.pointsPerPair) || safePtsPerItem || 1));
                     pts = Math.max(2, pairs.length) * pointsPerPair;
                     details = { pairs, distractors, pointsPerPair };
                 } else if (itemType === 'enumeration') {
-                    const answers = Array.isArray(it.details?.answers)
+                    const parsedAnswers = Array.isArray(it.details?.answers)
                         ? it.details.answers.map(x => stripPlaceholder(x)).filter(Boolean)
                         : [];
                     const pointsPerAnswer = Math.max(1, Math.min(5, Number(it.details?.pointsPerAnswer) || safePtsPerItem || 1));
+                    const capAnswers = count === 1 && effectiveTargetPts >= 2
+                        ? Math.max(2, Math.min(5, Math.floor(effectiveTargetPts / pointsPerAnswer)))
+                        : 5;
+                    const answers = parsedAnswers.slice(0, capAnswers);
                     pts = Math.max(2, answers.length) * pointsPerAnswer;
                     details = { answers, anyOrder: it.details?.anyOrder !== false, pointsPerAnswer };
                 }
@@ -1234,29 +1516,36 @@ Return strictly valid JSON:
                 }
             }
 
-            return res.json({ demoMode: false, model: aiResp.model, mode: 'objective', items: applyReferenceGrounding(normalized, rawItems, refCtx), references: referencesInfo });
+            const repaired = await repairDriftedSuggestedItems({
+                normalized,
+                rawItems,
+                targetLevels,
+                isRubric: false,
+                isEssay: false,
+                safeScoringMethod,
+                wantScale,
+                scaleLabels,
+                courseCode,
+                courseName,
+                co,
+                ilo,
+                iloDescription,
+                topicLines,
+                refBlock,
+                tfModified,
+                safePtsPerItem,
+                perItemPts
+            });
+
+            return res.json({ demoMode: false, model: aiResp.model, mode: 'objective', items: applyReferenceGrounding(repaired, rawItems, refCtx), references: referencesInfo });
         }
 
-        const fallback = buildFallbackSuggestions({
-            courseCode,
-            courseName,
-            ilo,
-            iloDescription,
-            topics,
-            isRubric,
-            openEndedType: resolvedOpenEndedType,
-            includeScale: wantScale,
-            scoringMethod: safeScoringMethod,
-            scaleLabels,
-            tfModified: Boolean(tfModified),
-            targetLevels,
-            allowedTypes: finalObjTypes,
-            targetPoints: effectiveTargetPts,
-            desiredCount: count,
-            criteriaPerTask: safeCriteriaCount,
-            existingItems: existingList
+        return res.status(503).json({
+            error: aiResp.reason === 'missing_key'
+                ? 'AI suggestions are not configured on the server right now. You can still add items manually.'
+                : 'AI service is temporarily busy or unavailable. Please wait a moment and try again.',
+            retryable: aiResp.reason !== 'missing_key'
         });
-        return res.json({ ...fallback, references: referencesInfo });
     } catch (err) {
         console.error('[TOS AI] suggest-items error:', err);
         res.status(500).json({ error: 'Failed to generate AI suggestions' });
@@ -1273,6 +1562,7 @@ router.post('/suggest-output-rubric', async (req, res) => {
     try {
         const {
             pcOfferingId = null,
+            examPeriod = 'Finals',
             courseCode = '',
             courseName = '',
             outputType = '',
@@ -1284,6 +1574,9 @@ router.post('/suggest-output-rubric', async (req, res) => {
             coveredIlos = null,
             ilos = null
         } = req.body || {};
+
+        const access = await verifyTosAiAccess(req, pcOfferingId, examPeriod, { allowWrite: false });
+        if (!access.ok) return res.status(access.status).json({ error: access.error });
 
         const rawIlos = Array.isArray(coveredIlos) && coveredIlos.length > 0
             ? coveredIlos
@@ -1322,12 +1615,12 @@ router.post('/suggest-output-rubric', async (req, res) => {
         const totalTargetPts = safeIlos.reduce((s, e) => s + (Number(e.targetPoints) || 0), 0);
 
         const outputScopeGuidance = totalTargetPts <= 15
-            ? `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Keep the entire deliverable compact and proportionate to a ${totalTargetPts}-point output (a focused single artifact, short lab demonstration, brief case memo, or concise prototype slice — NEVER a massive multi-week capstone or live panel defense).`
+            ? `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Keep the entire deliverable very compact and proportionate to a ${totalTargetPts}-point output (1 focused single artifact, short lab check, or brief 1-page analysis — NEVER a multi-week project, research paper, or live panel presentation).`
             : totalTargetPts <= 30
-                ? `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Moderate, tightly scoped practical output or mini-project proportional to ${totalTargetPts} points. Keep deliverables realistic and focused without unnecessary extra layers (e.g., do not bolt on long formal presentations + full documentation + extra modules if ${totalTargetPts} pts does not justify it).`
+                ? `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Compact, tightly scoped practical output proportional to ${totalTargetPts} points (1 focused artifact with at most 2 concise deliverables — do NOT bolt on formal presentations, lengthy reports, or multiple subsystems for ${totalTargetPts} pts).`
                 : totalTargetPts <= 50
-                    ? `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Well-structured culminating course output (e.g., working prototype, applied report, or focused demonstration) whose deliverables stay proportionate to ${totalTargetPts} points and each individual ILO's point budget.`
-                    : `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Comprehensive culminating Finals output appropriate for a major ${totalTargetPts}-point assessment, with each section scaled directly to its allotted ILO points.`;
+                    ? `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Well-structured practical output (e.g., focused working prototype slice or applied report) with at most 2–3 focused deliverables proportional to ${totalTargetPts} points and each ILO's point budget.`
+                    : `STRICT POINT-TO-EFFORT SCOPE (${totalTargetPts} pts total): Culminating Finals output appropriate for a major ${totalTargetPts}-point assessment, with each section scaled strictly to its allotted ILO points (avoid unnecessary busywork or redundant deliverables).`;
 
         const scopeDirective = safeScope === 'guide_only'
             ? `GENERATE ONLY THE OUTPUT GUIDE (title + clear student instructions). Return "criteria": [].`
@@ -1339,7 +1632,11 @@ router.post('/suggest-output-rubric', async (req, res) => {
             ? `6. OBSERVABLE SCALE DESCRIPTORS: Every criterion MUST include EXACTLY ${safeScaleCount} levels using these exact labels in order: ${scaleLabels.join(', ')}.`
             : `6. SIMPLE CRITERIA ONLY: Do NOT generate performance level scale matrices — return "levels": [] for every criterion and put clear grading expectations inside "description".`;
 
-        const prompt = `You are a university OBE assessment designer creating a Finals Performance / Output Assessment (such as a project, prototype demo, research paper, or presentation) for a Table of Specifications (TOS).
+        const outputPersonaLabel = totalTargetPts <= 30
+            ? 'a compact Performance / Output Assessment (focused practical deliverable)'
+            : 'a Finals Performance / Output Assessment (such as a focused project, prototype demo, or applied report)';
+
+        const prompt = `You are a university OBE assessment designer creating ${outputPersonaLabel} for a Table of Specifications (TOS).
 
 COURSE CONTEXT:
 - Course: ${courseCode} - ${courseName || 'University Course'}
@@ -1358,7 +1655,7 @@ CRITICAL RULES:
 2. ${outputScopeGuidance} Also scale each outcome's deliverable/criterion depth to its individual Target points (a 4–6 pt outcome needs one concise, focused check — not a full subsystem or separate presentation).
 3. PLAIN EDUCATOR LANGUAGE: Write naturally for students and professors — never use programming or software jargon like "string", "JSON", "mapping", or "null".
 ${safeScope === 'guide_only' ? '' : `4. EXACT POINT BUDGET: For every listed (co, ilo), the sum of "points" across its criterion/criteria MUST EQUAL its exact Target points above!
-5. VALID BLOOM'S LEVEL: Each criterion's "cognitiveLevel" MUST be chosen from that specific outcome's Allowed Bloom's list.
+5. VALID & CONSISTENT BLOOM'S LEVEL: Each criterion's "cognitiveLevel" MUST be chosen from that specific outcome's Allowed Bloom's list, AND its "description" and performance "levels" MUST match THAT exact Bloom's level — do NOT mix higher-order implementation/coding/defense verbs into a Remembering/Understanding criterion!
 ${scaleDirective}`}
 
 Return strictly valid JSON:
@@ -1380,7 +1677,7 @@ Return strictly valid JSON:
   ]`}
 }`;
 
-        const aiResp = await callGeminiJson([{ text: prompt }], { temperature: 0.55 });
+        const aiResp = await callGeminiJson([{ text: prompt }], { temperature: 0.4 });
 
         if (aiResp.ok && aiResp.data && (safeScope === 'guide_only' || (Array.isArray(aiResp.data.criteria) && aiResp.data.criteria.length > 0))) {
             const normOutcomeKey = (c, i) => `${cleanText(c).replace(/\s+/g, '').toUpperCase()}|${cleanText(i).replace(/\s+/g, '').toUpperCase()}`;
@@ -1467,42 +1764,11 @@ Return strictly valid JSON:
             });
         }
 
-        // Deterministic fallback if AI unavailable
-        const fallbackCriteria = safeScope === 'guide_only' ? [] : safeIlos.map(entry => {
-            const target = Math.max(1, Number(entry.targetPoints) || 5);
-            const allowed = Array.isArray(entry.allowedCognitiveLevels) && entry.allowedCognitiveLevels.length > 0
-                ? entry.allowedCognitiveLevels
-                : ['Applying'];
-            const shortIlo = cleanText(entry.iloDescription || `Demonstrate ${entry.ilo}`);
-            return {
-                co: entry.co,
-                ilo: entry.ilo,
-                iloId: entry.iloId || entry.iloDbId || null,
-                name: `${entry.co} · ${entry.ilo} Mastery`,
-                description: shortIlo,
-                points: target,
-                cognitiveLevel: allowed[allowed.length - 1],
-                levels: wantScale ? scaleLabels.map((lbl, li) => ({
-                    label: lbl,
-                    desc: li === 0
-                        ? `Completely and accurately demonstrates: ${shortIlo}`
-                        : li === scaleLabels.length - 1
-                            ? `Partially demonstrates ${entry.ilo}; key requirements missing or unclear.`
-                            : `Adequately demonstrates ${entry.ilo} with minor gaps.`
-                })) : []
-            };
-        });
-
-        return res.json({
-            demoMode: true,
-            model: 'heuristic-fallback',
-            generateScope: safeScope,
-            includeScale: wantScale,
-            title: `${courseCode || 'Finals'} — ${cleanOutputType}`,
-            instructions: `Prepare and submit/present your ${cleanOutputType} for ${courseName || courseCode || 'this course'}.\n\nYour deliverable should address the following learning outcomes:\n${safeIlos.map((e, i) => `${i + 1}. ${e.co} · ${e.ilo}: ${cleanText(e.iloDescription || '')}`).join('\n')}`,
-            scaleLevels: safeScaleCount,
-            criteria: fallbackCriteria,
-            references: referencesInfo
+        return res.status(503).json({
+            error: aiResp.reason === 'missing_key'
+                ? 'AI suggestions are not configured on the server right now. You can still build the output guide and rubric manually.'
+                : 'AI service is temporarily busy or unavailable. Please wait a moment and try again.',
+            retryable: aiResp.reason !== 'missing_key'
         });
     } catch (err) {
         console.error('[TOS AI] suggest-output-rubric error:', err);
@@ -1871,7 +2137,7 @@ EVALUATE THESE 5 CATEGORIES ("aligned", "warning", or "mismatch") and provide a 
 2. "ilo": Do they directly measure ${ilo} with complete, unambiguous, student-ready prompts/criteria (and accurate answer keys/choices where shown)?
 3. "topics": Are they grounded in the 1–3 CO topics most relevant to ${ilo}?${referenceBlock ? ' Is their content consistent with the matching chapters of the course references (flag content that contradicts them or is outside them)?' : ''}
 4. "bloom": Does each item's actual phrasing match its tagged Bloom's level and [${allowedLevels.join(', ')}]? (If flagging a bloom mismatch, detectedBloom MUST differ from taggedBloom.)
-5. "scoring": Check BOTH (a) clear, fair rubric/point structure AND (b) realistic effort-to-points proportionality — flag if a low-point written exam item (e.g., 5–12 pts) demands unrealistic project-scale work like building a full app or giving a live presentation, OR if high points are given for a trivial 1-line recall question. Do NOT comment on total ILO point allocation sums (handled separately by the UI).
+5. "scoring": Check BOTH (a) clear, fair rubric/point structure AND (b) realistic effort-to-points proportionality — flag if a low-point written exam item (e.g., 5–10 pts) demands 3+ heavy deliverables, project-scale work, or takes far more than ~1 min/pt, OR if high points are given for a trivial 1-line recall question. Do NOT comment on total ILO point allocation sums (handled separately by the UI).
 
 CRITICAL COMPLETENESS & ANTI-RUBBER-STAMP RULES:
 - Inspect EVERY question, task, answer key, and rubric criterion word-for-word for truncation, cut-off sentences, grammar breaks, placeholder/gibberish text, or missing requirements.
@@ -2417,7 +2683,7 @@ router.post('/check-tos-alignment', async (req, res) => {
                     const d = it.details || {};
                     if (it.modeBucket === 'output' || it.itemType === 'output_criterion') {
                         const critTitle = d.criterionName || d.name || it.instruction || '';
-                        return `  - [Output Rubric Criterion: ${truncateWords(critTitle, 55)}] "${truncateWords(d.description || it.instruction || '', 110)}" (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
+                        return `  - [Output Rubric Criterion: ${truncateWords(critTitle, 80)}] "${truncateWords(d.description || it.instruction || '', 300)}" (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
                     }
                     if (isOpenEndedItemType(it.itemType)) {
                         const sm = d.scoringMethod || 'points_guide';
@@ -2431,18 +2697,33 @@ router.post('/check-tos-alignment', async (req, res) => {
                                         ? (d.answerGuide ? 'points + answer guide' : 'points only')
                                         : `analytic rubric (${(d.criteria || []).map(c => `${c.name} ${c.points}pts`).join(', ')})`;
                         const typeTag = (it.itemType === 'essay' || it.itemType === 'essay_open_ended') ? 'Essay' : 'Task / Output';
-                        return `  - [${typeTag}${d.title ? `: ${truncateWords(d.title, 45)}` : ''}] "${truncateWords(it.instruction || '(file instructions)', 120)}" (${it.points || 0} pts, ${it.cognitiveLevel || 'None'}, ${scoringInfo})`;
+                        return `  - [${typeTag}${d.title ? `: ${truncateWords(d.title, 70)}` : ''}] "${truncateWords(it.instruction || '(file instructions)', 420)}" (${it.points || 0} pts, ${it.cognitiveLevel || 'None'}, ${scoringInfo})`;
                     }
                     if (it.itemType === 'matching') {
-                        const pSummary = (d.pairs || []).slice(0, 4).map(p => `${p.prompt} -> ${p.answer}`).join('; ');
-                        return `  - [Matching] "${truncateWords(it.instruction || '', 80)}" [${truncateWords(pSummary, 110)}] (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
+                        const pSummary = (d.pairs || []).slice(0, 5).map(p => `${p.prompt} -> ${p.answer}`).join('; ');
+                        return `  - [Matching] "${truncateWords(it.instruction || '', 160)}" [${truncateWords(pSummary, 220)}] (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
                     }
                     if (it.itemType === 'enumeration') {
-                        return `  - [Enumeration] "${truncateWords(it.instruction || '', 90)}" [Answers: ${truncateWords((d.answers || []).join(', '), 80)}] (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
+                        return `  - [Enumeration] "${truncateWords(it.instruction || '', 220)}" [Answers: ${truncateWords((d.answers || []).join(', '), 160)}] (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
                     }
-                    return `  - [${it.itemType || 'question'}${d.tfModified ? '/modified' : ''}] "${truncateWords(it.instruction || '', 110)}" (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
+                    if (it.itemType === 'multiple_choice') {
+                        const choices = Array.isArray(d.choices)
+                            ? d.choices.filter(Boolean).map((c, ci) => `${['A', 'B', 'C', 'D', 'E', 'F'][ci] || ci + 1}. ${truncateWords(c, 55)}`).join(' | ')
+                            : '';
+                        const keyTxt = d.answerKey ? ` [Key: ${d.answerKey}]` : '';
+                        return `  - [multiple_choice] "${truncateWords(it.instruction || '', 420)}"${choices ? ` (${choices})` : ''}${keyTxt} (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
+                    }
+                    if (it.itemType === 'true_false') {
+                        const corrTxt = d.tfModified && d.answerKey === 'False' && d.correction ? `, Correction: ${cleanText(d.correction)}` : '';
+                        return `  - [${d.tfModified ? 'modified_true_false' : 'true_false'}] "${truncateWords(it.instruction || '', 360)}" [Key: ${d.answerKey || 'None'}${corrTxt}] (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
+                    }
+                    if (it.itemType === 'identification') {
+                        const acc = Array.isArray(d.acceptedAnswers) && d.acceptedAnswers.length > 0 ? d.acceptedAnswers.join(' / ') : (d.answerKey || '');
+                        return `  - [identification] "${truncateWords(it.instruction || '', 360)}"${acc ? ` [Accepted: ${truncateWords(acc, 90)}]` : ''} (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
+                    }
+                    return `  - [${it.itemType || 'question'}] "${truncateWords(it.instruction || '', 360)}" (${it.points || 0} pts, ${it.cognitiveLevel || 'None'})`;
                 }
-                return `  - [Uploaded File Section Summary] "${truncateWords(it.instruction || '', 80)}" (${it.points || 0} pts, tagged ${it.cognitiveLevel || 'None'})`;
+                return `  - [Uploaded File Section Summary] "${truncateWords(it.instruction || '', 120)}" (${it.points || 0} pts, tagged ${it.cognitiveLevel || 'None'})`;
             });
             const fileLines = [];
             if (Array.isArray(entry.attachmentIds) && entry.attachmentIds.length > 0) {
@@ -2481,8 +2762,8 @@ router.post('/check-tos-alignment', async (req, res) => {
 
 IMPORTANT FAIRNESS & CLARITY RULES:
 - [Uploaded File Section Summary] lines are brief labels summarizing sections inside an attached exam/rubric PDF. Do NOT flag a section summary just because it is brief — ONLY flag it if the section's topic or Bloom's tag clearly contradicts the ILO or CO.
-- CRITICAL COMPLETENESS RULE: For in-app questions and tasks, inspect instructions carefully. If ANY instruction is cut off mid-sentence/mid-word, incomplete, or too vague for a student to answer, you MUST mark that ILO as "mismatch", include "ilo" in "flaggedCategories", and explain which item is incomplete.
-- Do NOT flag or comment on total ILO point allocation sums (already verified before submit). For "scoring", check BOTH fair rubric/point structure AND realistic effort-to-points proportionality (e.g., flag if a 5–12 pt written exam task demands a full software build or live presentation, or if high points are given for a trivial 1-line recall item).
+- CRITICAL COMPLETENESS RULE: For in-app questions and tasks, inspect instructions carefully. If ANY instruction is genuinely incomplete, placeholder/gibberish, or too vague for a student to answer, mark that ILO as "mismatch", include "ilo" in "flaggedCategories", and explain which item is incomplete. (Note: a trailing "…" on a long excerpt above is only a display summary cap — do NOT treat a trailing "…" alone as a cut-off question.)
+- Do NOT flag or comment on total ILO point allocation sums (already verified before submit). For "scoring", check BOTH fair rubric/point structure AND realistic effort-to-points proportionality (e.g., flag if a 5–10 pt written exam task demands 3+ heavy deliverables, full software builds, or live presentations, or if high points are given for a trivial 1-line recall item).
 - Write clear, plain-English "note" explanations for college teachers (1 sentence, <= 22 words). NEVER use developer or programming jargon such as "string", "strings", "JSON", "null", "array", "object", "field", "mapping", or "mapped".
 - Only include categories in "flaggedCategories" if status is "warning" or "mismatch" (empty [] when aligned).${anyRefs ? `
 - For "topics", also check that in-app content is consistent with the matching chapters of the listed Course References.` : ''}
@@ -2515,7 +2796,8 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
                 const matchedEntry = safeIlos.find(e => e.co === r.co && e.ilo === r.ilo);
                 const numericIloId = Number(matchedEntry?.iloId);
                 if (!Number.isInteger(numericIloId) || numericIloId <= 0) continue;
-                // Never overwrite a richer, detailed per-ILO alignment check with a coarse pre-submit summary
+                const entryHash = matchedEntry?.contentHash ? String(matchedEntry.contentHash) : '';
+                // Keep a fresh detailed per-ILO check whose hash still matches; overwrite if stale or only pre-submit
                 const existingDetailed = await db.TosAlignmentResult.findOne({
                     where: {
                         pc_offering_id: numericOfferingId,
@@ -2525,7 +2807,12 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
                     },
                     attributes: ['id', 'content_hash']
                 }).catch(() => null);
-                if (existingDetailed && existingDetailed.content_hash && existingDetailed.content_hash !== 'pre-submit') {
+                if (
+                    existingDetailed &&
+                    existingDetailed.content_hash &&
+                    existingDetailed.content_hash !== 'pre-submit' &&
+                    (!entryHash || existingDetailed.content_hash === entryHash)
+                ) {
                     continue;
                 }
                 const flaggedSet = new Set(Array.isArray(r.flaggedCategories) ? r.flaggedCategories : []);
@@ -2549,7 +2836,7 @@ Return strictly valid JSON with one entry in "results" for EVERY listed (co, ilo
                     examPeriod: normalizedPeriod,
                     iloId: numericIloId,
                     scope: 'ilo',
-                    contentHash: 'pre-submit',
+                    contentHash: entryHash || 'pre-submit',
                     result: {
                         model: modelUsed,
                         source: 'pre-submit',

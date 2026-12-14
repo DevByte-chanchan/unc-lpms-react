@@ -873,7 +873,7 @@ export default function AssessmentOutput({
             }
             coMap.get(ilo.co).ilos.push(ilo);
         });
-        const rubricCols = 'minmax(165px, 0.95fr) minmax(240px, 1.9fr) 90px 90px 48px';
+        const rubricCols = 'minmax(175px, 1fr) minmax(200px, 1.35fr) 105px 124px 64px';
 
         return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: effectiveFormat === 'mixed' ? 16 : 0 }}>
@@ -1163,13 +1163,13 @@ export default function AssessmentOutput({
                                             <>
                                                 <div
                                                     className={layout.aoRubricHead}
-                                                    style={{ gridTemplateColumns: rubricCols, columnGap: 14, padding: '10px 14px' }}
+                                                    style={{ gridTemplateColumns: rubricCols, columnGap: 18, padding: '10px 14px' }}
                                                 >
                                                     <span>Criterion</span>
                                                     <span>What is assessed</span>
                                                     <span>CO · ILO</span>
                                                     <span>Bloom&apos;s</span>
-                                                    <span>Pts</span>
+                                                    <span style={{ textAlign: 'right' }}>Pts</span>
                                                 </div>
                                                 {outputCriteria.map((crit, ci) => {
                                                     const d = crit.details || {};
@@ -1187,7 +1187,7 @@ export default function AssessmentOutput({
                                                             className={`${layout.aoRubricRow}${addingComment && onRowClick ? ` ${layout.aoRowSelectable}` : ''}${isRowActive ? ` ${layout.aoRowActiveComment}` : ''}`}
                                                             style={{
                                                                 gridTemplateColumns: rubricCols,
-                                                                columnGap: 14,
+                                                                columnGap: 18,
                                                                 padding: '10px 14px',
                                                                 alignItems: 'start',
                                                                 cursor: addingComment && onRowClick ? 'pointer' : 'default'
@@ -1212,7 +1212,7 @@ export default function AssessmentOutput({
                                                             <span style={{ color: '#374151', lineHeight: 1.5 }}>{d.description || '—'}</span>
                                                             <span style={{ whiteSpace: 'nowrap', color: '#4B5563' }}>{crit.co} · {crit.ilo}</span>
                                                             <span style={{ color: '#4338CA', fontWeight: 600, whiteSpace: 'nowrap' }}>{crit.cognitiveLevel || '—'}</span>
-                                                            <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#111827' }}>{crit.points || 0}</span>
+                                                            <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#111827', textAlign: 'right' }}>{crit.points || 0}</span>
                                                         </div>
                                                     );
                                                 })}
