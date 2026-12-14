@@ -888,7 +888,10 @@ const TosSections = ({role = 'instructor'}) => {
         const val = typeof eOrValue === 'string' ? eOrValue : (eOrValue?.target?.value || eOrValue);
         if (isSectionLocked(val)) return;
         const proceed = () => {
-            setAddingComment(false);
+            const keepTargetPicking = Boolean(isProgramHead && addingComment && !activeScope && !commentBody.trim());
+            if (!keepTargetPicking) {
+                setAddingComment(false);
+            }
             setActiveScope(null);
             setCommentBody('');
             if (isProgramHead) {
@@ -2564,6 +2567,13 @@ const TosSections = ({role = 'instructor'}) => {
                                 })}
                             </div>
                             {fromExamType === 'Finals' && (() => {
+                                if (!initialLoadSettled) {
+                                    return (
+                                        <div className={tosNav.railRight}>
+                                            <Bone inline w={144} h={24} radius={7} />
+                                        </div>
+                                    );
+                                }
                                 const fmtLabel = effectiveFormat === 'output'
                                     ? 'Performance / Output'
                                     : effectiveFormat === 'mixed'

@@ -421,7 +421,7 @@ export default function TosReviewListView({
                         <table ref={fit} className={dt.table} aria-busy={loading || undefined}>
                             <thead>
                             <tr>
-                                <th className={dt.cDate}>{dateHeader}</th>
+                                <th className={dt.cDate} style={{ minWidth: 132 }}>{dateHeader}</th>
                                 <th className={dt.cMain}>COURSE</th>
                                 <th className={dt.cPerson}>INSTRUCTOR</th>
                                 <th className={dt.cActions}>ACTIONS</th>
