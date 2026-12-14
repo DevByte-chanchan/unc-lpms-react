@@ -121,7 +121,8 @@ const AiSuggestModal = ({
     const [taskCount, setTaskCount] = useState(1);
     const [taskTotalPts, setTaskTotalPts] = useState(6);
     const [scoringMethod, setScoringMethod] = useState('points_guide');
-    const [criteriaPerTask, setCriteriaPerTask] = useState(3);
+    const [criteriaPerTask, setCriteriaPerTask] = useState(2);
+    const [criteriaCustomized, setCriteriaCustomized] = useState(false);
     const [includeScale, setIncludeScale] = useState(false);
     const [scaleLevels, setScaleLevels] = useState(3);
 
@@ -204,6 +205,7 @@ const AiSuggestModal = ({
         setTaskTotalPts(Math.max(1, Math.min(100, budget)));
         setScoringMethod(cleanInitTypes[0] === 'essay' ? 'points_guide' : 'analytic');
         setCriteriaPerTask(budget >= 15 ? 3 : 2);
+        setCriteriaCustomized(false);
         setIncludeScale(false);
         setScaleLevels(3);
         setBloomFocus('balanced');
@@ -236,6 +238,7 @@ const AiSuggestModal = ({
             const budget = remNum > 0 ? remNum : Math.max(1, targetNum || 5);
             setTaskTotalPts(Math.max(1, Math.min(100, budget)));
             setCriteriaPerTask(budget >= 15 ? 3 : 2);
+            setCriteriaCustomized(false);
             return;
         }
         // Clicked an objective type
@@ -524,7 +527,14 @@ const AiSuggestModal = ({
                                                 className={styles.fullNumInput}
                                                 value={taskTotalPts}
                                                 disabled={loading}
-                                                onChange={e => setTaskTotalPts(Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1)))}
+                                                onChange={e => {
+                                                    const nextPts = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1));
+                                                    setTaskTotalPts(nextPts);
+                                                    if (!criteriaCustomized) {
+                                                        const perItem = Math.max(1, Math.round(nextPts / Math.max(1, taskCount)));
+                                                        setCriteriaPerTask(perItem >= 15 ? 3 : 2);
+                                                    }
+                                                }}
                                             />
                                         </label>
                                         {scoringMethod === 'analytic' ? (
@@ -537,7 +547,10 @@ const AiSuggestModal = ({
                                                     className={styles.fullNumInput}
                                                     value={criteriaPerTask}
                                                     disabled={loading}
-                                                    onChange={e => setCriteriaPerTask(Math.max(2, Math.min(5, parseInt(e.target.value, 10) || 2)))}
+                                                    onChange={e => {
+                                                        setCriteriaCustomized(true);
+                                                        setCriteriaPerTask(Math.max(2, Math.min(5, parseInt(e.target.value, 10) || 2)));
+                                                    }}
                                                 />
                                             </label>
                                         ) : scoringMethod === 'holistic' ? (

@@ -1,6 +1,6 @@
 import styles from '../styles/SyllabusSections.module.sass'
 import {ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Trash2, CheckCircle, RotateCcw, Download, Clock, AlertTriangle, Send, MessageSquare, Plus, Eye, X, Check, Lock, Sliders} from 'react-feather';
-import { Bone, ShimmerProgressBar, TosWorkspaceSkeleton } from './LoadingSkeleton.jsx';
+import { Bone, Loading, ShimmerProgressBar, TosWorkspaceSkeleton } from './LoadingSkeleton.jsx';
 import React, {useCallback, useEffect, useRef, useState} from "react";
 import {useNavigate, useSearchParams, useLocation, useParams} from "react-router-dom";
 import layout from "../styles/TosSections.module.sass";
@@ -2300,12 +2300,13 @@ const TosSections = ({role = 'instructor'}) => {
                                     <ChevronLeft size={15} strokeWidth={1.85} />
                                 </button>
                                 {Boolean(pcOfferingId) && !initialLoadSettled && !courseCodeState ? (
-                                    <div className={nav.crumbText} role="status" aria-live="polite" style={{ gap: 8 }}>
-                                        <span className="sr-only">Loading course header…</span>
-                                        <Bone inline w={68} h={14} />
-                                        <Bone inline w={180} h={14} />
-                                        <Bone inline w={62} h={18} radius={9999} />
-                                    </div>
+                                    <Loading label="Loading course header…">
+                                        <div className={nav.crumbText} style={{ gap: 8 }}>
+                                            <Bone inline w={68} h={14} />
+                                            <Bone inline w={180} h={14} />
+                                            <Bone inline w={62} h={18} radius={9999} />
+                                        </div>
+                                    </Loading>
                                 ) : !accessError && courseCode ? (
                                     <div className={nav.crumbText} title={`${courseCode}${displayCourseName ? ` — ${displayCourseName}` : ''} (${fromExamType})`}>
                                         <span className={nav.crumbCode}>{courseCode}</span>

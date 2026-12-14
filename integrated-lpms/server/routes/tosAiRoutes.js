@@ -375,6 +375,160 @@ Return strictly valid JSON with ONLY the repaired items:
     return updated;
 }
 
+const POSITIONAL_CHOICE_RE = /\b(?:all\s+of\s+the\s+above|none\s+of\s+the\s+above|both\s+[a-f]\s+and\s+[a-f]|options?\s+[a-f]|choices?\s+[a-f])\b/i;
+
+function balanceMcqAnswerKeys(items = []) {
+    if (!Array.isArray(items) || items.length < 3) return items;
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const rotatable = [];
+    const counts = new Map();
+
+    items.forEach((it, idx) => {
+        if (it?.itemType !== 'multiple_choice') return;
+        const choices = Array.isArray(it.details?.choices) ? it.details.choices : [];
+        if (choices.length < 3 || choices.some(c => POSITIONAL_CHOICE_RE.test(String(c || '')))) return;
+        const key = String(it.details?.answerKey || 'A').toUpperCase();
+        const keyIdx = letters.indexOf(key);
+        if (keyIdx < 0 || keyIdx >= choices.length) return;
+        rotatable.push({ idx, choices, keyIdx });
+        counts.set(key, (counts.get(key) || 0) + 1);
+    });
+
+    if (rotatable.length < 3) return items;
+    const maxSingle = Math.max(...counts.values());
+    if (maxSingle <= Math.ceil(rotatable.length / 2)) return items;
+
+    const updated = [...items];
+    rotatable.forEach((entry, rIdx) => {
+        const targetIdx = (rIdx + 1) % entry.choices.length;
+        const shift = targetIdx - entry.keyIdx;
+        if (shift === 0) return;
+        const rotated = rotateChoices(entry.choices, entry.keyIdx, shift);
+        const orig = updated[entry.idx];
+        updated[entry.idx] = {
+            ...orig,
+            details: {
+                ...(orig.details || {}),
+                choices: rotated.choices,
+                answerKey: rotated.answerKey
+            }
+        };
+    });
+    return updated;
+}
+
+const OUTPUT_LOW_BLOOM_LEAK_RE = /\b(?:implement(?:s|ed|ing)?|cod(?:e|es|ed|ing)|build(?:s|ing)?\s+(?:a|an|the)?\s*(?:app|application|system|module|component|feature|prototype|backend|back-end|frontend|front-end|widget|service)|develop(?:s|ed|ing)?\s+(?:a|an|the)?\s*(?:app|application|system|module|feature|prototype|code)|deploy(?:s|ed|ing)?|connect(?:s|ed|ing)?\s+to\s+(?:a|an|the)?\s*(?:cloud|backend|back-end|api|database|server)|apply(?:ing)?\s+(?:the\s+)?(?:flutter|react|widget|code|framework|architecture)|write\s+(?:a|an|the)?\s*(?:code|function|program|script|query)|defend(?:s|ed|ing)?\s+(?:the\s+)?(?:prototype|architecture|feasibility)|construct(?:s|ed|ing)?\s+(?:a|an|the)?\s*(?:app|application|system|prototype|widget|module))\b/i;
+
+function detectOutputCriterionBloomIssues(crit, iloEntry) {
+    const issues = [];
+    const lvl = crit?.cognitiveLevel || '';
+    const lvlIdx = BLOOM_ORDER.indexOf(lvl);
+    const fullText = [
+        crit?.name || '',
+        crit?.description || '',
+        ...(Array.isArray(crit?.levels) ? crit.levels.map(l => l?.desc || '') : [])
+    ].join(' ');
+
+    if (lvlIdx >= 0 && lvlIdx <= 1 && OUTPUT_LOW_BLOOM_LEAK_RE.test(fullText)) {
+        issues.push(`Criterion is tagged "${lvl}" for ${crit.co} ${crit.ilo}, but its wording asks students to code/build/implement/connect a system (Applying/Creating level). Rewrite the criterion name, description, and scale descriptors so they strictly assess "${lvl}" (explaining, distinguishing, comparing, or interpreting concepts — zero coding, building, or backend connection).`);
+    }
+    if (lvlIdx >= 3 && RECALL_STEM_RE.test(cleanText(crit?.description || ''))) {
+        issues.push(`Criterion is tagged "${lvl}" but reads like simple recall; rewrite to genuinely assess "${lvl}" against "${truncateWords(iloEntry?.iloDescription || '', 120)}".`);
+    }
+    return issues;
+}
+
+async function repairDriftedOutputCriteria({
+    finalCriteria,
+    safeIlos,
+    wantScale,
+    scaleLabels,
+    courseCode,
+    courseName,
+    cleanOutputType,
+    refBlock,
+    scrubOut
+}) {
+    if (!Array.isArray(finalCriteria) || finalCriteria.length === 0) return finalCriteria;
+    const iloByKey = new Map(safeIlos.map(e => [`${cleanText(e.co)}|${cleanText(e.ilo)}`, e]));
+    const flagged = [];
+
+    finalCriteria.forEach((crit, idx) => {
+        const iloEntry = iloByKey.get(`${cleanText(crit.co)}|${cleanText(crit.ilo)}`);
+        const issues = detectOutputCriterionBloomIssues(crit, iloEntry);
+        if (issues.length > 0) {
+            flagged.push({ index: idx, crit, iloEntry, issues });
+        }
+    });
+
+    if (flagged.length === 0) return finalCriteria;
+
+    const repairBlocks = flagged.map(({ index, crit, iloEntry, issues }) => (
+        `Criterion #${index} (${crit.co} · ${crit.ilo}, Target: ${crit.points} pts, Required Bloom's: ${crit.cognitiveLevel}):\n`
+        + `  ILO statement: "${cleanText(iloEntry?.iloDescription || '')}"\n`
+        + `  Current: ${JSON.stringify({ name: crit.name, description: crit.description, ...(wantScale ? { levels: crit.levels } : {}) })}\n`
+        + `  Fix required: ${issues.join(' | ')}`
+    )).join('\n\n');
+
+    const prompt = `You are a strict university OBE assessment QA editor repairing specific Output Rubric criteria so each criterion's wording and performance levels strictly match its required Bloom's Taxonomy level and ILO statement.
+
+COURSE: ${courseCode} - ${courseName || 'University Course'}
+OUTPUT FORMAT: "${cleanOutputType}"
+${refBlock ? `\n${refBlock}\n` : ''}
+RULES:
+- For Remembering / Understanding criteria: assess explaining, distinguishing, comparing, or interpreting concepts (e.g., in an architecture rationale or written documentation section) — STRICTLY FORBID coding, building widgets/apps, implementing features, or connecting to cloud/backend services!
+- For Applying / Analyzing / Evaluating / Creating criteria: use observable action wording matching that exact cognitive level.
+${wantScale ? `- Include EXACTLY ${scaleLabels.length} levels using these exact labels in order: ${scaleLabels.join(', ')}.` : '- Return "levels": [].'}
+- Plain educator language (no developer jargon like JSON/null/string/mapping).
+
+CRITERIA TO REWRITE (keep exact "index"):
+${repairBlocks}
+
+Return strictly valid JSON:
+{
+  "repairs": [
+    {
+      "index": ${flagged[0].index},
+      "name": "Rewritten Criterion Name",
+      "description": "Rewritten observable quality strictly matching the required Bloom's level",
+      "levels": ${wantScale ? `[{ "label": "${scaleLabels[0]}", "desc": "Concrete observable mastery descriptor" }]` : '[]'}
+    }
+  ]
+}`;
+
+    const repairResp = await callGeminiJson([{ text: prompt }], { temperature: 0.3 });
+    if (!repairResp.ok || !Array.isArray(repairResp.data?.repairs) || repairResp.data.repairs.length === 0) {
+        return finalCriteria;
+    }
+
+    const updated = [...finalCriteria];
+    for (const rep of repairResp.data.repairs) {
+        const idx = Number(rep?.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= updated.length) continue;
+        const orig = updated[idx];
+        const nextName = scrubOut(stripPlaceholder(rep.name, orig.name));
+        const nextDesc = scrubOut(stripPlaceholder(rep.description, orig.description));
+        let nextLevels = orig.levels;
+        if (wantScale && Array.isArray(rep.levels) && rep.levels.length > 0) {
+            const rawMap = new Map();
+            rep.levels.forEach(l => {
+                if (l?.label) rawMap.set(String(l.label).toLowerCase(), stripPlaceholder(l.desc || ''));
+            });
+            nextLevels = scaleLabels.map((lbl, li) => ({
+                label: lbl,
+                desc: scrubOut(rawMap.get(lbl.toLowerCase()) || stripPlaceholder(rep.levels?.[li]?.desc || '') || orig.levels?.[li]?.desc || '')
+            }));
+        }
+        updated[idx] = {
+            ...orig,
+            name: nextName,
+            description: nextDesc,
+            levels: nextLevels
+        };
+    }
+    return updated;
+}
+
 function cleanText(str = '') {
     return String(str || '').replace(/\s+/g, ' ').trim();
 }
@@ -1537,7 +1691,9 @@ Return strictly valid JSON:
                 perItemPts
             });
 
-            return res.json({ demoMode: false, model: aiResp.model, mode: 'objective', items: applyReferenceGrounding(repaired, rawItems, refCtx), references: referencesInfo });
+            const balanced = balanceMcqAnswerKeys(repaired);
+
+            return res.json({ demoMode: false, model: aiResp.model, mode: 'objective', items: applyReferenceGrounding(balanced, rawItems, refCtx), references: referencesInfo });
         }
 
         return res.status(503).json({
@@ -1748,6 +1904,20 @@ Return strictly valid JSON:
                 }
             }
 
+            const repairedCriteria = safeScope === 'guide_only'
+                ? finalCriteria
+                : await repairDriftedOutputCriteria({
+                    finalCriteria,
+                    safeIlos,
+                    wantScale,
+                    scaleLabels,
+                    courseCode,
+                    courseName,
+                    cleanOutputType,
+                    refBlock,
+                    scrubOut
+                });
+
             return res.json({
                 demoMode: false,
                 model: aiResp.model,
@@ -1759,7 +1929,7 @@ Return strictly valid JSON:
                     `Prepare and present your ${cleanOutputType} for ${courseCode} demonstrating all covered course outcomes.`
                 )),
                 scaleLevels: safeScaleCount,
-                criteria: finalCriteria,
+                criteria: repairedCriteria,
                 references: referencesInfo
             });
         }
