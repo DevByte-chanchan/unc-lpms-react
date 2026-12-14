@@ -61,7 +61,7 @@ const FacultyTable = ({ faculty = [], onView, onEdit, onArchive, onInvite, isInv
                     inline={[
                       onView && { key: 'view', label: 'View', icon: <Eye size={16} />, onClick: onView },
                       onEdit && { key: 'edit', label: 'Edit', icon: <Edit3 size={14} />, onClick: onEdit, primary: true },
-                      showAccess && inviteRowAction(f.access, onInvite, isInviting(f.id)),
+                      showAccess && inviteRowAction(f.access, onInvite, isInviting(f.id), { canCreate: false }),
                     ].filter(Boolean)}
                     actions={[
                       onArchive && { key: 'archive', label: 'Set Inactive (archive)', icon: <Archive size={16} />, onClick: (r) => onArchive(r, defaultArchiveStatus('faculty')), danger: true },

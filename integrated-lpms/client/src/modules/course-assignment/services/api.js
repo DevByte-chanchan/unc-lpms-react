@@ -247,6 +247,63 @@ export const PeriodsAPI = {
   remove: (id) => request(`/academic-periods/${id}`, { method: 'DELETE' }),
 };
 
+/**
+ * "Create missing accounts" (Departments, Faculty, Industry Consultants): the same work as one row's account, for
+ * `ids`, one record at a time on the server. `onResult(r)` is called as each one finishes:
+ * r = { id, name, email, status: 'created' | 'skipped' | 'failed', reason, access }.
+ * `retry`: records whose email failed get a new temporary password. → { results, summary }.
+ */
+async function streamInvite(path, ids, { retry = false, onResult } = {}) {
+  const token = getStoredToken();
+  const res = await fetch(new URL(BASE_URL + path + '?stream=1', window.location.origin).toString(), {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ ids, retry }),
+  });
+  if (!res.ok) {
+    let body = null;
+    try { body = await res.json(); } catch { /* not JSON */ }
+    const error = new Error((body && (body.error || body.message)) || `Request failed (${res.status})`);
+    error.status = res.status;
+    throw error;
+  }
+  const results = [];
+  let summary = null;
+  const take = (line) => {
+    if (!line.trim()) return;
+    const msg = JSON.parse(line);
+    if (msg.type === 'result') {
+      const { type, ...r } = msg;
+      results.push(r);
+      if (onResult) onResult(r);
+    } else if (msg.type === 'done') summary = msg.summary;
+  };
+  // One line per department as it finishes; a proxy that buffers just delivers them together.
+  if (res.body && res.body.getReader) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buffer.indexOf('\n')) >= 0) { take(buffer.slice(0, nl)); buffer = buffer.slice(nl + 1); }
+    }
+    take(buffer);
+  } else {
+    (await res.text()).split('\n').forEach(take);
+  }
+  if (!summary) {
+    // The connection ended early: report what finished; the rest were not tried.
+    const error = new Error('The connection to the server ended before every account was done. Check the list, then retry.');
+    error.partial = results;
+    throw error;
+  }
+  return { results, summary };
+}
+
 export const DepartmentsAPI = {
   list: async (periodId) => {
     const rows = await request('/departments', { query: { period_id: periodId } });
@@ -271,62 +328,8 @@ export const DepartmentsAPI = {
   // Creates the Dean's account (temporary password emailed) or adds the Dean role to an existing one.
   inviteDean: (id) => request(`/departments/${id}/invite-dean`, { method: 'POST' }),
   sendTempPassword: (id) => request(`/departments/${id}/send-temp-password`, { method: 'POST' }),
-  /**
-   * Create all accounts: the same work as each row's Create account, for `ids`, one department at a time
-   * (POST /departments/invite-deans). `onResult(r)` is called as each one finishes:
-   * r = { dept_id, code, name, email, status: 'created' | 'skipped' | 'failed', reason, access }.
-   * `retry`: departments whose email failed get a new temporary password. → { results, summary }.
-   */
-  inviteAllDeans: async (ids, { retry = false, onResult } = {}) => {
-    const token = getStoredToken();
-    const res = await fetch(new URL(BASE_URL + '/departments/invite-deans?stream=1', window.location.origin).toString(), {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ ids, retry }),
-    });
-    if (!res.ok) {
-      let body = null;
-      try { body = await res.json(); } catch { /* not JSON */ }
-      const error = new Error((body && (body.error || body.message)) || `Request failed (${res.status})`);
-      error.status = res.status;
-      throw error;
-    }
-    const results = [];
-    let summary = null;
-    const take = (line) => {
-      if (!line.trim()) return;
-      const msg = JSON.parse(line);
-      if (msg.type === 'result') {
-        const { type, ...r } = msg;
-        results.push(r);
-        if (onResult) onResult(r);
-      } else if (msg.type === 'done') summary = msg.summary;
-    };
-    // One line per department as it finishes; a proxy that buffers just delivers them together.
-    if (res.body && res.body.getReader) {
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let nl;
-        while ((nl = buffer.indexOf('\n')) >= 0) { take(buffer.slice(0, nl)); buffer = buffer.slice(nl + 1); }
-      }
-      take(buffer);
-    } else {
-      (await res.text()).split('\n').forEach(take);
-    }
-    if (!summary) {
-      // The connection ended early: report what finished; the rest were not tried.
-      const error = new Error('The connection to the server ended before every account was done. Check the list, then retry.');
-      error.partial = results;
-      throw error;
-    }
-    return { results, summary };
-  },
+  /** Create missing accounts for Deans: see streamInvite. */
+  inviteAllDeans: (ids, opts) => streamInvite('/departments/invite-deans', ids, opts),
   upload: (file, periodId) => uploadFile('/departments/upload', file, periodId),
   uploadPreview: (file, periodId) => uploadPreview('/departments/upload', file, periodId),
 };
@@ -358,21 +361,8 @@ export const FacultyAPI = {
   // Creates the account (temporary password emailed) or adds the role to an existing one.
   invite: (id) => request(`/faculty/${id}/invite`, { method: 'POST' }),
   sendTempPassword: (id) => request(`/faculty/${id}/send-temp-password`, { method: 'POST' }),
-  inviteAll: async (periodId) => {
-    const rows = await FacultyAPI.list(periodId);
-    const eligible = rows.filter((f) => f.email && f.access?.status === 'none' && f.status === 'Active');
-    let sent = 0;
-    let failed = 0;
-    for (const f of eligible) {
-      try {
-        await request(`/faculty/${f.id}/invite`, { method: 'POST' });
-        sent += 1;
-      } catch {
-        failed += 1;
-      }
-    }
-    return { sent, skipped: rows.length - eligible.length, failed, total: rows.length };
-  },
+  /** Create missing accounts: see streamInvite. */
+  inviteMissing: (ids, opts) => streamInvite('/faculty/invite-missing', ids, opts),
 };
 
 export const CoursesAPI = {
@@ -558,6 +548,8 @@ export const ConsultantsAPI = {
   uploadPreview: (file, periodId) => uploadPreview('/industry-consultants/upload', file, periodId),
   myCourses: () => request('/industry-consultants/my-courses'),
   sendTempPassword: (id) => request(`/industry-consultants/${id}/send-temp-password`, { method: 'POST' }),
+  /** Create missing accounts: see streamInvite. */
+  inviteMissing: (ids, opts) => streamInvite('/industry-consultants/invite-missing', ids, opts),
 };
 
 export const CourseOfferingAssignmentsAPI = {
@@ -721,6 +713,9 @@ export const CurriculaAPI = {
 export const ImportsAPI = {
   latest: (entity, periodId) => request('/imports/latest', { query: { entity, period_id: periodId } }),
   undo: (batchId) => request(`/imports/${batchId}/undo`, { method: 'POST' }),
+  // An upload's accounts and emails (the confirm summary), and "Retry failed emails".
+  accounts: (batchId) => request(`/imports/${batchId}/accounts`),
+  retryEmails: (batchId) => request(`/imports/${batchId}/retry-emails`, { method: 'POST' }),
 };
 
 export const ArchiveAPI = {

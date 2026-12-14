@@ -30,7 +30,7 @@ const DepartmentsTable = ({ departments = [], onEdit, onArchive, onInvite, isInv
             const status = d.status || 'Active';
             const busy = isInviting(d.id);
             // A Dean with an email but no account yet can be given one; a Dean who hasn't signed in can get a new temporary password.
-            const accountAction = d.dean && d.dean_email ? inviteRowAction(d.access, onInvite, busy) : null;
+            const accountAction = d.dean && d.dean_email ? inviteRowAction(d.access, onInvite, busy, { canCreate: false }) : null;
             return (
               <tr key={d.id || (d.code + '-' + d.name)}>
                 <td className={dt.cMain}>{d.name}</td>

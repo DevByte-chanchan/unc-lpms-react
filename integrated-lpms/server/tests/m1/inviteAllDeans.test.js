@@ -114,7 +114,7 @@ test('Create all accounts: eligible only, isolated failures, no duplicates, VPAA
   assert.equal(byCode.BBB.status, 'created');
   assert.deepEqual([byCode.CCC.status, byCode.CCC.reason], ['skipped', 'Account active']);
   assert.deepEqual([byCode.DDD.status, byCode.DDD.reason], ['skipped', 'No email']);
-  assert.deepEqual([byCode.EEE.status, byCode.EEE.reason], ['skipped', 'Inactive']);
+  assert.deepEqual([byCode.EEE.status, byCode.EEE.reason], ['skipped', 'Archived']);
   assert.deepEqual([byCode.HHH.status, byCode.HHH.reason], ['skipped', 'No dean']);
   assert.equal(byCode.FFF.status, 'failed', 'the failed email is reported for that department');
   assert.match(byCode.FFF.reason, /refused/);

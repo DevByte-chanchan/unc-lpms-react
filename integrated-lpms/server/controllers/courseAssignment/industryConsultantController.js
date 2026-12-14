@@ -6,11 +6,15 @@ const { normalizeEmail } = require('../../utils/roles');
 const {
   grantRole,
   sendNewTempPassword,
+  sendAccountDetails,
+  detailsNotice,
   accessFor,
   accessByUserId,
   handleAccountError,
   mailNotice,
 } = require('../../services/accountService');
+const { syncArchive, isInForce, provision, userFor } = require('../../services/recordAccounts');
+const { runBulkInvite, askedIds, MAX_IDS } = require('../../services/bulkAccounts');
 
 exports.listConsultants = async (req, res, next) => {
   try {
@@ -212,7 +216,23 @@ exports.updateConsultant = async (req, res, next) => {
       if (req.body?.[f] !== undefined) updates[f] = req.body[f];
     }
     if (updates.email) updates.email = normalizeEmail(updates.email);
+    const beforeStatus = row.status;
+    const oldEmail = row.email ? normalizeEmail(row.email) : null;
+    const emailChanged = updates.email !== undefined && (updates.email || null) !== oldEmail;
+    // A changed email also changes the sign-in email of an account nobody has used yet (never another person's).
+    const linked = row.user_id ? await db.User.findByPk(row.user_id) : (oldEmail ? await db.User.findOne({ where: { email: oldEmail } }) : null);
+    let emailNote = null;
+    let accountEmailChanged = false;
+    if (emailChanged && updates.email && linked && linked.email !== updates.email) {
+      const clash = await db.User.findOne({ where: { email: updates.email } });
+      if (clash && clash.user_id !== linked.user_id) {
+        return res.status(409).json({ error: `${updates.email} already belongs to another LPMS account (${clash.name}).` });
+      }
+      if (linked.must_change_password) accountEmailChanged = true;
+      else emailNote = `${row.name} has already signed in with ${linked.email}, so their sign-in email was not changed. Ask an administrator to change it under User Accounts.`;
+    }
     await row.update(updates);
+    if (accountEmailChanged) await linked.update({ email: updates.email });
     // Edit / Manage send the full list of picked courses; Unavailable clears them.
     let message = null;
     if (Array.isArray(req.body?.assigned_course_codes) || updates.status === 'Unavailable') {
@@ -220,6 +240,16 @@ exports.updateConsultant = async (req, res, next) => {
       const missing = await syncConsultantCourses(row, codes, req.user);
       if (missing.length) message = `Not assigned (no such course): ${missing.join(', ')}.`;
     }
+    // Archived / restored: the Industry Consultant role and the account follow (CA-REQ-21).
+    const archiveNote = await syncArchive('consultant', row, beforeStatus, req.user);
+    // CA-REQ-20: a changed email sends the account details again; an Active consultant without an account gets one.
+    let accountNote = null;
+    if (isInForce('consultant', row.status)) {
+      const user = await userFor('consultant', row);
+      if (!user && row.email) accountNote = mailNotice(await provision('consultant', row, req.user), row.name);
+      else if (user && accountEmailChanged) accountNote = detailsNotice(await sendAccountDetails({ userId: user.user_id, actor: req.user, source: 'consultant', periodId: row.academic_period_id }), row.name);
+    }
+    message = [message, archiveNote, emailNote, accountNote].filter(Boolean).join(' ') || null;
     const fresh = await db.IndustryConsultant.findByPk(row.industry_consultant_id, {
       include: [{ model: db.ConsultantCourse, as: 'consultantCourses', include: [{ model: db.Course, as: 'course', attributes: ['course_id', 'course_no', 'course_title'], required: false }], required: false }],
     });
@@ -275,6 +305,22 @@ exports.getMyAssignedCourses = async (req, res, next) => {
       : [];
     return res.json({ courses: links.map((l) => l.course).filter(Boolean), offerings });
   } catch (err) {
+    return next(err);
+  }
+};
+
+/**
+ * POST /api/industry-consultants/invite-missing  { ids?: number[], retry?: boolean }   (Program Head)
+ * "Create missing accounts": the account of every listed Active consultant who has none (services/bulkAccounts.js).
+ */
+exports.inviteMissingConsultants = async (req, res, next) => {
+  try {
+    const asked = askedIds(req);
+    if (asked && asked.length > MAX_IDS) return res.status(400).json({ error: `Send at most ${MAX_IDS} consultants at a time.` });
+    const ids = asked || (await db.IndustryConsultant.findAll({ attributes: ['industry_consultant_id'], order: [['industry_consultant_id', 'ASC']] })).map((x) => x.industry_consultant_id);
+    return await runBulkInvite(req, res, { kind: 'consultant', ids, load: (id) => db.IndustryConsultant.findByPk(id), action: 'industry_consultants.invite_missing' });
+  } catch (err) {
+    if (res.headersSent) { res.end(); return undefined; }
     return next(err);
   }
 };

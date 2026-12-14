@@ -6,11 +6,16 @@ const { normalizeEmail, toCanonicalRole } = require('../../utils/roles');
 const {
   grantRole,
   sendNewTempPassword,
+  sendAccountDetails,
   accessFor,
   accessByUserId,
   handleAccountError,
   mailNotice,
+  detailsNotice,
 } = require('../../services/accountService');
+const { syncArchive, isInForce, provision } = require('../../services/recordAccounts');
+const { runBulkInvite, askedIds, MAX_IDS } = require('../../services/bulkAccounts');
+const { deanDepartmentId } = require('../../utils/m1/uploadScope');
 const { facultyStatusProblem, unassignLeadInCurrentTerm } = require('../../services/facultyStatusService');
 const { linkAssignmentsSafely } = require('../../services/facultyLinkService');
 
@@ -197,6 +202,8 @@ exports.updateFaculty = async (req, res, next) => {
     if (statusBad) return res.status(400).json(statusBad);
     const before = fac.status;
     const oldEmail = fac.email ? normalizeEmail(fac.email) : null;
+    const roleChanged = updates.role !== undefined && String(updates.role || '') !== String(fac.role || '');
+    let accountEmailChanged = false;
 
     // A corrected email also corrects the LPMS account made with the old one, as
     // long as that person hasn't signed in yet (their temporary password then goes
@@ -224,7 +231,7 @@ exports.updateFaculty = async (req, res, next) => {
         }
         if (user.must_change_password) {
           await user.update({ email: updates.email });
-          emailNote = `Email changed to ${updates.email}. Use "Send new temporary password" to email them at the new address.`;
+          accountEmailChanged = true;
         } else {
           emailNote = `${fac.name} has already signed in with ${user.email}, so their sign-in email was not changed. Ask an administrator to change it under User Accounts.`;
         }
@@ -233,8 +240,22 @@ exports.updateFaculty = async (req, res, next) => {
 
     await fac.update(updates);
     const note = await afterStatusChange(fac, before, req.user);
+    // Archived / restored: the Instructor role and the account follow (CA-REQ-21).
+    const archiveNote = await syncArchive('faculty', fac, before, req.user);
+    // CA-REQ-20: a changed email or role sends the account details again; an Active person with an email and no
+    // account yet gets one.
+    let accountNote = null;
+    if (isInForce('faculty', fac.status)) {
+      const user = await linkedUserFor(fac);
+      if (!user && fac.email) {
+        accountNote = mailNotice(await provision('faculty', fac, req.user), fac.name);
+      } else if (user && (accountEmailChanged || roleChanged)) {
+        const sent = await sendAccountDetails({ userId: user.user_id, actor: req.user, source: 'faculty', periodId: fac.academic_period_id });
+        accountNote = detailsNotice(sent, fac.name);
+      }
+    }
     const body = fac.toJSON();
-    const message = [note, emailNote].filter(Boolean).join(' ');
+    const message = [note, archiveNote, emailNote, accountNote].filter(Boolean).join(' ');
     if (message) body.message = message;
     // Anyone on a current-term course assignment who matches this person is linked now.
     await linkAssignmentsSafely({ actor: req.user });
@@ -253,7 +274,7 @@ exports.inactivateFaculty = async (req, res, next) => {
     if (statusBad) return res.status(400).json(statusBad);
     const before = fac.status;
     await fac.update({ status: nextStatus });
-    const note = await afterStatusChange(fac, before, req.user);
+    const note = [await afterStatusChange(fac, before, req.user), await syncArchive('faculty', fac, before, req.user)].filter(Boolean).join(' ');
     const body = fac.toJSON();
     if (note) body.message = note;
     // Anyone on a current-term course assignment who matches this person is linked now.
@@ -321,6 +342,26 @@ exports.deleteFaculty = async (req, res, next) => {
     await fac.destroy();
     return res.json({ ok: true, id: fac.faculty_id });
   } catch (err) {
+    return next(err);
+  }
+};
+
+/**
+ * POST /api/faculty/invite-missing  { ids?: number[], retry?: boolean }   (VPAA, Dean)
+ * "Create missing accounts": the Instructor account of every listed Active faculty member who has none
+ * (services/bulkAccounts.js). A Dean only reaches their own department's faculty.
+ */
+exports.inviteMissingFaculty = async (req, res, next) => {
+  try {
+    const asked = askedIds(req);
+    if (asked && asked.length > MAX_IDS) return res.status(400).json({ error: `Send at most ${MAX_IDS} faculty members at a time.` });
+    const ownDeptId = deanDepartmentId(req);
+    if (req.user.activeRole === 'Dean' && !ownDeptId) return res.status(403).json({ error: 'Your account is not linked to a department.' });
+    const allowed = (fac) => !ownDeptId || Number(fac.department_id) === Number(ownDeptId);
+    const ids = asked || (await db.Faculty.findAll({ attributes: ['faculty_id', 'department_id'], order: [['faculty_id', 'ASC']] })).filter(allowed).map((x) => x.faculty_id);
+    return await runBulkInvite(req, res, { kind: 'faculty', ids, load: (id) => db.Faculty.findByPk(id), allowed, action: 'faculty.invite_missing' });
+  } catch (err) {
+    if (res.headersSent) { res.end(); return undefined; }
     return next(err);
   }
 };
