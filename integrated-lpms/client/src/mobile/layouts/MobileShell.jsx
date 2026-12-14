@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Bell, ChevronLeft, Menu } from 'lucide-react';
-import unclogo from '../../assets/unclogo.png';
+import { Bell, ChevronDown, ChevronLeft, Menu } from 'lucide-react';
 import { useAuth } from '../../shared/AuthContext.jsx';
 import { initialsOf } from '../../shared/initials.js';
 import { useMobileNotifications } from '../hooks/useMobileNotifications.js';
@@ -80,34 +79,35 @@ export function MobileShell({
             </button>
           )}
 
-          {!onBack && (
-            <img src={unclogo} alt="" aria-hidden="true" className={styles.brandMark} />
+          {!hasPageHeading && (
+            <div className={styles.topTitleWrap}>
+              <span className={styles.topTitle}>{resolvedTopTitle}</span>
+            </div>
           )}
-
-          <div className={styles.topTitleWrap}>
-            {hasPageHeading ? (
-              onBack ? (
-                <>
-                  <span className={styles.topTitle}>{backLabel || 'Back'}</span>
-                  {activeRole && <span className={styles.topRoleSub}>{activeRole}</span>}
-                </>
-              ) : (
-                <>
-                  <span className={styles.topTitle}>UNC-LPMS</span>
-                  {activeRole && <span className={styles.topRoleSub}>{activeRole}</span>}
-                </>
-              )
-            ) : (
-              <>
-                <span className={styles.topTitle}>{resolvedTopTitle}</span>
-                {activeRole && <span className={styles.topRoleSub}>{activeRole}</span>}
-              </>
-            )}
-          </div>
         </div>
 
         <div className={styles.topRight}>
           {headerRight}
+
+          {user && (
+            <button
+              type="button"
+              className={`${styles.userPillBtn} ${!hasPageHeading ? styles.userPillCompact : ''}`}
+              onClick={() => setAccountOpen(true)}
+              aria-label="Account and role menu"
+              aria-haspopup="dialog"
+              aria-expanded={accountOpen}
+            >
+              <span className={styles.avatarCircle} aria-hidden="true">
+                {initials}
+              </span>
+              <span className={styles.userPillText}>
+                <span className={styles.userPillName}>{user.name}</span>
+                {activeRole && <span className={styles.userPillRole}>{activeRole}</span>}
+              </span>
+              <ChevronDown size={15} className={styles.userPillChevron} aria-hidden="true" />
+            </button>
+          )}
 
           {showBell && (
             <button
@@ -128,21 +128,6 @@ export function MobileShell({
                   {notifications.count > 9 ? '9+' : notifications.count}
                 </span>
               )}
-            </button>
-          )}
-
-          {user && (
-            <button
-              type="button"
-              className={styles.avatarBtn}
-              onClick={() => setAccountOpen(true)}
-              aria-label="Account and role menu"
-              aria-haspopup="dialog"
-              aria-expanded={accountOpen}
-            >
-              <span className={styles.avatarCircle} aria-hidden="true">
-                {initials}
-              </span>
             </button>
           )}
         </div>
