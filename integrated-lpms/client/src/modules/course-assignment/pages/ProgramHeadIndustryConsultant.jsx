@@ -30,6 +30,8 @@ import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 import { emailFromName } from '../../../shared/emailFromName.js';
 import TermOpenNote from '../components/TermOpenNote.jsx';
 import useBusyIds from '../../../shared/useBusyIds.js';
+import CreateMissingAccountsDialog, { missingAccountRows } from '../components/CreateMissingAccountsDialog.jsx';
+import { ImportAccountsSummary, MissingAccountsBanner } from '../components/AccountsBanners.jsx';
 
 
 // A consultant's assigned course codes: prefer the many-to-many join
@@ -329,6 +331,9 @@ const ProgramHeadIndustryConsultant = () => {
   const [accessNotice, setAccessNotice] = React.useState(null);
   // Per row: only the account being created / emailed shows "Sending…"; the other rows stay usable.
   const invites = useBusyIds();
+  // Create missing accounts (consultants from older lists without one) and the last upload's account summary.
+  const [showCreateMissing, setShowCreateMissing] = React.useState(false);
+  const [lastImport, setLastImport] = React.useState(null);
   // ALLOW_EXTERNAL_CONSULTANT_EMAILS on the server: consultants may then use a
   // non-UNC address (read once from /health; off until it answers).
   const [externalEmails, setExternalEmails] = React.useState(false);
@@ -447,6 +452,12 @@ const ProgramHeadIndustryConsultant = () => {
   }, [refetchCourses]);
 
   const showTable = consultants.length > 0;
+  // The listed consultants (not the archived ones), and those of them still without an account.
+  const termConsultants = React.useMemo(() => partitionByArchive(consultants, 'consultant').main, [consultants]);
+  const missingCount = React.useMemo(() => missingAccountRows('consultant', termConsultants).length, [termConsultants]);
+  const setRowAccess = React.useCallback((id, access) => {
+    consultantList.setRows((rows) => rows.map((c) => (Number(c.id) === Number(id) ? { ...c, access } : c)));
+  }, [consultantList]);
   const listLoading = consultantList.loading;
   const listError = consultantList.error;
 
@@ -469,7 +480,8 @@ const ProgramHeadIndustryConsultant = () => {
   // "Confirm & Import" succeeded. This page has no post-upload reconciliation —
   // the preview's warnings (name not in the Faculty list, course not found) are
   // now the whole story, and they arrive before the write instead of after it.
-  const onUploadCommitted = async () => {
+  const onUploadCommitted = async (result) => {
+    if (result && result.batch_id) setLastImport({ batchId: result.batch_id });
     await refresh();
     setUploadCount((n) => n + 1);
     clearPicker();
@@ -477,6 +489,7 @@ const ProgramHeadIndustryConsultant = () => {
 
   // Undone — put the user back where they can pick the RIGHT file.
   const onUploadUndone = async () => {
+    setLastImport(null);
     await refresh();
     setUploadCount((n) => n + 1);
     setPendingFile(null);
@@ -674,6 +687,19 @@ const ProgramHeadIndustryConsultant = () => {
       {/* Top toolbar — the Current Term selector stays visible even when the
           user has no program this term, so they can always switch back to a
           term where they're assigned (View Archived hides while blocked). */}
+      {!noProgramAssigned && lastImport && (
+        <ImportAccountsSummary batchId={lastImport.batchId} noun="consultants" onChange={refresh} onDismiss={() => setLastImport(null)} />
+      )}
+      {!noProgramAssigned && showTable && isCurrentTermActive && (
+        <MissingAccountsBanner count={missingCount} person="consultant" people="consultants" onCreate={() => setShowCreateMissing(true)} />
+      )}
+      <CreateMissingAccountsDialog
+        open={showCreateMissing}
+        kind="consultant"
+        rows={termConsultants}
+        onRowAccess={setRowAccess}
+        onClose={() => { setShowCreateMissing(false); refresh(); }}
+      />
       <TermBar compact enableNextTerm right={<>
         {!noProgramAssigned && <ViewArchivedButton moduleType="consultants" onEditStatus={onEditStatus} />}
       </>} />

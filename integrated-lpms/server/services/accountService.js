@@ -22,6 +22,15 @@
  *     The plain Access state for the M1 tables (none / sent / failed /
  *     expired / active / disabled).
  *
+ *   planAccounts(entries) → planFor(email, role): the upload preview's "Account" column
+ *     ("New account" / "Existing account kept" / "Role/scope will change").
+ *   setRoleActive({ userId, role, active }): archiving a record takes its role away (the
+ *     account is disabled once no role is left); restoring gives it back and re-enables it.
+ *   sendAccountDetails({ userId }): a record's email or role changed: the details again
+ *     (a new temporary password while they haven't signed in; else a notice, no password).
+ *   requeueFailedEmails / importAccountSummary: "Retry failed emails" and the confirm summary.
+ *   Every account made, role changed and email sent is also an AuditLogs entry (no password).
+ *
  * Every account email is logged as an AccountInvitations row
  * (email_source 'temp_password' | 'role_added', status = the mailer result).
  * The temporary password exists only in memory long enough to hash it and
@@ -132,7 +141,32 @@ function roleAddedEmail({ name, email, role, actor }) {
   };
 }
 
-async function logEmail({ user, kind, source, actor, created, result, periodId, role = null, sendAfter = null, importBatchId = null }) {
+/** One AuditLogs entry about an account. Never carries a password. Never throws. */
+async function auditAccount(action, { user = null, actor = null, outcome = 'success', details = {}, transaction = null } = {}) {
+  if (!db.AuditLog) return;
+  try {
+    await db.AuditLog.create({
+      actor_user_id: (actor && (actor.user_id || actor.id)) || null,
+      actor_name: (actor && actor.name) || null,
+      actor_role: (actor && (actor.activeRole || actor.role)) || null,
+      action,
+      entity_type: 'user',
+      entity_id: user ? String(user.user_id) : null,
+      outcome: String(outcome || 'success').slice(0, 20),
+      details: JSON.stringify({ email: user ? user.email : undefined, ...details }).slice(0, 4000),
+    }, transaction ? { transaction } : {});
+  } catch (err) {
+    console.warn('[accountService] could not write the audit entry:', err.message);
+  }
+}
+
+/** The audit entry for an account email that was actually tried. */
+const auditEmail = (user, mail, { kind, actor, source }) => auditAccount('account.email', {
+  user, actor, outcome: mail.status, details: { kind, source: source || null, reason: mail.reason || undefined },
+});
+
+async function logEmail({ user, kind, source, actor, created, result, periodId, role = null, sendAfter = null, importBatchId = null, transaction = null }) {
+  if (result.status !== 'scheduled') await auditEmail(user, result, { kind, actor, source });
   try {
     await db.AccountInvitation.create({
       user_id: user.user_id,
@@ -150,7 +184,7 @@ async function logEmail({ user, kind, source, actor, created, result, periodId, 
       attempts: result.status === 'scheduled' ? 0 : 1,
       last_error: result.reason ? String(result.reason).slice(0, 255) : null,
       sent_at: ['sent', 'captured'].includes(result.status) ? new Date() : null,
-    });
+    }, transaction ? { transaction } : {});
   } catch (err) {
     console.warn('[accountService] could not log account email:', err.message);
   }
@@ -174,15 +208,22 @@ async function issueTempPassword(user) {
 /**
  * Give `email` the `role`, creating the account on first contact.
  * `link` may carry { faculty_id, industry_consultant_id } to attach to the user.
- * Resolves to { user, created, roleAdded, mail } where mail is the mailer
+ * Resolves to { user, created, roleAdded, reactivated, mail } where mail is the mailer
  * result (or null when nothing needed sending). Never throws for mail problems.
+ *
+ * transaction: the account is made with the rows being saved (an upload's confirm). The email is then
+ * never sent inside it: it is queued ('scheduled', at sendAfter or at once) and the worker sends it after
+ * the commit, so a rolled-back import sends nothing and a failed email never rolls an import back.
+ * reactivate: a disabled account is enabled again (the person is listed as Active again).
  */
-async function grantRole({ email, name, role, actor = null, link = {}, source = null, periodId = null, sendAfter = null, importBatchId = null }) {
+async function grantRole({ email, name, role, actor = null, link = {}, source = null, periodId = null, sendAfter = null, importBatchId = null, transaction = null, reactivate = false }) {
   const address = normalizeEmail(email);
   const canonicalRole = toCanonicalRole(role) || 'Instructor';
   if (!address) return { user: null, created: false, roleAdded: false, mail: { status: 'skipped', reason: 'No email address.' } };
+  if (transaction && !sendAfter) sendAfter = new Date();
+  const opt = transaction ? { transaction } : {};
 
-  let user = await db.User.findOne({ where: { email: address } });
+  let user = await db.User.findOne({ where: { email: address }, ...opt });
 
   if (!user) {
     // First contact: a new account with an unusable placeholder hash, then the real temp password.
@@ -198,12 +239,13 @@ async function grantRole({ email, name, role, actor = null, link = {}, source = 
       status: 'Active',
       is_active: true,
       must_change_password: true,
-    });
+    }, opt);
+    await auditAccount('account.created', { user, actor, transaction, details: { role: canonicalRole, source, import_batch_id: importBatchId || undefined } });
     if (sendAfter) {
       // An upload: the password is made and emailed when the undo window is over.
       const mail = { status: 'scheduled', reason: null };
-      await logEmail({ user, kind: 'temp_password', source, actor, created: true, result: mail, periodId, role: canonicalRole, sendAfter, importBatchId });
-      return { user: await db.User.findByPk(user.user_id), created: true, roleAdded: true, mail };
+      await logEmail({ user, kind: 'temp_password', source, actor, created: true, result: mail, periodId, role: canonicalRole, sendAfter, importBatchId, transaction });
+      return { user: await db.User.findByPk(user.user_id, opt), created: true, roleAdded: true, mail };
     }
     const password = await issueTempPassword(user);
     const msg = tempPasswordEmail({ name: user.name, email: address, password, role: canonicalRole, actor, isNew: true });
@@ -224,17 +266,21 @@ async function grantRole({ email, name, role, actor = null, link = {}, source = 
   }
   if (link.faculty_id && !user.faculty_id) updates.faculty_id = link.faculty_id;
   if (link.industry_consultant_id && !user.industry_consultant_id) updates.industry_consultant_id = link.industry_consultant_id;
-  if (Object.keys(updates).length) await user.update(updates);
+  const reactivated = Boolean(reactivate && (user.is_active === false || user.status === 'Disabled'));
+  if (reactivated) Object.assign(updates, { is_active: true, status: 'Active' });
+  if (Object.keys(updates).length) await user.update(updates, opt);
+  if (roleAdded) await auditAccount('account.role_added', { user, actor, transaction, details: { role: canonicalRole, source, import_batch_id: importBatchId || undefined } });
+  if (reactivated) await auditAccount('account.enabled', { user, actor, transaction, details: { role: canonicalRole, source } });
 
   let mail = null;
   if (roleAdded && sendAfter) {
     mail = { status: 'scheduled', reason: null };
-    await logEmail({ user, kind: 'role_added', source, actor, created: false, result: mail, periodId, role: canonicalRole, sendAfter, importBatchId });
+    await logEmail({ user, kind: 'role_added', source, actor, created: false, result: mail, periodId, role: canonicalRole, sendAfter, importBatchId, transaction });
   } else if (roleAdded) {
     mail = await sendMail({ to: address, ...roleAddedEmail({ name: user.name, email: address, role: canonicalRole, actor }) });
     await logEmail({ user, kind: 'role_added', source, actor, created: false, result: mail, periodId });
   }
-  return { user, created: false, roleAdded, mail };
+  return { user, created: false, roleAdded, reactivated, mail };
 }
 
 class AccountError extends Error {
@@ -338,9 +384,12 @@ async function deliverScheduled(row) {
       const password = await issueTempPassword(user);
       mail = await sendMail({ to: user.email, ...tempPasswordEmail({ name: user.name, email: user.email, password, role, actor, isNew: Boolean(row.created_account) }) });
     }
+  } else if (row.email_source === 'details_update') {
+    mail = await sendMail({ to: user.email, ...detailsChangedEmail({ name: user.name, email: user.email, role, actor }) });
   } else {
     mail = await sendMail({ to: user.email, ...roleAddedEmail({ name: user.name, email: user.email, role, actor }) });
   }
+  if (user) await auditEmail(user, mail, { kind: row.email_source, actor: sender ? { user_id: sender.user_id, name: sender.name, activeRole: sender.active_role } : null, source: row.source_entity });
   await row.update({
     status: mail.status,
     attempts: (row.attempts || 0) + 1,
@@ -386,6 +435,199 @@ async function cancelScheduledForBatch(importBatchId) {
   return out;
 }
 
+// ── Upload preview: what Confirm will do to each person's account ─────────────────────────────────────────────
+const PLAN_LABELS = { new: 'New account', kept: 'Existing account kept', change: 'Role/scope will change' };
+
+/**
+ * Looks every email up once. Returns planFor(email, role, { scopeChanged }) →
+ * { outcome: 'new' | 'kept' | 'change', label, user }:
+ *   no account with that email → new; the account lacks the role, is disabled, or its scope (department/program)
+ *   changes → change; otherwise kept. Nothing is written.
+ */
+async function planAccounts(emails) {
+  const list = [...new Set((emails || []).map(normalizeEmail).filter(Boolean))];
+  const users = list.length ? await db.User.findAll({ where: { email: { [Op.in]: list } } }) : [];
+  const byEmail = new Map(users.map((u) => [normalizeEmail(u.email), u]));
+  return (email, role, { scopeChanged = false } = {}) => {
+    const user = byEmail.get(normalizeEmail(email)) || null;
+    let outcome = 'new';
+    if (user) {
+      const has = normalizeRoleList(user.roles || user.role).includes(toCanonicalRole(role));
+      const disabled = user.is_active === false || user.status === 'Disabled';
+      outcome = !has || disabled || scopeChanged ? 'change' : 'kept';
+    }
+    return { outcome, label: PLAN_LABELS[outcome], user };
+  };
+}
+
+// ── Archive / restore (CA-REQ-21) ─────────────────────────────────────────────────────────────────────────────
+// Archiving a department, faculty member or consultant takes away the role that record gave. The account is
+// disabled only when no role is left (one person may be a Dean and faculty at once). Restoring gives the role back
+// and enables the account. A VPAA or Superuser account is never disabled this way.
+const NEVER_DISABLE = ['VPAA', 'Superuser'];
+
+async function setRoleActive({ userId, role, active, actor = null, source = null }) {
+  const user = userId ? await db.User.findByPk(userId) : null;
+  const canonical = toCanonicalRole(role);
+  if (!user || !canonical) return { changed: false, user };
+  const roles = normalizeRoleList(user.roles || user.role);
+  const disabled = user.is_active === false || user.status === 'Disabled';
+  if (!active) {
+    if (disabled || !roles.includes(canonical)) return { changed: false, user };
+    const rest = roles.filter((r) => r !== canonical);
+    if (rest.length) {
+      await user.update({ roles: rest, role: rest[0], active_role: pickDefaultActiveRole(rest, user.active_role) });
+      await auditAccount('account.role_removed', { user, actor, details: { role: canonical, source } });
+      return { changed: true, roleRemoved: true, disabled: false, user };
+    }
+    if (roles.some((r) => NEVER_DISABLE.includes(r))) return { changed: false, user };
+    await user.update({ is_active: false, status: 'Disabled' });
+    await auditAccount('account.disabled', { user, actor, details: { role: canonical, source } });
+    return { changed: true, disabled: true, user };
+  }
+  const updates = {};
+  if (!roles.includes(canonical)) {
+    const next = normalizeRoleList([...roles, canonical]);
+    Object.assign(updates, { roles: next, role: next[0], active_role: pickDefaultActiveRole(next, user.active_role) });
+  }
+  if (disabled) Object.assign(updates, { is_active: true, status: 'Active' });
+  if (!Object.keys(updates).length) return { changed: false, user };
+  await user.update(updates);
+  await auditAccount(disabled ? 'account.enabled' : 'account.role_added', { user, actor, details: { role: canonical, source } });
+  return { changed: true, enabled: disabled, roleAdded: Boolean(updates.roles), user };
+}
+
+/** The line the UI shows after an archive / restore changed an account, or null. */
+function accessChangeNotice(result, name) {
+  if (!result || !result.changed) return null;
+  if (result.disabled) return `${name}'s account is disabled: they can no longer sign in.`;
+  if (result.roleRemoved) return `${name} no longer has that role; their account stays active for their other roles.`;
+  if (result.enabled) return `${name}'s account is active again.`;
+  return null;
+}
+
+// ── Details changed (CA-REQ-20) ───────────────────────────────────────────────────────────────────────────────
+function detailsChangedEmail({ name, email, role, actor }) {
+  const subject = 'Your UNC LPMS account details changed';
+  return {
+    subject,
+    html: renderEmail({
+      title: subject,
+      greeting: `Hello ${name},`,
+      introHtml: `Your UNC Learning Plan Management System account details were updated. Your role is <strong style="color:#18191A;">${esc(role)}</strong>. Sign in with this email and your own password; your password has not changed.`,
+      details: [{ label: 'Account (your UNC email)', value: email }, { label: 'Role', value: role }],
+      buttonLabel: 'Sign in',
+      link: loginLink(email),
+      signature: signatureFor(actor),
+    }),
+    attachments: withLogo(),
+    text: [
+      `Hello ${name},`,
+      '',
+      'Your UNC Learning Plan Management System account details were updated.',
+      `Account: ${email}`,
+      `Role: ${role}`,
+      `Sign in at ${loginLink(email)} with your own password; it has not changed.`,
+      '',
+      `Changed by: ${actorLine(actor)}`,
+    ].join('\n'),
+  };
+}
+
+/**
+ * A record's email or role changed: send the account details again. Someone who hasn't signed in yet gets a new
+ * temporary password (at the new address); someone who has gets a notice with their login email and role, never a
+ * new password. Never throws: { user, mail, resent } with mail.status 'failed' and the reason when it could not go.
+ */
+async function sendAccountDetails({ userId, actor = null, source = null, periodId = null }) {
+  const user = userId ? await db.User.findByPk(userId) : null;
+  if (!user) return { user: null, mail: { status: 'skipped', reason: 'This person has no account yet.' } };
+  if (user.is_active === false || user.status === 'Disabled') return { user, mail: { status: 'skipped', reason: 'The account is disabled.' } };
+  if (user.must_change_password) {
+    try {
+      return await sendNewTempPassword({ userId: user.user_id, actor, source, periodId });
+    } catch (err) {
+      if (err instanceof AccountError) return { user, mail: { status: 'failed', reason: err.message } };
+      throw err;
+    }
+  }
+  const role = normalizeRoleList(user.roles || user.role)[0] || 'Instructor';
+  const mail = await sendMail({ to: user.email, ...detailsChangedEmail({ name: user.name, email: user.email, role, actor }) });
+  await logEmail({ user, kind: 'details_update', source, actor, created: false, result: mail, periodId });
+  return { user, mail, detailsSent: true };
+}
+
+// ── Confirm summary and "Retry failed emails" ─────────────────────────────────────────────────────────────────
+const MAIL_DONE = new Set(['sent', 'captured']);
+const MAIL_PENDING = new Set(['scheduled', 'sending']);
+
+/** The latest AccountInvitations row per person among `rows` (ordered oldest first). */
+function latestPerUser(rows) {
+  const latest = new Map();
+  for (const r of rows) latest.set(r.user_id, r);
+  return [...latest.values()];
+}
+
+/**
+ * The accounts and emails of one upload: { created, roleChanged, emails: { pending, sent, failed, cancelled },
+ * failures: [{ user_id, name, email, reason }], settled }. A retried email counts once, by its latest try.
+ */
+async function importAccountSummary(importBatchId) {
+  const rows = await db.AccountInvitation.findAll({ where: { import_batch_id: importBatchId }, order: [['account_invitation_id', 'ASC']] });
+  const created = new Set(rows.filter((r) => r.created_account).map((r) => r.user_id)).size;
+  const roleChanged = new Set(rows.filter((r) => !r.created_account && r.email_source === 'role_added').map((r) => r.user_id)).size;
+  const emails = { pending: 0, sent: 0, failed: 0, cancelled: 0 };
+  const failures = [];
+  for (const r of latestPerUser(rows)) {
+    if (MAIL_PENDING.has(r.status)) emails.pending += 1;
+    else if (MAIL_DONE.has(r.status)) emails.sent += 1;
+    else if (r.status === 'cancelled') emails.cancelled += 1;
+    else {
+      emails.failed += 1;
+      failures.push({ user_id: r.user_id, name: r.display_name, email: r.email, reason: r.last_error || 'The email was not sent.' });
+    }
+  }
+  return { created, roleChanged, emails, failures, settled: emails.pending === 0 };
+}
+
+/**
+ * Queue again the account emails of an upload (or of some people) whose latest try failed. Each gets a new row that
+ * the worker sends within seconds (a new temporary password is made then). People who meanwhile set their own
+ * password, or whose account is disabled, are left out. Returns { queued, userIds }.
+ */
+async function requeueFailedEmails({ importBatchId = null, userIds = null, actor = null }) {
+  const where = {};
+  if (importBatchId) where.import_batch_id = importBatchId;
+  if (userIds) where.user_id = { [Op.in]: userIds.map(Number) };
+  if (!importBatchId && !userIds) return { queued: 0, userIds: [] };
+  const rows = await db.AccountInvitation.findAll({ where, order: [['account_invitation_id', 'ASC']] });
+  const queued = [];
+  for (const r of latestPerUser(rows)) {
+    if (MAIL_DONE.has(r.status) || MAIL_PENDING.has(r.status) || r.status === 'cancelled') continue;
+    const user = await db.User.findByPk(r.user_id);
+    if (!user || user.is_active === false || user.status === 'Disabled') continue;
+    if (r.email_source === 'temp_password' && !user.must_change_password) continue;
+    await db.AccountInvitation.create({
+      user_id: user.user_id,
+      email: user.email,
+      display_name: user.name,
+      email_source: r.email_source,
+      role: r.role,
+      send_after: new Date(),
+      import_batch_id: r.import_batch_id,
+      source_entity: r.source_entity,
+      academic_period_id: r.academic_period_id,
+      created_account: r.created_account,
+      sent_by_user_id: (actor && actor.user_id) || r.sent_by_user_id,
+      status: 'scheduled',
+      attempts: 0,
+    });
+    queued.push(user.user_id);
+  }
+  if (queued.length) await auditAccount('account.email_retry', { actor, details: { import_batch_id: importBatchId || undefined, user_ids: queued } });
+  return { queued: queued.length, userIds: queued };
+}
+
 /** Send AccountError as its HTTP response; anything else goes to `next`. */
 function handleAccountError(err, res, next) {
   if (err instanceof AccountError) return res.status(err.status).json({ error: err.message, code: err.code });
@@ -408,7 +650,19 @@ function mailNotice(result, name) {
   return `${result.created ? 'Account created, but the' : 'The'} email to ${to} was not sent: ${reason || status}.`;
 }
 
+/** The line the UI shows after sendAccountDetails (a record's email or role changed). */
+function detailsNotice(result, name) {
+  if (!result || !result.mail) return null;
+  const to = (result.user && result.user.email) || name;
+  const { status, reason } = result.mail;
+  if (status === 'sent' || status === 'captured') {
+    return result.detailsSent ? `Their updated account details were emailed to ${to}.` : `A new temporary password and their account details were emailed to ${to}.`;
+  }
+  return `The account details were not emailed to ${to}: ${reason || status}.`;
+}
+
 module.exports = {
+  detailsNotice,
   TEMP_PASSWORD_DAYS,
   RESEND_LIMIT_PER_HOUR,
   generateTempPassword,
@@ -422,4 +676,11 @@ module.exports = {
   AccountError,
   deliverScheduled,
   cancelScheduledForBatch,
+  planAccounts,
+  setRoleActive,
+  accessChangeNotice,
+  sendAccountDetails,
+  importAccountSummary,
+  requeueFailedEmails,
+  auditAccount,
 };

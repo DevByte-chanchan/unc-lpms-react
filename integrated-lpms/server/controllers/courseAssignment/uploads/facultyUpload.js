@@ -25,11 +25,19 @@
  *     the Role) before Confirm. Two people with the same email: the second gets
  *     a number (juan.delacruz2@…) and is flagged.
  *   - A Dean only uploads for their own department.
+ *   - Accounts (CA-REQ-19/20): Active faculty get their Instructor account in the
+ *     SAME transaction as the rows (a returning person keeps theirs and its
+ *     password); the emails are queued and sent after the commit and the undo
+ *     window. An email already used by another faculty member is an error; the
+ *     "Account" column says New account / Existing account kept / Role/scope will
+ *     change. Someone the file marks Inactive loses the Instructor role (their
+ *     account is disabled when no other role is left).
  */
 
 const db = require('../../../models');
 const { normalizeEmail, isAllowedEmail } = require('../../../utils/roles');
-const { grantRole, accessByUserId, accessFor } = require('../../../services/accountService');
+const { grantRole, accessByUserId, accessFor, planAccounts } = require('../../../services/accountService');
+const { syncArchive } = require('../../../services/recordAccounts');
 const { unassignLeadInCurrentTerm } = require('../../../services/facultyStatusService');
 const { removeUploads } = require('../../../middleware/upload');
 const { pick } = require('../../../utils/m1/excelParser');
@@ -105,6 +113,7 @@ exports.uploadFaculty = async (req, res, next) => {
     const byNo = new Map(existing.filter((f) => f.faculty_no).map((f) => [lower(f.faculty_no), f]));
     // Emails already used by someone: a generated one that collides gets a number.
     const users = await db.User.findAll({ attributes: ['email', 'faculty_id'], raw: true });
+    const planFor = await planAccounts(users.map((u) => u.email));
     const emailOwner = new Map();
     for (const f of existing) if (f.email) emailOwner.set(lower(f.email), f.faculty_id);
     for (const u of users) if (u.email && !emailOwner.has(lower(u.email))) emailOwner.set(lower(u.email), u.faculty_id || -1);
@@ -135,7 +144,7 @@ exports.uploadFaculty = async (req, res, next) => {
       if (!role) role = 'Instructor';
       const cells = {
         'Faculty ID': facultyNo, Name: name, Role: role, Email: email,
-        Department: deptName || (ownDept ? ownDept.name : ''), Status: statusRaw || 'Active',
+        Department: deptName || (ownDept ? ownDept.name : ''), Status: statusRaw || 'Active', Account: '',
       };
       const flags = {};
       for (const k of r.low || []) flags[COLUMNS.find((c) => c.key === k).label] = 'low';
@@ -211,7 +220,7 @@ exports.uploadFaculty = async (req, res, next) => {
       } else if (usedInFile.has(address)) {
         problems.push({ field: 'Email', message: `${address} is already on row ${usedInFile.get(address)}.` });
       } else if (emailOwner.has(address) && emailOwner.get(address) !== self && emailOwner.get(address) !== -1) {
-        warnings.push({ field: 'Email', message: `${address} already belongs to another faculty member: check it.` });
+        problems.push({ field: 'Email', message: `${address} already belongs to another faculty member.` });
       }
       cells.Email = address || '';
       if (problems.length) {
@@ -220,6 +229,15 @@ exports.uploadFaculty = async (req, res, next) => {
         return;
       }
       if (address) usedInFile.set(address, rowNum);
+      if (status === 'Active' && address) {
+        const target = match || legacy;
+        const plan = planFor(address, 'Instructor');
+        // Their department (the account's scope) changes, or the account belongs to no faculty record yet.
+        const scopeChanged = Boolean(plan.user && target && dept && target.department_id && Number(target.department_id) !== Number(dept.dept_id));
+        cells.Account = planFor(address, 'Instructor', { scopeChanged }).label;
+      } else if (status !== 'Active') {
+        cells.Account = 'No account (not Active)';
+      }
       if (warnings.length) preview.warning(rowNum, cells, warnings); else preview.ok(rowNum, cells);
       const finalEmail = address;
       records.push({
@@ -261,6 +279,10 @@ exports.uploadFaculty = async (req, res, next) => {
     let updated = 0;
     const saved = [];
     const leftTerm = [];
+    const accounts = { created: 0, kept: 0, changed: 0 };
+    const invitations = { scheduled: 0, held: 0, roleAdded: 0, failed: 0 };
+    const userIds = new Map();
+    // The rows and the Active faculty's Instructor accounts in one transaction (the Role column gives no access).
     await db.sequelize.transaction(async (transaction) => {
       for (const r of records) {
         if (r.target) {
@@ -274,6 +296,20 @@ exports.uploadFaculty = async (req, res, next) => {
           inserted += 1;
           saved.push(r);
         }
+        const f = r.target;
+        if (f.status !== 'Active' || !f.email) continue;
+        const result = await grantRole({
+          email: f.email, name: f.name, role: 'Instructor', actor: req.user, link: { faculty_id: f.faculty_id },
+          source: 'faculty', periodId: period.academic_period_id, sendAfter, importBatchId: batch ? batch.import_batch_id : null,
+          transaction, reactivate: true,
+        });
+        if (!result.user) continue;
+        userIds.set(f.faculty_id, result.user.user_id);
+        if (result.created) accounts.created += 1;
+        else if (result.roleAdded || result.reactivated) accounts.changed += 1;
+        else accounts.kept += 1;
+        if (result.mail && result.mail.status === 'scheduled') invitations.scheduled += 1;
+        if (!result.created && result.roleAdded) invitations.roleAdded += 1;
       }
     });
 
@@ -284,23 +320,12 @@ exports.uploadFaculty = async (req, res, next) => {
       }
     }
 
-    // Active faculty: an Instructor account (the Role column gives no access).
-    const invitations = { scheduled: 0, held: 0, roleAdded: 0, failed: 0 };
-    const userIds = new Map();
-    for (const r of saved) {
-      const f = r.target;
-      if (f.status !== 'Active' || !f.email) continue;
+    // Marked Inactive / Emeritus by the file: their Instructor role goes (CA-REQ-21).
+    for (const f of leftTerm) {
       try {
-        const result = await grantRole({
-          email: f.email, name: f.name, role: 'Instructor', actor: req.user, link: { faculty_id: f.faculty_id },
-          source: 'faculty', periodId: period.academic_period_id, sendAfter, importBatchId: batch ? batch.import_batch_id : null,
-        });
-        if (result.user) userIds.set(f.faculty_id, result.user.user_id);
-        if (result.mail && result.mail.status === 'scheduled') invitations.scheduled += 1;
-        if (!result.created && result.roleAdded) invitations.roleAdded += 1;
+        await syncArchive('faculty', f, 'Active', req.user);
       } catch (err) {
-        invitations.failed += 1;
-        console.warn('[faculty upload] could not make the account for', f.name, err.message);
+        console.warn('[faculty upload] could not take the role away from', f.name, err.message);
       }
     }
 
@@ -310,7 +335,7 @@ exports.uploadFaculty = async (req, res, next) => {
       .filter((f) => f.status === 'Active' && !seenIds.has(f.faculty_id) && (!scopeDept || Number(f.department_id) === scopeDept))
       .map((f) => ({ id: f.faculty_id, name: displayName(f.name), faculty_no: f.faculty_no, role: f.role, status: f.status }));
 
-    await completeImportBatch(batch, { inserted, updated });
+    await completeImportBatch(batch, { inserted, updated, accounts });
     // Anyone on a current-term course assignment who matches a new or changed faculty member is linked now.
     await linkAssignmentsSafely({ actor: req.user });
     const access = await accessByUserId([...userIds.values()]);
@@ -323,6 +348,7 @@ exports.uploadFaculty = async (req, res, next) => {
       headers,
       missing,
       invitations,
+      accounts,
       batch_id: batch ? batch.import_batch_id : null,
       rows: saved.map((r) => ({ id: r.target.faculty_id, faculty_no: r.target.faculty_no, access: access.get(userIds.get(r.target.faculty_id)) || accessFor(null) })),
     });

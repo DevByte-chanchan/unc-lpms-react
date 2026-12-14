@@ -29,8 +29,8 @@ export const ACCESS_STATES = {
   none:     { label: 'No account yet',          tone: { background: '#F3F4F6', color: '#374151' }, means: 'This person has no LPMS account. One is created, with a temporary password, when they are added with an email address.' },
   // Short, so the chip fits the Access column on one line; the full wording and date are in the hover text.
   sent:     { label: 'Password sent',           full: 'Temporary password sent', tone: { background: '#DBEAFE', color: '#1E40AF' }, means: 'Their account and a temporary password were emailed. They have not signed in yet. Point at the label for the date.' },
-  failed:   { label: 'Email not sent',          tone: { background: '#FEE2E2', color: '#991B1B' }, means: 'The account exists, but the email with the temporary password did not go out. Point at the label to see why, then send a new temporary password.' },
-  expired:  { label: 'Password expired',        tone: { background: '#FEF3C7', color: '#92400E' }, means: 'Seven days passed without them signing in, so the temporary password stopped working. Send a new one.' },
+  failed:   { label: 'Email not sent',          tone: { background: '#FEE2E2', color: '#991B1B' }, means: 'The account exists, but the email with the temporary password did not go out. Point at the label to see why, then use Resend account details.' },
+  expired:  { label: 'Password expired',        tone: { background: '#FEF3C7', color: '#92400E' }, means: 'Seven days passed without them signing in, so the temporary password stopped working. Use Resend account details.' },
   active:   { label: 'Account active',          tone: { background: '#DCFCE7', color: '#166534' }, means: 'They signed in and set their own password.' },
   disabled: { label: 'Disabled',                tone: { background: '#E5E7EB', color: '#4B5563' }, means: 'The account is switched off and cannot sign in.' },
 };
@@ -83,14 +83,15 @@ export const AccessLegend = () => <Legend states={ACCESS_STATES} order={LEGEND_O
 
 /**
  * The account row action for this access state, or null:
- *   none                    → { kind: 'create', label: 'Create account' }  (only where `canCreate`)
- *   sent / failed / expired → { kind: 'resend', label: 'Send new temporary password' }
+ *   none                    → { kind: 'create', label: 'Create account' }  (only where `canCreate`: the Departments,
+ *                             Faculty and Industry Consultants pages use "Create missing accounts" instead)
+ *   sent / failed / expired → { kind: 'resend', label: 'Resend account details' } (a new temporary password + email)
  *   active / disabled       → null (they have signed in, or are switched off)
  */
 export const accessAction = (access, { canCreate = true } = {}) => {
   if (!access) return null;
   if (access.status === 'none') return canCreate ? { kind: 'create', label: 'Create account' } : null;
-  if (['sent', 'expired', 'failed'].includes(access.status)) return { kind: 'resend', label: 'Send new temporary password' };
+  if (['sent', 'expired', 'failed'].includes(access.status)) return { kind: 'resend', label: 'Resend account details' };
   return null;
 };
 

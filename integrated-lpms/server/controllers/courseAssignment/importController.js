@@ -15,7 +15,7 @@
 
 const db = require('../../models');
 const { pastTermProblem } = require('../../services/termGuard');
-const { cancelScheduledForBatch } = require('../../services/accountService');
+const { cancelScheduledForBatch, importAccountSummary, requeueFailedEmails } = require('../../services/accountService');
 const { undoBatchDocuments } = require('../../services/curriculumDocuments');
 const {
   captureSnapshot, restoreSnapshot, isKnownEntity, isExpired, msRemaining,
@@ -158,6 +158,57 @@ exports.getLatestBatch = async (req, res, next) => {
     });
     if (!batch || isExpired(batch) || !canUndo(req.user, batch)) return res.json({ batch: null });
     return res.json({ batch: present(batch) });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+// The uploads that make accounts (CA-REQ-19/20).
+const ACCOUNT_ENTITIES = new Set(['departments', 'faculty', 'industry_consultants']);
+
+/** The batch, if this user may see its accounts (who uploaded it, or the VPAA: the same rule as Undo). */
+async function accountBatch(req, res) {
+  const batch = await ImportBatch.findByPk(req.params.id);
+  if (!batch || !ACCOUNT_ENTITIES.has(batch.entity)) { res.status(404).json({ error: 'That upload is no longer on record.' }); return null; }
+  if (!canUndo(req.user, batch)) { res.status(403).json({ error: 'Only the person who made this upload can see its accounts.' }); return null; }
+  return batch;
+}
+
+/**
+ * GET /api/imports/:id/accounts → the confirm summary:
+ * { saved, accounts: { created, kept, changed }, emails: { pending, sent, failed, cancelled }, failures, settled }.
+ * Emails go out after the undo window, one at a time, so the page asks again until settled.
+ */
+exports.getBatchAccounts = async (req, res, next) => {
+  try {
+    const batch = await accountBatch(req, res);
+    if (!batch) return undefined;
+    const summary = parseJson(batch.summary, {}) || {};
+    const live = await importAccountSummary(batch.import_batch_id);
+    const planned = summary.accounts || {};
+    return res.json({
+      batch_id: batch.import_batch_id,
+      entity: batch.entity,
+      status: batch.status,
+      saved: (summary.inserted || 0) + (summary.updated || 0),
+      accounts: { created: live.created, kept: planned.kept || 0, changed: Math.max(live.roleChanged, planned.changed || 0) },
+      emails: live.emails,
+      failures: live.failures,
+      settled: live.settled,
+    });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+/** POST /api/imports/:id/retry-emails → { queued } (the worker sends them within seconds). */
+exports.retryBatchEmails = async (req, res, next) => {
+  try {
+    const batch = await accountBatch(req, res);
+    if (!batch) return undefined;
+    if (batch.status === 'undone') return res.status(409).json({ error: 'This upload was undone.' });
+    const result = await requeueFailedEmails({ importBatchId: batch.import_batch_id, actor: req.user });
+    return res.json(result);
   } catch (err) {
     return next(err);
   }

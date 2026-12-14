@@ -11,6 +11,8 @@ const {
   handleAccountError,
   mailNotice,
 } = require('../../services/accountService');
+const { syncArchive } = require('../../services/recordAccounts');
+const { runBulkInvite, askedIds, MAX_IDS } = require('../../services/bulkAccounts');
 
 /** The Dean's account: the linked stakeholder, else the account with the Dean email. */
 async function deanUserFor(dept) {
@@ -132,6 +134,7 @@ exports.updateDepartment = async (req, res, next) => {
       && updates.dean_email !== (dept.dean_email ? normalizeEmail(dept.dean_email) : null);
     if (deanChanged) updates.stakeholder_id = null;
 
+    const beforeStatus = dept.status;
     await dept.update(updates);
 
     let message = null;
@@ -139,6 +142,9 @@ exports.updateDepartment = async (req, res, next) => {
       const account = await provisionDean(dept, { name: dept.dean, email: dept.dean_email, actor: req.user });
       message = mailNotice(account, dept.dean);
     }
+    // Archived or restored in Edit: the Dean's role and account follow (CA-REQ-21).
+    const archiveNote = await syncArchive('department', dept, beforeStatus, req.user);
+    message = [message, archiveNote].filter(Boolean).join(' ') || null;
     const body = dept.toJSON();
     if (message) body.message = message;
     return res.json(body);
@@ -152,8 +158,11 @@ exports.unlistDepartment = async (req, res, next) => {
     const dept = await db.Department.findByPk(Number(req.params.id));
     if (!dept) return res.status(404).json({ error: 'Department not found.' });
     const nextStatus = dept.status === 'Active' ? 'Inactive' : 'Active';
+    const before = dept.status;
     await dept.update({ status: req.body?.status || nextStatus });
-    return res.json(dept);
+    // Archived: the Dean role goes (the account is disabled when no role is left); restored: it comes back.
+    const message = await syncArchive('department', dept, before, req.user);
+    return res.json(message ? { ...dept.toJSON(), message } : dept);
   } catch (err) {
     return next(err);
   }
@@ -182,120 +191,20 @@ exports.inviteDean = async (req, res, next) => {
   }
 };
 
-// ── Create all accounts (VPAA, Departments page) ───────────────────────────────────────────────────────────────
-// The same work as "Create account" on each row (provisionDean: Dean user, temporary password, account email), for
-// every department that can have one. Eligibility is checked again here, whatever the page showed:
-//   Active, a Dean name and a valid Dean email, and no account with that email yet ("No account yet").
-// With retry: true, a department whose account was made but whose email did not go out gets a new temporary
-// password instead (the "Retry failed" of the summary). One department at a time, one email at a time; a failure is
-// recorded for that department and the rest go on. Never a second account: the account is looked up by email right
-// before it is made, and a department already being worked on (a double click, a second tab) is skipped.
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const inviteInFlight = new Set(); // dept_id being worked on now, across requests
-
-/** Why this department is not eligible, or null. `user` is the account with the Dean email (or null). */
-function skipReason(dept, user, access, { retry }) {
-  if (dept.status !== 'Active') return 'Inactive';
-  if (!String(dept.dean || '').trim()) return 'No dean';
-  const email = normalizeEmail(dept.dean_email);
-  if (!email || !EMAIL_RE.test(email)) return 'No email';
-  if (!user) return null;
-  if (retry && access && access.status === 'failed') return null;
-  return access && access.status === 'active' ? 'Account active' : (access && access.label) || 'Already has an account';
-}
-
-const MAIL_OK = new Set(['sent', 'captured', 'scheduled']);
-
-/** One department → { dept_id, code, name, dean, email, status: created|skipped|failed, reason, access, message }. */
-async function inviteOne(deptId, { actor, retry }) {
-  const dept = await db.Department.findByPk(deptId);
-  if (!dept) return { dept_id: deptId, status: 'skipped', reason: 'Not found' };
-  const base = { dept_id: dept.dept_id, code: dept.code, name: dept.name, dean: dept.dean, email: dept.dean_email };
-  if (inviteInFlight.has(dept.dept_id)) return { ...base, status: 'skipped', reason: 'Already being created' };
-  inviteInFlight.add(dept.dept_id);
-  try {
-    const user = await deanUserFor(dept);
-    const access = user ? (await accessByUserId([user.user_id])).get(user.user_id) : accessFor(null);
-    const reason = skipReason(dept, user, access, { retry });
-    if (reason) return { ...base, status: 'skipped', reason, access };
-
-    const result = user
-      ? { ...(await sendNewTempPassword({ userId: user.user_id, actor, source: 'department', periodId: dept.academic_period_id })), resent: true }
-      : await provisionDean(dept, { actor });
-    const after = (await accessByUserId([result.user.user_id])).get(result.user.user_id);
-    const message = mailNotice(result, dept.dean);
-    if (!result.mail || !MAIL_OK.has(result.mail.status)) {
-      return { ...base, status: 'failed', reason: (result.mail && result.mail.reason) || 'The email was not sent.', access: after, message };
-    }
-    return { ...base, status: 'created', access: after, message };
-  } catch (err) {
-    // The reason the person sees: our own account errors say what to do; anything else stays generic (no internals).
-    const known = err && err.status && err.message;
-    return { ...base, status: 'failed', reason: known ? err.message : 'The account could not be created. Try again.' };
-  } finally {
-    inviteInFlight.delete(dept.dept_id);
-  }
-}
+// ── Create missing accounts (VPAA, Departments page) ───────────────────────────────────────────────────────────
+// The same work as one row's account, for every department whose Dean has none yet: services/bulkAccounts.js
+// (eligibility checked again, one at a time, never a second account, retry: true for failed emails).
 
 /**
  * POST /api/departments/invite-deans  { ids?: number[], retry?: boolean }   (VPAA)
- * ids: the departments to try (the page sends the ones it showed as eligible); none → every department.
- * ?stream=1 → application/x-ndjson, one line per department as it finishes ({ type: 'result', ... }), first
- *            { type: 'start', total } and last { type: 'done', summary }; otherwise one JSON { results, summary }.
+ * ids: the departments to try (the page sends the ones it showed); none → every department.
  */
 exports.inviteAllDeans = async (req, res, next) => {
   try {
-    const asked = Array.isArray(req.body?.ids) ? [...new Set(req.body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : null;
-    if (asked && asked.length > 200) return res.status(400).json({ error: 'Send at most 200 departments at a time.' });
+    const asked = askedIds(req);
+    if (asked && asked.length > MAX_IDS) return res.status(400).json({ error: `Send at most ${MAX_IDS} departments at a time.` });
     const ids = asked || (await db.Department.findAll({ attributes: ['dept_id'], order: [['dept_id', 'ASC']] })).map((d) => d.dept_id);
-    const retry = req.body?.retry === true;
-    const stream = req.query?.stream === '1';
-
-    if (stream) {
-      res.status(200);
-      res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
-      res.write(JSON.stringify({ type: 'start', total: ids.length }) + '\n');
-    }
-    const results = [];
-    for (const id of ids) {
-      if (stream && res.destroyed) break; // the page went away: stop before the next email
-      const r = await inviteOne(id, { actor: req.user, retry });
-      results.push(r);
-      if (stream) res.write(JSON.stringify({ type: 'result', ...r }) + '\n');
-    }
-    const summary = {
-      total: results.length,
-      created: results.filter((r) => r.status === 'created').length,
-      skipped: results.filter((r) => r.status === 'skipped').length,
-      failed: results.filter((r) => r.status === 'failed').length,
-    };
-
-    // One audit entry for the whole run (the request itself is also logged by auditMiddleware).
-    if (db.AuditLog) {
-      const actor = req.user || {};
-      await db.AuditLog.create({
-        actor_user_id: actor.id || null,
-        actor_name: actor.name || null,
-        actor_role: actor.activeRole || actor.role || null,
-        action: retry ? 'departments.invite_deans.retry' : 'departments.invite_deans',
-        entity_type: 'departments',
-        entity_id: null,
-        outcome: summary.failed ? 'partial' : 'success',
-        details: JSON.stringify({
-          ...summary,
-          created_ids: results.filter((r) => r.status === 'created').map((r) => r.dept_id),
-          failed_ids: results.filter((r) => r.status === 'failed').map((r) => r.dept_id),
-        }).slice(0, 4000),
-        ip_address: String(req.ip || req.socket?.remoteAddress || '').slice(0, 64),
-      }).catch(() => {});
-    }
-
-    if (stream) {
-      res.write(JSON.stringify({ type: 'done', summary }) + '\n');
-      return res.end();
-    }
-    return res.json({ results, summary });
+    return await runBulkInvite(req, res, { kind: 'department', ids, load: (id) => db.Department.findByPk(id), action: 'departments.invite_deans' });
   } catch (err) {
     if (res.headersSent) { res.end(); return undefined; }
     return next(err);

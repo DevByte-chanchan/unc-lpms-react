@@ -19,7 +19,7 @@ import ViewArchivedButton from "../components/ViewArchivedButton.jsx";
 import UndoUploadButton from "../components/UndoUploadButton.jsx";
 import UploadPreviewFlow from "../components/UploadPreviewFlow.jsx";
 import DialogShell from "../components/DialogShell.jsx";
-import { Upload, Plus, Search, ArrowUp, ArrowDown, X, Send } from "react-feather";
+import { Upload, Plus, Search, ArrowUp, ArrowDown, X } from "react-feather";
 import syllabusStyles from '../styles/SyllabusSections.module.sass';
 import { DepartmentsAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
@@ -28,7 +28,8 @@ import { emailFromName } from '../../../shared/emailFromName.js';
 import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 import useBusyIds from '../../../shared/useBusyIds.js';
-import CreateAllAccountsDialog, { deanAccountSkipReason } from '../components/CreateAllAccountsDialog.jsx';
+import CreateMissingAccountsDialog, { missingAccountRows } from '../components/CreateMissingAccountsDialog.jsx';
+import { ImportAccountsSummary, MissingAccountsBanner } from '../components/AccountsBanners.jsx';
 
 
 const DEPT_FIELDS = [
@@ -65,8 +66,10 @@ const HRStaff = () => {
   const [notice, setNotice]                   = React.useState(null);
   // Per row: only the account being created / emailed shows "Sending…"; the other rows stay usable.
   const invites = useBusyIds();
-  // Create all accounts: the departments whose Dean can get one now (Active, a Dean with a valid email, no account).
+  // Create missing accounts: departments from older lists whose Dean still has none (Active, a Dean, a UNC email).
   const [showCreateAll, setShowCreateAll] = React.useState(false);
+  // The last upload's accounts and emails (the confirm summary), until dismissed or undone.
+  const [lastImport, setLastImport] = React.useState(null);
   React.useEffect(() => {
     if (!notice) return undefined;
     const id = setTimeout(() => setNotice(null), 10000);
@@ -108,6 +111,7 @@ const HRStaff = () => {
     if (result && Array.isArray(result.missing) && result.missing.length > 0) {
       setRecon({ missing: result.missing });
     }
+    if (result && result.batch_id) setLastImport({ batchId: result.batch_id });
     clearPicker();
     await refresh();
     setUploadCount((n) => n + 1);
@@ -115,6 +119,7 @@ const HRStaff = () => {
 
   // Undone — put the user back where they can pick the RIGHT file.
   const onUploadUndone = async () => {
+    setLastImport(null);
     await refresh();
     setUploadCount((n) => n + 1);
     setRecon(null);
@@ -194,7 +199,7 @@ const HRStaff = () => {
 
   // Every department of this term the table lists (not the archived ones), whatever the search box filters.
   const termRows = React.useMemo(() => partitionByArchive(departments, 'department').main, [departments]);
-  const createAllCount = React.useMemo(() => termRows.filter((d) => !deanAccountSkipReason(d)).length, [termRows]);
+  const createAllCount = React.useMemo(() => missingAccountRows('department', termRows).length, [termRows]);
   // As each account is done, its row's Access changes at once; the full list is refetched when the dialog closes
   // (the rows stay on screen meanwhile: no empty state).
   const setRowAccess = React.useCallback((deptId, access) => {
@@ -208,13 +213,6 @@ const HRStaff = () => {
             <HeaderActions>
               {showTable && isCurrentTermActive && <HeaderButton variant="primary" onClick={() => setShowAddModal(true)} icon={<Plus />} title="Add a department" aria-label="Add a department">Add</HeaderButton>}
               <HeaderButton variant={showTable && isCurrentTermActive ? 'secondary' : 'primary'} onClick={() => { if (departments.length > 0) { setConfirmUpload(true); } else { setShowUploadModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload />} title="Bulk upload the department list" aria-label="Bulk upload the department list">Bulk Upload</HeaderButton>
-              {showTable && isCurrentTermActive && (
-                <HeaderButton variant="secondary" onClick={() => setShowCreateAll(true)} disabled={createAllCount === 0} icon={<Send />}
-                  title={createAllCount === 0 ? 'Every dean already has an account' : 'Create an account for every dean who has none yet, and email each a temporary password'}
-                  aria-label={createAllCount === 0 ? 'Create all accounts: every dean already has an account' : `Create all accounts (${createAllCount})`}>
-                  {'Create all accounts (' + createAllCount + ')'}
-                </HeaderButton>
-              )}
               <UndoUploadButton entity="departments" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} />
             </HeaderActions>
           </div>
@@ -230,6 +228,13 @@ const HRStaff = () => {
               <span>{notice.text}</span>
               <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', display: 'inline-flex' }}><X size={14} /></button>
             </div>
+          )}
+
+          {lastImport && (
+            <ImportAccountsSummary batchId={lastImport.batchId} noun="departments" onChange={refresh} onDismiss={() => setLastImport(null)} />
+          )}
+          {showTable && isCurrentTermActive && (
+            <MissingAccountsBanner count={createAllCount} person="dean" people="deans" onCreate={() => setShowCreateAll(true)} />
           )}
 
           {/* Top toolbar — Current Term (left), View Archived (far right). */}
@@ -278,9 +283,10 @@ const HRStaff = () => {
             </div>
           )}
 
-          <CreateAllAccountsDialog
+          <CreateMissingAccountsDialog
             open={showCreateAll}
-            departments={termRows}
+            kind="department"
+            rows={termRows}
             onRowAccess={setRowAccess}
             onClose={() => { setShowCreateAll(false); refresh(); }}
           />

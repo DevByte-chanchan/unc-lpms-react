@@ -168,6 +168,8 @@ router.post('/faculty', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.cr
 router.post('/faculty/upload', requireAuth, requireRole('VPAA', 'Dean'), uploadSheetPdfOrImage, facultyUpload.uploadFaculty);
 router.put('/faculty/:id', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.updateFaculty);
 router.post('/faculty/:id/inactivate', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.inactivateFaculty);
+// Create missing accounts: every listed Active faculty member without one (services/bulkAccounts.js).
+router.post('/faculty/invite-missing', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.inviteMissingFaculty);
 router.post('/faculty/:id/invite', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.inviteFaculty);
 router.post('/faculty/:id/send-temp-password', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.sendTempPassword);
 router.delete('/faculty/:id', requireAuth, requireRole('VPAA', 'Dean'), facultyCtrl.deleteFaculty);
@@ -224,6 +226,7 @@ router.post('/industry-consultants', requireAuth, requireRole('VPAA', 'Dean', 'P
 router.post('/industry-consultants/upload', requireAuth, requireRole('Program Head'), uploadSheet, consultantUpload.uploadConsultants);
 router.post('/industry-consultants/:id/assign-course', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.assignCourse);
 router.put('/industry-consultants/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.updateConsultant);
+router.post('/industry-consultants/invite-missing', requireAuth, requireRole('Program Head'), consultantCtrl.inviteMissingConsultants);
 router.post('/industry-consultants/:id/send-temp-password', requireAuth, requireRole('Program Head'), consultantCtrl.sendTempPassword);
 router.delete('/industry-consultants/:id', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), consultantCtrl.deleteConsultant);
 
@@ -244,6 +247,9 @@ router.get('/imports', requireAuth, supportingCtrl.listImports);
 // Undo for the uploads: the batch you can still undo (30 s), and undoing it.
 router.get('/imports/latest', requireAuth, importCtrl.getLatestBatch);
 router.post('/imports/:id/undo', requireAuth, importCtrl.undoBatch);
+// An upload's accounts: the confirm summary and "Retry failed emails" (who uploaded it, or the VPAA).
+router.get('/imports/:id/accounts', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), importCtrl.getBatchAccounts);
+router.post('/imports/:id/retry-emails', requireAuth, requireRole('VPAA', 'Dean', 'Program Head'), importCtrl.retryBatchEmails);
 router.get('/curriculum-documents', requireAuth, curriculumDocsCtrl.listDocuments);
 router.get('/curriculum-documents/:id/file', requireAuth, curriculumDocsCtrl.sendFile);
 // The school calendar (VPAA): read a picture or PDF to fill the term form; the latest kept one; its file.

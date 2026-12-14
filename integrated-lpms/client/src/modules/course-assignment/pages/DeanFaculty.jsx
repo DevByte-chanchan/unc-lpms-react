@@ -12,7 +12,7 @@ import ViewArchivedButton from "../components/ViewArchivedButton.jsx";
 import UndoUploadButton from "../components/UndoUploadButton.jsx";
 import UploadPreviewFlow from "../components/UploadPreviewFlow.jsx";
 import DialogShell from "../components/DialogShell.jsx";
-import { Search, Upload, Plus, Clipboard, ChevronDown, Check, Users, Send, X } from "react-feather";
+import { Search, Upload, Plus, Clipboard, ChevronDown, Check, Users, X } from "react-feather";
 import syllabusStyles from '../styles/SyllabusSections.module.sass';
 import { FacultyAPI } from '../services/api.js';
 import { usePeriod } from '../services/period.jsx';
@@ -21,6 +21,8 @@ import { titleClass, subtitleClass } from '../../../shared/PageTitle.jsx';
 import HeaderButton, { HeaderActions } from '../../../shared/HeaderButton.jsx';
 import { emailFromName } from '../../../shared/emailFromName.js';
 import useBusyIds from '../../../shared/useBusyIds.js';
+import CreateMissingAccountsDialog, { missingAccountRows } from '../components/CreateMissingAccountsDialog.jsx';
+import { ImportAccountsSummary, MissingAccountsBanner } from '../components/AccountsBanners.jsx';
 
 
 // The upload's own line under the success toast: how many accounts are
@@ -59,11 +61,12 @@ const DeanFaculty = () => {
   const refresh = facultyList.refresh;
   // Bumped on every successful upload so the Undo button re-reads its batch.
   const [uploadCount, setUploadCount]         = React.useState(0);
-  // Create account / Send new temporary password: the row being sent, the confirm for "Create accounts for all", and
-  // the result line ("Account created. Temporary password emailed to …" / "The email was not sent: …").
-  // Per row: only the account being created / emailed shows "Sending…"; the other rows stay usable.
+  // Resend account details: the row being sent and the result line ("New temporary password emailed to …").
+  // Per row: only the account being emailed shows "Sending…"; the other rows stay usable.
   const invites = useBusyIds();
-  const [confirmInviteAll, setConfirmInviteAll] = React.useState(false);
+  // Create missing accounts (faculty from older lists without one) and the last upload's account summary.
+  const [showCreateMissing, setShowCreateMissing] = React.useState(false);
+  const [lastImport, setLastImport] = React.useState(null);
   const [notice, setNotice]                   = React.useState(null);   // { text, tone: 'ok' | 'warn' | 'error' }
   const fileInputRef = React.useRef(null);
 
@@ -110,6 +113,7 @@ const DeanFaculty = () => {
     if (result && Array.isArray(result.missing) && result.missing.length > 0) {
       setRecon({ missing: result.missing });
     }
+    if (result && result.batch_id) setLastImport({ batchId: result.batch_id });
     clearPicker();
     await refresh();
     setUploadCount((n) => n + 1);
@@ -117,6 +121,7 @@ const DeanFaculty = () => {
 
   // Undone — put the user back where they can pick the RIGHT file.
   const onUploadUndone = async () => {
+    setLastImport(null);
     await refresh();
     setUploadCount((n) => n + 1);
     setRecon(null);
@@ -170,21 +175,13 @@ const DeanFaculty = () => {
     }
   });
 
-  const notInvited = React.useMemo(() => faculty.filter((f) => f.email && f.access && f.access.status === 'none'), [faculty]);
-
-  const onInviteAll = async () => {
-    setConfirmInviteAll(false);
-    try {
-      const r = await FacultyAPI.inviteAll(periodId);
-      const parts = [r.sent + (r.sent === 1 ? ' account created' : ' accounts created')];
-      if (r.skipped) parts.push(r.skipped + ' not sent');
-      if (r.failed) parts.push(r.failed + ' failed');
-      setNotice({ text: parts.join(', ') + '.', tone: r.failed ? 'error' : (r.skipped ? 'warn' : 'ok') });
-      await refresh();
-    } catch (err) {
-      setNotice({ text: err.message || 'Could not send the invitations.', tone: 'error' });
-    }
-  };
+  // This term's listed faculty (not the archived ones), and those of them still without an account.
+  const termFaculty = React.useMemo(() => partitionByArchive(faculty, 'faculty').main, [faculty]);
+  const missingCount = React.useMemo(() => missingAccountRows('faculty', termFaculty).length, [termFaculty]);
+  // As each account is done its row's Access changes at once; the list is refetched when the dialog closes.
+  const setRowAccess = React.useCallback((id, access) => {
+    setFaculty((rows) => rows.map((f) => (Number(f.id) === Number(id) ? { ...f, access } : f)));
+  }, [setFaculty]);
 
 
   // Edit-status handler: "Set Active" from View Archived, or archiving a row.
@@ -227,9 +224,6 @@ const DeanFaculty = () => {
         <HeaderActions>
           {showTable && isCurrentTermActive && <HeaderButton variant="primary" onClick={() => setShowAddModal(true)} icon={<Plus />} title="Add a faculty member" aria-label="Add a faculty member">Add</HeaderButton>}
           <HeaderButton variant={showTable && isCurrentTermActive ? 'secondary' : 'primary'} onClick={() => { if (faculty.length > 0) { setConfirmUpload(true); } else { setShowModal(true); } }} disabled={!periodId || !isCurrentTermActive} icon={<Upload />} title="Bulk upload the faculty list" aria-label="Bulk upload the faculty list">Bulk Upload</HeaderButton>
-          {showTable && isCurrentTermActive && notInvited.length > 0 && (
-            <HeaderButton onClick={() => setConfirmInviteAll(true)} icon={<Send />}>{'Create accounts for all (' + notInvited.length + ')'}</HeaderButton>
-          )}
           <UndoUploadButton entity="faculty" periodId={periodId} disabled={!periodId || !isCurrentTermActive} refreshKey={uploadCount} onUndone={refresh} />
         </HeaderActions>
       </div>
@@ -245,6 +239,13 @@ const DeanFaculty = () => {
           <span>{notice.text}</span>
           <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', display: 'inline-flex' }}><X size={14} /></button>
         </div>
+      )}
+
+      {lastImport && (
+        <ImportAccountsSummary batchId={lastImport.batchId} noun="faculty members" onChange={refresh} onDismiss={() => setLastImport(null)} />
+      )}
+      {showTable && isCurrentTermActive && (
+        <MissingAccountsBanner count={missingCount} person="faculty member" people="faculty members" onCreate={() => setShowCreateMissing(true)} />
       )}
 
       {/* Top toolbar — Current Term (left), View Archived (far right). */}
@@ -423,13 +424,12 @@ const DeanFaculty = () => {
         onCancel={() => setConfirmUpload(false)}
       />
 
-      <ConfirmModal
-        open={confirmInviteAll}
-        title="Create accounts for everyone without one?"
-        message={'This creates an account for ' + notInvited.length + (notInvited.length === 1 ? ' person' : ' people') + ' whose Access says "No account yet" and emails each one a temporary password. People who already have an account are not affected.'}
-        confirmLabel={'Create ' + notInvited.length + (notInvited.length === 1 ? ' account' : ' accounts')}
-        onConfirm={onInviteAll}
-        onCancel={() => setConfirmInviteAll(false)}
+      <CreateMissingAccountsDialog
+        open={showCreateMissing}
+        kind="faculty"
+        rows={termFaculty}
+        onRowAccess={setRowAccess}
+        onClose={() => { setShowCreateMissing(false); refresh(); }}
       />
 
       {/* Preview & Confirm, then the 30-second undo toast. Mounted here so the
