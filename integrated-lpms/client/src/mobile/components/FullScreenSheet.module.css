@@ -1,0 +1,158 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--m-backdrop, rgba(15, 23, 42, 0.46));
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  animation: mLpmsFadeIn 0.18s ease-out both;
+}
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--m-surface, #ffffff);
+  overflow: hidden;
+  animation: mLpmsSheetUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  outline: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(10px + var(--m-safe-top, 0px)) var(--m-pad-x, 16px) 12px;
+  border-bottom: 1px solid var(--m-border, #e5e7eb);
+  background: var(--m-surface, #ffffff);
+  flex-shrink: 0;
+  min-height: 56px;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.headerText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--m-font-display, 'Montserrat', 'Poppins', sans-serif);
+  font-size: var(--m-fs-h3, 18px);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--m-ink, #111827);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--m-fs-meta, 13px);
+  color: var(--m-ink-muted, #5b6678);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.closeBtn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin-right: -6px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--m-ink-soft, #374151);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.closeBtn:hover:not(:disabled),
+.closeBtn:active:not(:disabled) {
+  background: var(--m-sunken, #f3f4f6);
+  color: var(--m-ink, #111827);
+}
+
+.closeBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background: var(--m-canvas, #f8fafc);
+  padding: 16px var(--m-pad-x, 16px) calc(24px + var(--m-safe-bottom, 0px));
+}
+
+.bodyWhite {
+  background: var(--m-surface, #ffffff);
+}
+
+.bodyNoPad {
+  padding: 0;
+}
+
+.footer {
+  flex-shrink: 0;
+  padding: 12px var(--m-pad-x, 16px) calc(14px + var(--m-safe-bottom, 0px));
+  border-top: 1px solid var(--m-border, #e5e7eb);
+  background: var(--m-surface, #ffffff);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Optional centered tablet modal presentation when tabletMode="modal" */
+@media (min-width: 768px) {
+  .sheetTabletModal {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: min(700px, calc(100vw - 48px));
+    max-height: min(88dvh, 840px);
+    border-radius: 20px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+    transform: translate(-50%, -50%);
+    animation: mLpmsModalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .sheetTabletModal .header {
+    padding: 16px 24px 14px;
+  }
+
+  .sheetTabletModal .body {
+    padding: 20px 24px 24px;
+  }
+
+  .sheetTabletModal .footer {
+    padding: 14px 24px 18px;
+  }
+}

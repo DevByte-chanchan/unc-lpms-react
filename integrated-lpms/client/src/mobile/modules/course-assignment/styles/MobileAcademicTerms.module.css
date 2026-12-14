@@ -1,0 +1,517 @@
+/* =============================================================================
+   UNC-LPMS Mobile & Tablet — VPAA Academic Terms Dashboard Styles
+   ========================================================================== */
+
+.heroCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  box-shadow: var(--m-shadow-xs);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  flex-shrink: 0;
+}
+
+.heroTop {
+  padding: 13px 16px;
+  background: var(--m-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--m-border);
+}
+
+.heroEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--m-ink-soft);
+}
+
+.activePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--m-crimson-soft);
+  border: 1px solid var(--m-crimson-line);
+  color: var(--m-crimson);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.activeDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--m-crimson);
+}
+
+.heroBody {
+  padding: 18px 16px 16px;
+  background-color: var(--m-surface);
+  background-image: radial-gradient(rgba(148, 163, 184, 0.25) 1.2px, transparent 1.2px);
+  background-size: 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.heroCenter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.heroYear {
+  font-family: var(--m-font-display);
+  font-size: clamp(32px, 9vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--m-ink);
+  line-height: 1.05;
+}
+
+.heroSemPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--m-crimson-soft);
+  border: 1px solid var(--m-crimson-line);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--m-crimson);
+}
+
+.progressBox {
+  background: var(--m-canvas);
+  border: 1px solid var(--m-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.progressHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.progressWeek {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--m-ink);
+}
+
+.daysLeftPill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid var(--m-border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--m-ink-soft);
+}
+
+.progressTrack {
+  height: 7px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--m-ink);
+  transition: width 0.3s ease;
+}
+
+.durationText {
+  font-size: 13.5px;
+  color: var(--m-ink-muted);
+  line-height: 1.4;
+}
+
+/* Vertical Timeline */
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timelineRow {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.timelineLine {
+  position: absolute;
+  left: 7px;
+  top: 22px;
+  bottom: -10px;
+  width: 2px;
+  background: #E2E8F0;
+}
+
+.timelineDotCol {
+  width: 16px;
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.dotUpcoming {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #64748B;
+}
+
+.dotMuted {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #CBD5E1;
+}
+
+.dotNext {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--m-crimson);
+  box-shadow: 0 0 0 4px rgba(200, 30, 30, 0.16);
+}
+
+.timelineMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timelineNextCard {
+  flex: 1;
+  min-width: 0;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-radius: 10px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timelineLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.timelineLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--m-ink);
+}
+
+.timelineLabelMuted {
+  color: var(--m-ink-muted);
+  font-weight: 500;
+}
+
+.timelineDate {
+  font-size: 13.5px;
+  color: var(--m-ink-soft);
+}
+
+.timelineNextPill {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--m-crimson);
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.heroActions {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--m-hairline);
+  background: #FAFAFB;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.heroBtnRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 4 KPI Tiles: 2x2 phone, 4-col tablet */
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  height: auto;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+  .kpiGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+.kpiCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  padding: 14px;
+  box-shadow: var(--m-shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kpiLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--m-ink-muted);
+  line-height: 1.3;
+}
+
+.kpiValue {
+  font-family: var(--m-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--m-ink);
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+.kpiSub {
+  font-size: 12.5px;
+  color: var(--m-ink-faint);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Department Charts Grid: 1-col phone, 2-col tablet landscape */
+.chartsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+@media (min-width: 900px) {
+  .chartsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.chartCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  padding: 16px;
+  box-shadow: var(--m-shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  height: auto;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.chartHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chartTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--m-ink);
+  line-height: 1.3;
+}
+
+.chartSub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--m-ink-muted);
+}
+
+.chartTotal {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--m-sunken);
+  font-size: 13px;
+  color: var(--m-ink-soft);
+  white-space: nowrap;
+}
+
+.barList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.barRow {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.barMeta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.barDept {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--m-ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barStats {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--m-ink-soft);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.barTrack {
+  height: 10px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+/* Past & Upcoming Terms Card */
+.pastCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  padding: 16px;
+  box-shadow: var(--m-shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: auto;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.pastList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pastRowBtn {
+  width: 100%;
+  min-height: 58px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.pastRowBtn:active {
+  background: var(--m-canvas);
+}
+
+.pastYear {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--m-ink);
+  line-height: 1.2;
+}
+
+.pastSem {
+  font-size: 13px;
+  color: var(--m-ink-muted);
+  margin-top: 2px;
+}
+
+.dateGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+@media (min-width: 560px) {
+  .dateGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fromCalTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  border: 1px solid #E2E8F0;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}

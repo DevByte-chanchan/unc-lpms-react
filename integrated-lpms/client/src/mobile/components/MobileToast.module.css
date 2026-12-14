@@ -1,0 +1,71 @@
+.stack {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(74px + var(--m-safe-bottom, 0px));
+  width: min(440px, calc(100vw - 24px));
+  z-index: 3650;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 14px 14px;
+  border-radius: 14px;
+  background: var(--m-charcoal, #14171f);
+  color: #ffffff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  animation: mLpmsSheetUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.toastSuccess {
+  background: #064e3b;
+}
+
+.toastWarning {
+  background: #7c2d12;
+}
+
+.toastInfo {
+  background: #1e3a8a;
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+}
+
+.closeBtn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.closeBtn:active {
+  background: rgba(255, 255, 255, 0.22);
+}

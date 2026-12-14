@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './shared/AuthContext.jsx';
 import { getDefaultRouteForRole } from './shared/navConfig.js';
@@ -9,6 +9,51 @@ import ChangePassword from './shared/auth/ChangePassword.jsx';
 import { ResetPassword, SetPassword } from './shared/auth/PasswordLinkPage.jsx';
 import ProfilePage from './shared/ProfilePage.jsx';
 import DevResetShortcut from './shared/DevResetShortcut.jsx';
+import ResponsiveView from './mobile/components/ResponsiveView.jsx';
+import { MAuthPageSkeleton } from './mobile/components/MobileSkeleton.jsx';
+
+// Dedicated Mobile & Tablet Views (Code-Split via React.lazy — Zero Desktop Impact)
+const MobileBootScreen = lazy(() => import('./mobile/modules/auth/MobileBootScreen.jsx'));
+const MobileLogin = lazy(() => import('./mobile/modules/auth/MobileLogin.jsx'));
+const MobileForgotPassword = lazy(() => import('./mobile/modules/auth/MobileForgotPassword.jsx'));
+const MobileChangePassword = lazy(() => import('./mobile/modules/auth/MobileChangePassword.jsx'));
+const MobileResetPassword = lazy(() =>
+  import('./mobile/modules/auth/MobilePasswordLinkPage.jsx').then((m) => ({
+    default: m.MobileResetPassword,
+  }))
+);
+const MobileSetPassword = lazy(() =>
+  import('./mobile/modules/auth/MobilePasswordLinkPage.jsx').then((m) => ({
+    default: m.MobileSetPassword,
+  }))
+);
+const MobileProfilePage = lazy(() => import('./mobile/modules/profile/MobileProfilePage.jsx'));
+const MobileAcademicTermsPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileAcademicTermsPage.jsx'));
+const MobileDepartmentsPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileDepartmentsPage.jsx'));
+const MobileUniversityVmgoPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileUniversityVmgoPage.jsx'));
+const MobileUserAccountsPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileUserAccountsPage.jsx'));
+const MobileDeanFacultyPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileDeanFacultyPage.jsx'));
+const MobileDeanProgramsPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileDeanProgramsPage.jsx'));
+const MobileDepartmentVmgoPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileDepartmentVmgoPage.jsx'));
+const MobileCourseOfferingsPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileCourseOfferingsPage.jsx'));
+const MobileCourseAssignmentsPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileCourseAssignmentsPage.jsx'));
+const MobileIndustryConsultantsPage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileIndustryConsultantsPage.jsx'));
+const MobileFacultyCompliancePage = lazy(() => import('./mobile/modules/course-assignment/pages/MobileFacultyCompliancePage.jsx'));
+const MobileInstructorDashboardPage = lazy(() => import('./mobile/modules/composition/pages/MobileInstructorDashboardPage.jsx'));
+const MobileAssignedCoursesPage = lazy(() => import('./mobile/modules/composition/pages/MobileAssignedCoursesPage.jsx'));
+const MobileSyllabusPage = lazy(() => import('./mobile/modules/composition/pages/MobileSyllabusPage.jsx'));
+const MobileWeeklyPlannerPage = lazy(() => import('./mobile/modules/composition/pages/MobileWeeklyPlannerPage.jsx'));
+const MobileSubmissionsQueuePage = lazy(() => import('./mobile/modules/submissions/pages/MobileSubmissionsQueuePage.jsx'));
+const MobileLearningPlanReviewPage = lazy(() => import('./mobile/modules/submissions/pages/MobileLearningPlanReviewPage.jsx'));
+const MobileProgramDocumentsPage = lazy(() => import('./mobile/modules/submissions/pages/MobileProgramDocumentsPage.jsx'));
+const MobileReferenceLibraryPage = lazy(() => import('./mobile/modules/library/pages/MobileReferenceLibraryPage.jsx'));
+const MobileAddReferencePage = lazy(() => import('./mobile/modules/library/pages/MobileAddReferencePage.jsx'));
+const MobileViewReferencePage = lazy(() => import('./mobile/modules/library/pages/MobileViewReferencePage.jsx'));
+const MobileAssignedTosPage = lazy(() => import('./mobile/modules/tos/pages/MobileAssignedTosPage.jsx'));
+const MobileReviewerTosPage = lazy(() => import('./mobile/modules/tos/pages/MobileReviewerTosPage.jsx'));
+const MobileVpaaApprovedTosPage = lazy(() => import('./mobile/modules/tos/pages/MobileVpaaApprovedTosPage.jsx'));
+const MobileTosWorkspacePage = lazy(() => import('./mobile/modules/tos/pages/MobileTosWorkspacePage.jsx'));
+const MobileTosAttachmentViewerPage = lazy(() => import('./mobile/modules/tos/pages/MobileTosAttachmentViewerPage.jsx'));
 
 // Module 1: Course Assignment Pages & Context
 import { PeriodProvider } from './modules/course-assignment/services/period.jsx';
@@ -54,7 +99,15 @@ import TosAttachmentViewerPage from './modules/tos-composition/pages/AttachmentV
 
 function RoleHomeRedirect() {
   const { isAuthenticated, activeRole, loading } = useAuth();
-  if (loading) return <FullPageSpinner />;
+  if (loading) {
+    return (
+      <ResponsiveView
+        desktop={<FullPageSpinner />}
+        mobile={<MobileBootScreen />}
+        fallback={<MAuthPageSkeleton />}
+      />
+    );
+  }
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return <Navigate to={getDefaultRouteForRole(activeRole)} replace />;
 }
@@ -88,15 +141,55 @@ export default function App() {
           <OverflowTooltip />
           <Routes>
           {/* Public & Auth */}
-          <Route path="/login" element={<Login />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password" element={<ResetPassword />} />
-          <Route path="/set-password" element={<SetPassword />} />
+          <Route
+            path="/login"
+            element={
+              <ResponsiveView
+                desktop={<Login />}
+                mobile={<MobileLogin />}
+                fallback={<MAuthPageSkeleton />}
+              />
+            }
+          />
+          <Route
+            path="/forgot-password"
+            element={
+              <ResponsiveView
+                desktop={<ForgotPassword />}
+                mobile={<MobileForgotPassword />}
+                fallback={<MAuthPageSkeleton />}
+              />
+            }
+          />
+          <Route
+            path="/reset-password"
+            element={
+              <ResponsiveView
+                desktop={<ResetPassword />}
+                mobile={<MobileResetPassword />}
+                fallback={<MAuthPageSkeleton />}
+              />
+            }
+          />
+          <Route
+            path="/set-password"
+            element={
+              <ResponsiveView
+                desktop={<SetPassword />}
+                mobile={<MobileSetPassword />}
+                fallback={<MAuthPageSkeleton />}
+              />
+            }
+          />
           <Route
             path="/change-password"
             element={
               <RequireRole>
-                <ChangePassword />
+                <ResponsiveView
+                  desktop={<ChangePassword />}
+                  mobile={<MobileChangePassword />}
+                  fallback={<MAuthPageSkeleton />}
+                />
               </RequireRole>
             }
           />
@@ -105,7 +198,10 @@ export default function App() {
             path="/profile"
             element={
               <RequireRole>
-                <ProfilePage />
+                <ResponsiveView
+                  desktop={<ProfilePage />}
+                  mobile={<MobileProfilePage />}
+                />
               </RequireRole>
             }
           />
@@ -115,7 +211,10 @@ export default function App() {
             path="/vpaa/academic-terms"
             element={
               <RequireRole allowedRoles={['VPAA']}>
-                <AcademicTermsPage />
+                <ResponsiveView
+                  desktop={<AcademicTermsPage />}
+                  mobile={<MobileAcademicTermsPage />}
+                />
               </RequireRole>
             }
           />
@@ -123,7 +222,10 @@ export default function App() {
             path="/vpaa/departments"
             element={
               <RequireRole allowedRoles={['VPAA']}>
-                <DepartmentsPage />
+                <ResponsiveView
+                  desktop={<DepartmentsPage />}
+                  mobile={<MobileDepartmentsPage />}
+                />
               </RequireRole>
             }
           />
@@ -131,7 +233,10 @@ export default function App() {
             path="/vpaa/university-vmgo"
             element={
               <RequireRole allowedRoles={['VPAA']}>
-                <UniversityVmgoPage />
+                <ResponsiveView
+                  desktop={<UniversityVmgoPage />}
+                  mobile={<MobileUniversityVmgoPage />}
+                />
               </RequireRole>
             }
           />
@@ -139,7 +244,10 @@ export default function App() {
             path="/vpaa/approved-plans"
             element={
               <RequireRole allowedRoles={['VPAA']}>
-                <SubmissionsQueuePage mode="approved-only" />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage mode="approved-only" />}
+                  mobile={<MobileSubmissionsQueuePage mode="approved-only" />}
+                />
               </RequireRole>
             }
           />
@@ -147,7 +255,10 @@ export default function App() {
             path="/vpaa/approved-tos"
             element={
               <RequireRole allowedRoles={['VPAA']}>
-                <TosVpaaApprovedPage />
+                <ResponsiveView
+                  desktop={<TosVpaaApprovedPage />}
+                  mobile={<MobileVpaaApprovedTosPage />}
+                />
               </RequireRole>
             }
           />
@@ -156,7 +267,10 @@ export default function App() {
             path="/admin/user-accounts"
             element={
               <RequireRole allowedRoles={['Superuser']}>
-                <UserAccountsPage />
+                <ResponsiveView
+                  desktop={<UserAccountsPage />}
+                  mobile={<MobileUserAccountsPage />}
+                />
               </RequireRole>
             }
           />
@@ -175,7 +289,10 @@ export default function App() {
             path="/dean/faculty"
             element={
               <RequireRole allowedRoles={['Dean', 'VPAA']}>
-                <DeanFacultyPage />
+                <ResponsiveView
+                  desktop={<DeanFacultyPage />}
+                  mobile={<MobileDeanFacultyPage />}
+                />
               </RequireRole>
             }
           />
@@ -183,7 +300,10 @@ export default function App() {
             path="/dean/programs"
             element={
               <RequireRole allowedRoles={['Dean', 'VPAA']}>
-                <DeanProgramsPage />
+                <ResponsiveView
+                  desktop={<DeanProgramsPage />}
+                  mobile={<MobileDeanProgramsPage />}
+                />
               </RequireRole>
             }
           />
@@ -191,7 +311,10 @@ export default function App() {
             path="/dean/vision-mission"
             element={
               <RequireRole allowedRoles={['Dean', 'VPAA']}>
-                <DepartmentVisionMissionPage />
+                <ResponsiveView
+                  desktop={<DepartmentVisionMissionPage />}
+                  mobile={<MobileDepartmentVmgoPage />}
+                />
               </RequireRole>
             }
           />
@@ -199,7 +322,10 @@ export default function App() {
             path="/dean/learning-plans"
             element={
               <RequireRole allowedRoles={['Dean', 'VPAA']}>
-                <SubmissionsQueuePage />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage />}
+                  mobile={<MobileSubmissionsQueuePage />}
+                />
               </RequireRole>
             }
           />
@@ -207,7 +333,10 @@ export default function App() {
             path="/dean/user-accounts"
             element={
               <RequireRole allowedRoles={['Dean', 'Superuser']}>
-                <UserAccountsPage />
+                <ResponsiveView
+                  desktop={<UserAccountsPage />}
+                  mobile={<MobileUserAccountsPage />}
+                />
               </RequireRole>
             }
           />
@@ -217,7 +346,10 @@ export default function App() {
             path="/program-head/course-offerings"
             element={
               <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
-                <CourseOfferingsPage />
+                <ResponsiveView
+                  desktop={<CourseOfferingsPage />}
+                  mobile={<MobileCourseOfferingsPage />}
+                />
               </RequireRole>
             }
           />
@@ -225,7 +357,10 @@ export default function App() {
             path="/program-head/course-assignments"
             element={
               <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
-                <CourseAssignmentsPage />
+                <ResponsiveView
+                  desktop={<CourseAssignmentsPage />}
+                  mobile={<MobileCourseAssignmentsPage />}
+                />
               </RequireRole>
             }
           />
@@ -233,7 +368,10 @@ export default function App() {
             path="/program-head/course-assignment"
             element={
               <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
-                <CourseAssignmentsPage />
+                <ResponsiveView
+                  desktop={<CourseAssignmentsPage />}
+                  mobile={<MobileCourseAssignmentsPage />}
+                />
               </RequireRole>
             }
           />
@@ -244,7 +382,10 @@ export default function App() {
               path={p}
               element={
                 <RequireRole allowedRoles={['Program Head', 'Dean']}>
-                  <FacultyCompliancePage />
+                  <ResponsiveView
+                    desktop={<FacultyCompliancePage />}
+                    mobile={<MobileFacultyCompliancePage />}
+                  />
                 </RequireRole>
               }
             />
@@ -253,7 +394,10 @@ export default function App() {
             path="/program-head/industry-consultants"
             element={
               <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
-                <IndustryConsultantsPage />
+                <ResponsiveView
+                  desktop={<IndustryConsultantsPage />}
+                  mobile={<MobileIndustryConsultantsPage />}
+                />
               </RequireRole>
             }
           />
@@ -261,7 +405,10 @@ export default function App() {
             path="/program-head/program-documents"
             element={
               <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
-                <ProgramDocumentsPage />
+                <ResponsiveView
+                  desktop={<ProgramDocumentsPage />}
+                  mobile={<MobileProgramDocumentsPage />}
+                />
               </RequireRole>
             }
           />
@@ -269,7 +416,10 @@ export default function App() {
             path="/program-head/learning-plans"
             element={
               <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
-                <SubmissionsQueuePage />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage />}
+                  mobile={<MobileSubmissionsQueuePage />}
+                />
               </RequireRole>
             }
           />
@@ -283,7 +433,10 @@ export default function App() {
             path="/library/references"
             element={
               <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <ReferenceRepositoryPage />
+                <ResponsiveView
+                  desktop={<ReferenceRepositoryPage />}
+                  mobile={<MobileReferenceLibraryPage />}
+                />
               </RequireRole>
             }
           />
@@ -291,7 +444,10 @@ export default function App() {
             path="/library/learning-plans"
             element={
               <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <SubmissionsQueuePage />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage />}
+                  mobile={<MobileSubmissionsQueuePage />}
+                />
               </RequireRole>
             }
           />
@@ -301,7 +457,10 @@ export default function App() {
             path="/consultant/learning-plans"
             element={
               <RequireRole allowedRoles={['Industry Consultant', 'Program Head', 'Dean', 'VPAA']}>
-                <SubmissionsQueuePage mode="approved-only" />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage mode="approved-only" />}
+                  mobile={<MobileSubmissionsQueuePage mode="approved-only" />}
+                />
               </RequireRole>
             }
           />
@@ -311,7 +470,10 @@ export default function App() {
             path="/submissions/review/:pcId"
             element={
               <RequireRole>
-                <LearningPlanReviewPage />
+                <ResponsiveView
+                  desktop={<LearningPlanReviewPage />}
+                  mobile={<MobileLearningPlanReviewPage />}
+                />
               </RequireRole>
             }
           />
@@ -325,7 +487,10 @@ export default function App() {
             path="/role/director-of-libraries/reference-library"
             element={
               <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <ReferenceRepositoryPage />
+                <ResponsiveView
+                  desktop={<ReferenceRepositoryPage />}
+                  mobile={<MobileReferenceLibraryPage />}
+                />
               </RequireRole>
             }
           />
@@ -333,7 +498,10 @@ export default function App() {
             path="/role/director-of-libraries/add-reference"
             element={
               <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <SubAddReference />
+                <ResponsiveView
+                  desktop={<SubAddReference />}
+                  mobile={<MobileAddReferencePage />}
+                />
               </RequireRole>
             }
           />
@@ -341,7 +509,10 @@ export default function App() {
             path="/role/director-of-libraries/view-reference/:refId"
             element={
               <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <SubViewReference />
+                <ResponsiveView
+                  desktop={<SubViewReference />}
+                  mobile={<MobileViewReferencePage />}
+                />
               </RequireRole>
             }
           />
@@ -349,7 +520,10 @@ export default function App() {
             path="/role/director-of-libraries/edit-reference/:refId"
             element={
               <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <SubAddReference />
+                <ResponsiveView
+                  desktop={<SubAddReference />}
+                  mobile={<MobileAddReferencePage />}
+                />
               </RequireRole>
             }
           />
@@ -357,7 +531,10 @@ export default function App() {
             path="/role/director-of-libraries"
             element={
               <RequireRole allowedRoles={['Director of Libraries', 'VPAA']}>
-                <SubmissionsQueuePage roleOverride="Director of Libraries" />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage roleOverride="Director of Libraries" />}
+                  mobile={<MobileSubmissionsQueuePage roleOverride="Director of Libraries" />}
+                />
               </RequireRole>
             }
           />
@@ -365,7 +542,10 @@ export default function App() {
             path="/role/program-head/program-documents"
             element={
               <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
-                <ProgramDocumentsPage />
+                <ResponsiveView
+                  desktop={<ProgramDocumentsPage />}
+                  mobile={<MobileProgramDocumentsPage />}
+                />
               </RequireRole>
             }
           />
@@ -389,7 +569,10 @@ export default function App() {
             path="/role/program-head/course-assignment"
             element={
               <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
-                <CourseAssignmentsPage />
+                <ResponsiveView
+                  desktop={<CourseAssignmentsPage />}
+                  mobile={<MobileCourseAssignmentsPage />}
+                />
               </RequireRole>
             }
           />
@@ -397,7 +580,10 @@ export default function App() {
             path="/role/program-head"
             element={
               <RequireRole allowedRoles={['Program Head', 'Dean', 'VPAA']}>
-                <SubmissionsQueuePage roleOverride="Program Head" />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage roleOverride="Program Head" />}
+                  mobile={<MobileSubmissionsQueuePage roleOverride="Program Head" />}
+                />
               </RequireRole>
             }
           />
@@ -405,7 +591,10 @@ export default function App() {
             path="/role/dean"
             element={
               <RequireRole allowedRoles={['Dean', 'VPAA']}>
-                <SubmissionsQueuePage roleOverride="Dean" />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage roleOverride="Dean" />}
+                  mobile={<MobileSubmissionsQueuePage roleOverride="Dean" />}
+                />
               </RequireRole>
             }
           />
@@ -413,7 +602,10 @@ export default function App() {
             path="/role/vpaa"
             element={
               <RequireRole allowedRoles={['VPAA']}>
-                <SubmissionsQueuePage roleOverride="VPAA" />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage roleOverride="VPAA" />}
+                  mobile={<MobileSubmissionsQueuePage roleOverride="VPAA" />}
+                />
               </RequireRole>
             }
           />
@@ -421,7 +613,10 @@ export default function App() {
             path="/role/industry-consultant"
             element={
               <RequireRole allowedRoles={['Industry Consultant', 'Program Head', 'Dean', 'VPAA']}>
-                <SubmissionsQueuePage roleOverride="Industry Consultant" />
+                <ResponsiveView
+                  desktop={<SubmissionsQueuePage roleOverride="Industry Consultant" />}
+                  mobile={<MobileSubmissionsQueuePage roleOverride="Industry Consultant" />}
+                />
               </RequireRole>
             }
           />
@@ -429,7 +624,10 @@ export default function App() {
             path="/role/:approver/approval-course-table"
             element={
               <RequireRole>
-                <SubApprovalCourses />
+                <ResponsiveView
+                  desktop={<SubApprovalCourses />}
+                  mobile={<MobileSubmissionsQueuePage />}
+                />
               </RequireRole>
             }
           />
@@ -437,7 +635,10 @@ export default function App() {
             path="/role/:approver/courses/:code"
             element={
               <RequireRole>
-                <LearningPlanReviewPage />
+                <ResponsiveView
+                  desktop={<LearningPlanReviewPage />}
+                  mobile={<MobileLearningPlanReviewPage />}
+                />
               </RequireRole>
             }
           />
@@ -449,7 +650,10 @@ export default function App() {
             path="/instructor/dashboard"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <CompDashboard />
+                <ResponsiveView
+                  desktop={<CompDashboard />}
+                  mobile={<MobileInstructorDashboardPage />}
+                />
               </RequireRole>
             }
           />
@@ -457,7 +661,10 @@ export default function App() {
             path="/dashboard"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <CompDashboard />
+                <ResponsiveView
+                  desktop={<CompDashboard />}
+                  mobile={<MobileInstructorDashboardPage />}
+                />
               </RequireRole>
             }
           />
@@ -465,7 +672,10 @@ export default function App() {
             path="/instructor/assigned-courses"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <CompAssignedCourses />
+                <ResponsiveView
+                  desktop={<CompAssignedCourses />}
+                  mobile={<MobileAssignedCoursesPage />}
+                />
               </RequireRole>
             }
           />
@@ -473,7 +683,10 @@ export default function App() {
             path="/assigned-courses"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <CompAssignedCourses />
+                <ResponsiveView
+                  desktop={<CompAssignedCourses />}
+                  mobile={<MobileAssignedCoursesPage />}
+                />
               </RequireRole>
             }
           />
@@ -481,7 +694,10 @@ export default function App() {
             path="/courses"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <CompAssignedCourses />
+                <ResponsiveView
+                  desktop={<CompAssignedCourses />}
+                  mobile={<MobileAssignedCoursesPage />}
+                />
               </RequireRole>
             }
           />
@@ -489,7 +705,10 @@ export default function App() {
             path="/courses/:pcId/:revNum/:status"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <CompSyllabus />
+                <ResponsiveView
+                  desktop={<CompSyllabus />}
+                  mobile={<MobileSyllabusPage />}
+                />
               </RequireRole>
             }
           />
@@ -505,7 +724,10 @@ export default function App() {
             path="/topics/form/:iloId/:status"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <CompTopicForm />
+                <ResponsiveView
+                  desktop={<CompTopicForm />}
+                  mobile={<MobileWeeklyPlannerPage defaultTab="topics" />}
+                />
               </RequireRole>
             }
           />
@@ -513,9 +735,14 @@ export default function App() {
             path="/tlas/form/:iloId/:status"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <CompositionScopeWrap>
-                  <CompTLAForm />
-                </CompositionScopeWrap>
+                <ResponsiveView
+                  desktop={
+                    <CompositionScopeWrap>
+                      <CompTLAForm />
+                    </CompositionScopeWrap>
+                  }
+                  mobile={<MobileWeeklyPlannerPage defaultTab="tlas" />}
+                />
               </RequireRole>
             }
           />
@@ -523,9 +750,14 @@ export default function App() {
             path="/references/form/:iloId/:status"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <CompositionScopeWrap>
-                  <CompReferenceForm />
-                </CompositionScopeWrap>
+                <ResponsiveView
+                  desktop={
+                    <CompositionScopeWrap>
+                      <CompReferenceForm />
+                    </CompositionScopeWrap>
+                  }
+                  mobile={<MobileWeeklyPlannerPage defaultTab="references" />}
+                />
               </RequireRole>
             }
           />
@@ -535,7 +767,10 @@ export default function App() {
             path="/instructor/assigned-tos"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <TosAssignedPage />
+                <ResponsiveView
+                  desktop={<TosAssignedPage />}
+                  mobile={<MobileAssignedTosPage />}
+                />
               </RequireRole>
             }
           />
@@ -543,7 +778,10 @@ export default function App() {
             path="/instructor/tos/:pcOfferingId"
             element={
               <RequireRole allowedRoles={['Instructor']}>
-                <TosWorkspacePage role="instructor" />
+                <ResponsiveView
+                  desktop={<TosWorkspacePage role="instructor" />}
+                  mobile={<MobileTosWorkspacePage mode="instructor" />}
+                />
               </RequireRole>
             }
           />
@@ -551,7 +789,10 @@ export default function App() {
             path="/program-head/tos"
             element={
               <RequireRole allowedRoles={['Program Head']}>
-                <TosProgramHeadPage />
+                <ResponsiveView
+                  desktop={<TosProgramHeadPage />}
+                  mobile={<MobileReviewerTosPage reviewerTier="program_head" />}
+                />
               </RequireRole>
             }
           />
@@ -559,7 +800,10 @@ export default function App() {
             path="/program-head/tos/:pcOfferingId"
             element={
               <RequireRole allowedRoles={['Program Head']}>
-                <TosWorkspacePage role="program-head" />
+                <ResponsiveView
+                  desktop={<TosWorkspacePage role="program-head" />}
+                  mobile={<MobileTosWorkspacePage mode="program_head" />}
+                />
               </RequireRole>
             }
           />
@@ -567,7 +811,10 @@ export default function App() {
             path="/dean/tos"
             element={
               <RequireRole allowedRoles={['Dean']}>
-                <TosDeanPage />
+                <ResponsiveView
+                  desktop={<TosDeanPage />}
+                  mobile={<MobileReviewerTosPage reviewerTier="dean" />}
+                />
               </RequireRole>
             }
           />
@@ -575,7 +822,10 @@ export default function App() {
             path="/dean/tos/:pcOfferingId"
             element={
               <RequireRole allowedRoles={['Dean']}>
-                <TosWorkspacePage role="dean" />
+                <ResponsiveView
+                  desktop={<TosWorkspacePage role="dean" />}
+                  mobile={<MobileTosWorkspacePage mode="dean" />}
+                />
               </RequireRole>
             }
           />
@@ -583,7 +833,10 @@ export default function App() {
             path="/tos/preview-attachment"
             element={
               <RequireRole>
-                <TosAttachmentViewerPage />
+                <ResponsiveView
+                  desktop={<TosAttachmentViewerPage />}
+                  mobile={<MobileTosAttachmentViewerPage />}
+                />
               </RequireRole>
             }
           />

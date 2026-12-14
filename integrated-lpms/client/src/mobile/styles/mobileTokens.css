@@ -1,0 +1,192 @@
+/* =============================================================================
+   UNC-LPMS Mobile & Tablet Scoped Design Tokens & Keyframes
+   Strictly scoped to .m-lpms-root and .m-lpms-portal so ZERO rules ever leak
+   into desktop stylesheets or components.
+   ========================================================================== */
+
+.m-lpms-root,
+.m-lpms-portal {
+  /* Brand & Surfaces — exact visual continuity with desktop UNC-LPMS */
+  --m-surface: #FFFFFF;
+  --m-canvas: #F8FAFC;
+  --m-sunken: #F3F4F6;
+  --m-border: #E5E7EB;
+  --m-border-strong: #D1D5DB;
+  --m-hairline: #EEF0F3;
+
+  /* Ink */
+  --m-ink: #111827;
+  --m-ink-soft: #374151;
+  --m-ink-muted: #5B6678;
+  --m-ink-faint: #6B7280;
+
+  /* Primary Institutional CTA (UNC Crimson — matches desktop DataTable $unc-red) */
+  --m-primary: #B91C1C;
+  --m-primary-hover: #991B1B;
+  --m-primary-ink: #FFFFFF;
+
+  /* Auth & Toast Charcoal (matches desktop Login.module.sass) */
+  --m-charcoal: #14171F;
+  --m-charcoal-hover: #262B38;
+
+  /* Light Active Tabs & Course Code Badges (matches desktop CoursesTable) */
+  --m-tab-active-bg: #FEF2F2;
+  --m-tab-active-line: #FCA5A5;
+  --m-tab-active-ink: #991B1B;
+  --m-code-bg: #EEF4FA;
+  --m-code-line: #D4E3F2;
+  --m-code-ink: #2C4A70;
+  --m-card-btn-bg: #F8FAFC;
+  --m-card-btn-hover: #F1F5F9;
+  --m-card-btn-line: #E2E8F0;
+  --m-card-btn-ink: #1E293B;
+
+  /* UNC Crimson Accent */
+  --m-crimson: #C81E1E;
+  --m-crimson-dark: #9B1C1C;
+  --m-crimson-danger: #B91C1C;
+  --m-crimson-soft: #FEF2F2;
+  --m-crimson-line: #FECACA;
+
+  /* Semantic Status */
+  --m-good: #047857;
+  --m-good-soft: #ECFDF5;
+  --m-good-line: #A7F3D0;
+
+  --m-warn: #92400E;
+  --m-warn-soft: #FFFBEB;
+  --m-warn-line: #FDE68A;
+
+  --m-accent: #2563EB;
+  --m-accent-soft: #EFF6FF;
+  --m-accent-line: #BFDBFE;
+
+  /* Elevation */
+  --m-shadow-xs: 0 1px 2px rgba(17, 24, 39, 0.05);
+  --m-shadow-sm: 0 2px 8px rgba(17, 24, 39, 0.06);
+  --m-shadow-md: 0 10px 30px rgba(17, 24, 39, 0.10);
+  --m-shadow-sheet: 0 -8px 32px rgba(15, 23, 42, 0.16);
+  --m-backdrop: rgba(15, 23, 42, 0.46);
+
+  /* Typography — bumped thoughtfully for handheld readability */
+  --m-font-ui: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+  --m-font-display: 'Montserrat', 'Manrope', 'Poppins', sans-serif;
+  --m-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --m-fs-meta: 13px;
+  --m-fs-sm: 14px;
+  --m-fs-body: 15.5px;
+  --m-fs-input: 16px;   /* >= 16px prevents iOS Safari auto-zoom on focus */
+  --m-fs-h3: 18px;
+  --m-fs-h2: 20px;
+  --m-fs-h1: 22px;
+
+  /* Touch Ergonomics & Safe Area Spacing */
+  --m-touch: 44px;
+  --m-btn-h: 48px;
+  --m-input-h: 48px;
+  --m-pad-x: 16px;
+  --m-gap: 14px;
+  --m-radius-sm: 10px;
+  --m-radius-md: 14px;
+  --m-radius-lg: 18px;
+  --m-radius-sheet: 22px;
+  --m-radius-pill: 9999px;
+
+  --m-safe-top: env(safe-area-inset-top, 0px);
+  --m-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --m-safe-left: env(safe-area-inset-left, 0px);
+  --m-safe-right: env(safe-area-inset-right, 0px);
+
+  font-family: var(--m-font-ui);
+  color: var(--m-ink);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Neutralize leaked desktop bare-tag rule (`tos-composition/styles/SyllabusSections.module.sass`)
+   at (0,0,1) specificity so mobile CSS Module classes (0,1,0) always win cleanly without touching desktop CSS. */
+:where(.m-lpms-root, .m-lpms-portal) section {
+  width: auto;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+@media (min-width: 768px) {
+  .m-lpms-root,
+  .m-lpms-portal {
+    --m-pad-x: 24px;
+    --m-gap: 16px;
+  }
+}
+
+/* Shimmer & sheet motion keyframes matching desktop skeleton feel */
+@keyframes mLpmsShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+
+@keyframes mLpmsProgressSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes mLpmsFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mLpmsSheetUp {
+  from {
+    opacity: 0.7;
+    transform: translateY(32px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mLpmsModalIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes mLpmsPulseDot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-lpms-root *,
+  .m-lpms-portal * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

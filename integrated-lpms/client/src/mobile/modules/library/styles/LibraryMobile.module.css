@@ -1,0 +1,829 @@
+/* Phase 7: Dedicated Mobile & Tablet Reference Library Repository Styles
+ * Strictly scoped via CSS Modules using ONLY canonical tokens from mobileTokens.css.
+ * Defensively sets height: auto; overflow: visible; on section elements.
+ */
+
+.pageStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sectionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: auto;
+  overflow: visible;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.toolbarStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.actionRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* ── Search Box ─────────────────────────────────────────────────────────── */
+
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 14px;
+  color: var(--m-ink-faint);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.searchInput {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 44px 10px 42px;
+  border: 1px solid var(--m-border-strong);
+  border-radius: var(--m-radius-md);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-family: var(--m-font-ui);
+  font-size: 16px;
+  line-height: 1.4;
+  outline: none;
+}
+
+.searchInput::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.searchInput:focus {
+  border-color: var(--m-ink);
+  box-shadow: 0 0 0 3px rgba(20, 23, 31, 0.08);
+}
+
+.searchClearBtn {
+  position: absolute;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--m-ink-muted);
+  border-radius: var(--m-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.searchClearBtn:active {
+  background: var(--m-sunken);
+}
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+
+.btn {
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--m-radius-md);
+  border: 1px solid transparent;
+  font-family: var(--m-font-ui);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 100%;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btnPrimary {
+  background: var(--m-primary);
+  color: var(--m-primary-ink);
+}
+
+.btnPrimary:active:not(:disabled) {
+  background: var(--m-primary-hover);
+}
+
+.btnSecondary {
+  background: var(--m-surface);
+  color: var(--m-ink);
+  border-color: var(--m-border-strong);
+}
+
+.btnSecondary:active:not(:disabled) {
+  background: var(--m-sunken);
+}
+
+.btnDangerOutline {
+  background: var(--m-surface);
+  color: var(--m-crimson);
+  border-color: var(--m-crimson-line);
+}
+
+.btnDangerOutline:active:not(:disabled) {
+  background: var(--m-crimson-soft);
+}
+
+.btnGhost {
+  background: transparent;
+  color: var(--m-ink-soft);
+}
+
+.btnGhost:active:not(:disabled) {
+  background: var(--m-sunken);
+}
+
+.btnSm {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  border-radius: var(--m-radius-sm);
+}
+
+.btnBlock {
+  width: 100%;
+}
+
+.iconBtn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border-strong);
+  background: var(--m-surface);
+  color: var(--m-ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.iconBtn:active:not(:disabled) {
+  background: var(--m-sunken);
+}
+
+.iconBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── Segmented Toggle ───────────────────────────────────────────────────── */
+
+.segmentedBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  background: var(--m-sunken);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+}
+
+.segTab {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--m-ink-muted);
+  font-family: var(--m-font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.segTabActive {
+  background: var(--m-surface);
+  color: var(--m-ink);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.badgeCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--m-radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--m-crimson-soft);
+  color: var(--m-crimson);
+}
+
+/* ── Health Notice & Filter Chips ───────────────────────────────────────── */
+
+.healthCard {
+  background: var(--m-warn-soft);
+  border: 1px solid var(--m-warn-line);
+  border-radius: var(--m-radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.healthCardGood {
+  background: var(--m-good-soft);
+  border-color: var(--m-good-line);
+  color: var(--m-good);
+  font-size: 14px;
+  font-weight: 600;
+  flex-direction: row;
+  align-items: center;
+}
+
+.healthHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--m-warn);
+}
+
+.chipWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.healthChip {
+  min-height: 44px;
+  padding: 8px 13px;
+  border-radius: var(--m-radius-pill);
+  border: 1px solid var(--m-warn-line);
+  background: var(--m-surface);
+  color: var(--m-warn);
+  font-family: var(--m-font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.healthChipOn {
+  background: var(--m-warn-soft);
+  border-color: var(--m-warn);
+  color: var(--m-warn);
+}
+
+.activeFilterChip {
+  min-height: 44px;
+  padding: 8px 13px;
+  border-radius: var(--m-radius-pill);
+  border: 1px solid var(--m-border-strong);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-family: var(--m-font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* ── Pills ──────────────────────────────────────────────────────────────── */
+
+.pillRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--m-radius-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid transparent;
+  max-width: 100%;
+}
+
+.pillNoWrap {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pillNeutral {
+  background: var(--m-sunken);
+  color: var(--m-ink-soft);
+  border-color: var(--m-border);
+}
+
+.pillAccent {
+  background: var(--m-accent-soft);
+  color: var(--m-accent);
+  border-color: var(--m-accent-line);
+}
+
+.pillGood {
+  background: var(--m-good-soft);
+  color: var(--m-good);
+  border-color: var(--m-good-line);
+}
+
+.pillWarn {
+  background: var(--m-warn-soft);
+  color: var(--m-warn);
+  border-color: var(--m-warn-line);
+}
+
+.pillDanger {
+  background: var(--m-crimson-soft);
+  color: var(--m-crimson);
+  border-color: var(--m-crimson-line);
+}
+
+/* ── Card Grids & Cards ─────────────────────────────────────────────────── */
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .cardGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+.card {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  padding: 15px 16px;
+  box-shadow: var(--m-shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.cardButton {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--m-font-ui);
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.cardButton:active {
+  transform: scale(0.99);
+  border-color: var(--m-border-strong);
+}
+
+.cardTopRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.refTitle {
+  font-family: var(--m-font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--m-ink);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.refAuthors {
+  font-size: 14px;
+  color: var(--m-ink-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.courseCode {
+  font-family: var(--m-font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--m-crimson);
+}
+
+.programHeading {
+  margin: 4px 0 0;
+  font-family: var(--m-font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--m-ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ── Pagination ─────────────────────────────────────────────────────────── */
+
+.paginationBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  font-size: 13.5px;
+  color: var(--m-ink-muted);
+}
+
+.paginationControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Empty Box ──────────────────────────────────────────────────────────── */
+
+.emptyBox {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-lg);
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.emptyIcon {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  background: var(--m-sunken);
+  color: var(--m-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-family: var(--m-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--m-ink);
+}
+
+.emptyHint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--m-ink-muted);
+  line-height: 1.5;
+  max-width: 380px;
+}
+
+/* ── Form Inputs ────────────────────────────────────────────────────────── */
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--m-ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fieldHint {
+  font-size: 12.5px;
+  color: var(--m-ink-muted);
+  line-height: 1.4;
+}
+
+.fieldError {
+  font-size: 13px;
+  color: var(--m-crimson);
+  font-weight: 500;
+}
+
+.textInput,
+.selectInput,
+.textArea {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--m-font-ui);
+  font-size: 16px;
+  color: var(--m-ink);
+  background: var(--m-surface);
+  border: 1px solid var(--m-border-strong);
+  border-radius: var(--m-radius-md);
+  padding: 11px 13px;
+  line-height: 1.45;
+  outline: none;
+}
+
+.textInput,
+.selectInput {
+  min-height: 46px;
+}
+
+.textArea {
+  resize: vertical;
+  min-height: 92px;
+}
+
+.textInput:focus,
+.selectInput:focus,
+.textArea:focus {
+  border-color: var(--m-ink);
+  box-shadow: 0 0 0 3px rgba(20, 23, 31, 0.08);
+}
+
+.inputInvalid {
+  border-color: var(--m-crimson);
+}
+
+.formDividerTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--m-ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding-top: 8px;
+  border-top: 1px solid var(--m-border);
+}
+
+.checkRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  min-height: 48px;
+  cursor: pointer;
+  font-size: 14.5px;
+  color: var(--m-ink);
+  line-height: 1.4;
+}
+
+.checkInput {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  accent-color: var(--m-primary);
+  flex-shrink: 0;
+}
+
+/* ── Detail Key-Value Metadata List ─────────────────────────────────────── */
+
+.metaList {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.metaPair {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--m-hairline);
+}
+
+.metaPair:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.metaTerm {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--m-ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.metaVal {
+  margin: 0;
+  font-size: 15px;
+  color: var(--m-ink);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* ── Sheet Action Items & Facet Options ─────────────────────────────────── */
+
+.sheetActionList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheetActionItem {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: var(--m-radius-md);
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-family: var(--m-font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheetActionItem:active {
+  background: var(--m-sunken);
+}
+
+.sheetActionSelected {
+  border-color: var(--m-primary);
+  background: var(--m-canvas);
+}
+
+.sheetActionDesc {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--m-ink-muted);
+  display: block;
+}
+
+/* ── Dropzone & Stat Grid (Bulk Upload / Import Preview) ────────────────── */
+
+.dropzoneBtn {
+  width: 100%;
+  border: 2px dashed var(--m-border-strong);
+  border-radius: var(--m-radius-md);
+  background: var(--m-canvas);
+  padding: 22px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 768px) {
+  .statGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.statCard {
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  background: var(--m-surface);
+  padding: 12px;
+  text-align: center;
+}
+
+.statNum {
+  font-family: var(--m-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.statLabel {
+  font-size: 12.5px;
+  color: var(--m-ink-muted);
+  margin-top: 2px;
+}
+
+/* ── Course Tag Chip with Remove Button ─────────────────────────────────── */
+
+.courseTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 11px;
+  border-radius: var(--m-radius-pill);
+  border: 1px solid var(--m-border-strong);
+  background: var(--m-canvas);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--m-ink);
+}
+
+.courseTagRemove {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--m-ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.courseTagRemove:active {
+  background: var(--m-sunken);
+}
+
+.accordionCard {
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  overflow: hidden;
+}
+
+.accordionBtn {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  font-family: var(--m-font-ui);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--m-ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.accordionBody {
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--m-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
